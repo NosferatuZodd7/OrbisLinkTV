@@ -19,6 +19,35 @@
     <string name="console_standby">Em repouso</string>
     <string name="console_unknown">Desconhecido</string>
 
+    <string name="console_registered">Registada</string>
+    <string name="console_registered_info">Esta TV está registada nesta consola.</string>
+    <string name="console_wake">Acordar</string>
+    <string name="console_forget">Esquecer</string>
+    <string name="console_wake_sent">Pedido para acordar enviado. A consola pode demorar alguns segundos a arrancar.</string>
+    <string name="register_pin_steps_ps5">Para registar esta TV, abra Definições → Sistema → Reprodução Remota → Associar dispositivo na consola e introduza o PIN de 8 dígitos que aparece. O PIN é válido durante alguns minutos.</string>
+    <string name="register_pin_steps_ps4">Para registar esta TV, abra Definições → Definições de ligação da Reprodução Remota → Adicionar dispositivo na consola e introduza o PIN de 8 dígitos que aparece. O PIN é válido durante alguns minutos.</string>
+    <string name="register_account_help">O ID da conta PSN é um número, não o nome de utilizador: introduza-o em decimal. Tem de pertencer à conta com sessão iniciada na consola.</string>
+    <string name="register_pin_label">PIN (8 dígitos)</string>
+    <string name="register_account_label">ID da conta PSN</string>
+    <string name="register_confirm">Registar</string>
+    <string name="register_in_progress">A registar…</string>
+    <string name="error_invalid_pin">O PIN são os 8 dígitos que a consola mostra.</string>
+    <string name="error_invalid_account_id">Isto não é um ID de conta PSN. Introduza o número decimal.</string>
+    <string name="error_wrong_pin">A consola rejeitou o PIN. Peça um novo na consola (só é válido durante alguns minutos) e introduza-o novamente.</string>
+    <string name="error_account_not_recognised">A consola não reconheceu o ID da conta. Tem de pertencer à conta PSN com sessão iniciada na consola quando o PIN foi pedido (cada utilizador tem o seu), não ao nome de utilizador.</string>
+    <string name="error_console_in_use">A Reprodução Remota da consola está a ser usada por outro dispositivo. Feche essa sessão e tente novamente.</string>
+    <string name="error_console_crashed">A Reprodução Remota da consola falhou. Reinicie a consola e tente novamente.</string>
+    <string name="error_version_mismatch">A consola não aceitou a versão da Reprodução Remota. Atualize a consola e tente novamente.</string>
+    <string name="error_rejected">A consola rejeitou o registo. Verifique o PIN (válido durante alguns minutos), o ID da conta PSN e se a consola está na mesma rede.</string>
+    <string name="error_not_registered">Esta TV ainda não está registada nessa consola.</string>
+    <string name="error_remote_play_unavailable">Não foi possível iniciar a Reprodução Remota. Tente novamente.</string>
+    <string name="store_unreadable">Não é possível ler os registos guardados, por exemplo depois de o armazenamento seguro ter sido reposto. Esqueça-os todos para registar novamente.</string>
+    <string name="store_unavailable">O armazenamento seguro não está disponível neste momento. Tente novamente.</string>
+    <string name="store_retry">Tentar novamente</string>
+    <string name="store_forget_all">Esquecer todos os registos</string>
+    <string name="store_forget_all_question">Esquecer todos os registos nesta TV? Cada consola vai pedir um novo PIN.</string>
+    <string name="store_forget_all_confirm">Esquecer todos</string>
+
     <string name="settings_placeholder">Mais definições em breve</string>
 
     <string name="about_version">Versão %1$s</string>
