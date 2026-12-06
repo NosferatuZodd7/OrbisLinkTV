@@ -12,6 +12,8 @@ In progress. Gate 0 approved by the user on 2026-12-06:
 - requirement "any reasonably recent Android TV";
 - English is the main language (UI default strings, code, commits, docs); pt-PT is a secondary UI translation.
 
+Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, OpenSSL 3 before the public beta), D9 (Keystore + AES-GCM, no credential export), D9b (LAN only in v1), D10 (DualSense as DS4 + rumble).
+
 ## Completed
 ### Sprint 0
 - [x] Audit (B, C, D, E), baseline, `docs/audit.md`, architecture and ADRs. Details in the git history (`49ec1c7`)
@@ -54,13 +56,11 @@ In progress. Gate 0 approved by the user on 2026-12-06:
 - [ ] `PLAN_OrbisLink_TV.md` does not exist (D1). Until it is provided, `CLAUDE.md` serves as the plan.
 
 ## Decisions required
-See `docs/audit.md` §10. Open and not blocking Sprint 1:
+See `docs/audit.md` §10. Still open:
 - D1;
-- D6 (OpenSSL);
 - D8 (updater contract, ADR-0003: approve before Sprint 4);
-- D9/D9b/D9c;
-- D10;
-- D11;
+- D9c (release signing, Sprint 4);
+- D11 (ADB access to the reference device);
 - D12.
 
 minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible).

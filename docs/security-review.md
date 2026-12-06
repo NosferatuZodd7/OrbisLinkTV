@@ -390,12 +390,12 @@ Note: this config does **not** affect chiaki-lib's native sockets (TCP/UDP to th
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D-S1 | Credential storage: Keystore + AES-GCM (own) vs Tink vs plain-text Room | **Keystore + AES-GCM** (or Tink, if the dependency is accepted) |
+| D-S1 | Credential storage: Keystore + AES-GCM (own) vs Tink vs plain-text Room | ✅ **Decided by the user (2026-12-06): Keystore + AES-GCM** (D9) |
 | D-S2 | Updater: only the minimum (hash + pinned certificate) vs also a manifest signed with an offline key | **Minimum in the first release; strong before opening Stable to third parties** |
 | D-S3 | Beta and Stable: same `applicationId` and key (Beta published with manual approval) vs separate `.beta` `applicationId` | **Same id, with manual approval on Beta too**. The `.beta` alternative isolates the keys, but does not allow going from Beta to Stable without reinstalling |
 | D-S4 | Where to sign: GitHub Environment with reviewers vs offline machine | **Environment with reviewers** at the start; offline once there are external users |
-| D-S5 | PSN / holepunch / UPnP in v1 | **Out** |
-| D-S6 | Export/import credentials | **Not in v1** |
+| D-S5 | PSN / holepunch / UPnP in v1 | ✅ **Decided by the user (2026-12-06): out** (D9b) |
+| D-S6 | Export/import credentials | ✅ **Not in v1** (part of the D9 option the user chose on 2026-12-06) |
 
 ## 7. Positives to preserve
 
