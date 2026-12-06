@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Registration
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
@@ -9,7 +10,10 @@ import java.io.IOException
 val Ps5 = Console("A1B2C3D4E5F6", "Living room PS5", "192.168.1.20", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
 val Ps4 = Console("0A1B2C3D4E5F", "Bedroom PS4", "192.168.1.31", ConsoleState.Standby, isPs5 = false, systemVersion = "08000000")
 
-/** Discovery returns [discovered]; adding answers only the addresses in [answers]. */
+/**
+ * Discovery returns [discovered]; adding answers only the addresses in [answers]. Registration succeeds unless
+ * [registerFailure] is set, and is remembered in [registered]; each other call fails with its own failure field.
+ */
 class FakeRemotePlayRepository(
     var discovered: Result<List<Console>> = Result.success(emptyList()),
     private val answers: Map<String, Console> = emptyMap(),
@@ -29,4 +33,45 @@ class FakeRemotePlayRepository(
         addCalls += address
         return answers[address]?.let { Result.success(it) } ?: Result.failure(IOException("No answer from $address"))
     }
+
+    /** Console ids this fake is registered on. */
+    val registered = mutableSetOf<String>()
+    var registrationsFailure: Throwable? = null
+    var registerFailure: Throwable? = null
+    var wakeFailure: Throwable? = null
+    var forgetAllFailure: Throwable? = null
+    /** (console id, PIN, account ID) of each registration asked for. */
+    val registerCalls = mutableListOf<Triple<String, String, String>>()
+    val wakeCalls = mutableListOf<String>()
+    var forgetAllCalls = 0
+
+    override suspend fun registrations(): Result<List<Registration>> =
+        registrationsFailure?.let { Result.failure(it) } ?: Result.success(registered.map(::registration))
+
+    override suspend fun registerConsole(console: Console, pin: String, accountId: String): Result<Registration> {
+        registerCalls += Triple(console.id, pin, accountId)
+        registerFailure?.let { return Result.failure(it) }
+        registered += console.id
+        return Result.success(registration(console.id))
+    }
+
+    override suspend fun forgetConsole(consoleId: String): Result<Unit> {
+        registered -= consoleId
+        return Result.success(Unit)
+    }
+
+    override suspend fun forgetAllRegistrations(): Result<Unit> {
+        forgetAllCalls++
+        forgetAllFailure?.let { return Result.failure(it) }
+        registered.clear()
+        registrationsFailure = null
+        return Result.success(Unit)
+    }
+
+    override suspend fun wakeConsole(console: Console): Result<Unit> {
+        wakeCalls += console.id
+        return wakeFailure?.let { Result.failure(it) } ?: Result.success(Unit)
+    }
+
+    private fun registration(consoleId: String) = Registration(consoleId, "OrbisLink TV", "AQIDBAUGBwg=", isPs5 = true)
 }

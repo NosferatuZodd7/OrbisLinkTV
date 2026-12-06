@@ -22,6 +22,35 @@
     <string name="console_standby">Standby</string>
     <string name="console_unknown">Unknown</string>
 
+    <string name="console_registered">Registered</string>
+    <string name="console_registered_info">This TV is registered on this console.</string>
+    <string name="console_wake">Wake</string>
+    <string name="console_forget">Forget</string>
+    <string name="console_wake_sent">Wake-up sent. The console can take a few seconds to start.</string>
+    <string name="register_pin_steps_ps5">To register this TV, open Settings → System → Remote Play → Link Device on the console and type the 8-digit PIN it shows. The PIN is valid for a few minutes.</string>
+    <string name="register_pin_steps_ps4">To register this TV, open Settings → Remote Play Connection Settings → Add Device on the console and type the 8-digit PIN it shows. The PIN is valid for a few minutes.</string>
+    <string name="register_account_help">The PSN account ID is a number, not the user name: type it in decimal. It must belong to the account signed in on the console.</string>
+    <string name="register_pin_label">PIN (8 digits)</string>
+    <string name="register_account_label">PSN account ID</string>
+    <string name="register_confirm">Register</string>
+    <string name="register_in_progress">Registering…</string>
+    <string name="error_invalid_pin">The PIN is the 8 digits the console shows.</string>
+    <string name="error_invalid_account_id">This is not a PSN account ID. Type the decimal number.</string>
+    <string name="error_wrong_pin">The console rejected the PIN. Ask for a new one on the console (it is only valid for a few minutes) and type it again.</string>
+    <string name="error_account_not_recognised">The console did not recognise the account ID. It must belong to the PSN account signed in on the console when the PIN was requested (each user has their own), not the user name.</string>
+    <string name="error_console_in_use">The console\'s Remote Play is in use by another device. Close that session and try again.</string>
+    <string name="error_console_crashed">The console\'s Remote Play crashed. Restart the console and try again.</string>
+    <string name="error_version_mismatch">The console did not accept the Remote Play version. Update the console and try again.</string>
+    <string name="error_rejected">The console rejected the registration. Check the PIN (valid for a few minutes), the PSN account ID, and that the console is on the same network.</string>
+    <string name="error_not_registered">This TV is not registered on that console yet.</string>
+    <string name="error_remote_play_unavailable">Remote Play could not start. Try again.</string>
+    <string name="store_unreadable">The saved registrations cannot be read, for example after the secure storage was reset. Forget them all to register again.</string>
+    <string name="store_unavailable">The secure storage is not available right now. Try again.</string>
+    <string name="store_retry">Try again</string>
+    <string name="store_forget_all">Forget all registrations</string>
+    <string name="store_forget_all_question">Forget every registration on this TV? Each console will ask for a new PIN.</string>
+    <string name="store_forget_all_confirm">Forget all</string>
+
     <string name="settings_placeholder">More settings coming soon</string>
 
     <string name="about_version">Version %1$s</string>
