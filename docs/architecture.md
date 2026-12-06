@@ -1,53 +1,53 @@
-# Arquitetura — OrbisLink TV (proposta, Sprint 0)
+# Architecture — OrbisLink TV (proposal, Sprint 0)
 
-> Estado: **proposta para aprovação (Gate 0)**. Nada disto está implementado.
-> Base factual: `docs/audit.md` e os relatórios em `docs/audit/`.
-> Decisões que exigem aprovação estão marcadas com **[DECISÃO]** e resumidas em `docs/audit.md` §8.
+> Status: **proposal for approval (Gate 0)**. None of this is implemented.
+> Factual basis: `docs/audit.md` and the reports in `docs/audit/`.
+> Decisions that require approval are marked **[DECISION]** and summarised in `docs/audit.md` §8.
 
-## 1. Objetivo
+## 1. Goal
 
-App Android TV (Kotlin + Jetpack Compose for TV) que faz PS5 Remote Play na rede local usando o
-core C do chiaki-ng (`chiaki-lib`) via JNI, com comando DualSense, e um updater próprio
-(GitHub Releases, canais Stable/Beta) que reproduz o comportamento do updater do OrbisLink desktop.
+Android TV app (Kotlin + Jetpack Compose for TV) that does PS5 Remote Play on the local network using the
+chiaki-ng C core (`chiaki-lib`) via JNI, with a DualSense controller, and its own updater
+(GitHub Releases, Stable/Beta channels) that reproduces the behaviour of the OrbisLink desktop updater.
 
-## 2. Módulos (mínimo necessário)
+## 2. Modules (minimum necessary)
 
 ```text
 OrbisLinkTV/
-  third-party/chiaki-ng/        submódulo git, pinado no mesmo commit que o OrbisLink (a9a2805)  [DECISÃO D3]
-  app/                          :app — Activity única, Compose for TV, navegação, ViewModels, wiring
-  remoteplay/                   :remoteplay — Android library: CMake → chiaki-lib + JNI próprio,
-                                  RemotePlayRepository (Kotlin), decoder MediaCodec, áudio, input
+  third-party/chiaki-ng/        git submodule, pinned to the same commit as OrbisLink (a9a2805)  [DECISION D3]
+  app/                          :app — single Activity, Compose for TV, navigation, ViewModels, wiring
+  remoteplay/                   :remoteplay — Android library: CMake → chiaki-lib + own JNI,
+                                  RemotePlayRepository (Kotlin), MediaCodec decoder, audio, input
   updater/                      :updater — Android library: UpdateRepository, ApkInstaller
 ```
 
-Porquê só três módulos: são as três fronteiras que o `CLAUDE.md` §6.1 exige isolar (UI, Remote Play/JNI,
-updater). Mais módulos (`:domain`, `:designsystem`, `:data`…) só quando houver código que os justifique;
-dentro de cada módulo, os pacotes `ui/`, `domain/`, `data/` mantêm as camadas.
+Why only three modules: they are the three boundaries that `CLAUDE.md` §6.1 requires to be isolated (UI, Remote Play/JNI,
+updater). More modules (`:domain`, `:designsystem`, `:data`…) only when there is code to justify them;
+within each module, the `ui/`, `domain/`, `data/` packages keep the layers.
 
-Dependências permitidas:
+Allowed dependencies:
 
 ```text
-:app ──► :remoteplay   (só interfaces/estados públicos)
-:app ──► :updater      (só interfaces/estados públicos)
-:remoteplay ✕ :updater (sem dependência entre eles)
+:app ──► :remoteplay   (only public interfaces/states)
+:app ──► :updater      (only public interfaces/states)
+:remoteplay ✕ :updater (no dependency between them)
 ```
 
-## 3. Camadas e fronteiras
+## 3. Layers and boundaries
 
-| Camada | Onde | Regra |
+| Layer | Where | Rule |
 |---|---|---|
-| UI (Composables) | `:app` `ui/` | recebe estado imutável, emite intenções; sem rede, JNI ou I/O |
-| ViewModel | `:app` | coordena casos de uso; expõe `StateFlow<UiState>`; `viewModelScope` |
-| Domain | interfaces + tipos em `:remoteplay` / `:updater` | `RemotePlayRepository`, `UpdateRepository`, `ApkInstaller`, estados selados |
-| Data/platform | implementações em `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack/Oboe, HTTP, PackageInstaller |
-| Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | callbacks chiaki → JNI → `Flow`; nunca tocam em UI |
+| UI (Composables) | `:app` `ui/` | receives immutable state, emits intents; no network, JNI or I/O |
+| ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
+| Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `UpdateRepository`, `ApkInstaller`, sealed states |
+| Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack/Oboe, HTTP, PackageInstaller |
+| Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 
-## 4. Contratos iniciais
+## 4. Initial contracts
 
-Os contratos do `CLAUDE.md` §6.2 são o ponto de partida. Ajustes concretos ficam para o Sprint 1/2,
-depois de confirmados contra a API real do chiaki-lib (ver `docs/audit/chiaki-ng.md`) e do updater
-(ver `docs/audit/updater.md`).
+The contracts in `CLAUDE.md` §6.2 are the starting point. Concrete adjustments are left for Sprint 1/2,
+after being confirmed against the real chiaki-lib API (see `docs/audit/chiaki-ng.md`) and the updater
+(see `docs/audit/updater.md`).
 
 ```kotlin
 interface RemotePlayRepository {
@@ -72,35 +72,35 @@ interface ApkInstaller {
 }
 ```
 
-## 5. Estado, threads e ciclo de vida
+## 5. State, threads and lifecycle
 
-- Sessão Remote Play e update modelados como `sealed interface` de estados explícitos; erros como tipos, não strings.
-- Threads do chiaki (sessão, takion, áudio, vídeo) chamam o JNI; o JNI só converte e publica para um
-  `Channel`/`MutableStateFlow` — nenhum trabalho pesado nem chamadas à UI dentro do callback.
-- O `Surface` do vídeo pertence à Activity: é entregue ao decoder quando criado e retirado em `surfaceDestroyed`
-  antes de a Activity morrer; a sessão é parada no `onStop` (TV: sair para o launcher termina a sessão).
-- Singletons (repositórios) só guardam `applicationContext`.
-- Nada de I/O na main thread; `Dispatchers.IO` para rede/disco; o decoder tem a sua própria thread.
+- Remote Play session and update modelled as `sealed interface` explicit states; errors as types, not strings.
+- chiaki threads (session, takion, audio, video) call the JNI; the JNI only converts and publishes to a
+  `Channel`/`MutableStateFlow` — no heavy work and no UI calls inside the callback.
+- The video `Surface` belongs to the Activity: it is handed to the decoder when created and withdrawn in `surfaceDestroyed`
+  before the Activity dies; the session is stopped in `onStop` (TV: leaving to the launcher ends the session).
+- Singletons (repositories) only hold `applicationContext`.
+- No I/O on the main thread; `Dispatchers.IO` for network/disk; the decoder has its own thread.
 
-## 6. Dados sensíveis
+## 6. Sensitive data
 
-Credenciais de registo (chaves de registo, account ID PSN) são segredos: armazenamento cifrado com chave
-no Android Keystore, `allowBackup=false`, nunca em logs. Detalhe e alternativas em `docs/security-review.md`.
+Registration credentials (registration keys, PSN account ID) are secrets: encrypted storage with a key
+in the Android Keystore, `allowBackup=false`, never in logs. Details and alternatives in `docs/security-review.md`.
 
-## 7. Decisões de arquitetura (todas **propostas**, ver `docs/decisions/`)
+## 7. Architecture decisions (all **proposed**, see `docs/decisions/`)
 
-| ADR | Tema | Proposta |
+| ADR | Topic | Proposal |
 |---|---|---|
-| ADR-0001 | Integração Remote Play | Opção B: chiaki-lib intocado + CMake próprio + JNI novo; port dos módulos STL do OrbisLink |
-| ADR-0002 | Licença | AGPL-3.0-or-later; código-fonte público antes do primeiro APK |
-| ADR-0003 | Updater e releases | canais `stable`/`beta` (`-dev.N`), repo público próprio, fail-closed, verificação de package, certificado e `versionCode`, `PackageInstaller.Session` |
-| ADR-0004 | Plataforma | `applicationId` a decidir, minSdk 28, `armeabi-v7a`+`arm64-v8a`, deps nativas fixadas com hash, H.264 por omissão, DualSense como DS4 no MVP |
+| ADR-0001 | Remote Play integration | Option B: untouched chiaki-lib + own CMake + new JNI; port of the OrbisLink STL modules |
+| ADR-0002 | License | AGPL-3.0-or-later; public source code before the first APK |
+| ADR-0003 | Updater and releases | `stable`/`beta` channels (`-dev.N`), own public repo, fail-closed, package, certificate and `versionCode` verification, `PackageInstaller.Session` |
+| ADR-0004 | Platform | `applicationId` to be decided, minSdk 28, `armeabi-v7a`+`arm64-v8a`, native deps pinned with hash, H.264 by default, DualSense as DS4 in the MVP |
 
-## 8. Regras obrigatórias vindas da auditoria
+## 8. Mandatory rules from the audit
 
-- **Display sink sempre definido** antes de `chiaki_session_start`. Sem isto há crash quando a PS5 mostra conteúdo protegido (`ctrl.c:995/1005/1467`).
-- **Nunca registar chaves:**
-  - o log nativo passa por um filtro que descarta hexdumps de registo e sessão (port de `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112`);
-  - em release não há nível VERBOSE.
-- **Credenciais** cifradas com uma chave do Keystore, `allowBackup=false`, sem exportação.
-- **Updater fail-closed** e nunca ativo durante uma sessão Remote Play.
+- **Display sink always set** before `chiaki_session_start`. Without it there is a crash when the PS5 shows protected content (`ctrl.c:995/1005/1467`).
+- **Never log keys:**
+  - the native log goes through a filter that discards registration and session hexdumps (port of `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112`);
+  - there is no VERBOSE level in release.
+- **Credentials** encrypted with a Keystore key, `allowBackup=false`, no export.
+- **Updater fail-closed** and never active during a Remote Play session.

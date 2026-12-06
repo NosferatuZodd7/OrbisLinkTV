@@ -1,425 +1,425 @@
-# Revisão de segurança inicial — OrbisLink TV (Sprint 0)
+# Initial security review — OrbisLink TV (Sprint 0)
 
-> Estado: **concluída para o Sprint 0**, com limitações (secção 9). Só leitura de código; sem rede, sem builds, sem testes dinâmicos.
-> Agente E (Security / Licensing). Data: 2026-12-06.
-> O OrbisLink TV ainda não tem código. Os findings descrevem riscos **herdados** se o código de referência for portado tal como está, e **requisitos** para o primeiro release.
-> Esta revisão **não** garante a ausência de vulnerabilidades. Reduz riscos conhecidos; não os elimina.
+> Status: **complete for Sprint 0**, with limitations (section 9). Code reading only; no network, no builds, no dynamic testing.
+> Agent E (Security / Licensing). Date: 2026-12-06.
+> OrbisLink TV does not have code yet. The findings describe **inherited** risks if the reference code is ported as is, and **requirements** for the first release.
+> This review does **not** guarantee the absence of vulnerabilities. It reduces known risks; it does not eliminate them.
 
-Referências lidas:
+References read:
 - `chiaki-ng/` = `/home/user/OrbisLink/third-party/chiaki-ng/` (commit `a9a2805`).
 - `OrbisLink/` = `/home/user/OrbisLink/` (commit `919685e`).
-- Kotlin do chiaki-ng: `chiaki-ng/android/app/src/main/java/com/metallic/chiaki/` (abreviado `…/chiaki/`).
+- chiaki-ng Kotlin: `chiaki-ng/android/app/src/main/java/com/metallic/chiaki/` (abbreviated `…/chiaki/`).
 
 ---
 
-## 1. Escala de severidade
+## 1. Severity scale
 
-| Severidade | Significado neste projeto |
+| Severity | Meaning in this project |
 |---|---|
-| **Blocker** | Impede o primeiro release: o código não pode ser distribuído, ou existe comprometimento remoto sem interação do utilizador |
-| **Critical** | Fuga de credenciais ou execução de código não autorizado num fluxo normal de utilização |
-| **Major** | Fuga ou comprometimento que exige uma condição adicional (acesso ao dispositivo, à conta Google, ao CI ou à cadeia de build) |
-| **Minor** | Defesa em profundidade, higiene, ou risco que só se materializa se uma funcionalidade opcional for ativada |
-| **Nit** | Melhoria pequena, ou um bom padrão a preservar |
+| **Blocker** | Prevents the first release: the code cannot be distributed, or there is a remote compromise without user interaction |
+| **Critical** | Credential leak or unauthorised code execution in a normal usage flow |
+| **Major** | Leak or compromise that requires an additional condition (access to the device, the Google account, the CI or the build chain) |
+| **Minor** | Defence in depth, hygiene, or a risk that only materialises if an optional feature is enabled |
+| **Nit** | Small improvement, or a good pattern to preserve |
 
-Não há findings **Blocker** de segurança: não existe código. O bloqueador de *licenciamento* (repositório privado / fonte correspondente) está em `docs/licenses.md` §1.5 e §4.1.
+There are no security **Blocker** findings: there is no code. The *licensing* blocker (private repository / corresponding source) is in `docs/licenses.md` §1.5 and §4.1.
 
-## 2. Ativos e modelo de ameaça (resumo)
+## 2. Assets and threat model (summary)
 
-**Ativos:**
+**Assets:**
 
-| Ativo | O que é | Onde aparece no código de referência |
+| Asset | What it is | Where it appears in the reference code |
 |---|---|---|
-| `rp_regist_key` | 16 bytes, autentica o dispositivo na consola | `chiaki-ng/lib/include/chiaki/regist.h:58`; `CHIAKI_SESSION_AUTH_SIZE 0x10` em `chiaki-ng/lib/include/chiaki/session.h:73` |
-| `rp_key` | 16 bytes; é passado como `morning` à sessão | `chiaki-ng/lib/include/chiaki/regist.h:60`; `…/chiaki/main/MainActivity.kt:183` passa `rpRegistKey`/`rpKey` a `ConnectInfo(registKey, morning)` em `…/chiaki/lib/Chiaki.kt:67-73` |
-| `ap_key` | chave do AP da consola | `…/chiaki/common/RegisteredHost.kt:17`; vem de `chiaki-ng/lib/src/regist.c:856` |
-| PSN Account ID | 8 bytes em base64; identificador pessoal (PII) | — |
-| PIN | de registo (8 dígitos) e de login | — |
-| Chave de assinatura do APK | — | — |
-| Canal de updates | — | — |
+| `rp_regist_key` | 16 bytes, authenticates the device to the console | `chiaki-ng/lib/include/chiaki/regist.h:58`; `CHIAKI_SESSION_AUTH_SIZE 0x10` in `chiaki-ng/lib/include/chiaki/session.h:73` |
+| `rp_key` | 16 bytes; passed as `morning` to the session | `chiaki-ng/lib/include/chiaki/regist.h:60`; `…/chiaki/main/MainActivity.kt:183` passes `rpRegistKey`/`rpKey` to `ConnectInfo(registKey, morning)` in `…/chiaki/lib/Chiaki.kt:67-73` |
+| `ap_key` | the console's AP key | `…/chiaki/common/RegisteredHost.kt:17`; comes from `chiaki-ng/lib/src/regist.c:856` |
+| PSN Account ID | 8 bytes in base64; personal identifier (PII) | — |
+| PIN | registration (8 digits) and login | — |
+| APK signing key | — | — |
+| Update channel | — | — |
 
-**Atacantes considerados:**
-- A1: app maliciosa no mesmo dispositivo.
-- A2: pessoa com acesso físico, ADB ou cópia de segurança do dispositivo.
-- A3: atacante na LAN.
-- A4: atacante na rede entre a box e o GitHub.
-- A5: comprometimento da conta GitHub ou do CI.
-- A6: comprometimento de uma dependência ou da cadeia de download do build.
+**Attackers considered:**
+- A1: malicious app on the same device.
+- A2: person with physical access, ADB or a backup of the device.
+- A3: attacker on the LAN.
+- A4: attacker on the network between the box and GitHub.
+- A5: compromise of the GitHub account or the CI.
+- A6: compromise of a dependency or of the build's download chain.
 
-**Limitação de protocolo (informativo, não mitigável no cliente).** O `RP-Registkey` viaja **em claro** no pedido HTTP de sessão (`chiaki-ng/lib/src/session.c:887-895`). O *wakeup* envia `user-credential` derivado da chave de registo em UDP (`chiaki-ng/lib/src/discovery.c:83`; derivação em `…/chiaki/discovery/DiscoveryManager.kt:66-75`).
-- Um atacante A3 que observe o tráfego obtém o `rp_regist_key`.
-- Não confirmei se o `rp_key` alguma vez circula em claro.
-- O modelo de ameaça do OrbisLink TV **assume uma LAN de confiança**. Isto deve ser dito ao utilizador e nunca deve haver exposição à WAN por omissão.
+**Protocol limitation (informative, not mitigable on the client).** The `RP-Registkey` travels **in plain text** in the HTTP session request (`chiaki-ng/lib/src/session.c:887-895`). The *wakeup* sends a `user-credential` derived from the registration key over UDP (`chiaki-ng/lib/src/discovery.c:83`; derivation in `…/chiaki/discovery/DiscoveryManager.kt:66-75`).
+- An A3 attacker who observes the traffic obtains the `rp_regist_key`.
+- I did not confirm whether `rp_key` ever travels in plain text.
+- The OrbisLink TV threat model **assumes a trusted LAN**. This must be stated to the user and there must never be WAN exposure by default.
 
 ---
 
 ## 3. Findings
 
-### Resumo
+### Summary
 
-| ID | Severidade | Tema | Componente |
+| ID | Severity | Topic | Component |
 |---|---|---|---|
-| SEC-01 | **Critical** | Log de registo contém `RP-RegistKey`/`RP-Key` decifrados e é partilhável | chiaki-lib + chiaki-ng Android |
-| SEC-02 | **Major** | Credenciais Remote Play em claro (Room) com `allowBackup="true"` | chiaki-ng Android |
-| SEC-03 | **Major** | Exportação/importação de credenciais em JSON em claro, partilhada com qualquer app | chiaki-ng Android |
-| SEC-04 | **Major** | Logs de sessão verbose com `RP-Registkey`; todos os logs nativos vão para o logcat | chiaki-lib + chiaki-ng Android |
-| SEC-05 | **Major** | Cadeia de confiança do updater de referência é *fail-open*; o hash está no mesmo domínio de confiança | OrbisLink updater |
-| SEC-06 | **Major** | Gestão da chave de assinatura: debug assinado com a chave de release; CI com permissões largas; Beta publicado automaticamente | chiaki-ng Gradle + OrbisLink CI |
-| SEC-07 | **Major** | OpenSSL 1.1.1w (fim de vida) ligado estaticamente | chiaki-ng CMake |
-| SEC-08 | **Major** | json-c e miniupnpc descarregados no build sem hash | chiaki-ng CMake |
-| SEC-09 | Minor | Gradle sem `verification-metadata.xml`; wrapper sem checksum | chiaki-ng Gradle |
-| SEC-10 | Minor | libcurl num snapshot `8.11.0-DEV` (passa a Major se o PSN/holepunch for ativado) | chiaki-ng submódulo |
-| SEC-11 | Minor | PIN: o de login é persistido em claro no OrbisLink; o de registo segue em `Parcelable`/Intent | OrbisLink + chiaki-ng |
-| SEC-12 | Minor | Chaves passadas em extras de Intent entre Activities | chiaki-ng Android |
-| SEC-13 | Minor | Padrões do OrbisLink desktop a não portar: permissões por omissão no ficheiro de credenciais, instalador em `/tmp`, redirects sem restrição de protocolo | OrbisLink |
-| SEC-14 | Minor | Permissões a mais no manifesto do chiaki-ng para uso em TV | chiaki-ng Android |
-| SEC-15 | Nit | Sem `network_security_config` explícito | chiaki-ng Android |
-| SEC-16 | Nit | `Log.i` com hosts descobertos e com o objeto importado | chiaki-ng Android |
-| SEC-17 | Nit (positivo) | Componentes exportados mínimos; FileProvider não exportado; repositórios Gradle restritos; submódulos pinados por commit | chiaki-ng |
-| SEC-18 | Nit (positivo) | Filtro de hexdump e redação no OrbisLink: reutilizar | OrbisLink |
+| SEC-01 | **Critical** | Registration log contains decrypted `RP-RegistKey`/`RP-Key` and is shareable | chiaki-lib + chiaki-ng Android |
+| SEC-02 | **Major** | Remote Play credentials in plain text (Room) with `allowBackup="true"` | chiaki-ng Android |
+| SEC-03 | **Major** | Credential export/import in plain-text JSON, shared with any app | chiaki-ng Android |
+| SEC-04 | **Major** | Verbose session logs with `RP-Registkey`; all native logs go to logcat | chiaki-lib + chiaki-ng Android |
+| SEC-05 | **Major** | The reference updater's chain of trust is *fail-open*; the hash is in the same trust domain | OrbisLink updater |
+| SEC-06 | **Major** | Signing key management: debug signed with the release key; CI with broad permissions; Beta published automatically | chiaki-ng Gradle + OrbisLink CI |
+| SEC-07 | **Major** | OpenSSL 1.1.1w (end of life) statically linked | chiaki-ng CMake |
+| SEC-08 | **Major** | json-c and miniupnpc downloaded in the build without a hash | chiaki-ng CMake |
+| SEC-09 | Minor | Gradle without `verification-metadata.xml`; wrapper without checksum | chiaki-ng Gradle |
+| SEC-10 | Minor | libcurl on an `8.11.0-DEV` snapshot (becomes Major if PSN/holepunch is enabled) | chiaki-ng submodule |
+| SEC-11 | Minor | PIN: the login one is persisted in plain text in OrbisLink; the registration one travels in `Parcelable`/Intent | OrbisLink + chiaki-ng |
+| SEC-12 | Minor | Keys passed in Intent extras between Activities | chiaki-ng Android |
+| SEC-13 | Minor | OrbisLink desktop patterns not to port: default permissions on the credentials file, installer in `/tmp`, redirects without protocol restriction | OrbisLink |
+| SEC-14 | Minor | Too many permissions in chiaki-ng's manifest for TV use | chiaki-ng Android |
+| SEC-15 | Nit | No explicit `network_security_config` | chiaki-ng Android |
+| SEC-16 | Nit | `Log.i` with discovered hosts and with the imported object | chiaki-ng Android |
+| SEC-17 | Nit (positive) | Minimal exported components; FileProvider not exported; restricted Gradle repositories; submodules pinned by commit | chiaki-ng |
+| SEC-18 | Nit (positive) | Hexdump filter and redaction in OrbisLink: reuse | OrbisLink |
 
 ---
 
-### SEC-01 — Critical — Log de registo expõe as chaves e é partilhável
+### SEC-01 — Critical — Registration log exposes the keys and is shareable
 
-**Componente:** chiaki-lib (`regist.c`) + app Android do chiaki-ng (`regist/`).
+**Component:** chiaki-lib (`regist.c`) + chiaki-ng Android app (`regist/`).
 
-**Evidência:**
-- `chiaki-ng/lib/src/regist.c:806-809`: decifra o payload da resposta de registo e faz `chiaki_log_hexdump(..., CHIAKI_LOG_VERBOSE, payload, ...)`.
-- O payload contém os cabeçalhos `PS5-RegistKey`/`PS4-RegistKey`, `RP-Key` e `AP-Key`. Prova: são analisados logo a seguir, em `regist.c:856`, `:861` e `:880`.
-- `…/chiaki/regist/RegistExecuteViewModel.kt:34`: o log de registo é criado com `ChiakiLog.Level.ALL`, que inclui VERBOSE. O filtro de VERBOSE está comentado na mesma linha.
-- `…/chiaki/regist/RegistExecuteActivity.kt:85-91`: o botão "partilhar log" envia o texto completo com `ACTION_SEND` para qualquer app.
-- `chiaki-ng/android/app/src/main/cpp/log.c:106-116`: o callback JNI também escreve cada linha no **logcat** (`log_cb_android`, `log.c:39`).
+**Evidence:**
+- `chiaki-ng/lib/src/regist.c:806-809`: decrypts the registration response payload and does `chiaki_log_hexdump(..., CHIAKI_LOG_VERBOSE, payload, ...)`.
+- The payload contains the headers `PS5-RegistKey`/`PS4-RegistKey`, `RP-Key` and `AP-Key`. Proof: they are parsed right after, at `regist.c:856`, `:861` and `:880`.
+- `…/chiaki/regist/RegistExecuteViewModel.kt:34`: the registration log is created with `ChiakiLog.Level.ALL`, which includes VERBOSE. The VERBOSE filter is commented out on the same line.
+- `…/chiaki/regist/RegistExecuteActivity.kt:85-91`: the "share log" button sends the full text with `ACTION_SEND` to any app.
+- `chiaki-ng/android/app/src/main/cpp/log.c:106-116`: the JNI callback also writes each line to **logcat** (`log_cb_android`, `log.c:39`).
 
-**Cenário:**
-1. O registo falha ou o utilizador quer ajuda e partilha o log, por exemplo numa issue do GitHub ou num chat.
-2. O log leva `RP-RegistKey` e `RP-Key` em hexadecimal.
-3. Qualquer pessoa com acesso à LAN da consola consegue então autenticar-se como esse dispositivo: iniciar sessão Remote Play, ver o ecrã e controlar a consola.
-4. O mesmo conteúdo fica no logcat, acessível por ADB, `bugreport` ou ferramentas de suporte.
+**Scenario:**
+1. The registration fails or the user wants help and shares the log, for example in a GitHub issue or in a chat.
+2. The log carries `RP-RegistKey` and `RP-Key` in hexadecimal.
+3. Anyone with access to the console's LAN can then authenticate as that device: start a Remote Play session, see the screen and control the console.
+4. The same content stays in logcat, accessible through ADB, `bugreport` or support tools.
 
-**Recomendação (OrbisLink TV):**
-1. Nunca ativar VERBOSE ou DEBUG do chiaki-lib em builds de release, nem no registo.
-2. No callback de log JNI próprio, **descartar todas as linhas de hexdump** antes de qualquer destino (logcat, ficheiro, UI) e aplicar redação. Portar a lógica do OrbisLink (ver SEC-18): `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112` (`isHexdumpLine` + `forward`) e `OrbisLink/src/orbislink/common/log.cpp:156-195` (`redactSensitive`).
-3. A UI de registo mostra estados (a registar / PIN errado / sucesso), não o log bruto. Se houver "partilhar diagnóstico", só depois da redação.
-4. **Teste obrigatório:** passar uma resposta de registo sintética e uma linha `RP-Registkey: …` pelo filtro e verificar que nenhum byte das chaves sai.
+**Recommendation (OrbisLink TV):**
+1. Never enable chiaki-lib's VERBOSE or DEBUG in release builds, nor during registration.
+2. In our own JNI log callback, **discard all hexdump lines** before any destination (logcat, file, UI) and apply redaction. Port OrbisLink's logic (see SEC-18): `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112` (`isHexdumpLine` + `forward`) and `OrbisLink/src/orbislink/common/log.cpp:156-195` (`redactSensitive`).
+3. The registration UI shows states (registering / wrong PIN / success), not the raw log. If there is a "share diagnostics", only after redaction.
+4. **Mandatory test:** run a synthetic registration response and a `RP-Registkey: …` line through the filter and verify that no byte of the keys comes out.
 
-### SEC-02 — Major — Credenciais em claro em Room, com cópia de segurança ativa
+### SEC-02 — Major — Plain-text credentials in Room, with backup enabled
 
-**Componente:** app Android do chiaki-ng (`common/`, manifesto).
+**Component:** chiaki-ng Android app (`common/`, manifest).
 
-**Evidência:**
-- `…/chiaki/common/RegisteredHost.kt:11-24`: a tabela `registered_host` tem `rp_regist_key` (BLOB, l.21), `rp_key` (BLOB, l.23) e `ap_key` (l.17), sem cifra.
-- `…/chiaki/common/AppDatabase.kt:41-46`: `Room.databaseBuilder(..., "chiaki")` sem SQLCipher nem cifra de campos.
+**Evidence:**
+- `…/chiaki/common/RegisteredHost.kt:11-24`: the `registered_host` table has `rp_regist_key` (BLOB, l.21), `rp_key` (BLOB, l.23) and `ap_key` (l.17), unencrypted.
+- `…/chiaki/common/AppDatabase.kt:41-46`: `Room.databaseBuilder(..., "chiaki")` without SQLCipher or field encryption.
 - `chiaki-ng/android/app/src/main/AndroidManifest.xml:18`: `android:allowBackup="true"`.
-- Sem `dataExtractionRules` nem `fullBackupContent` na app (a pesquisa só encontrou estes atributos nos exemplos do Oboe).
-- O Account ID PSN **não** é persistido pelo chiaki-ng Android: só existe em `RegistInfo` (`…/chiaki/lib/Chiaki.kt:466-473`), e não o encontrei em `Preferences.kt` nem em `RegisteredHost`.
+- No `dataExtractionRules` or `fullBackupContent` in the app (the search only found these attributes in the Oboe examples).
+- The PSN Account ID is **not** persisted by chiaki-ng Android: it only exists in `RegistInfo` (`…/chiaki/lib/Chiaki.kt:466-473`), and I did not find it in `Preferences.kt` or `RegisteredHost`.
 
-**Cenário:**
-- A2: a cópia de segurança da app (Auto Backup na nuvem, onde existir, ou transferência entre dispositivos) leva a base de dados com as chaves em claro para fora da box.
-- O mesmo acontece com uma cópia do diretório de dados num dispositivo com root ou num build `debuggable`.
+**Scenario:**
+- A2: the app's backup (cloud Auto Backup, where it exists, or device-to-device transfer) takes the database with the plain-text keys off the box.
+- The same happens with a copy of the data directory on a rooted device or a `debuggable` build.
 
-**Recomendação (OrbisLink TV):**
-1. `android:allowBackup="false"`, `android:fullBackupContent="false"` (API ≤ 30) e `android:dataExtractionRules` a excluir **todos** os domínios de `cloud-backup` e `device-transfer` (API 31+).
-2. Guardar os segredos (`rp_regist_key`, `rp_key`, `ap_key`, Account ID, PIN de login se for lembrado) **cifrados com AES-256-GCM, com uma chave não exportável do Android Keystore**.
-   - Um blob por consola, ou um blob único, num ficheiro privado ou DataStore.
-   - Metadados não secretos (nome, MAC/host id, target) podem ficar em claro para a listagem.
-   - Alternativa: Tink (`AndroidKeysetManager` com chave mestra no Keystore, Apache-2.0).
-   - **Não** adotar `EncryptedSharedPreferences` (`androidx.security:security-crypto`): a Google marcou-a como *deprecated*. Confirmar o estado atual antes de qualquer uso.
-   - **Room em claro (padrão chiaki-ng): não recomendado.**
-3. Tratar a perda da chave do Keystore (reset, Keystore corrompido em boxes baratas, `AEADBadTagException` / `KeyPermanentlyInvalidatedException`): apagar o blob e pedir novo registo, sem crash.
-4. **Limite honesto:** o Keystore não protege contra root, nem contra código a correr com o UID da app. Protege contra cópias de ficheiros e cópias de segurança fora do dispositivo. As boxes sem TEE/StrongBox usam um Keystore por software.
+**Recommendation (OrbisLink TV):**
+1. `android:allowBackup="false"`, `android:fullBackupContent="false"` (API ≤ 30) and `android:dataExtractionRules` excluding **all** `cloud-backup` and `device-transfer` domains (API 31+).
+2. Store the secrets (`rp_regist_key`, `rp_key`, `ap_key`, Account ID, login PIN if remembered) **encrypted with AES-256-GCM, with a non-exportable Android Keystore key**.
+   - One blob per console, or a single blob, in a private file or DataStore.
+   - Non-secret metadata (name, MAC/host id, target) can stay in plain text for the listing.
+   - Alternative: Tink (`AndroidKeysetManager` with a master key in the Keystore, Apache-2.0).
+   - **Do not** adopt `EncryptedSharedPreferences` (`androidx.security:security-crypto`): Google marked it as *deprecated*. Confirm the current status before any use.
+   - **Plain-text Room (chiaki-ng pattern): not recommended.**
+3. Handle the loss of the Keystore key (reset, corrupted Keystore on cheap boxes, `AEADBadTagException` / `KeyPermanentlyInvalidatedException`): delete the blob and ask for a new registration, without crashing.
+4. **Honest limit:** the Keystore does not protect against root, nor against code running with the app's UID. It protects against file copies and off-device backups. Boxes without TEE/StrongBox use a software Keystore.
 
-### SEC-03 — Major — Exportação de definições com chaves em JSON em claro
+### SEC-03 — Major — Settings export with keys in plain-text JSON
 
-**Componente:** chiaki-ng Android, `common/SerializedSettings.kt`.
+**Component:** chiaki-ng Android, `common/SerializedSettings.kt`.
 
-**Evidência:**
-- `…/chiaki/common/SerializedSettings.kt:28-53`: `rp_regist_key`, `rp_key` e `ap_key` são serializados (em base64, l.90).
-- `:110-124`: exportação.
-- `:126-146`: o ficheiro é escrito em `cacheDir/export_settings/chiaki-settings.json` e partilhado com `ACTION_SEND` para qualquer app escolhida. **O ficheiro não é apagado depois.**
-- `chiaki-ng/android/app/src/main/res/xml/filepaths.xml:6-8` expõe essa pasta ao FileProvider.
-- `:148-227`: a importação aceita chaves de qualquer ficheiro, depois de confirmação.
+**Evidence:**
+- `…/chiaki/common/SerializedSettings.kt:28-53`: `rp_regist_key`, `rp_key` and `ap_key` are serialised (in base64, l.90).
+- `:110-124`: export.
+- `:126-146`: the file is written to `cacheDir/export_settings/chiaki-settings.json` and shared with `ACTION_SEND` to any chosen app. **The file is not deleted afterwards.**
+- `chiaki-ng/android/app/src/main/res/xml/filepaths.xml:6-8` exposes that folder to the FileProvider.
+- `:148-227`: the import accepts keys from any file, after confirmation.
 
-**Cenário:** o utilizador "faz backup" para o Google Drive ou para o e-mail. As chaves ficam em claro fora do dispositivo e numa conta de terceiros. A cópia em cache sobrevive no dispositivo.
+**Scenario:** the user "makes a backup" to Google Drive or to e-mail. The keys end up in plain text outside the device and in a third-party account. The cached copy survives on the device.
 
-**Recomendação (OrbisLink TV):**
-- **Não ter exportação de credenciais na v1.** Re-registar é barato (PIN de 8 dígitos).
-- Se vier a ser pedido: cifrar com uma frase-passe do utilizador (KDF lenta + AES-GCM), mostrar um aviso explícito, escrever em `cacheDir` e apagar logo após a partilha.
+**Recommendation (OrbisLink TV):**
+- **No credential export in v1.** Re-registering is cheap (8-digit PIN).
+- If it is ever requested: encrypt with a user passphrase (slow KDF + AES-GCM), show an explicit warning, write to `cacheDir` and delete right after sharing.
 
-### SEC-04 — Major — Logs de sessão com segredos; todos os logs nativos vão para o logcat
+### SEC-04 — Major — Session logs with secrets; all native logs go to logcat
 
-**Componente:** chiaki-lib + JNI/Kotlin do chiaki-ng.
+**Component:** chiaki-lib + chiaki-ng JNI/Kotlin.
 
-**Evidência:**
-- `chiaki-ng/lib/src/session.c:887-895`: o pedido de sessão inclui `RP-Registkey: %s`. Em `:954-955` é feito hexdump VERBOSE desse pedido.
-- `chiaki-ng/lib/src/ctrl.c:1313-1314`: hexdump VERBOSE do pedido *ctrl* (auth em base64).
-- `chiaki-ng/android/app/src/main/cpp/chiaki-jni.c:214`: VERBOSE ativo quando `logVerbose`, que por omissão é falso (`…/chiaki/common/Preferences.kt:92-95`).
-- Logs em ficheiro: `…/chiaki/session/StreamSession.kt:61`; ficheiros guardados em `filesDir/session_logs` (`…/chiaki/common/LogManager.kt:13,36`).
-- Os logs são partilháveis com `ACTION_SEND` (`…/chiaki/settings/SettingsLogsFragment.kt:69-79`).
-- `chiaki-ng/android/app/src/main/cpp/log.c:39`: **toda** a mensagem nativa vai para o logcat, independentemente do ficheiro.
+**Evidence:**
+- `chiaki-ng/lib/src/session.c:887-895`: the session request includes `RP-Registkey: %s`. At `:954-955` a VERBOSE hexdump of that request is made.
+- `chiaki-ng/lib/src/ctrl.c:1313-1314`: VERBOSE hexdump of the *ctrl* request (auth in base64).
+- `chiaki-ng/android/app/src/main/cpp/chiaki-jni.c:214`: VERBOSE active when `logVerbose`, which is false by default (`…/chiaki/common/Preferences.kt:92-95`).
+- File logs: `…/chiaki/session/StreamSession.kt:61`; files stored in `filesDir/session_logs` (`…/chiaki/common/LogManager.kt:13,36`).
+- The logs are shareable with `ACTION_SEND` (`…/chiaki/settings/SettingsLogsFragment.kt:69-79`).
+- `chiaki-ng/android/app/src/main/cpp/log.c:39`: **every** native message goes to logcat, regardless of the file.
 
-**Cenário:** um utilizador ativa "log verbose" para diagnosticar um problema e partilha o ficheiro. O `rp_regist_key` vai junto. Mesmo sem verbose, IP, host id e nicknames aparecem no logcat.
+**Scenario:** a user enables "verbose log" to diagnose a problem and shares the file. The `rp_regist_key` goes with it. Even without verbose, IP, host id and nicknames appear in logcat.
 
-**Recomendação:**
-- Pelo mesmo filtro de SEC-01: descartar hexdumps e aplicar redação em todos os destinos.
-- Nível por omissão INFO; VERBOSE só em builds `debug`.
-- Em release, o logcat só recebe WARNING/ERROR já redigidos.
-- Logs só em armazenamento privado, com rotação. Partilha só via FileProvider, do ficheiro já redigido.
-- Nunca registar Account ID, PIN, `rp_key`, `morning`, `ap_key`, tokens, URLs com credenciais nem o caminho do APK descarregado com dados pessoais.
+**Recommendation:**
+- Same filter as SEC-01: discard hexdumps and apply redaction on all destinations.
+- Default level INFO; VERBOSE only in `debug` builds.
+- In release, logcat only receives already-redacted WARNING/ERROR.
+- Logs only in private storage, with rotation. Sharing only via FileProvider, of the already-redacted file.
+- Never log Account ID, PIN, `rp_key`, `morning`, `ap_key`, tokens, URLs with credentials, or the path of the downloaded APK with personal data.
 
-### SEC-05 — Major — Updater de referência: verificação *fail-open* e hash no mesmo domínio de confiança
+### SEC-05 — Major — Reference updater: *fail-open* verification and hash in the same trust domain
 
-**Componente:** OrbisLink `update/` e `qt/app_controller.cpp`. Só a parte de segurança; a auditoria funcional está em `docs/audit/updater.md`.
+**Component:** OrbisLink `update/` and `qt/app_controller.cpp`. Only the security part; the functional audit is in `docs/audit/updater.md`.
 
-**Evidência:**
+**Evidence:**
 - `OrbisLink/src/orbislink/update/update_checker.h:25-32`: "Empty means "not published" — and then nothing is verified".
-- `OrbisLink/src/orbislink/qt/app_controller.cpp:3843-3857`: se o pedido do `.sha256` falhar (erro de rede ou código não-2xx), `expected` fica vazio **sem erro**.
-- `:3877-3886`: a comparação do hash só acontece se `expected` não estiver vazio.
-- `:3897-3902`: sem hash, **só regista um aviso** ("only HTTPS vouched for the file") e continua.
-- `:3912`: executa o instalador.
-- O `.sha256` é gerado no mesmo job e publicado na mesma release que o binário (`OrbisLink/.github/workflows/release.yml:609-615`). Protege contra corrupção, **não** contra quem consiga publicar na release.
-- Positivo: TLS verificado (`OrbisLink/src/orbislink/net/http_client.cpp:180-183`).
+- `OrbisLink/src/orbislink/qt/app_controller.cpp:3843-3857`: if the `.sha256` request fails (network error or non-2xx code), `expected` stays empty **without an error**.
+- `:3877-3886`: the hash comparison only happens if `expected` is not empty.
+- `:3897-3902`: without a hash, it **only logs a warning** ("only HTTPS vouched for the file") and continues.
+- `:3912`: runs the installer.
+- The `.sha256` is generated in the same job and published in the same release as the binary (`OrbisLink/.github/workflows/release.yml:609-615`). It protects against corruption, **not** against someone who can publish to the release.
+- Positive: TLS verified (`OrbisLink/src/orbislink/net/http_client.cpp:180-183`).
 
-**Cenário:**
-- A4 com capacidade de bloquear só o pedido `.sha256` desativa a verificação.
-- A5 (conta ou token do GitHub comprometido) publica um binário e o `.sha256` correspondente.
-- No Android, o sistema já recusa um update de mesmo `packageName` com outra assinatura. Mas um APK com **outro** `packageName` instala-se como app nova com o mesmo prompt.
+**Scenario:**
+- A4 with the ability to block only the `.sha256` request disables the verification.
+- A5 (compromised GitHub account or token) publishes a binary and the matching `.sha256`.
+- On Android, the system already refuses an update with the same `packageName` and a different signature. But an APK with a **different** `packageName` installs as a new app with the same prompt.
 
-**Recomendação para o OrbisLink TV:**
+**Recommendation for OrbisLink TV:**
 
-**Mínimo (gate do primeiro release):**
-1. Só HTTPS: `cleartextTrafficPermitted="false"`, sem `TrustManager`/`HostnameVerifier` próprios e só CAs do sistema (o default para `targetSdk` ≥ 24).
-2. SHA-256 do APK publicado na release e verificado **fail-closed**: sem hash, ou se o hash não for obtido, **não instala**.
-3. Antes do `PackageInstaller`, `PackageManager.getPackageArchiveInfo(apk, GET_SIGNING_CERTIFICATES)` e confirmar que:
-   - (a) `packageName` é igual ao `context.packageName`;
-   - (b) o SHA-256 do certificado de assinatura pertence ao conjunto **fixado no código da app**;
-   - (c) o `longVersionCode` é maior que o instalado (sem downgrade);
-   - (d) o canal é coerente: o Beta não chega a quem está no Stable.
-4. O APK é descarregado para armazenamento **privado** (`noBackupFilesDir`/`cacheDir`), nunca para armazenamento externo, e é verificado **e** instalado a partir do mesmo ficheiro, numa sessão `PackageInstaller` escrita a partir dele. Assim não há janela entre verificar e instalar em que o ficheiro possa ser trocado.
-5. Confirmação do utilizador sempre (o Android exige-a para apps não privilegiadas). A permissão `REQUEST_INSTALL_PACKAGES` é pedida só quando é precisa.
-6. Erros como tipos explícitos (hash diferente, assinatura diferente, downgrade), mostrados ao utilizador e não só no log.
+**Minimum (gate for the first release):**
+1. HTTPS only: `cleartextTrafficPermitted="false"`, no custom `TrustManager`/`HostnameVerifier` and only system CAs (the default for `targetSdk` ≥ 24).
+2. SHA-256 of the APK published in the release and verified **fail-closed**: without a hash, or if the hash is not obtained, **do not install**.
+3. Before the `PackageInstaller`, `PackageManager.getPackageArchiveInfo(apk, GET_SIGNING_CERTIFICATES)` and confirm that:
+   - (a) `packageName` is equal to `context.packageName`;
+   - (b) the SHA-256 of the signing certificate belongs to the set **pinned in the app's code**;
+   - (c) `longVersionCode` is greater than the installed one (no downgrade);
+   - (d) the channel is coherent: Beta does not reach those on Stable.
+4. The APK is downloaded to **private** storage (`noBackupFilesDir`/`cacheDir`), never to external storage, and is verified **and** installed from the same file, in a `PackageInstaller` session written from it. This way there is no window between verifying and installing in which the file could be swapped.
+5. User confirmation always (Android requires it for non-privileged apps). The `REQUEST_INSTALL_PACKAGES` permission is requested only when it is needed.
+6. Errors as explicit types (different hash, different signature, downgrade), shown to the user and not only in the log.
 
-**Forte (recomendado antes de abrir o canal Stable a terceiros):**
-7. **Manifesto de release assinado** (por exemplo Ed25519/minisign) com `versionCode`, canal, SHA-256, tamanho, `minSdk` e data de expiração. A chave privada fica **fora do GitHub** e a chave pública vai fixada na app. Protege contra A5 mesmo sem acesso à chave do APK, incluindo *rollback* para versões antigas assinadas e o canal Beta servido no Stable.
-8. Proteção contra congelamento: rejeitar manifestos expirados ou mais antigos do que o último visto.
-9. Assinatura do APK **fora do GitHub** (máquina offline / HSM), ou pelo menos num GitHub Environment protegido (ver SEC-06). Assim o comprometimento do repo, por si só, não chega para produzir um APK aceite.
-10. Opcional: atestação de proveniência do build (SLSA / artifact attestations).
+**Strong (recommended before opening the Stable channel to third parties):**
+7. **Signed release manifest** (for example Ed25519/minisign) with `versionCode`, channel, SHA-256, size, `minSdk` and expiry date. The private key stays **outside GitHub** and the public key is pinned in the app. It protects against A5 even without access to the APK key, including *rollback* to old signed versions and the Beta channel being served on Stable.
+8. Freeze protection: reject expired manifests or ones older than the last one seen.
+9. APK signing **outside GitHub** (offline machine / HSM), or at least in a protected GitHub Environment (see SEC-06). This way compromising the repo alone is not enough to produce an accepted APK.
+10. Optional: build provenance attestation (SLSA / artifact attestations).
 
-### SEC-06 — Major — Chave de assinatura e CI
+### SEC-06 — Major — Signing key and CI
 
-**Componente:** chiaki-ng Gradle; OrbisLink `release.yml` como padrão de CI.
+**Component:** chiaki-ng Gradle; OrbisLink `release.yml` as a CI pattern.
 
-**Evidência:**
-- `chiaki-ng/android/app/build.gradle:88-104`: keystore e palavras-passe lidas de `local.properties`. Não é um problema em si, desde que não seja commitado.
-- `:97`: `buildTypes.debug.signingConfig = signingConfigs.release`. **Os builds debug (`debuggable`) são assinados com a chave de release.**
-- `OrbisLink/.github/workflows/release.yml:49-50`: `permissions: contents: write` ao nível do workflow, herdado por todos os jobs. Esses jobs incluem actions de terceiros fixadas por tag (por exemplo `jurplel/install-qt-action@v4`, `softprops/action-gh-release@v2` em `:620`) e um download sem hash (`:178`, FFmpeg "latest").
-- `release.yml:8-15,24`: cada push à branch `beta` publica automaticamente uma prerelease que chega ao canal Testing.
+**Evidence:**
+- `chiaki-ng/android/app/build.gradle:88-104`: keystore and passwords read from `local.properties`. Not a problem in itself, as long as it is not committed.
+- `:97`: `buildTypes.debug.signingConfig = signingConfigs.release`. **Debug builds (`debuggable`) are signed with the release key.**
+- `OrbisLink/.github/workflows/release.yml:49-50`: `permissions: contents: write` at workflow level, inherited by all jobs. Those jobs include third-party actions pinned by tag (for example `jurplel/install-qt-action@v4`, `softprops/action-gh-release@v2` at `:620`) and a download without a hash (`:178`, FFmpeg "latest").
+- `release.yml:8-15,24`: each push to the `beta` branch automatically publishes a prerelease that reaches the Testing channel.
 
-**Cenário:**
-- Um APK debug assinado com a chave de release, se sair do CI (artefacto, teste partilhado), instala-se **por cima** da app de release, porque a assinatura é a mesma. Com `debuggable`, `run-as` dá acesso aos dados e às credenciais.
-- No OrbisLink TV, Beta e Stable no mesmo `applicationId` obrigam a usar a mesma chave. Um push à `beta`, ou um comprometimento de uma action de terceiros num job com segredos, produz um APK assinado e aceite por todos os utilizadores Beta.
+**Scenario:**
+- A debug APK signed with the release key, if it leaves the CI (artifact, shared test), installs **over** the release app, because the signature is the same. With `debuggable`, `run-as` gives access to the data and the credentials.
+- In OrbisLink TV, Beta and Stable on the same `applicationId` force the use of the same key. A push to `beta`, or a compromise of a third-party action in a job with secrets, produces an APK that is signed and accepted by all Beta users.
 
-**Recomendação:**
-1. Keystore **nunca** no repositório. `.gitignore` com `*.jks`, `*.keystore`, `keystore.properties`, `local.properties` e `signing/`. Ativar secret scanning e push protection.
-2. Segredos (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) só num **GitHub Environment** `release` com *required reviewers* e *deployment branches* restritos a `main` e às tags `v*` (e `beta`, se a decisão D-S3 o permitir).
-3. Um job de assinatura **separado** do build, sem actions de terceiros desnecessárias:
-   - descodificar o keystore para `$RUNNER_TEMP` com `umask 077`;
-   - passar as palavras-passe por variável de ambiente, nunca em argumentos de linha de comando;
-   - `apksigner sign` (esquemas v2+v3);
-   - `apksigner verify --print-certs` e comparar com o SHA-256 esperado (o build falha se for diferente);
-   - apagar o keystore num passo `if: always()`.
-4. Permissões mínimas: `permissions: contents: read` no topo e `contents: write` só no job que publica. Nunca `pull_request_target` com checkout do código do PR. As actions de terceiros ficam fixadas por **SHA de commit**, com Dependabot para as atualizar.
-5. Builds debug usam a chave de debug, sempre. `debuggable` nunca é assinado com a chave de release.
-6. Cópia de segurança offline do keystore em dois locais. Perder a chave obriga cada utilizador a desinstalar, e com isso perde as credenciais.
-7. Planear a rotação com *signing certificate lineage* (APK Signature Scheme v3).
+**Recommendation:**
+1. Keystore **never** in the repository. `.gitignore` with `*.jks`, `*.keystore`, `keystore.properties`, `local.properties` and `signing/`. Enable secret scanning and push protection.
+2. Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) only in a `release` **GitHub Environment** with *required reviewers* and *deployment branches* restricted to `main` and the `v*` tags (and `beta`, if decision D-S3 allows it).
+3. A signing job **separate** from the build, without unnecessary third-party actions:
+   - decode the keystore into `$RUNNER_TEMP` with `umask 077`;
+   - pass the passwords by environment variable, never in command-line arguments;
+   - `apksigner sign` (schemes v2+v3);
+   - `apksigner verify --print-certs` and compare with the expected SHA-256 (the build fails if it differs);
+   - delete the keystore in an `if: always()` step.
+4. Minimal permissions: `permissions: contents: read` at the top and `contents: write` only in the job that publishes. Never `pull_request_target` with a checkout of the PR code. Third-party actions are pinned by **commit SHA**, with Dependabot to update them.
+5. Debug builds always use the debug key. `debuggable` is never signed with the release key.
+6. Offline backup of the keystore in two locations. Losing the key forces every user to uninstall, and thereby lose their credentials.
+7. Plan the rotation with *signing certificate lineage* (APK Signature Scheme v3).
 
-### SEC-07 — Major — OpenSSL 1.1.1w em fim de vida
+### SEC-07 — Major — OpenSSL 1.1.1w at end of life
 
-**Evidência:**
-- `chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`: `openssl-1.1.1w.tar.gz` com `URL_HASH SHA256` (bom), ativado em `chiaki-ng/android/app/build.gradle:43`, ligado estaticamente (`chiaki-ng/lib/CMakeLists.txt:200-201`).
-- O ramo 1.1.1 deixou de ter correções públicas em setembro de 2023 (facto público, não verificado nesta sessão).
-- O OpenSSL é usado na criptografia do protocolo, e eventualmente no TLS do curl (não verificado).
+**Evidence:**
+- `chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`: `openssl-1.1.1w.tar.gz` with `URL_HASH SHA256` (good), enabled in `chiaki-ng/android/app/build.gradle:43`, statically linked (`chiaki-ng/lib/CMakeLists.txt:200-201`).
+- The 1.1.1 branch stopped receiving public fixes in September 2023 (public fact, not verified in this session).
+- OpenSSL is used for the protocol's cryptography, and possibly for curl's TLS (not verified).
 
-**Cenário:** vulnerabilidades corrigidas só no 3.x, ou só no suporte pago do 1.1.1, ficam no APK para sempre.
+**Scenario:** vulnerabilities fixed only in 3.x, or only in 1.1.1's paid support, stay in the APK forever.
 
-**Recomendação:**
-- Migrar para **OpenSSL 3.x LTS**, com `URL_HASH` e um mirror próprio. O URL do tarball 1.1.1w em `openssl.org/source/` pode deixar de existir, o que é um risco de disponibilidade do build.
-- Isto também resolve o problema de licença (`docs/licenses.md` §3.3).
-- Alternativa a avaliar: o backend mbedTLS do chiaki-lib. O atual (`chiaki-ng/CMakeLists.txt:143-146`, v2.28.0) também está em fim de vida; não verificado.
+**Recommendation:**
+- Migrate to **OpenSSL 3.x LTS**, with `URL_HASH` and our own mirror. The URL of the 1.1.1w tarball at `openssl.org/source/` may cease to exist, which is a build availability risk.
+- This also solves the license problem (`docs/licenses.md` §3.3).
+- Alternative to evaluate: chiaki-lib's mbedTLS backend. The current one (`chiaki-ng/CMakeLists.txt:143-146`, v2.28.0) is also at end of life; not verified.
 
-### SEC-08 — Major — Dependências nativas descarregadas sem hash
+### SEC-08 — Major — Native dependencies downloaded without a hash
 
-**Evidência:**
-- `chiaki-ng/cmake/JsoncExternalProject.cmake:10-12` (json-c) e `chiaki-ng/cmake/MiniupnpcExternalProject.cmake:10-13` (miniupnpc): `FetchContent_Declare(URL …)` **sem `URL_HASH`**.
-- Ativados em `chiaki-ng/android/app/build.gradle:44-45`.
-- O OpenSSL tem hash (`OpenSSLExternalProject.cmake:37`). O mbedTLS está fixado por commit (`chiaki-ng/CMakeLists.txt:145`).
+**Evidence:**
+- `chiaki-ng/cmake/JsoncExternalProject.cmake:10-12` (json-c) and `chiaki-ng/cmake/MiniupnpcExternalProject.cmake:10-13` (miniupnpc): `FetchContent_Declare(URL …)` **without `URL_HASH`**.
+- Enabled in `chiaki-ng/android/app/build.gradle:44-45`.
+- OpenSSL has a hash (`OpenSSLExternalProject.cmake:37`). mbedTLS is pinned by commit (`chiaki-ng/CMakeLists.txt:145`).
 
-**Cenário:** A6. Um tarball de tag alterado (tag movida, comprometimento do repositório upstream ou do CDN) entra no APK assinado sem deteção.
+**Scenario:** A6. A changed tag tarball (moved tag, compromise of the upstream repository or the CDN) enters the signed APK undetected.
 
-**Recomendação:**
-- Acrescentar `URL_HASH SHA256=…` a cada `FetchContent`/`ExternalProject`, ou trazer as fontes como submódulos pinados ou como *vendor* no repositório.
-- Guardar os tarballs no arquivo de fonte da release (também é uma obrigação AGPL, `docs/licenses.md` §4.1).
-- No OrbisLink TV isto obriga a um patch ao submódulo, ou a uma *toolchain* CMake própria que defina as dependências (decisão D3 / ADR-0001).
+**Recommendation:**
+- Add `URL_HASH SHA256=…` to each `FetchContent`/`ExternalProject`, or bring the sources in as pinned submodules or as *vendor* in the repository.
+- Store the tarballs in the release's source archive (it is also an AGPL obligation, `docs/licenses.md` §4.1).
+- In OrbisLink TV this forces a patch to the submodule, or our own CMake *toolchain* that defines the dependencies (decision D3 / ADR-0001).
 
-### SEC-09 — Minor — Gradle sem verificação de dependências
+### SEC-09 — Minor — Gradle without dependency verification
 
-**Evidência:**
-- Não existe `gradle/verification-metadata.xml` (pesquisa no chiaki-ng sem resultados).
-- `chiaki-ng/android/gradle/wrapper/gradle-wrapper.properties:5`: `distributionUrl` sem `distributionSha256Sum`.
-- Positivo: `chiaki-ng/android/settings.gradle:9-15` com `FAIL_ON_PROJECT_REPOS` e só `google()` e `mavenCentral()`.
+**Evidence:**
+- `gradle/verification-metadata.xml` does not exist (search in chiaki-ng with no results).
+- `chiaki-ng/android/gradle/wrapper/gradle-wrapper.properties:5`: `distributionUrl` without `distributionSha256Sum`.
+- Positive: `chiaki-ng/android/settings.gradle:9-15` with `FAIL_ON_PROJECT_REPOS` and only `google()` and `mavenCentral()`.
 
-**Recomendação (OrbisLink TV):**
-- `./gradlew --write-verification-metadata sha256` (com assinaturas PGP onde as houver) e o ficheiro commitado.
-- `distributionSha256Sum` no wrapper e validação do `gradle-wrapper.jar` no CI.
-- Repositórios restritos como no chiaki-ng. Sem JitPack nem repositórios ad hoc.
+**Recommendation (OrbisLink TV):**
+- `./gradlew --write-verification-metadata sha256` (with PGP signatures where available) and the file committed.
+- `distributionSha256Sum` in the wrapper and `gradle-wrapper.jar` validation in the CI.
+- Restricted repositories as in chiaki-ng. No JitPack or ad hoc repositories.
 
-### SEC-10 — Minor (Major se PSN/holepunch for ativado) — libcurl em snapshot de desenvolvimento
+### SEC-10 — Minor (Major if PSN/holepunch is enabled) — libcurl on a development snapshot
 
-**Evidência:**
+**Evidence:**
 - `chiaki-ng/third-party/curl/include/curl/curlver.h:35`: `"8.11.0-DEV"`, commit `b1ef0e1` (2024-11-06).
-- Ligado sempre (`chiaki-ng/lib/CMakeLists.txt:188`). Usado em `lib/src/remote/holepunch.c` e `lib/src/aia*.c`; `chiaki_aia_init` corre em `chiaki-ng/lib/src/common.c:108`.
-- O miniupnpc (UPnP, abertura de portas no router) só é usado em `lib/src/remote/holepunch.c`.
+- Always linked (`chiaki-ng/lib/CMakeLists.txt:188`). Used in `lib/src/remote/holepunch.c` and `lib/src/aia*.c`; `chiaki_aia_init` runs in `chiaki-ng/lib/src/common.c:108`.
+- miniupnpc (UPnP, opening ports on the router) is only used in `lib/src/remote/holepunch.c`.
 
-**Cenário:** com Remote Play só na LAN, o código curl/UPnP fica no binário mas não é exercitado. Se o holepunch for ativado, um snapshot sem as correções de segurança posteriores fica exposto à Internet, e o UPnP abre portas no router.
+**Scenario:** with LAN-only Remote Play, the curl/UPnP code stays in the binary but is not exercised. If holepunch is enabled, a snapshot without the later security fixes is exposed to the Internet, and UPnP opens ports on the router.
 
-**Recomendação:**
-- PSN/holepunch fora da v1 (decisão D-S5).
-- Se entrar: curl de uma release estável e atualizada, UPnP desligado por omissão, e a revisão de segurança refeita.
+**Recommendation:**
+- PSN/holepunch out of v1 (decision D-S5).
+- If it comes in: curl from a stable, up-to-date release, UPnP off by default, and the security review redone.
 
 ### SEC-11 — Minor — PIN
 
-**Evidência:**
-- PIN de registo (8 dígitos) em `RegistInfo` `Parcelable` (`…/chiaki/lib/Chiaki.kt:466-473`), passado por Intent (`…/chiaki/regist/RegistActivity.kt:132-135`). Não é persistido nem registado no log.
-- OrbisLink: o PIN de login é guardado **em claro** em `settings.json` (`OrbisLink/src/orbislink/settings/settings_store.cpp:85,131`; campo descrito em `OrbisLink/src/orbislink/settings/settings_store.h:97-109`).
-- Positivo: o OrbisLink só regista o *comprimento* do PIN (`OrbisLink/src/orbislink/stream/registration.cpp:206-207`).
+**Evidence:**
+- Registration PIN (8 digits) in `RegistInfo` `Parcelable` (`…/chiaki/lib/Chiaki.kt:466-473`), passed by Intent (`…/chiaki/regist/RegistActivity.kt:132-135`). It is not persisted nor logged.
+- OrbisLink: the login PIN is stored **in plain text** in `settings.json` (`OrbisLink/src/orbislink/settings/settings_store.cpp:85,131`; field described in `OrbisLink/src/orbislink/settings/settings_store.h:97-109`).
+- Positive: OrbisLink only logs the PIN's *length* (`OrbisLink/src/orbislink/stream/registration.cpp:206-207`).
 
-**Recomendação (OrbisLink TV):**
-- O PIN de registo existe só em memória durante o registo. Não vai para Intent, `SavedStateHandle`/`Bundle` nem disco, e é limpo do campo e do estado depois da tentativa.
-- O PIN de login por omissão **não é lembrado**. Se o utilizador pedir, é guardado com os segredos de SEC-02.
-- Nunca é registado no log; no máximo o comprimento, como no OrbisLink.
+**Recommendation (OrbisLink TV):**
+- The registration PIN exists only in memory during registration. It does not go into an Intent, `SavedStateHandle`/`Bundle` or disk, and is cleared from the field and the state after the attempt.
+- The login PIN is **not remembered** by default. If the user asks, it is stored with the secrets from SEC-02.
+- Never logged; at most the length, as in OrbisLink.
 
-### SEC-12 — Minor — Chaves em extras de Intent
+### SEC-12 — Minor — Keys in Intent extras
 
-**Evidência:** `…/chiaki/main/MainActivity.kt:183-185`. `ConnectInfo` com `rpRegistKey`/`rpKey` é passado como extra a `StreamActivity`, que não é exportada (`AndroidManifest.xml:49-52`).
+**Evidence:** `…/chiaki/main/MainActivity.kt:183-185`. `ConnectInfo` with `rpRegistKey`/`rpKey` is passed as an extra to `StreamActivity`, which is not exported (`AndroidManifest.xml:49-52`).
 
-**Cenário:** os extras passam pelo `system_server` e ficam no registo da tarefa para recriar a Activity. O risco é baixo, mas é uma cópia desnecessária dos segredos fora do processo.
+**Scenario:** the extras pass through `system_server` and stay in the task record to recreate the Activity. The risk is low, but it is an unnecessary copy of the secrets outside the process.
 
-**Recomendação:** com a arquitetura de Activity única (`docs/architecture.md`), as chaves ficam no repositório em memória. A navegação passa só o id da consola.
+**Recommendation:** with the single-Activity architecture (`docs/architecture.md`), the keys stay in the in-memory repository. Navigation passes only the console id.
 
-### SEC-13 — Minor — Padrões do OrbisLink desktop a não portar
+### SEC-13 — Minor — OrbisLink desktop patterns not to port
 
-**Evidência e recomendação:**
-- O ficheiro de credenciais `registered-consoles.json` em claro (`OrbisLink/src/orbislink/stream/credentials.cpp:167-193`) é escrito com `std::ofstream` e as permissões por omissão do `umask` (`OrbisLink/src/orbislink/common/util.cpp:286`), sem `0600`. Relevante para o desktop; no Android substituído por SEC-02.
-- O instalador é descarregado para `QDir::tempPath()` com o nome vindo da API (`OrbisLink/src/orbislink/qt/app_controller.cpp:3828`). No Android: diretório privado e nome gerado pela app.
-- O `CURLOPT_FOLLOWLOCATION` não restringe o protocolo do redirect (`OrbisLink/src/orbislink/net/http_client.cpp:178-179,264`; não há `CURLOPT_REDIR_PROTOCOLS_STR`). No Android, `cleartextTrafficPermitted="false"` bloqueia o redirect HTTPS→HTTP nas pilhas HTTP da plataforma (SEC-15).
+**Evidence and recommendation:**
+- The plain-text credentials file `registered-consoles.json` (`OrbisLink/src/orbislink/stream/credentials.cpp:167-193`) is written with `std::ofstream` and the default `umask` permissions (`OrbisLink/src/orbislink/common/util.cpp:286`), without `0600`. Relevant for the desktop; on Android replaced by SEC-02.
+- The installer is downloaded to `QDir::tempPath()` with the name coming from the API (`OrbisLink/src/orbislink/qt/app_controller.cpp:3828`). On Android: private directory and a name generated by the app.
+- `CURLOPT_FOLLOWLOCATION` does not restrict the redirect's protocol (`OrbisLink/src/orbislink/net/http_client.cpp:178-179,264`; there is no `CURLOPT_REDIR_PROTOCOLS_STR`). On Android, `cleartextTrafficPermitted="false"` blocks the HTTPS→HTTP redirect on the platform's HTTP stacks (SEC-15).
 
-### SEC-14 — Minor — Permissões
+### SEC-14 — Minor — Permissions
 
-**Evidência (manifesto do chiaki-ng, `chiaki-ng/android/app/src/main/AndroidManifest.xml:12-15`):** `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `HIGH_SAMPLING_RATE_SENSORS`. Não declara `RECORD_AUDIO`, `CHANGE_WIFI_MULTICAST_STATE`, `ACCESS_WIFI_STATE` nem `REQUEST_INSTALL_PACKAGES`.
+**Evidence (chiaki-ng manifest, `chiaki-ng/android/app/src/main/AndroidManifest.xml:12-15`):** `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `HIGH_SAMPLING_RATE_SENSORS`. It does not declare `RECORD_AUDIO`, `CHANGE_WIFI_MULTICAST_STATE`, `ACCESS_WIFI_STATE` or `REQUEST_INSTALL_PACKAGES`.
 
-**Recomendação:** ver a tabela da secção 4. `HIGH_SAMPLING_RATE_SENSORS` não tem justificação numa TV, porque se refere aos sensores do próprio dispositivo. Remover.
+**Recommendation:** see the table in section 4. `HIGH_SAMPLING_RATE_SENSORS` has no justification on a TV, because it refers to the device's own sensors. Remove.
 
 ### SEC-15 — Nit — `network_security_config`
 
-**Evidência:** não há `android:networkSecurityConfig` nem `usesCleartextTraffic` no manifesto (`AndroidManifest.xml:17-26`). Com `targetSdk 35` (`build.gradle:30`), o cleartext já está bloqueado por omissão nas pilhas HTTP da plataforma.
+**Evidence:** there is no `android:networkSecurityConfig` or `usesCleartextTraffic` in the manifest (`AndroidManifest.xml:17-26`). With `targetSdk 35` (`build.gradle:30`), cleartext is already blocked by default on the platform's HTTP stacks.
 
-**Recomendação:** declarar um config explícito com `cleartextTrafficPermitted="false"` e só CAs do sistema, para não regredir.
+**Recommendation:** declare an explicit config with `cleartextTrafficPermitted="false"` and only system CAs, so as not to regress.
 
-Nota: este config **não** afeta os sockets nativos do chiaki-lib (TCP/UDP para a consola), por isso não parte o Remote Play.
+Note: this config does **not** affect chiaki-lib's native sockets (TCP/UDP to the console), so it does not break Remote Play.
 
-### SEC-16 — Nit — Logs em Kotlin
+### SEC-16 — Nit — Logs in Kotlin
 
-**Evidência:**
+**Evidence:**
 - `…/chiaki/lib/Chiaki.kt:459`: `Log.i("Chiaki", "got hosts from native: $hostsList")` (IP, nickname, host id).
-- `…/chiaki/common/SerializedSettings.kt:190`: `Log.i(... "would import: $settings")`. As chaves não aparecem porque `SerializedRegisteredHost` não é `data class` (`:29`). Um port descuidado que a transforme em `data class` passaria a registar as chaves.
+- `…/chiaki/common/SerializedSettings.kt:190`: `Log.i(... "would import: $settings")`. The keys do not appear because `SerializedRegisteredHost` is not a `data class` (`:29`). A careless port that turns it into a `data class` would start logging the keys.
 
-**Recomendação:** sem `Log.i`/`Log.d` com objetos de domínio em release. Os `toString()` das classes com segredos devem ser explicitamente redigidos.
+**Recommendation:** no `Log.i`/`Log.d` with domain objects in release. The `toString()` of classes with secrets must be explicitly redacted.
 
-### SEC-17 — Nit (positivo) — Superfície exportada e cadeia de build
+### SEC-17 — Nit (positive) — Exported surface and build chain
 
-**Evidência:**
-- Só a `MainActivity` é exportada (launcher, `AndroidManifest.xml:39-47`). As restantes Activities não têm `intent-filter` (`:49-71`).
-- O FileProvider tem `exported="false"` (`:28-37`).
-- Repositórios Gradle restritos (`chiaki-ng/android/settings.gradle:9-15`).
-- O submódulo chiaki-ng está fixado por commit (`a9a2805`), e os submódulos aninhados também (`git submodule status`).
+**Evidence:**
+- Only `MainActivity` is exported (launcher, `AndroidManifest.xml:39-47`). The remaining Activities have no `intent-filter` (`:49-71`).
+- The FileProvider has `exported="false"` (`:28-37`).
+- Restricted Gradle repositories (`chiaki-ng/android/settings.gradle:9-15`).
+- The chiaki-ng submodule is pinned by commit (`a9a2805`), and the nested submodules too (`git submodule status`).
 
-**Recomendação:**
-- Manter: uma única Activity exportada (launcher + `LEANBACK_LAUNCHER`), sem deep links que iniciem registo, sessão ou instalação sem interação.
-- Para garantir a disponibilidade, considerar um fork ou mirror do chiaki-ng sob a organização do projeto. Rever o diff a cada atualização do submódulo.
+**Recommendation:**
+- Keep: a single exported Activity (launcher + `LEANBACK_LAUNCHER`), no deep links that start registration, a session or an installation without interaction.
+- To guarantee availability, consider a fork or mirror of chiaki-ng under the project's organization. Review the diff on each submodule update.
 
-### SEC-18 — Nit (positivo) — Reutilizar os controlos do OrbisLink
+### SEC-18 — Nit (positive) — Reuse OrbisLink's controls
 
-**Evidência:**
-- `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112`: descarta as linhas de hexdump do chiaki porque "the dumps are registration replies and session requests, with the RP-Key and the registration key in them".
-- `OrbisLink/src/orbislink/common/log.cpp:156-195`: redação por expressão regular (padrão em `:172`).
-- `OrbisLink/src/orbislink/stream/credentials.h:11-16`: as credenciais ficam separadas das definições e fora dos diagnósticos.
+**Evidence:**
+- `OrbisLink/src/orbislink/stream/chiaki_log_bridge.cpp:81-112`: discards chiaki's hexdump lines because "the dumps are registration replies and session requests, with the RP-Key and the registration key in them".
+- `OrbisLink/src/orbislink/common/log.cpp:156-195`: redaction by regular expression (pattern at `:172`).
+- `OrbisLink/src/orbislink/stream/credentials.h:11-16`: the credentials are kept separate from the settings and out of diagnostics.
 
-**Recomendação:** portar estes três padrões para o JNI/Kotlin do OrbisLink TV, com testes. Notas:
-- A redação por regex é uma rede de segurança, não o controlo principal. Se a expressão regular falhar, desliga-se e devolve o texto original (`log.cpp:162-164,175-182,190-193`).
-- No OrbisLink TV, o filtro de hexdump e a não ativação de VERBOSE são o controlo primário.
+**Recommendation:** port these three patterns to OrbisLink TV's JNI/Kotlin, with tests. Notes:
+- Regex redaction is a safety net, not the main control. If the regular expression fails, it is disabled and returns the original text (`log.cpp:162-164,175-182,190-193`).
+- In OrbisLink TV, the hexdump filter and not enabling VERBOSE are the primary control.
 
 ---
 
-## 4. Permissões mínimas recomendadas (OrbisLink TV)
+## 4. Recommended minimum permissions (OrbisLink TV)
 
-| Permissão | Tipo | Precisa? | Justificação / condição |
+| Permission | Type | Needed? | Justification / condition |
 |---|---|---|---|
-| `INTERNET` | normal | **Sim** | Sockets do chiaki-lib e updater |
-| `ACCESS_NETWORK_STATE` | normal | **Sim** | Detetar a rede / `ConnectivityManager`; o chiaki-ng já a tem (`AndroidManifest.xml:13`) |
-| `ACCESS_WIFI_STATE` | normal | Só se necessário | Só para ler informação Wi-Fi (por exemplo o endereço de broadcast da interface). A descoberta do chiaki-ng usa `255.255.255.255` (`…/chiaki/discovery/DiscoveryManager.kt:86`; `SO_BROADCAST` em `chiaki-ng/lib/src/discovery.c:214`) e não precisa dela |
-| `CHANGE_WIFI_MULTICAST_STATE` | normal | **Só se medido** | Só se, no hardware-alvo, as respostas de descoberta por broadcast forem filtradas sem `WifiManager.MulticastLock`. Ativar o lock só durante a descoberta. O chiaki-ng não a declara |
-| `REQUEST_INSTALL_PACKAGES` | appop ("instalar apps desconhecidas") | **Sim** (updater) | Pedir o consentimento só quando o utilizador escolhe atualizar. Algumas boxes Android TV escondem esta definição: prever instruções |
-| `RECORD_AUDIO` | runtime (perigosa) | **Só com microfone** | O chiaki-ng Android não a usa. Exige o encoder Opus (`docs/licenses.md` §2). Pedir no momento de uso, com explicação |
-| `VIBRATE` | normal | A confirmar | Só se o rumble do comando passar pela API `Vibrator`/`VibratorManager` do `InputDevice` |
-| `POST_NOTIFICATIONS` | runtime (API 33+) | Não, na v1 | Só se houver notificações de update |
-| `HIGH_SAMPLING_RATE_SENSORS`, localização, Bluetooth, armazenamento externo, `FOREGROUND_SERVICE` | — | **Não** | Sem justificação para Remote Play em TV. Ler o SSID exigiria localização: não o fazer |
+| `INTERNET` | normal | **Yes** | chiaki-lib sockets and updater |
+| `ACCESS_NETWORK_STATE` | normal | **Yes** | Detect the network / `ConnectivityManager`; chiaki-ng already has it (`AndroidManifest.xml:13`) |
+| `ACCESS_WIFI_STATE` | normal | Only if needed | Only to read Wi-Fi information (for example the interface's broadcast address). chiaki-ng's discovery uses `255.255.255.255` (`…/chiaki/discovery/DiscoveryManager.kt:86`; `SO_BROADCAST` in `chiaki-ng/lib/src/discovery.c:214`) and does not need it |
+| `CHANGE_WIFI_MULTICAST_STATE` | normal | **Only if measured** | Only if, on the target hardware, broadcast discovery responses are filtered without a `WifiManager.MulticastLock`. Enable the lock only during discovery. chiaki-ng does not declare it |
+| `REQUEST_INSTALL_PACKAGES` | appop ("install unknown apps") | **Yes** (updater) | Ask for consent only when the user chooses to update. Some Android TV boxes hide this setting: provide instructions |
+| `RECORD_AUDIO` | runtime (dangerous) | **Only with a microphone** | chiaki-ng Android does not use it. It requires the Opus encoder (`docs/licenses.md` §2). Ask at the moment of use, with an explanation |
+| `VIBRATE` | normal | To be confirmed | Only if the controller rumble goes through the `InputDevice`'s `Vibrator`/`VibratorManager` API |
+| `POST_NOTIFICATIONS` | runtime (API 33+) | No, in v1 | Only if there are update notifications |
+| `HIGH_SAMPLING_RATE_SENSORS`, location, Bluetooth, external storage, `FOREGROUND_SERVICE` | — | **No** | No justification for Remote Play on TV. Reading the SSID would require location: do not do it |
 
 ---
 
-## 5. Requisitos de segurança derivados (para o backlog)
+## 5. Derived security requirements (for the backlog)
 
-1. Segredos cifrados com uma chave do Keystore; `allowBackup=false` + `dataExtractionRules`; sem exportação (SEC-02, SEC-03).
-2. Callback de log JNI com descarte de hexdump + redação + nível INFO em release, com teste unitário (SEC-01, SEC-04, SEC-18).
-3. Updater: hash fail-closed, verificação de `packageName` + certificado fixado + `versionCode`, APK em armazenamento privado e `PackageInstaller` (SEC-05, mínimo).
-4. CI: Environment protegido, assinatura num job separado, permissões mínimas, actions fixadas por SHA, verificação do certificado no fim (SEC-06).
-5. OpenSSL 3.x; `URL_HASH` em todos os downloads de build; Gradle com `verification-metadata` (SEC-07 a SEC-09).
-6. Permissões conforme a secção 4; `network_security_config` explícito (SEC-14, SEC-15).
-7. Nota na UI e no README: o Remote Play assume uma rede local de confiança (secção 2).
+1. Secrets encrypted with a Keystore key; `allowBackup=false` + `dataExtractionRules`; no export (SEC-02, SEC-03).
+2. JNI log callback with hexdump discard + redaction + INFO level in release, with a unit test (SEC-01, SEC-04, SEC-18).
+3. Updater: fail-closed hash, `packageName` verification + pinned certificate + `versionCode`, APK in private storage and `PackageInstaller` (SEC-05, minimum).
+4. CI: protected Environment, signing in a separate job, minimal permissions, actions pinned by SHA, certificate verification at the end (SEC-06).
+5. OpenSSL 3.x; `URL_HASH` on all build downloads; Gradle with `verification-metadata` (SEC-07 to SEC-09).
+6. Permissions as in section 4; explicit `network_security_config` (SEC-14, SEC-15).
+7. Note in the UI and the README: Remote Play assumes a trusted local network (section 2).
 
-## 6. Decisões para o utilizador
+## 6. Decisions for the user
 
-| # | Decisão | Recomendação |
+| # | Decision | Recommendation |
 |---|---|---|
-| D-S1 | Armazenamento de credenciais: Keystore + AES-GCM (próprio) vs Tink vs Room em claro | **Keystore + AES-GCM** (ou Tink, se se aceitar a dependência) |
-| D-S2 | Updater: só o mínimo (hash + certificado fixado) vs também um manifesto assinado com chave offline | **Mínimo no primeiro release; forte antes de abrir o Stable a terceiros** |
-| D-S3 | Beta e Stable: mesmo `applicationId` e chave (Beta publicado com aprovação manual) vs `applicationId` `.beta` separado | **Mesmo id, com aprovação manual também no Beta**. A alternativa `.beta` isola as chaves, mas não permite passar de Beta para Stable sem reinstalar |
-| D-S4 | Onde assinar: GitHub Environment com revisores vs máquina offline | **Environment com revisores** no início; offline quando houver utilizadores externos |
-| D-S5 | PSN / holepunch / UPnP na v1 | **Fora** |
-| D-S6 | Exportar/importar credenciais | **Não na v1** |
+| D-S1 | Credential storage: Keystore + AES-GCM (own) vs Tink vs plain-text Room | **Keystore + AES-GCM** (or Tink, if the dependency is accepted) |
+| D-S2 | Updater: only the minimum (hash + pinned certificate) vs also a manifest signed with an offline key | **Minimum in the first release; strong before opening Stable to third parties** |
+| D-S3 | Beta and Stable: same `applicationId` and key (Beta published with manual approval) vs separate `.beta` `applicationId` | **Same id, with manual approval on Beta too**. The `.beta` alternative isolates the keys, but does not allow going from Beta to Stable without reinstalling |
+| D-S4 | Where to sign: GitHub Environment with reviewers vs offline machine | **Environment with reviewers** at the start; offline once there are external users |
+| D-S5 | PSN / holepunch / UPnP in v1 | **Out** |
+| D-S6 | Export/import credentials | **Not in v1** |
 
-## 7. Positivos a preservar
+## 7. Positives to preserve
 
-- TLS verificado no cliente HTTP do OrbisLink (`http_client.cpp:180-183`).
-- `.sha256` publicado no CI (`release.yml:609-615`).
-- Download do 7-Zip verificado por SHA-256 (`OrbisLink/scripts/fetch-7zip.sh:31-34`).
-- Filtro de hexdump e redação (SEC-18).
-- PIN registado só pelo comprimento (`registration.cpp:206-207`).
-- Superfície exportada mínima no chiaki-ng (SEC-17).
-- Submódulos pinados por commit.
+- Verified TLS in OrbisLink's HTTP client (`http_client.cpp:180-183`).
+- `.sha256` published in the CI (`release.yml:609-615`).
+- 7-Zip download verified by SHA-256 (`OrbisLink/scripts/fetch-7zip.sh:31-34`).
+- Hexdump filter and redaction (SEC-18).
+- PIN logged only by length (`registration.cpp:206-207`).
+- Minimal exported surface in chiaki-ng (SEC-17).
+- Submodules pinned by commit.
 
-## 8. Relação com outros documentos
+## 8. Relationship to other documents
 
-- `docs/licenses.md`: obrigações AGPL, OpenSSL e marcas.
-- `docs/audit/updater.md` (agente C): comportamento funcional do updater e canais.
-- `docs/audit/chiaki-ng.md` (agente B): integração do chiaki-lib e API JNI.
-- `docs/architecture.md` §6: dados sensíveis (coerente com SEC-02).
+- `docs/licenses.md`: AGPL, OpenSSL and trademark obligations.
+- `docs/audit/updater.md` (agent C): functional behaviour of the updater and channels.
+- `docs/audit/chiaki-ng.md` (agent B): chiaki-lib integration and JNI API.
+- `docs/architecture.md` §6: sensitive data (consistent with SEC-02).
 
-## 9. Limitações e não verificado
+## 9. Limitations and not verified
 
-- Sem análise dinâmica, fuzzing ou build. Os findings resultam de leitura de código.
-- Não auditei a criptografia do protocolo (`rpcrypt.c`, `takion.c`, `ecdh.c`) nem o parsing de pacotes da rede (`takion.c`, `streamconnection.c`, `discovery.c`). Esse parsing é superfície de ataque A3 a correr em C no processo da app. **Recomenda-se uma revisão dedicada e fuzzing antes da v1.**
-- Não verifiquei se o `rp_key`/`morning` circula em claro no protocolo.
-- Não verifiquei o backend TLS nem o *CA store* do curl no Android, nem a lógica AIA (`chiaki-ng/lib/src/aia.c`, `aia_openssl.c`). Só é relevante com holepunch.
-- Não verifiquei o estado atual de deprecação do `androidx.security:security-crypto` nem a disponibilidade de TEE/StrongBox na box-alvo (Xiaomi, modelo desconhecido; `docs/agent-progress.md`).
-- Não verifiquei se a Auto Backup para a nuvem está ativa na box-alvo. A recomendação `allowBackup=false` vale em qualquer caso.
-- Não analisei CVEs concretos das versões fixadas (OpenSSL 1.1.1w, curl 8.11.0-DEV, json-c 0.17, miniupnpc 2.2.8, Oboe 1.10.0): não havia acesso à rede.
+- No dynamic analysis, fuzzing or build. The findings result from code reading.
+- I did not audit the protocol's cryptography (`rpcrypt.c`, `takion.c`, `ecdh.c`) nor the network packet parsing (`takion.c`, `streamconnection.c`, `discovery.c`). That parsing is A3 attack surface running in C inside the app's process. **A dedicated review and fuzzing before v1 is recommended.**
+- I did not verify whether `rp_key`/`morning` travels in plain text in the protocol.
+- I did not verify curl's TLS backend or its *CA store* on Android, nor the AIA logic (`chiaki-ng/lib/src/aia.c`, `aia_openssl.c`). It is only relevant with holepunch.
+- I did not verify the current deprecation status of `androidx.security:security-crypto` nor the availability of TEE/StrongBox on the target box (Xiaomi, model unknown; `docs/agent-progress.md`).
+- I did not verify whether cloud Auto Backup is active on the target box. The `allowBackup=false` recommendation holds in any case.
+- I did not analyse concrete CVEs of the pinned versions (OpenSSL 1.1.1w, curl 8.11.0-DEV, json-c 0.17, miniupnpc 2.2.8, Oboe 1.10.0): there was no network access.
