@@ -138,12 +138,12 @@ Details in `docs/baseline.md`.
 | D3 | ✅ **Decided (2026-12-06):** option B (new app + untouched chiaki-lib + own JNI), ADR-0001 accepted | — | — |
 | D4 | ✅ **Decided (2026-12-06):** AGPL-3.0-or-later with the OpenSSL permission; `LICENSE` added; ADR-0002 accepted | — | — |
 | D5 | ✅ **Decided (2026-12-06):** `applicationId` = `io.github.nosferatuzodd7.orbislinktv` | — | — |
-| D6 | OpenSSL 1.1.1w (EOL) vs OpenSSL 3 / mbedTLS | MVP with 1.1.1w (already validated by chiaki-ng) + migration task before the public beta | Sprint 2 |
+| D6 | ✅ **Decided by the user (2026-12-06):** MVP with OpenSSL 1.1.1w; migrating to OpenSSL 3 is a mandatory task before the public beta | — | — |
 | D7 | ✅ **User requirement:** any reasonably recent Android TV, of any brand. Proposal: minSdk 28, ABIs `armeabi-v7a`+`arm64-v8a`+`x86_64`, universal APK, runtime codec and input detection (ADR-0004) | Accept | Sprint 1 |
 | D8 | Updater contract (ADR-0003): `stable`/`beta` channels with `-dev.N`, `versionCode` formula, fail-closed, JSON manifest, repo fixed in `BuildConfig` | Accept | Sprint 4 (contract now, code later) |
-| D9 | Credentials: AES-GCM with a Keystore key (no new dependency) vs Tink; `allowBackup=false`; no credential export | Keystore + AES-GCM | Sprint 2 |
-| D9b | Remote PSN, holepunch and UPnP stay out of v1, LAN only (as in OrbisLink). chiaki-lib compiles them anyway | Accept | Sprint 2 |
+| D9 | ✅ **Decided by the user (2026-12-06):** credentials encrypted with AES-GCM under an Android Keystore key (no new dependency); `allowBackup=false`; no credential export | — | — |
+| D9b | ✅ **Decided by the user (2026-12-06):** v1 is LAN only; remote PSN, holepunch and UPnP stay out (chiaki-lib still compiles them; the app does not use them) | — | — |
 | D9c | Where to sign the releases: repo secrets vs GitHub Environment with required reviewers; manifest signed with an offline key (strong option) or just fail-closed + certificate (minimum) | Environment with reviewers + minimum now; signed manifest before the public beta | Sprint 4 |
-| D10 | DualSense in the MVP: DS4 + rumble; haptics/triggers as research | Accept | Sprint 2 |
+| D10 | ✅ **Decided by the user (2026-12-06):** DualSense presented as DS4 + rumble in the MVP; haptics and adaptive triggers are research after the MVP | — | — |
 | D11 | Partial: the model and version are already known (`MITV-AFKR0`, Android TV 11). To install and measure, ADB is needed (computer connected to the session via Remote Control, or run the commands in `docs/testing.md` §5 and paste the result) | Needed from the end of Sprint 1 | Sprint 1 |
 | D12 | Harden the desktop updater (fail-open, publishing race) | Open a task in the OrbisLink repo; out of scope for the TV | whenever you want |

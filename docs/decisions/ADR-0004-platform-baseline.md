@@ -1,6 +1,6 @@
 # ADR-0004 — Platform baseline: package, SDKs, ABIs, toolchain, native deps
 
-- Status: **Partially accepted** (2026-12-06): the user decided the compatibility requirement and `applicationId` = `io.github.nosferatuzodd7.orbislinktv`. The remaining rows are still proposals
+- Status: **Partially accepted** (2026-12-06): the user decided the compatibility requirement, `applicationId` = `io.github.nosferatuzodd7.orbislinktv`, the TLS library for the MVP and DualSense handling. The remaining rows are still proposals
 - Date: 2026-12-06
 - Evidence: `docs/audit/chiaki-ng.md` §1.3, §5; `docs/baseline.md`; AAR manifests on Google's Maven (read by the lead)
 
@@ -41,6 +41,6 @@ It is the physical validation device (`Device verified`), but it does not define
 | Controller rumble | `InputDevice.getVibratorManager()` (API 31+) with fallback to `InputDevice.getVibrator()` (API 16+) | The reference device is API 30, below 31 | No |
 | Toolchain (Sprint 1) | Gradle 9.x, stable AGP 9.5.x, Kotlin 2.5.x, Compose BOM 2026.12.00, `androidx.tv:tv-material` 1.1.0, NDK 28.2.13676358, CMake 3.22.1+, JDK 21 | Current stable versions (checked on Google's Maven and the Gradle portal on 2026-12-06) | No |
 | Native deps | **Pinned and verified** sources: git submodules for json-c and miniupnpc, OpenSSL by tarball with `URL_HASH` (what already exists) | Today json-c and miniupnpc are downloaded without a hash (supply chain). This session's proxy blocks `codeload.github.com` | No |
-| chiaki-lib TLS/crypto | **[DECISION]** keep OpenSSL 1.1.1w (EOL) in the MVP or move to OpenSSL 3.x/mbedTLS (`CHIAKI_LIB_ENABLE_MBEDTLS`) | 1.1.1w no longer receives security fixes. The migration has to be tested against a real PS5 | No |
+| chiaki-lib TLS/crypto | **Decided by the user (2026-12-06, D6):** OpenSSL 1.1.1w in the MVP; migrating to OpenSSL 3.x is mandatory before the public beta | 1.1.1w no longer receives security fixes. The migration has to be tested against a real PS5 | No |
 | Default codec | H.264 until there are measurements on the box; HEVC as an option | The OrbisLink desktop uses H.264 and is validated on a real console; HEVC latency on Amlogic is yet to be measured | No |
-| DualSense (MVP) | Present as DS4 (`enable_dualsense=false`) + rumble (see the "Controller rumble" row) | No public API for haptics and adaptive triggers over Bluetooth (inference) | No |
+| DualSense (MVP) | **Decided by the user (2026-12-06, D10):** present as DS4 (`enable_dualsense=false`) + rumble (see the "Controller rumble" row); haptics and adaptive triggers are research after the MVP | No public API for haptics and adaptive triggers over Bluetooth (inference) | No |
