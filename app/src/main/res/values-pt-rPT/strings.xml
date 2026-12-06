@@ -10,6 +10,7 @@
     <string name="settings_placeholder">Mais definições em breve</string>
 
     <string name="about_version">Versão %1$s</string>
+    <string name="about_copyright">Copyright © 2026 os autores do OrbisLink TV</string>
     <string name="about_license">O OrbisLink TV é software livre, licenciado nos termos da GNU Affero General Public License, versão 3 ou (à sua escolha) qualquer versão posterior (AGPL-3.0-or-later).</string>
     <string name="about_no_warranty">É fornecido SEM QUALQUER GARANTIA, na medida permitida pela lei aplicável.</string>
     <string name="about_source">Código-fonte: %1$s</string>

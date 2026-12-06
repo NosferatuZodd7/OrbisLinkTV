@@ -38,10 +38,16 @@ In progress. Gate 0 approved by the user on 2026-12-06:
   - Integrated tree: `assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL.
 - [x] Project docs translated to English (`e7a6953`, merged in `e873932`).
 - [x] License inventory: json-c (MIT), miniupnpc (BSD-3-Clause) and OpenSSL 1.1.1w verified from the sources the build uses.
+- [x] Agent A: Compose for TV shell (`621a7f6`, merged in `30f35b6`):
+  - tv-material tabs (Consoles, Settings, About) on navigation-compose 2.10.2; focusing a tab opens it; Back returns to Consoles, then leaves the app;
+  - theme tokens with 48/27 dp overscan; English strings by default, pt-PT translation;
+  - About: version, copyright, AGPL-3.0-or-later and no-warranty notice, source URL, Sony trademark note; the full license is the root `LICENSE` copied into the assets at build time and scrolled by D-pad;
+  - **Automated tests passed**: 3 Robolectric Compose tests (D-pad navigation and Back, About, license scrolling) on API 37 with TV qualifiers. A test was seen failing when `focusRestorer` was removed.
+- [x] `abiFilters` in `:app`: the APK carries `armeabi-v7a`, `arm64-v8a` and `x86_64` only, each with `libchiakijni.so`.
 
 ## In progress
-- [ ] Agent A: Compose for TV shell (D-pad navigation, theme/tokens, About/Licenses screen, Robolectric tests)
-- [ ] `abiFilters` in `:app`: the APK carries an `x86` AndroidX library without `libchiakijni.so` (Agent B finding)
+- [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution
+- [ ] Back from the full license puts focus on the About tab, not on the "Full license" button (minor)
 
 ## Blocked
 - [ ] ADB data from the reference device `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense (D11)
@@ -65,13 +71,14 @@ minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible)
 | OrbisLinkTV: `./gradlew assembleDebug lintDebug` (skeleton) | ✅ build; lint 0 errors, 2 warnings | Linux container, JDK 21, SDK 37.1 |
 | OrbisLinkTV: `./gradlew assembleDebug testDebugUnitTest lintDebug` (skeleton + native) | ✅ BUILD SUCCESSFUL | Linux container, NDK 28.2, CMake 3.22.1 |
 | GitHub CI on `ae0b527` | ✅ Android job + `chiaki-unit` job | GitHub Actions `ubuntu-latest` |
+| OrbisLinkTV: `./gradlew assembleDebug testDebugUnitTest lintDebug` (shell + native) | ✅ BUILD SUCCESSFUL; 3/3 tests; lint `:app` 0 errors, 2 warnings (banner, icon: waiting for design); `:remoteplay` no issues | Linux container |
 | chiaki-ng: `cmake -DCHIAKI_ENABLE_TESTS=ON … && ctest` (host) | ✅ 110/110 munit tests | GCC 13.3, system OpenSSL 3.0.13 |
 | Device / PS5 | ❌ not tested (no hardware connected) | — |
 
 ## Active agent tasks
 | Agent | Task | Branch/worktree | Status | Deliverable |
 |---|---|---|---|---|
-| A — Android TV/Compose | UI shell | `feature/android-tv-shell` @ `/home/user/wt/android-tv-shell` | in progress (resumed after the API limit) | screens, theme, tests |
+| — | none active | — | — | — |
 
 ## Risks
 See `docs/audit.md` §9. The main ones:
@@ -81,7 +88,7 @@ See `docs/audit.md` §9. The main ones:
 - OpenSSL at EOL.
 
 ## Next actions
-1. Review and integrate Agent A's branch, add `abiFilters` to `:app`. Run the integrated build, tests and lint.
+1. Sprint 2 (Remote Play core): JNI for discovery, registration and session, with the display sink and the log filter (SEC-01) from the start.
 2. Agent D: extend the D-pad focus tests over the integrated shell.
 3. Android TV emulator in CI (decide whether it is justified now).
 4. Install on the reference device once ADB is available.

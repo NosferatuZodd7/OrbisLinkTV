@@ -22,6 +22,7 @@ fun AboutScreen(version: String, onOpenLicense: () -> Unit, modifier: Modifier =
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.about_version, version))
+        Text(stringResource(R.string.about_copyright))
         Text(stringResource(R.string.about_license))
         Text(stringResource(R.string.about_no_warranty))
         Text(stringResource(R.string.about_source, stringResource(R.string.source_url)))
