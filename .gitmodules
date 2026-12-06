@@ -1,3 +1,9 @@
 [submodule "third-party/chiaki-ng"]
 	path = third-party/chiaki-ng
 	url = https://github.com/streetpea/chiaki-ng
+[submodule "third-party/json-c"]
+	path = third-party/json-c
+	url = https://github.com/json-c/json-c
+[submodule "third-party/miniupnp"]
+	path = third-party/miniupnp
+	url = https://github.com/miniupnp/miniupnp
