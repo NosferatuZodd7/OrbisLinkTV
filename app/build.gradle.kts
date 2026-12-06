@@ -30,6 +30,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":remoteplay"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)
