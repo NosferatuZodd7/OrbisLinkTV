@@ -1,50 +1,50 @@
-# ADR-0003 — Updater e contrato de releases
+# ADR-0003 — Updater and release contract
 
-- Estado: **Proposto**. Só o ponto 2 (repo público) foi decidido pelo utilizador, em 2026-12-06. O resto aguarda aprovação antes do Sprint 4
-- Data: 2026-12-06
-- Evidência: `docs/audit/updater.md` (Agente C), `docs/testing.md` §3, metadados do GitHub lidos pelo lead
+- Status: **Proposed**. Only point 2 (public repo) was decided by the user, on 2026-12-06. The rest awaits approval before Sprint 4
+- Date: 2026-12-06
+- Evidence: `docs/audit/updater.md` (Agent C), `docs/testing.md` §3, GitHub metadata read by the lead
 
-## Contexto
+## Context
 
-O updater desktop do OrbisLink funciona assim:
+The OrbisLink desktop updater works like this:
 
-- Fica em `src/orbislink/update/` e `qt/app_controller.cpp:3729-3922`.
-- Consulta `GET api.github.com/repos/{repo}/releases?per_page=20` sem autenticação.
-- Tem dois canais, Stable e Testing. A tag `vX.Y.Z-dev.N` é publicada em cada push para `beta`.
-- Compara as versões por semver e verifica o SHA-256.
+- It lives in `src/orbislink/update/` and `qt/app_controller.cpp:3729-3922`.
+- It queries `GET api.github.com/repos/{repo}/releases?per_page=20` without authentication.
+- It has two channels, Stable and Testing. The tag `vX.Y.Z-dev.N` is published on each push to `beta`.
+- It compares versions by semver and verifies the SHA-256.
 
-Há duas lacunas confirmadas pelo lead:
+There are two gaps confirmed by the lead:
 
-- **Fail-open.** Sem hash publicado, o updater instala na mesma (`app_controller.cpp:3897-3903`, só fica um aviso no log).
-- **Autenticidade.** Fora do TLS, a autenticidade não é verificada: o hash vem da mesma release que o binário.
+- **Fail-open.** Without a published hash, the updater installs anyway (`app_controller.cpp:3897-3903`, only a warning is left in the log).
+- **Authenticity.** Beyond TLS, authenticity is not verified: the hash comes from the same release as the binary.
 
-Há ainda um facto novo:
+There is also a new fact:
 
-- **O repositório `NosferatuZodd7/OrbisLinkTV` era privado durante a auditoria** (público desde 2026-12-06). A API de releases devolve 404 a pedidos anónimos e os assets não se descarregam sem token. Meter um token no APK é inaceitável, porque o token fica exposto a quem tiver o APK.
+- **The repository `NosferatuZodd7/OrbisLinkTV` was private during the audit** (public since 2026-12-06). The releases API returns 404 to anonymous requests and the assets cannot be downloaded without a token. Putting a token in the APK is unacceptable, because the token is exposed to anyone who has the APK.
 
-## Decisão (proposta)
+## Decision (proposal)
 
-1. **Mesmo modelo de canais e versões que o desktop:**
-   - `stable` corresponde a `vX.Y.Z`.
-   - `beta` corresponde a `vX.Y.Z-dev.N`, com N igual ao número da execução do CI e um push por branch `beta`.
-   - Comparação semver. Nunca há downgrade.
-2. **As releases do TV ficam no repositório `OrbisLinkTV`, que é público desde 2026-12-06** (opção (a), escolhida pelo utilizador), e nunca no repo do OrbisLink desktop. O updater desktop oferece qualquer release do seu repo, mesmo sem asset (`update_checker.cpp:78-141`). Opções consideradas:
-   - **(a)** Tornar o `OrbisLinkTV` público. É coerente com a AGPL e dá Actions ilimitadas.
-   - **(b)** Manter o código privado e publicar só os APKs num repo público `OrbisLinkTV-releases`. A AGPL continua a obrigar a disponibilizar o código-fonte a quem recebe o APK (ver ADR-0002).
-3. **Verificação fail-closed.** O APK só é instalado se todas estas condições se verificarem:
-   - O SHA-256 existe, vem do manifesto ou do `.sha256`, e coincide.
-   - O tamanho coincide.
-   - O `packageName` é igual ao da app instalada.
-   - O conjunto de certificados de assinatura é igual ao da app instalada.
-   - O `versionCode` é maior do que o da app instalada.
-4. A instalação é feita com `PackageInstaller.Session`. A app escreve os bytes que verificou, o que fecha o TOCTOU, e pede sempre a confirmação do utilizador. Não há instalação silenciosa.
-5. **`versionCode = MAJOR·10^8 + MINOR·10^6 + PATCH·10^4 + S`**, com `S = 9999` para estáveis e `S = N` para `-dev.N` (`N ≤ 9998`, `MAJOR ≤ 20`).
-6. **O CI publica primeiro como draft.** Carrega o APK, o `.sha256` e o `update-manifest.json`, e confirma o certificado com `apksigner`. Só depois publica a release. `contents: write` fica limitado ao job de publicação.
-7. Stable e Beta são assinados com a **mesma** chave de release. As builds debug desligam o updater.
-8. O repositório de updates é fixo no `BuildConfig`. Não é editável na UI.
+1. **Same channel and version model as the desktop:**
+   - `stable` corresponds to `vX.Y.Z`.
+   - `beta` corresponds to `vX.Y.Z-dev.N`, with N equal to the CI run number and one push per `beta` branch.
+   - Semver comparison. There is never a downgrade.
+2. **The TV releases live in the `OrbisLinkTV` repository, which has been public since 2026-12-06** (option (a), chosen by the user), and never in the OrbisLink desktop repo. The desktop updater offers any release of its repo, even without an asset (`update_checker.cpp:78-141`). Options considered:
+   - **(a)** Make `OrbisLinkTV` public. It is consistent with the AGPL and gives unlimited Actions.
+   - **(b)** Keep the code private and publish only the APKs in a public `OrbisLinkTV-releases` repo. The AGPL still requires making the source code available to whoever receives the APK (see ADR-0002).
+3. **Fail-closed verification.** The APK is only installed if all of these conditions hold:
+   - The SHA-256 exists, comes from the manifest or the `.sha256`, and matches.
+   - The size matches.
+   - The `packageName` is equal to that of the installed app.
+   - The set of signing certificates is equal to that of the installed app.
+   - The `versionCode` is greater than that of the installed app.
+4. Installation is done with `PackageInstaller.Session`. The app writes the bytes it verified, which closes the TOCTOU, and always asks for user confirmation. There is no silent installation.
+5. **`versionCode = MAJOR·10^8 + MINOR·10^6 + PATCH·10^4 + S`**, with `S = 9999` for stable and `S = N` for `-dev.N` (`N ≤ 9998`, `MAJOR ≤ 20`).
+6. **The CI publishes as a draft first.** It uploads the APK, the `.sha256` and `update-manifest.json`, and confirms the certificate with `apksigner`. Only then does it publish the release. `contents: write` is limited to the publishing job.
+7. Stable and Beta are signed with the **same** release key. Debug builds disable the updater.
+8. The updates repository is fixed in `BuildConfig`. It is not editable in the UI.
 
-## Consequências
+## Consequences
 
-- (+) Fecha as lacunas do desktop (fail-open, corrida na publicação, TOCTOU, repo editável) sem infraestrutura de assinatura extra. O certificado do APK é a âncora de confiança e o próprio Android a aplica.
-- (−) Se a chave de release se perder, deixa de haver atualizações para os utilizadores existentes, que têm de reinstalar. O backup da keystore é uma responsabilidade do utilizador e fica fora do repositório.
-- (−) A opção (b) obriga a manter dois repos e a garantir que o código-fonte correspondente a cada APK está disponível.
+- (+) Closes the desktop gaps (fail-open, publishing race, TOCTOU, editable repo) without extra signing infrastructure. The APK certificate is the trust anchor and Android itself enforces it.
+- (−) If the release key is lost, there are no more updates for existing users, who have to reinstall. Backing up the keystore is the user's responsibility and stays outside the repository.
+- (−) Option (b) requires maintaining two repos and ensuring that the source code corresponding to each APK is available.
