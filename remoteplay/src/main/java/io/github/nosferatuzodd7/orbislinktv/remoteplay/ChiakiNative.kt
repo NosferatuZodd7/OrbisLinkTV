@@ -25,4 +25,22 @@ object ChiakiNative {
     /** Sends search requests to IPv4 [broadcasts] and [hosts] for [timeoutMs]; same result as [discoveryProbe]. */
     @JvmName("discoveryScan")
     internal external fun discoveryScan(broadcasts: Array<String>, hosts: Array<String>, timeoutMs: Int): Array<ByteArray?>
+
+    /**
+     * Registers on the console at [address] (chiaki_regist), blocking at most [timeoutMs]. [accountId] is 8 bytes
+     * little-endian. Returns [RegistBlob.SIZE] bytes, read by [RegistBlob.read]: they hold the keys, so wipe them.
+     */
+    @JvmName("register")
+    internal external fun register(
+        address: String,
+        ps5: Boolean,
+        systemVersion: String,
+        accountId: ByteArray,
+        pin: Int,
+        timeoutMs: Int,
+    ): ByteArray
+
+    /** Sends the wake-up packet; [registKey] is `rp_regist_key` (16 bytes). Returns a ChiakiErrorCode, 0 on success. */
+    @JvmName("wakeup")
+    internal external fun wakeup(address: String, registKey: ByteArray, ps5: Boolean): Int
 }
