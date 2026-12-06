@@ -21,14 +21,20 @@ if(CHIAKI_BUILD_DIR)
 	set(CHIAKI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third-party/chiaki-ng")
 	find_package(OpenSSL REQUIRED)
 	find_package(ZLIB REQUIRED)
-	add_executable(discovery_test discovery_test.c "${CPP_DIR}/discovery.c" "${CPP_DIR}/log-filter.c")
-	# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
-	target_include_directories(discovery_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
-	target_link_libraries(discovery_test PRIVATE
-		"${CHIAKI_BUILD_DIR}/lib/libchiaki.a"
-		"${CHIAKI_BUILD_DIR}/third-party/libjerasure.a"
-		"${CHIAKI_BUILD_DIR}/third-party/libgf_complete.a"
-		"${CHIAKI_BUILD_DIR}/third-party/curl/lib/libcurl.a"
-		OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads m)
-	add_test(NAME discovery_test COMMAND discovery_test)
+	foreach(test discovery registration)
+		add_executable(${test}_test ${test}_test.c "${CPP_DIR}/${test}.c" "${CPP_DIR}/log-filter.c")
+		# chiaki-lib from the host build links system json-c, miniupnpc and libevent (CI installs them).
+		# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
+		target_include_directories(${test}_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
+		target_link_libraries(${test}_test PRIVATE
+			"${CHIAKI_BUILD_DIR}/lib/libchiaki.a"
+			"${CHIAKI_BUILD_DIR}/third-party/nanopb/libprotobuf-nanopb.a"
+			"${CHIAKI_BUILD_DIR}/third-party/libjerasure.a"
+			"${CHIAKI_BUILD_DIR}/third-party/libgf_complete.a"
+			"${CHIAKI_BUILD_DIR}/third-party/curl/lib/libcurl.a"
+			OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB json-c miniupnpc event Threads::Threads m)
+		add_test(NAME ${test}_test COMMAND ${test}_test)
+	endforeach()
+	# Both bind UDP 9295/9302 or 9303+: never at the same time.
+	set_tests_properties(registration_test PROPERTIES RUN_SERIAL TRUE)
 endif()

@@ -6,6 +6,7 @@
 
 #include "chiaki-log.h"
 #include "discovery.h"
+#include "registration.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -158,4 +159,101 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_discoveryScan(
 	free_strings(broadcast_texts, broadcast_count);
 	free_strings(host_texts, host_count);
 	return finish(env, err, &result);
+}
+
+// Registration result for Kotlin, big-endian (ChiakiNative.register documents the layout):
+// outcome, reason/error, then only with OLTV_REGIST_OK: target, rp_key_type,
+// server_mac, server_nickname, rp_regist_key, rp_key. The keys go straight from
+// here into a byte[]: never into a log, a String or an exception.
+#define REGIST_BLOB_SIZE (4 + 4 + 4 + 4 + 6 + 0x20 + CHIAKI_SESSION_AUTH_SIZE + 0x10)
+
+static uint8_t *put_u32(uint8_t *at, uint32_t value)
+{
+	at[0] = (uint8_t)(value >> 24);
+	at[1] = (uint8_t)(value >> 16);
+	at[2] = (uint8_t)(value >> 8);
+	at[3] = (uint8_t)value;
+	return at + 4;
+}
+
+static uint8_t *put_raw(uint8_t *at, const void *data, size_t size)
+{
+	memcpy(at, data, size);
+	return at + size;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_register(JNIEnv *env, jobject thiz,
+	jstring address, jboolean ps5, jstring system_version, jbyteArray account_id, jint pin, jint timeout_ms)
+{
+	(void)thiz;
+	if((*env)->GetArrayLength(env, account_id) != CHIAKI_PSN_ACCOUNT_ID_SIZE)
+	{
+		throw_new(env, "java/lang/IllegalArgumentException", "account ID must be 8 bytes");
+		return NULL;
+	}
+	uint8_t account[CHIAKI_PSN_ACCOUNT_ID_SIZE];
+	(*env)->GetByteArrayRegion(env, account_id, 0, CHIAKI_PSN_ACCOUNT_ID_SIZE, (jbyte *)account);
+	const char *version = (*env)->GetStringUTFChars(env, system_version, NULL);
+	if(!version)
+		return NULL;
+	const ChiakiTarget target = oltv_target_for(ps5, version);
+	(*env)->ReleaseStringUTFChars(env, system_version, version);
+	const char *host = (*env)->GetStringUTFChars(env, address, NULL);
+	if(!host)
+		return NULL;
+
+	OltvRegistResult *result = malloc(sizeof(*result));
+	if(!result)
+	{
+		(*env)->ReleaseStringUTFChars(env, address, host);
+		throw_new(env, "java/lang/OutOfMemoryError", "registration");
+		return NULL;
+	}
+	oltv_register(oltv_chiaki_log(), host, target, account, (uint32_t)pin, timeout_ms, result);
+	(*env)->ReleaseStringUTFChars(env, address, host);
+	oltv_wipe(account, sizeof(account));
+
+	uint8_t blob[REGIST_BLOB_SIZE] = { 0 };
+	uint8_t *at = put_u32(blob, (uint32_t)result->outcome);
+	at = put_u32(at, result->outcome == OLTV_REGIST_START_FAILED ? (uint32_t)result->error : result->reason);
+	if(result->outcome == OLTV_REGIST_OK)
+	{
+		const ChiakiRegisteredHost *h = &result->host;
+		at = put_u32(at, (uint32_t)h->target);
+		at = put_u32(at, h->rp_key_type);
+		at = put_raw(at, h->server_mac, sizeof(h->server_mac));
+		at = put_raw(at, h->server_nickname, sizeof(h->server_nickname));
+		at = put_raw(at, h->rp_regist_key, sizeof(h->rp_regist_key));
+		put_raw(at, h->rp_key, sizeof(h->rp_key));
+	}
+	oltv_wipe(result, sizeof(*result));
+	free(result);
+
+	jbyteArray out = (*env)->NewByteArray(env, REGIST_BLOB_SIZE);
+	if(out)
+		(*env)->SetByteArrayRegion(env, out, 0, REGIST_BLOB_SIZE, (const jbyte *)blob);
+	oltv_wipe(blob, sizeof(blob));
+	return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_wakeup(JNIEnv *env, jobject thiz,
+	jstring address, jbyteArray regist_key, jboolean ps5)
+{
+	(void)thiz;
+	if((*env)->GetArrayLength(env, regist_key) != CHIAKI_SESSION_AUTH_SIZE)
+		return CHIAKI_ERR_INVALID_DATA;
+	char key[CHIAKI_SESSION_AUTH_SIZE];
+	(*env)->GetByteArrayRegion(env, regist_key, 0, CHIAKI_SESSION_AUTH_SIZE, (jbyte *)key);
+	const char *host = (*env)->GetStringUTFChars(env, address, NULL);
+	if(!host)
+	{
+		oltv_wipe(key, sizeof(key));
+		return CHIAKI_ERR_MEMORY;
+	}
+	const ChiakiErrorCode err = oltv_wakeup(oltv_chiaki_log(), host, key, ps5);
+	(*env)->ReleaseStringUTFChars(env, address, host);
+	oltv_wipe(key, sizeof(key));
+	return (jint)err;
 }

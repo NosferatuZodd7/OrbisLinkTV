@@ -94,6 +94,6 @@ class ChiakiNativeTest {
         val type = Class.forName(ChiakiNative::class.java.name, false, javaClass.classLoader)
         val natives = type.declaredMethods.filter { java.lang.reflect.Modifier.isNative(it.modifiers) }.map { it.name }
         // chiaki-jni.c defines Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_<name>.
-        assertEquals(setOf("libInit", "discoveryProbe", "discoveryScan"), natives.toSet())
+        assertEquals(setOf("libInit", "discoveryProbe", "discoveryScan", "register", "wakeup"), natives.toSet())
     }
 }
