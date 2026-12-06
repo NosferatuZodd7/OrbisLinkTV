@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+# Consecutive pushes on the same branch cancel the previous run; main and pull requests are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'pull_request' }}
+
+# Read-only token: CI never writes to the repository (security-review SEC-06).
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (build, unit tests, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Actions pinned by commit SHA; the comment says which release it is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Also validates gradle-wrapper.jar against the official checksums.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Install the NDK the native build expects
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+
+      - name: Build, test, lint
+        run: ./gradlew --console=plain assembleDebug testDebugUnitTest lintDebug
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            */build/reports/
+            */build/test-results/
+          if-no-files-found: ignore
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orbislinktv-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+  # chiaki-ng's own unit tests (munit: crypto, takion, FEC, bitstream) run nowhere upstream;
+  # here they guard the exact core commit the app ships (docs/testing.md §1).
+  chiaki-unit:
+    name: chiaki-lib unit tests (host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libssl-dev libjson-c-dev libminiupnpc-dev \
+            libevent-dev libopus-dev protobuf-compiler python3-protobuf
+
+      - name: Configure
+        run: >
+          cmake -S third-party/chiaki-ng -B build-chiaki -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCHIAKI_ENABLE_TESTS=ON -DCHIAKI_ENABLE_GUI=OFF -DCHIAKI_ENABLE_CLI=OFF
+          -DCHIAKI_ENABLE_SETSU=OFF -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF
+          -DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF -DCHIAKI_ENABLE_FFMPEG_DECODER=OFF
+          -DCHIAKI_ENABLE_PI_DECODER=OFF
+
+      - name: Build
+        run: cmake --build build-chiaki
+
+      - name: Test
+        run: ctest --test-dir build-chiaki --output-on-failure
