@@ -1,12 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay
 
-/** Entry point to the native chiaki-lib build (libchiakijni.so). */
+/** Entry point to the native chiaki-lib build (libchiakijni.so). Every call here blocks: never on the main thread. */
 object ChiakiNative {
+    /** How many entries [discoveryProbe] and [discoveryScan] return per console, in the order [consolesFrom] reads. */
+    internal const val FIELDS_PER_CONSOLE = 7
+
     init {
         System.loadLibrary("chiakijni")
     }
 
     /** Runs `chiaki_lib_init()` and returns `chiaki_error_string()` of its result ("Success" when it worked). */
     external fun libInit(): String
+
+    /**
+     * Asks [address] on the PS4 and PS5 discovery ports; waits at most [timeoutMs].
+     * [ps4Port] 0 means the protocol's ports; anything else is for tests only.
+     * Returns [FIELDS_PER_CONSOLE] UTF-8 byte arrays (or null) per console that answered; empty when nobody did.
+     * Throws [IllegalArgumentException] when the address does not resolve, [java.io.IOException] without a socket.
+     */
+    @JvmName("discoveryProbe") // internal names are mangled on the JVM; the C symbol is Java_..._discoveryProbe
+    internal external fun discoveryProbe(address: String, timeoutMs: Int, ps4Port: Int): Array<ByteArray?>
+
+    /** Sends search requests to IPv4 [broadcasts] and [hosts] for [timeoutMs]; same result as [discoveryProbe]. */
+    @JvmName("discoveryScan")
+    internal external fun discoveryScan(broadcasts: Array<String>, hosts: Array<String>, timeoutMs: Int): Array<ByteArray?>
 }
