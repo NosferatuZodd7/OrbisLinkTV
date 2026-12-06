@@ -21,9 +21,9 @@ Sprint 0 concluído. Implementação bloqueada até haver decisões D2, D3 e D5 
 - (nada — à espera do Gate 0)
 
 ## Blocked
-- [ ] Dados da box Xiaomi (ABI, SDK, codecs, page size, DualSense): não há computador nem ADB ligados à sessão (D11)
+- [ ] Dados por ADB do dispositivo de referência `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense. Modelo e versão já conhecidos (D11)
 - [ ] `PLAN_OrbisLink_TV.md` não existe (D1)
-- [ ] Distribuição de qualquer APK: o repo é privado e a AGPL exige código-fonte disponível (D2, ADR-0002)
+- [ ] Distribuição de qualquer APK: falta o ficheiro `LICENSE` (D4). O repo já é público (D2 resolvida)
 
 ## Decisions required
 Ver `docs/audit.md` §10 (D1–D12). As que bloqueiam o Sprint 1 são **D3** (abordagem Remote Play) e **D5** (`applicationId`). D2 bloqueia a primeira distribuição.
