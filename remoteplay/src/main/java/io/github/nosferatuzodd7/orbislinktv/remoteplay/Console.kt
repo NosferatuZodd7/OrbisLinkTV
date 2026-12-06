@@ -20,6 +20,8 @@ data class Console(
 /**
  * Remote Play entry point for the UI (docs/architecture.md §4). It grows sprint by sprint:
  * registration and session come with decision D9 (credential storage).
+ *
+ * Implementations never block the caller's thread and never throw: every failure comes back in the [Result].
  */
 interface RemotePlayRepository {
     /** Broadcasts on the local network and returns every console that answers. */

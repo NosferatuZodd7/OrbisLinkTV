@@ -55,6 +55,10 @@ Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, Op
   - `probe` (PS4 987, PS5 9302) and `scan` (broadcast on every interface, plus each host of private networks up to /23), from `NetworkInterface`, so Ethernet and Wi-Fi alike; `ChiakiRemotePlayRepository(context)`;
   - log bridge: hexdumps and raw hex lines dropped, secrets redacted, VERBOSE/DEBUG only in debug builds (SEC-01, SEC-04);
   - **Automated tests passed**: JVM 14/14; host tests for the log filter and discovery against a fake console (CI `chiaki-unit` job); `.so` still 16 KB aligned, only `Java_*` exported.
+- [x] Agent A: console list (`1a09534`, merged and wired to the real discovery):
+  - discovery when the app opens and on "Search again"; add by IPv4 address or hostname; a console found twice is listed once; typed errors;
+  - gamepad: Cross = select, Circle = Back, L1/R1 = previous/next tab, left stick = D-pad (the platform converts it);
+  - **Automated tests passed**: 21 Robolectric/JVM tests in `:app`.
 - [x] Credential store (D9): AES-256-GCM under an Android Keystore key, atomic writes, unreadable file reported (never treated as empty), keys redacted from `toString` (`bea1efe`). **Automated tests passed** 5/5 with a software key; the Keystore key itself is only exercisable on a device.
 
 ## In progress

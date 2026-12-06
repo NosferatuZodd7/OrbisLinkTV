@@ -1,0 +1,198 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.consoles
+
+import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.tv.material3.Button
+import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// Same 1080p TV qualifiers as OrbisLinkTvAppTest. A button above the screen stands in for the tab row.
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class ConsolesScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+
+    private fun show(repository: FakeRemotePlayRepository) {
+        val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined)
+        val tab = FocusRequester()
+        rule.setContent {
+            OrbisLinkTvTheme {
+                Column {
+                    Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
+                    ConsolesRoute(viewModel)
+                }
+            }
+            LaunchedEffect(Unit) { tab.requestFocus() }
+        }
+        rule.onNode(isFocused()).assertTextEquals("Tab")
+    }
+
+    private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+
+    private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
+
+    private fun openAddForm() {
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertFocused(R.string.consoles_add_by_address)
+        press(Key.DirectionCenter)
+        rule.onNode(isFocused()).assert(hasSetTextAction())
+    }
+
+    /** Types into the focused field and presses the form's Add button with the D-pad. */
+    private fun submit(address: String) {
+        rule.onNode(isFocused()).performTextReplacement(address)
+        press(Key.DirectionDown)
+        assertFocused(R.string.consoles_add_confirm)
+        press(Key.DirectionCenter)
+    }
+
+    @Test
+    fun listShowsEachConsoleAndDpadReachesTheListAndTheActions() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))))
+        rule.onNodeWithText("PS5 · 192.168.1.20").assertIsDisplayed()
+        rule.onNodeWithText("PS4 · 192.168.1.31").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.console_ready)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.console_standby)).assertIsDisplayed()
+
+        // Entering the screen lands on the first console, not on the actions above it.
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasText(Ps4.name))
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        assertFocused(R.string.consoles_add_by_address)
+        press(Key.DirectionLeft)
+        assertFocused(R.string.consoles_search_again)
+    }
+
+    @Test
+    fun loadingThenListKeepsTheFocus() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
+        show(repository)
+        rule.onNodeWithText(string(R.string.consoles_searching)).assertIsDisplayed()
+        press(Key.DirectionDown)
+        assertFocused(R.string.consoles_search_again)
+
+        repository.discoveryGate!!.complete(Unit)
+        rule.onNodeWithText(Ps5.name).assertIsDisplayed()
+        assertFocused(R.string.consoles_search_again)
+    }
+
+    @Test
+    fun emptyStateFocusesSearchAgainWhichSearchesAgain() {
+        val repository = FakeRemotePlayRepository()
+        show(repository)
+        rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.consoles_add_by_address)).assertIsDisplayed()
+
+        press(Key.DirectionDown)
+        assertFocused(R.string.consoles_search_again)
+        press(Key.DirectionCenter)
+        assertEquals(2, repository.discoverCalls)
+        assertFocused(R.string.consoles_search_again)
+    }
+
+    @Test
+    fun errorStateIsShown() {
+        show(FakeRemotePlayRepository(Result.failure(IllegalStateException("no network"))))
+        rule.onNodeWithText(string(R.string.consoles_error_discovery)).assertIsDisplayed()
+        press(Key.DirectionDown)
+        assertFocused(R.string.consoles_search_again)
+    }
+
+    @Test
+    fun addByAddressRejectsInvalidInputThenShowsTheRepositoryFailure() {
+        val repository = FakeRemotePlayRepository()
+        show(repository)
+        openAddForm()
+
+        submit("192.168.1.300")
+        rule.onNodeWithText(string(R.string.consoles_address_invalid)).assertIsDisplayed()
+        assertTrue(repository.addCalls.isEmpty())
+
+        // Up leaves the buttons for the field; the field never traps the D-pad.
+        press(Key.DirectionUp)
+        rule.onNode(isFocused()).assert(hasSetTextAction())
+        submit("192.168.2.40")
+        assertEquals(listOf("192.168.2.40"), repository.addCalls)
+        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.168.2.40")).assertIsDisplayed()
+
+        press(Key.DirectionRight)
+        assertFocused(R.string.consoles_add_cancel)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
+        assertFocused(R.string.consoles_add_by_address)
+    }
+
+    @Test
+    fun fieldLetsTheDpadOutAndBackClosesTheForm() {
+        show(FakeRemotePlayRepository())
+        openAddForm()
+        // Up leaves the field for the actions row and Down comes back: the field does not trap the remote.
+        press(Key.DirectionUp)
+        assertFocused(R.string.consoles_search_again)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasSetTextAction())
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
+        assertFocused(R.string.consoles_add_by_address)
+    }
+
+    @Test
+    fun consoleFoundByScanAndByAddressIsListedOnce() {
+        val woken = Ps5.copy(state = ConsoleState.Standby)
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to woken)))
+        openAddFormFromList()
+        submit(Ps5.address)
+
+        rule.onAllNodesWithText(Ps5.name, substring = true).assertCountEquals(1)
+        // The form closed by itself; focus lands on the (updated) first console.
+        rule.onNode(isFocused()).assert(hasText(Ps5.name)).assert(hasText(string(R.string.console_standby)))
+    }
+
+    private fun openAddFormFromList() {
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        press(Key.DirectionUp)
+        assertFocused(R.string.consoles_add_by_address)
+        press(Key.DirectionCenter)
+        rule.onNode(isFocused()).assert(hasSetTextAction())
+    }
+}

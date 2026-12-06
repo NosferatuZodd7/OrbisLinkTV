@@ -61,12 +61,16 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    // Registers the empty ComponentActivity that createComposeRule hosts screens in.
+    debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric) {
         // shortcut: the 165 MB native runtime (Maven Central rate-limits it per IP) only serves GraphicsMode/SQLiteMode
         // NATIVE, which these tests do not use; drop this exclusion when Roborazzi screenshots (NATIVE graphics) are added.

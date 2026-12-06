@@ -1,0 +1,122 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.consoles
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConsolesViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel(repository: FakeRemotePlayRepository) = ConsolesViewModel(repository, dispatcher)
+
+    @Test
+    fun discoversOnceWhenCreated() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)))
+        val state = viewModel(repository).state.value
+
+        assertEquals(listOf(Ps5, Ps4), state.consoles)
+        assertFalse(state.isSearching)
+        assertEquals(1, repository.discoverCalls)
+    }
+
+    @Test
+    fun searchAgainWhileSearchingDoesNotStartASecondDiscovery() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
+        val viewModel = viewModel(repository)
+        assertTrue(viewModel.state.value.isSearching)
+
+        viewModel.searchAgain()
+        assertEquals(1, repository.discoverCalls)
+
+        repository.discoveryGate!!.complete(Unit)
+        assertFalse(viewModel.state.value.isSearching)
+        viewModel.searchAgain()
+        assertEquals(2, repository.discoverCalls)
+    }
+
+    @Test
+    fun discoveryFailureIsATypedErrorAndSearchAgainClearsIt() {
+        val repository = FakeRemotePlayRepository(Result.failure(IllegalStateException("no network")))
+        val viewModel = viewModel(repository)
+        assertEquals(ConsolesError.DiscoveryFailed, viewModel.state.value.searchError)
+
+        repository.discovered = Result.success(listOf(Ps5))
+        viewModel.searchAgain()
+        assertNull(viewModel.state.value.searchError)
+        assertEquals(listOf(Ps5), viewModel.state.value.consoles)
+    }
+
+    @Test
+    fun invalidAddressIsRejectedWithoutCallingTheRepository() {
+        val repository = FakeRemotePlayRepository()
+        val viewModel = viewModel(repository)
+        viewModel.openAddForm()
+        for (input in listOf("", "   ", "192.168.1.300", "192.168.1", "1.2.3.4.5", "my console", "-ps5.local", "ps5..local", "ps5_living")) {
+            viewModel.submitAddress(input)
+            assertEquals(input, ConsolesError.InvalidAddress, viewModel.state.value.addForm?.error)
+        }
+        assertTrue(repository.addCalls.isEmpty())
+    }
+
+    @Test
+    fun acceptsIpv4AddressesAndHostnames() {
+        for (input in listOf("192.168.1.20", "10.0.0.1", "255.255.255.255", "ps5", "PS5-living.local", "ps5.home.arpa")) {
+            assertTrue(input, isValidAddress(input))
+        }
+    }
+
+    @Test
+    fun addFailureKeepsTheFormOpenWithNoAnswer() {
+        val repository = FakeRemotePlayRepository()
+        val viewModel = viewModel(repository)
+        viewModel.openAddForm()
+        viewModel.submitAddress(" 192.168.2.40 ")
+
+        assertEquals(listOf("192.168.2.40"), repository.addCalls)
+        assertEquals(AddConsoleForm(address = "192.168.2.40", error = ConsolesError.NoAnswer), viewModel.state.value.addForm)
+        assertTrue(viewModel.state.value.consoles.isEmpty())
+    }
+
+    @Test
+    fun consoleFoundByScanAndByAddressAppearsOnce() {
+        val woken = Ps5.copy(state = ConsoleState.Standby)
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)), answers = mapOf(Ps5.address to woken))
+        val viewModel = viewModel(repository)
+        viewModel.openAddForm()
+        viewModel.submitAddress(Ps5.address)
+
+        assertNull(viewModel.state.value.addForm)
+        assertEquals(listOf(woken, Ps4), viewModel.state.value.consoles)
+
+        viewModel.searchAgain()
+        assertEquals(listOf(Ps5, Ps4), viewModel.state.value.consoles)
+    }
+
+    @Test
+    fun consoleAddedByAddressStaysAfterARescanThatDoesNotSeeIt() {
+        val other = Ps4.copy(id = "FFEEDDCCBBAA", address = "10.0.5.7")
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(other.address to other))
+        val viewModel = viewModel(repository)
+        viewModel.openAddForm()
+        viewModel.submitAddress(other.address)
+        viewModel.searchAgain()
+
+        assertEquals(listOf(Ps5, other), viewModel.state.value.consoles)
+    }
+}
