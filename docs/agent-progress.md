@@ -91,7 +91,7 @@ Bring over what makes sense from OrbisLink, organised in tabs usable with a Dual
 | Wake from rest mode, login PIN/passcode prompts, several PSN accounts, console found again after an IP change | `stream/discovery.h` `wakeup`, `stream_controller` | registration (D9) | 2 |
 | Captures tab: console screenshots/clips over FTP, view full screen, save to the TV. On a PS5 only the previews are readable (the originals are encrypted) | `qt/captures_controller.{h,cpp}`, `ftp/ftp_client.cpp` | console with FTP (PS4 GoldHEN, PS5 etaHEN/ftpsrv) | 3 |
 | Payloads tab: list the payloads/plugins already on the console, choose what starts at boot, run one now through the console's loader. **Decided by the user (2026-12-06): the TV only runs payloads that already exist on the console**; nothing is downloaded or uploaded | `qt/payloads_controller.{h,cpp}` | jailbroken console with FTP and a loader | 3 |
-| Trophy vault: back up the console's trophy data to the TV and restore it | **none in OrbisLink** (its save vault, `qt/saves_controller`, is the closest model) | research first: where PS4/PS5 keep trophy data, what can be restored safely | research |
+| Trophy vault: a PS4 user's trophies read over FTP from `/user/home/<user>/trophy/db/trophy_local.db` (SQLite, read with Android's own SQLite), each game with icon, progress and trophies; trophy files copied to the TV. Read only: nothing unlocked or written on the console. PS5 not supported yet (it stores trophies another way) | OrbisLink **beta** (`0877ee6`): `qt/trophies_controller.{h,cpp}`, `qml/orbislink/TrophiesView.qml` (🧪 there: mock console only) | console with FTP (PS4 GoldHEN) | 3 |
 
 Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converter, homebrew store, cheats, microphone.
 
