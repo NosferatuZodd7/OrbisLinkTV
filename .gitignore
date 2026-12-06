@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+.cxx/
+local.properties
+.idea/
+*.iml
+captures/
+# Signing material never goes into the repository (ADR-0003).
+*.jks
+*.keystore
+*.p12

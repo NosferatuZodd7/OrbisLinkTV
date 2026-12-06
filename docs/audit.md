@@ -135,9 +135,9 @@ Detalhe em `docs/baseline.md`.
 |---|---|---|---|
 | D1 | Fonte de requisitos: falta o `PLAN_OrbisLink_TV.md` | Fornecer o plano; até lá, o `CLAUDE.md` serve de plano | antes do Sprint 1 |
 | D2 | ✅ **Resolvida (2026-12-06):** repo `OrbisLinkTV` público; as releases do TV ficam nesse repo | — | — |
-| D3 | Abordagem Remote Play (ADR-0001) | Opção B: app Compose nova + chiaki-lib intocado + JNI próprio | **antes do Sprint 1** |
-| D4 | Licença AGPL-3.0 do OrbisLink TV (ADR-0002) | Aceitar; ecrã "Acerca" com licenças e link para o código-fonte | antes da primeira build distribuída |
-| D5 | `applicationId` (irreversível depois de distribuir) | p. ex. `io.github.nosferatuzodd7.orbislinktv`; escolha do utilizador | **antes do Sprint 1** |
+| D3 | ✅ **Decidida (2026-12-06):** opção B (app nova + chiaki-lib intocado + JNI próprio), ADR-0001 aceite | — | — |
+| D4 | ✅ **Decidida (2026-12-06):** AGPL-3.0-or-later com a permissão OpenSSL; `LICENSE` adicionado; ADR-0002 aceite | — | — |
+| D5 | ✅ **Decidida (2026-12-06):** `applicationId` = `io.github.nosferatuzodd7.orbislinktv` | — | — |
 | D6 | OpenSSL 1.1.1w (EOL) vs OpenSSL 3 / mbedTLS | MVP com 1.1.1w (já validado pelo chiaki-ng) + tarefa de migração antes da beta pública | Sprint 2 |
 | D7 | ✅ **Requisito do utilizador:** qualquer Android TV minimamente recente, de qualquer marca. Proposta: minSdk 28, ABIs `armeabi-v7a`+`arm64-v8a`+`x86_64`, APK universal, deteção de codecs e input em runtime (ADR-0004) | Aceitar | Sprint 1 |
 | D8 | Contrato do updater (ADR-0003): canais `stable`/`beta` com `-dev.N`, fórmula do `versionCode`, fail-closed, manifesto JSON, repo fixo no `BuildConfig` | Aceitar | Sprint 4 (contrato já, código depois) |
