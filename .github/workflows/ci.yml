@@ -24,8 +24,15 @@ jobs:
       # Actions pinned by commit SHA; the comment says which release it is.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
+
+      # Only the submodules the build uses: chiaki-ng's oboe/borealis carry Gradle wrapper
+      # jars the wrapper validation (rightly) does not know, and we never run them.
+      - name: Fetch the submodules the build needs
+        run: |
+          git submodule update --init --depth 1
+          git -C third-party/chiaki-ng submodule update --init --depth 1 \
+            third-party/nanopb third-party/curl third-party/jerasure third-party/gf-complete
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -66,8 +73,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
+
+      - name: Fetch the submodules the tests need
+        run: |
+          git submodule update --init --depth 1 third-party/chiaki-ng
+          git -C third-party/chiaki-ng submodule update --init --depth 1 \
+            third-party/nanopb third-party/curl third-party/jerasure third-party/gf-complete test/munit
 
       - name: Install dependencies
         run: |
