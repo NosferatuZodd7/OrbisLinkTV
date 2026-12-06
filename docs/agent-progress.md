@@ -47,6 +47,8 @@ Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, Op
   - theme tokens with 48/27 dp overscan; English strings by default, pt-PT translation;
   - About: version, copyright, AGPL-3.0-or-later and no-warranty notice, source URL, Sony trademark note; the full license is the root `LICENSE` copied into the assets at build time and scrolled by D-pad;
   - **Automated tests passed**: 3 Robolectric Compose tests (D-pad navigation and Back, About, license scrolling) on API 37 with TV qualifiers. A test was seen failing when `focusRestorer` was removed.
+- [x] `abiFilters` in `:app`: the APK carries `armeabi-v7a`, `arm64-v8a` and `x86_64` only, each with `libchiakijni.so`.
+
 ### Sprint 2
 - [x] Discovery contract `Console` / `RemotePlayRepository` (`fa198d1`)
 - [x] Agent B: LAN discovery and filtered native log (`2ce2ef1`, merged in `ed720c8`):
@@ -54,7 +56,6 @@ Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, Op
   - log bridge: hexdumps and raw hex lines dropped, secrets redacted, VERBOSE/DEBUG only in debug builds (SEC-01, SEC-04);
   - **Automated tests passed**: JVM 14/14; host tests for the log filter and discovery against a fake console (CI `chiaki-unit` job); `.so` still 16 KB aligned, only `Java_*` exported.
 - [x] Credential store (D9): AES-256-GCM under an Android Keystore key, atomic writes, unreadable file reported (never treated as empty), keys redacted from `toString` (`bea1efe`). **Automated tests passed** 5/5 with a software key; the Keystore key itself is only exercisable on a device.
-- [x] `abiFilters` in `:app`: the APK carries `armeabi-v7a`, `arm64-v8a` and `x86_64` only, each with `libchiakijni.so`.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution
