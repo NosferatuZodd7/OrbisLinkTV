@@ -14,6 +14,8 @@ In progress. Gate 0 approved by the user on 2026-12-06:
 
 Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, OpenSSL 3 before the public beta), D9 (Keystore + AES-GCM, no credential export), D9b (LAN only in v1), D10 (DualSense as DS4 + rumble).
 
+> **Reference (user decision, 2026-12-06):** from Sprint 2 on, the only OrbisLink reference is its **`beta` branch** (commit `0877ee6` when adopted), which is more complete than `main`. The Sprint 0 audit was made against `main` (`919685e`); its OrbisLink file:line references may have moved in beta.
+
 ## Completed
 ### Sprint 0
 - [x] Audit (B, C, D, E), baseline, `docs/audit.md`, architecture and ADRs. Details in the git history (`49ec1c7`)
@@ -88,6 +90,7 @@ Bring over what makes sense from OrbisLink, organised in tabs usable with a Dual
 | Gamepad navigation: D-pad/left stick move, Cross select, Circle back, L1/R1 switch tabs | `qt/gamepad.cpp`, `qt/input_map.cpp` | — | 2 (Agent A, in progress) |
 | Stream settings: resolution (360p/540p/720p/1080p), FPS (30/60), bitrate (auto/custom), codec (H.264; HEVC only if the TV has a decoder) | `stream/session.h` `SessionSettings` | session (Sprint 2) | 2 |
 | Stream overlay: resolution, measured FPS, bitrate/speed, packet loss, latency; mute; disconnect | `qt/stream_controller.h` | session | 2 |
+| DualSense haptics played as rumble (the PS5's haptic audio turned into motor strength; works through Android's rumble API). Adaptive triggers need raw HID output, which Android apps cannot send over Bluetooth (USB only, to be researched) | OrbisLink beta `stream/dualsense.{h,cpp}` | session | 2 |
 | Wake from rest mode, login PIN/passcode prompts, several PSN accounts, console found again after an IP change | `stream/discovery.h` `wakeup`, `stream_controller` | registration (D9) | 2 |
 | Captures tab: console screenshots/clips over FTP, view full screen, save to the TV. On a PS5 only the previews are readable (the originals are encrypted) | `qt/captures_controller.{h,cpp}`, `ftp/ftp_client.cpp` | console with FTP (PS4 GoldHEN, PS5 etaHEN/ftpsrv) | 3 |
 | Payloads tab: list the payloads/plugins already on the console, choose what starts at boot, run one now through the console's loader. **Decided by the user (2026-12-06): the TV only runs payloads that already exist on the console**; nothing is downloaded or uploaded | `qt/payloads_controller.{h,cpp}` | jailbroken console with FTP and a loader | 3 |
