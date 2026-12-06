@@ -4,6 +4,8 @@
 > Factual basis: `docs/audit.md` and the reports in `docs/audit/`.
 > Decisions that require approval are marked **[DECISION]** and summarised in `docs/audit.md` §8.
 
+> **Reference (user decision, 2026-12-06):** from Sprint 2 on, the only OrbisLink reference is its **`beta` branch** (commit `0877ee6` when adopted), which is more complete than `main`. The Sprint 0 audit was made against `main` (`919685e`); its OrbisLink file:line references may have moved in beta.
+
 ## 1. Goal
 
 Android TV app (Kotlin + Jetpack Compose for TV) that does PS5 Remote Play on the local network using the
