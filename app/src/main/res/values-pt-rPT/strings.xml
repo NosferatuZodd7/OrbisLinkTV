@@ -4,8 +4,20 @@
     <string name="nav_settings">Definições</string>
     <string name="nav_about">Acerca</string>
 
-    <string name="consoles_empty">Ainda não há consolas</string>
-    <string name="consoles_add">Adicionar consola</string>
+    <string name="consoles_empty">Nenhuma consola encontrada</string>
+    <string name="consoles_searching">A procurar consolas…</string>
+    <string name="consoles_search_again">Procurar novamente</string>
+    <string name="consoles_add_by_address">Adicionar por endereço IP</string>
+    <string name="consoles_error_discovery">Não foi possível procurar na rede local</string>
+    <string name="consoles_address_label">Endereço IP ou nome do anfitrião</string>
+    <string name="consoles_address_invalid">Introduza um endereço IPv4, como 192.168.1.20, ou um nome de anfitrião</string>
+    <string name="consoles_adding">A contactar %1$s…</string>
+    <string name="consoles_no_answer">Nenhuma consola respondeu em %1$s</string>
+    <string name="consoles_add_confirm">Adicionar</string>
+    <string name="consoles_add_cancel">Cancelar</string>
+    <string name="console_ready">Pronta</string>
+    <string name="console_standby">Em repouso</string>
+    <string name="console_unknown">Desconhecido</string>
 
     <string name="settings_placeholder">Mais definições em breve</string>
 
