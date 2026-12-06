@@ -80,6 +80,25 @@ minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible)
 |---|---|---|---|---|
 | — | none active | — | — | — |
 
+## Backlog: user requests (2026-12-06)
+Bring over what makes sense from OrbisLink, organised in tabs usable with a DualSense/DualShock (or any HID gamepad) and/or the TV remote.
+
+| Feature | OrbisLink reference | Needs | Sprint |
+|---|---|---|---|
+| Gamepad navigation: D-pad/left stick move, Cross select, Circle back, L1/R1 switch tabs | `qt/gamepad.cpp`, `qt/input_map.cpp` | — | 2 (Agent A, in progress) |
+| Stream settings: resolution (360p/540p/720p/1080p), FPS (30/60), bitrate (auto/custom), codec (H.264; HEVC only if the TV has a decoder) | `stream/session.h` `SessionSettings` | session (Sprint 2) | 2 |
+| Stream overlay: resolution, measured FPS, bitrate/speed, packet loss, latency; mute; disconnect | `qt/stream_controller.h` | session | 2 |
+| Wake from rest mode, login PIN/passcode prompts, several PSN accounts, console found again after an IP change | `stream/discovery.h` `wakeup`, `stream_controller` | registration (D9) | 2 |
+| Captures tab: console screenshots/clips over FTP, view full screen, save to the TV. On a PS5 only the previews are readable (the originals are encrypted) | `qt/captures_controller.{h,cpp}`, `ftp/ftp_client.cpp` | console with FTP (PS4 GoldHEN, PS5 etaHEN/ftpsrv) | 3 |
+| Payloads tab: list the console's payloads/plugins, choose what starts at boot, send one to the loader to run now | `qt/payloads_controller.{h,cpp}` | jailbroken console with FTP and a loader | 3 |
+| Trophy vault: back up the console's trophy data to the TV and restore it | **none in OrbisLink** (its save vault, `qt/saves_controller`, is the closest model) | research first: where PS4/PS5 keep trophy data, what can be restored safely | research |
+
+Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converter, homebrew store, cheats, microphone.
+
+Open points:
+- FTP client: port OrbisLink's own client to Kotlin (no new dependency) or use Apache Commons Net (Apache-2.0); decide at the start of the Captures work.
+- Payloads from the internet (community list) run code on the console: only from the console's own folders until there is a trust decision.
+
 ## Risks
 See `docs/audit.md` §9. The main ones:
 - display sink crash (Sprint 2);
