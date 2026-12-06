@@ -1,39 +1,39 @@
-# ADR-0001 — Integração do Remote Play: app Compose nova + chiaki-lib intocado + JNI próprio
+# ADR-0001 — Remote Play integration: new Compose app + untouched chiaki-lib + own JNI
 
-- Estado: **Aceite** pelo utilizador em 2026-12-06 (opção "App nova + core intocado")
-- Data: 2026-12-06
-- Evidência: `docs/audit/chiaki-ng.md` §2–§4
+- Status: **Accepted** by the user on 2026-12-06 (option "New app + untouched core")
+- Date: 2026-12-06
+- Evidence: `docs/audit/chiaki-ng.md` §2–§4
 
-## Contexto
+## Context
 
-Há três caminhos para pôr o Remote Play numa app Android TV:
+There are three ways to bring Remote Play to an Android TV app:
 
-- **A.** Adaptar a app Android que vem no chiaki-ng (`third-party/chiaki-ng/android`).
-- **B.** App Compose for TV nova; reutilizar só o `chiaki-lib` (C) com um JNI novo, escrito a partir dos padrões do `chiaki-jni.c`.
-- **C.** Reutilizar o wrapper C++ do OrbisLink desktop (`src/orbislink/stream/`) através de JNI.
+- **A.** Adapt the Android app that ships with chiaki-ng (`third-party/chiaki-ng/android`).
+- **B.** New Compose for TV app; reuse only `chiaki-lib` (C) with a new JNI, written from the patterns in `chiaki-jni.c`.
+- **C.** Reuse the OrbisLink desktop C++ wrapper (`src/orbislink/stream/`) through JNI.
 
-Factos confirmados no código:
+Facts confirmed in the code:
 
-- A app Android do chiaki-ng usa UI em View/XML. Não tem CI, e o upstream ainda a lista como port planeado (`docs/updates/planned.md:3`).
-- O package `com.metallic.chiaki` está fixo nos nomes JNI (`chiaki-jni.h:8-9`).
-- A app tem defeitos graves:
-  - Nunca define o display sink. Isso dá crash quando a PS5 mostra conteúdo protegido (`ctrl.c:995/1005/1467`; confirmado pelo lead).
-  - Há um deadlock em `set_surface(NULL)`.
-  - Há um `return` com o mutex ainda bloqueado no decoder de áudio.
-- O `session.cpp` do OrbisLink depende do FFmpeg e expõe `AVFrame` na API pública.
-- O OrbisLink já compila o `chiaki-lib` sem alterar uma linha do submódulo. Usa um CMake próprio (`cmake/ChiakiLib.cmake:144-145`).
+- The chiaki-ng Android app uses a View/XML UI. It has no CI, and upstream still lists it as a planned port (`docs/updates/planned.md:3`).
+- The package `com.metallic.chiaki` is fixed in the JNI names (`chiaki-jni.h:8-9`).
+- The app has serious defects:
+  - It never sets the display sink. This crashes when the PS5 shows protected content (`ctrl.c:995/1005/1467`; confirmed by the lead).
+  - There is a deadlock in `set_surface(NULL)`.
+  - There is a `return` with the mutex still locked in the audio decoder.
+- OrbisLink's `session.cpp` depends on FFmpeg and exposes `AVFrame` in the public API.
+- OrbisLink already compiles `chiaki-lib` without changing a line of the submodule. It uses its own CMake (`cmake/ChiakiLib.cmake:144-145`).
 
-## Decisão (proposta)
+## Decision (proposal)
 
-**Opção B, reutilizando peças de C escolhidas uma a uma:**
+**Option B, reusing pieces of C chosen one by one:**
 
-1. O submódulo `third-party/chiaki-ng` fica no mesmo commit que o OrbisLink (`a9a2805`) e **sem alterações**.
-2. Um CMake nosso no módulo `:remoteplay` compila `lib/` e `third-party/` do chiaki-ng, como faz o `ChiakiLib.cmake` do OrbisLink. Não usa o CMake raiz do chiaki-ng, que faria `add_subdirectory(android/app)`.
-3. JNI novo em C/C++. Corrige à partida o display sink, o attach persistente por thread, os mutexes e usa MediaCodec assíncrono com chaves de baixa latência. A sessão fica independente do `onPause`.
-4. Os módulos do OrbisLink que só usam STL (discovery, registration, account_id, log bridge) são portados ou copiados. Partilhar o `session.cpp` com o desktop fica como decisão separada, porque mexe no desktop.
+1. The `third-party/chiaki-ng` submodule stays on the same commit as OrbisLink (`a9a2805`) and **unmodified**.
+2. Our own CMake in the `:remoteplay` module builds chiaki-ng's `lib/` and `third-party/`, as OrbisLink's `ChiakiLib.cmake` does. It does not use chiaki-ng's root CMake, which would do `add_subdirectory(android/app)`.
+3. New JNI in C/C++. It fixes the display sink, the persistent per-thread attach and the mutexes from the start, and uses asynchronous MediaCodec with low-latency keys. The session is independent of `onPause`.
+4. The OrbisLink modules that only use STL (discovery, registration, account_id, log bridge) are ported or copied. Sharing `session.cpp` with the desktop remains a separate decision, because it touches the desktop.
 
-## Consequências
+## Consequences
 
-- (+) Arquitetura e UI próprias desde o início. Os bugs conhecidos não são herdados. Atualizar o chiaki-ng é só mudar o commit do submódulo.
-- (−) Há mais trabalho inicial no JNI e no media. Estimativa grosseira do Agente B: 4 a 7 semanas por dev até haver paridade LAN.
-- (−) As dependências nativas (OpenSSL 1.1.1w, que está em EOL, json-c e miniupnpc) são descarregadas na fase de configure. Isto exige rede no CI, ou fontes guardadas no repo. Ver ADR-0004.
+- (+) Own architecture and UI from the start. The known bugs are not inherited. Updating chiaki-ng is just changing the submodule commit.
+- (−) There is more initial work on the JNI and media. Agent B's rough estimate: 4 to 7 weeks per dev until LAN parity.
+- (−) The native dependencies (OpenSSL 1.1.1w, which is EOL, json-c and miniupnpc) are downloaded during the configure phase. This requires network access in the CI, or sources stored in the repo. See ADR-0004.

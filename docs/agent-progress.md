@@ -1,79 +1,79 @@
 # Agent Progress
 
 ## Current phase
-Sprint 1 — Fundação e build
+Sprint 1 — Foundation and build
 
 ## Status
-Em curso. Gate 0 aprovado pelo utilizador em 2026-12-06:
-- D3: opção B, ADR-0001 aceite;
-- D4: AGPL-3.0-or-later, ADR-0002 aceite;
+In progress. Gate 0 approved by the user on 2026-12-06:
+- D3: option B, ADR-0001 accepted;
+- D4: AGPL-3.0-or-later, ADR-0002 accepted;
 - D5: `io.github.nosferatuzodd7.orbislinktv`;
-- D2: repo público;
-- requisito "qualquer Android TV minimamente recente".
+- D2: public repo;
+- requirement "any reasonably recent Android TV".
 
 ## Completed
 ### Sprint 0
-- [x] Auditoria (B, C, D, E), baseline, `docs/audit.md`, arquitetura e ADRs. Detalhe no histórico git (`49ec1c7`)
-- [x] Baseline OrbisLink 27/27; chiaki-ng Android build OK, 16/16 JUnit, lint 0 erros
+- [x] Audit (B, C, D, E), baseline, `docs/audit.md`, architecture and ADRs. Details in the git history (`49ec1c7`)
+- [x] OrbisLink baseline 27/27; chiaki-ng Android build OK, 16/16 JUnit, lint 0 errors
 
 ### Sprint 1
-- [x] `LICENSE` (AGPL-3.0 + permissão OpenSSL), README com licença e nota de marcas (`9cd7933`)
-- [x] Esqueleto Gradle (`9cd7933`, `fd7dff2`):
-  - wrapper 9.9.3 com SHA-256 oficial, AGP 9.5.3, Kotlin Compose 2.5.0, Compose BOM 2026.12.00, tv-material 1.1.0;
-  - módulos `:app` e `:remoteplay`;
-  - minSdk 28, compileSdk 37.1 (exigido pelo Compose 1.13), targetSdk 37;
-  - backups desligados;
-  - **Build verified**: `assembleDebug` OK; lint 2 avisos (ícone, banner vetorial: à espera de design).
-- [x] Submódulo `third-party/chiaki-ng` @ `a9a2805`
+- [x] `LICENSE` (AGPL-3.0 + OpenSSL exception), README with license and trademark notice (`9cd7933`)
+- [x] Gradle skeleton (`9cd7933`, `fd7dff2`):
+  - wrapper 9.9.3 with official SHA-256, AGP 9.5.3, Kotlin Compose 2.5.0, Compose BOM 2026.12.00, tv-material 1.1.0;
+  - modules `:app` and `:remoteplay`;
+  - minSdk 28, compileSdk 37.1 (required by Compose 1.13), targetSdk 37;
+  - backups disabled;
+  - **Build verified**: `assembleDebug` OK; lint 2 warnings (icon, vector banner: waiting for design).
+- [x] Submodule `third-party/chiaki-ng` @ `a9a2805`
 - [x] CI `.github/workflows/ci.yml` (`15c6930`):
-  - job Android (build, testes, lint, artefactos);
-  - job `chiaki-unit` no host;
-  - token só de leitura e Actions fixadas por SHA.
-  - Localmente, `chiaki-unit` passa **110/110** no host.
+  - Android job (build, tests, lint, artifacts);
+  - `chiaki-unit` job on the host;
+  - read-only token and Actions pinned by SHA.
+  - Locally, `chiaki-unit` passes **110/110** on the host.
 
 ## In progress
-- [ ] Agente B: build nativa do chiaki-lib + JNI mínimo no `:remoteplay`
-- [ ] Agente A: shell Compose for TV (navegação D-pad, tema/tokens, ecrã Acerca/Licenças, testes Robolectric)
-- [ ] Primeira execução do CI no GitHub
+- [ ] Agent B: native build of chiaki-lib + minimal JNI in `:remoteplay`
+- [ ] Agent A: Compose for TV shell (D-pad navigation, theme/tokens, About/Licenses screen, Robolectric tests)
+- [ ] First CI run on GitHub
 
 ## Blocked
-- [ ] Dados por ADB do dispositivo de referência `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense (D11)
-- [ ] `PLAN_OrbisLink_TV.md` não existe (D1). Até ser fornecido, o `CLAUDE.md` serve de plano.
+- [ ] ADB data from the reference device `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense (D11)
+- [ ] `PLAN_OrbisLink_TV.md` does not exist (D1). Until it is provided, `CLAUDE.md` serves as the plan.
 
 ## Decisions required
-Ver `docs/audit.md` §10. Abertas e sem bloquear o Sprint 1:
+See `docs/audit.md` §10. Open and not blocking Sprint 1:
 - D1;
 - D6 (OpenSSL);
-- D8 (contrato do updater, ADR-0003: aprovar antes do Sprint 4);
+- D8 (updater contract, ADR-0003: approve before Sprint 4);
 - D9/D9b/D9c;
 - D10;
 - D11;
 - D12.
 
-minSdk 28 e as ABIs do ADR-0004 seguem como proposta conservadora (reversível).
+minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible).
 
 ## Latest builds/tests
-| Comando | Resultado | Ambiente |
+| Command | Result | Environment |
 |---|---|---|
-| OrbisLinkTV: `./gradlew assembleDebug lintDebug` (esqueleto) | ✅ build; lint 0 erros, 2 avisos | contentor Linux, JDK 21, SDK 37.1 |
-| chiaki-ng: `cmake -DCHIAKI_ENABLE_TESTS=ON … && ctest` (host) | ✅ 110/110 testes munit | GCC 13.3, OpenSSL 3.0.13 do sistema |
-| Dispositivo / PS5 | ❌ não testado (sem hardware ligado) | — |
+| OrbisLinkTV: `./gradlew assembleDebug lintDebug` (skeleton) | ✅ build; lint 0 errors, 2 warnings | Linux container, JDK 21, SDK 37.1 |
+| chiaki-ng: `cmake -DCHIAKI_ENABLE_TESTS=ON … && ctest` (host) | ✅ 110/110 munit tests | GCC 13.3, system OpenSSL 3.0.13 |
+| Device / PS5 | ❌ not tested (no hardware connected) | — |
 
 ## Active agent tasks
 | Agent | Task | Branch/worktree | Status | Deliverable |
 |---|---|---|---|---|
-| B — Chiaki-ng/Native | Build nativa do `:remoteplay` | `feature/chiaki-remote-play` @ `/home/user/wt/chiaki-remote-play` | em curso (retomado depois do limite de API) | `.so` em 3 ABIs, JNI mínimo |
-| A — Android TV/Compose | Shell UI | `feature/android-tv-shell` @ `/home/user/wt/android-tv-shell` | em curso (retomado depois do limite de API) | ecrãs, tema, testes |
+| B — Chiaki-ng/Native | Native build of `:remoteplay` | `feature/chiaki-remote-play` @ `/home/user/wt/chiaki-remote-play` | in progress (resumed after the API limit) | `.so` for 3 ABIs, minimal JNI |
+| A — Android TV/Compose | UI shell | `feature/android-tv-shell` @ `/home/user/wt/android-tv-shell` | in progress (resumed after the API limit) | screens, theme, tests |
 
 ## Risks
-Ver `docs/audit.md` §9. Os principais:
-- crash do display sink (Sprint 2);
-- chaves de registo em logs (Sprint 2);
-- latência dos decoders e variedade de hardware;
-- OpenSSL em EOL.
+See `docs/audit.md` §9. The main ones:
+- display sink crash (Sprint 2);
+- registration keys in logs (Sprint 2);
+- decoder latency and hardware variety;
+- OpenSSL at EOL.
 
 ## Next actions
-1. Rever e integrar as branches dos Agentes A e B. Correr build, testes e lint integrados.
-2. Agente D: alargar os testes de foco D-pad sobre a shell integrada.
-3. Emulador Android TV no CI (decidir se se justifica já).
-4. Instalar no dispositivo de referência quando houver ADB.
+1. Review and integrate the branches of Agents A and B. Run the integrated build, tests and lint.
+2. Agent D: extend the D-pad focus tests over the integrated shell.
+3. Android TV emulator in CI (decide whether it is justified now).
+4. Install on the reference device once ADB is available.

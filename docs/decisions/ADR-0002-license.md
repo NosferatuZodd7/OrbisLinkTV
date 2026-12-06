@@ -1,33 +1,33 @@
-# ADR-0002 — Licença do OrbisLink TV: AGPL-3.0-or-later
+# ADR-0002 — OrbisLink TV license: AGPL-3.0-or-later
 
-- Estado: **Aceite** pelo utilizador em 2026-12-06 (AGPL-3.0-or-later)
-- Data: 2026-12-06
-- Evidência: `docs/licenses.md` (Agente E); `chiaki-ng/COPYING:1-2, 663-672` (verificado pelo lead)
+- Status: **Accepted** by the user on 2026-12-06 (AGPL-3.0-or-later)
+- Date: 2026-12-06
+- Evidence: `docs/licenses.md` (Agent E); `chiaki-ng/COPYING:1-2, 663-672` (verified by the lead)
 
-## Contexto
+## Context
 
-- O chiaki-lib é `AGPL-3.0-only`, com uma permissão adicional (§7) para ligar ao OpenSSL. A etiqueta SPDX é `LicenseRef-AGPL-3.0-only-OpenSSL`.
-- O OrbisLink é AGPL-3.0-or-later.
-- O APK do OrbisLink TV junta o chiaki-lib, numa `.so` JNI, e o código Kotlin no mesmo processo. Isso faz dele uma obra combinada.
-- O repositório `NosferatuZodd7/OrbisLinkTV` é **privado** e não tem licença.
+- chiaki-lib is `AGPL-3.0-only`, with an additional permission (§7) to link against OpenSSL. The SPDX tag is `LicenseRef-AGPL-3.0-only-OpenSSL`.
+- OrbisLink is AGPL-3.0-or-later.
+- The OrbisLink TV APK bundles chiaki-lib, in a JNI `.so`, and the Kotlin code in the same process. That makes it a combined work.
+- The repository `NosferatuZodd7/OrbisLinkTV` is **private** and has no license.
 
-## Decisão (proposta)
+## Decision (proposal)
 
-1. O código próprio do OrbisLink TV fica sob **AGPL-3.0-or-later**, a mesma do OrbisLink. Inclui a mesma permissão adicional de ligar ao OpenSSL, enquanto se usar OpenSSL 1.1.1.
-2. Cada release publica o código-fonte correspondente completo: um arquivo com os submódulos e as fontes nativas que o CMake usaria. O zip automático do GitHub não chega.
-3. A app tem um ecrã "Acerca/Licenças" navegável por D-pad, com:
+1. OrbisLink TV's own code is under **AGPL-3.0-or-later**, the same as OrbisLink. It includes the same additional permission to link against OpenSSL, as long as OpenSSL 1.1.1 is used.
+2. Each release publishes the complete corresponding source code: an archive with the submodules and the native sources that CMake would use. GitHub's automatic zip is not enough.
+3. The app has an "About/Licenses" screen navigable by D-pad, with:
    - copyright;
-   - aviso de ausência de garantia;
-   - o texto da AGPL;
-   - os avisos das dependências (Apache-2.0 do AndroidX e do Oboe, etc.);
-   - o link para o código-fonte.
-4. Nem o nome, nem o ícone, nem o `applicationId` usam marcas da Sony ("PlayStation", "PS5", "DualSense", "Remote Play"). Fica apenas uma nota de compatibilidade e de marcas.
-5. **Nenhum APK é dado a terceiros** enquanto o código-fonte não estiver publicamente acessível (decisão D2 de `docs/audit.md`).
+   - no-warranty notice;
+   - the AGPL text;
+   - the notices of the dependencies (Apache-2.0 for AndroidX and Oboe, etc.);
+   - the link to the source code.
+4. Neither the name, nor the icon, nor the `applicationId` use Sony trademarks ("PlayStation", "PS5", "DualSense", "Remote Play"). Only a compatibility and trademark notice remains.
+5. **No APK is given to third parties** while the source code is not publicly accessible (decision D2 in `docs/audit.md`).
 
-## Consequências
+## Consequences
 
-- (+) A licença fica compatível com o chiaki-ng e o OrbisLink. Pode partilhar-se código com o desktop.
-- (−) Não há distribuição de código fechado. O repositório (ou um espelho do código-fonte) tem de ser público antes do primeiro APK.
-- (−) Migrar para OpenSSL 3.x (Apache-2.0) remove a necessidade da exceção. Com o ADR-0001 não é preciso fazer patch ao submódulo, porque é o nosso CMake que escolhe a OpenSSL.
+- (+) The license is compatible with chiaki-ng and OrbisLink. Code can be shared with the desktop.
+- (−) There is no closed-source distribution. The repository (or a source mirror) must be public before the first APK.
+- (−) Migrating to OpenSSL 3.x (Apache-2.0) removes the need for the exception. With ADR-0001 there is no need to patch the submodule, because it is our CMake that chooses the OpenSSL.
 
-> Nota: isto é análise de engenharia e não aconselhamento jurídico.
+> Note: this is an engineering analysis and not legal advice.

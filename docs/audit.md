@@ -1,149 +1,149 @@
-# Auditoria — Sprint 0 (relatório integrado)
+# Audit — Sprint 0 (integrated report)
 
-> Lead Engineer, 2026-12-06. Este documento resume e cruza os relatórios detalhados:
-> `docs/audit/chiaki-ng.md` (Agente B), `docs/audit/updater.md` (Agente C), `docs/testing.md` (Agente D),
-> `docs/licenses.md` e `docs/security-review.md` (Agente E), `docs/baseline.md` (lead).
-> As afirmações críticas dos agentes foram verificadas pelo lead no código (marcadas ✔).
+> Lead Engineer, 2026-12-06. This document summarises and cross-references the detailed reports:
+> `docs/audit/chiaki-ng.md` (Agent B), `docs/audit/updater.md` (Agent C), `docs/testing.md` (Agent D),
+> `docs/licenses.md` and `docs/security-review.md` (Agent E), `docs/baseline.md` (lead).
+> The agents' critical claims were verified by the lead in the code (marked ✔).
 
-## 0. Lacuna documental
+## 0. Documentation gap
 
-`PLAN_OrbisLink_TV.md` **não existe** em nenhum dos repositórios nem no ambiente. Os requisitos, fases e
-critérios de aceitação usados aqui vêm só do `CLAUDE.md` que o utilizador colou na conversa. O `CLAUDE.md`
-também não está no repo. **Ação:** o utilizador deve fornecer o plano, ou aprovar o uso do `CLAUDE.md` como plano.
+`PLAN_OrbisLink_TV.md` **does not exist** in any of the repositories or in the environment. The requirements, phases and
+acceptance criteria used here come only from the `CLAUDE.md` that the user pasted into the conversation. `CLAUDE.md`
+is not in the repo either. **Action:** the user must provide the plan, or approve using `CLAUDE.md` as the plan.
 
-## 1. Repositórios inspecionados
+## 1. Repositories inspected
 
-| Repo | Branch / commit | Visibilidade / licença | Conteúdo |
+| Repo | Branch / commit | Visibility / license | Contents |
 |---|---|---|---|
-| `NosferatuZodd7/OrbisLinkTV` | `claude/serene-lamport-2cajw9` @ `a41ea36` (= `main`) | privado durante a auditoria; **público desde 2026-12-06** (confirmado na API do GitHub); ainda sem licença | só `README.md` |
-| `NosferatuZodd7/OrbisLink` | `claude/serene-lamport-2cajw9` @ `919685e` | público, AGPL-3.0 | app desktop Qt 6/C++17: instalação de pkg, FTP, Remote Play (chiaki-ng), updater. Última estável `v1.4.3`, última dev `v1.4.4-dev.148` |
-| `streetpea/chiaki-ng` (submódulo `OrbisLink/third-party/chiaki-ng`) | `a9a2805` (`v1.10.0-85`) | AGPL-3.0-only + exceção OpenSSL | `lib/` (core C), `android/` (app Kotlin + JNI), `gui/` (Qt), `third-party/` (nanopb, curl, jerasure, gf-complete…) |
+| `NosferatuZodd7/OrbisLinkTV` | `claude/serene-lamport-2cajw9` @ `a41ea36` (= `main`) | private during the audit; **public since 2026-12-06** (confirmed in the GitHub API); still no license | only `README.md` |
+| `NosferatuZodd7/OrbisLink` | `claude/serene-lamport-2cajw9` @ `919685e` | public, AGPL-3.0 | Qt 6/C++17 desktop app: pkg installation, FTP, Remote Play (chiaki-ng), updater. Latest stable `v1.4.3`, latest dev `v1.4.4-dev.148` |
+| `streetpea/chiaki-ng` (submodule `OrbisLink/third-party/chiaki-ng`) | `a9a2805` (`v1.10.0-85`) | AGPL-3.0-only + OpenSSL exception | `lib/` (C core), `android/` (Kotlin app + JNI), `gui/` (Qt), `third-party/` (nanopb, curl, jerasure, gf-complete…) |
 
-Sem LFS e sem alterações locais por commitar. O OrbisLink tem 2 workflows (`ci.yml`, `release.yml`).
-O OrbisLinkTV não tem nenhum.
+No LFS and no uncommitted local changes. OrbisLink has 2 workflows (`ci.yml`, `release.yml`).
+OrbisLinkTV has none.
 
-## 2. Estrutura relevante
+## 2. Relevant structure
 
 ```text
 OrbisLink/
-  src/orbislink/update/      updater (núcleo C++ sem Qt)
-  src/orbislink/stream/      wrapper C++ do chiaki-lib (discovery, registo, sessão, credenciais)
-  src/orbislink/qt/          camada Qt (app_controller, stream_controller, video_bridge, audio_*, gamepad)
-  cmake/ChiakiLib.cmake      compila o chiaki-lib sem alterar o submódulo
-  tests/                     27 testes ctest + integração com consola mock
-  tools/mock-console/        consola PS4/PS5 falsa (discovery, FTP, RPI…)
+  src/orbislink/update/      updater (C++ core without Qt)
+  src/orbislink/stream/      C++ wrapper of chiaki-lib (discovery, registration, session, credentials)
+  src/orbislink/qt/          Qt layer (app_controller, stream_controller, video_bridge, audio_*, gamepad)
+  cmake/ChiakiLib.cmake      builds chiaki-lib without changing the submodule
+  tests/                     27 ctest tests + integration with mock console
+  tools/mock-console/        fake PS4/PS5 console (discovery, FTP, RPI…)
   .github/workflows/         ci.yml, release.yml
 OrbisLink/third-party/chiaki-ng/
   lib/                       chiaki-lib: discovery, regist, session, ctrl, takion, FEC, controller, holepunch
-  android/                   app Android antiga (com.metallic.chiaki), View/XML, JNI em app/src/main/cpp
+  android/                   old Android app (com.metallic.chiaki), View/XML, JNI in app/src/main/cpp
 ```
 
-## 3. Updater do OrbisLink — localização exata
+## 3. OrbisLink updater — exact location
 
-| Peça | Local |
+| Piece | Location |
 |---|---|
-| Verificação / escolha de release | `src/orbislink/update/update_checker.cpp`: `parseReleases` 78-141, `pick` 143-170, `check` 190-258 |
-| SemVer com `-dev.N` | `src/orbislink/update/version.cpp`: `parseVersion` 77-108, `compareVersions` 110-130 |
-| SHA-256 próprio | `src/orbislink/update/sha256.cpp`: `sha256File` 143-163 |
-| Transporte | `src/orbislink/net/http_client.cpp`: `fetch` 152-204, `download` 213-313 |
-| Orquestração Qt | `src/orbislink/qt/app_controller.cpp`: `checkForUpdatesNow` 3729-3777, `installUpdate` 3816-3922 |
-| Arranque | `src/orbislink/qt/main.cpp:534-544` (verifica 6 s depois do arranque) |
+| Release check / selection | `src/orbislink/update/update_checker.cpp`: `parseReleases` 78-141, `pick` 143-170, `check` 190-258 |
+| SemVer with `-dev.N` | `src/orbislink/update/version.cpp`: `parseVersion` 77-108, `compareVersions` 110-130 |
+| Own SHA-256 | `src/orbislink/update/sha256.cpp`: `sha256File` 143-163 |
+| Transport | `src/orbislink/net/http_client.cpp`: `fetch` 152-204, `download` 213-313 |
+| Qt orchestration | `src/orbislink/qt/app_controller.cpp`: `checkForUpdatesNow` 3729-3777, `installUpdate` 3816-3922 |
+| Startup | `src/orbislink/qt/main.cpp:534-544` (checks 6 s after startup) |
 | UI | `qml/…/UpdateDialog.qml`, `SettingsDialog.qml:1479-1523` |
-| Testes | `tests/test_update.cpp` |
-| Publicação | `.github/workflows/release.yml` |
+| Tests | `tests/test_update.cpp` |
+| Publishing | `.github/workflows/release.yml` |
 
-Detalhe completo: `docs/audit/updater.md` §1.
+Full details: `docs/audit/updater.md` §1.
 
-## 4. Fluxo de atualização observado
+## 4. Observed update flow
 
-1. Verifica ao arranque (6 s depois, se `check_for_updates` estiver ligado) ou à mão. Não há verificação periódica.
-2. Faz `GET https://api.github.com/repos/{repo}/releases?per_page=20`, sem autenticação e sem ETag. O `{repo}` é injetado pelo CI e o utilizador pode editá-lo na UI.
-3. Canais:
-   - **Stable** ignora as releases marcadas `prerelease`.
-   - **Testing** aceita todas.
-   - Oferece a release com a maior versão semver, só se for maior do que a instalada. O `release.yml` publica `vX.Y.Z` (estável, por dispatch ou tag) e `vX.Y.Z-dev.N` (prerelease, em cada push para `beta`).
-4. Asset escolhido:
-   - Windows: o asset `*-setup.exe`. Descarrega para `%TEMP%`, sem retoma.
-   - Linux: só abre a página da release.
-5. Verifica o SHA-256, tirado das notas da release ou do `<asset>.sha256`. ✔ **Fail-open:** sem hash, instala na mesma e só deixa um aviso no log (`app_controller.cpp:3897-3903`).
-6. Lança o instalador NSIS e a app fecha. Não há rollback.
+1. Checks at startup (6 s later, if `check_for_updates` is on) or manually. There is no periodic check.
+2. Does `GET https://api.github.com/repos/{repo}/releases?per_page=20`, without authentication and without ETag. The `{repo}` is injected by the CI and the user can edit it in the UI.
+3. Channels:
+   - **Stable** ignores releases marked `prerelease`.
+   - **Testing** accepts all.
+   - Offers the release with the highest semver version, only if it is greater than the installed one. `release.yml` publishes `vX.Y.Z` (stable, by dispatch or tag) and `vX.Y.Z-dev.N` (prerelease, on each push to `beta`).
+4. Chosen asset:
+   - Windows: the `*-setup.exe` asset. Downloads to `%TEMP%`, no resume.
+   - Linux: only opens the release page.
+5. Verifies the SHA-256, taken from the release notes or from `<asset>.sha256`. ✔ **Fail-open:** without a hash, it installs anyway and only leaves a warning in the log (`app_controller.cpp:3897-3903`).
+6. Launches the NSIS installer and the app closes. There is no rollback.
 
-## 5. Componentes do chiaki-ng reutilizáveis
+## 5. Reusable chiaki-ng components
 
-| Componente | Reutilizar? | Como |
+| Component | Reuse? | How |
 |---|---|---|
-| `chiaki-lib` (`lib/`: discovery, regist, session, ctrl, takion, FEC, controller, Opus opcional) | **Sim, sem alterações** | Compilado por um CMake próprio do `:remoteplay` (padrão `OrbisLink/cmake/ChiakiLib.cmake:144-145`) |
-| `third-party/` do chiaki-ng (nanopb, curl, jerasure, gf-complete) | Sim | Já são submódulos fixados por commit |
-| `cmake/*ExternalProject.cmake` (OpenSSL, json-c, miniupnpc) | Como referência | json-c e miniupnpc são descarregados **sem hash**. Ver ADR-0004 |
-| `android/app/src/main/cpp/chiaki-jni.c`, `video-decoder.c`, `audio-*.c/cpp` | **Só como referência** | Defeitos confirmados: ✔ display sink nunca definido, o que dá crash com conteúdo protegido (`ctrl.c:995/1005/1467`); deadlock em `set_surface(NULL)`; `return` com o mutex bloqueado no decoder de áudio |
-| App Android Kotlin (`com.metallic.chiaki`, View/XML, Room) | Não | UI incompatível com Compose for TV. O package está fixo nos nomes JNI. Sem CI. ✔ O D-pad da TV está comentado no input do stream (`session/StreamInput.kt:143-147`) |
-| OrbisLink `stream/` (discovery, registration, account_id, log bridge) | Sim, por port | Só usam STL/POSIX |
-| OrbisLink `stream/session.cpp` | Só as lições | Depende do FFmpeg (`AVFrame` na API). Lições a manter: display sink, microfone com 480 amostras, retry após `RP_IN_USE`, `stop()` reentrante |
+| `chiaki-lib` (`lib/`: discovery, regist, session, ctrl, takion, FEC, controller, optional Opus) | **Yes, unmodified** | Built by `:remoteplay`'s own CMake (pattern `OrbisLink/cmake/ChiakiLib.cmake:144-145`) |
+| chiaki-ng `third-party/` (nanopb, curl, jerasure, gf-complete) | Yes | They are already submodules pinned by commit |
+| `cmake/*ExternalProject.cmake` (OpenSSL, json-c, miniupnpc) | As a reference | json-c and miniupnpc are downloaded **without a hash**. See ADR-0004 |
+| `android/app/src/main/cpp/chiaki-jni.c`, `video-decoder.c`, `audio-*.c/cpp` | **Reference only** | Confirmed defects: ✔ display sink never set, which crashes with protected content (`ctrl.c:995/1005/1467`); deadlock in `set_surface(NULL)`; `return` with the mutex locked in the audio decoder |
+| Kotlin Android app (`com.metallic.chiaki`, View/XML, Room) | No | UI incompatible with Compose for TV. The package is fixed in the JNI names. No CI. ✔ The TV D-pad is commented out in the stream input (`session/StreamInput.kt:143-147`) |
+| OrbisLink `stream/` (discovery, registration, account_id, log bridge) | Yes, by port | They only use STL/POSIX |
+| OrbisLink `stream/session.cpp` | Lessons only | Depends on FFmpeg (`AVFrame` in the API). Lessons to keep: display sink, microphone with 480 samples, retry after `RP_IN_USE`, reentrant `stop()` |
 
-Recomendação: **ADR-0001 (opção B)**.
+Recommendation: **ADR-0001 (option B)**.
 
-## 6. Dependências e licenças
+## 6. Dependencies and licenses
 
-Ver `docs/licenses.md`. Resumo:
+See `docs/licenses.md`. Summary:
 
-- O chiaki-lib é `AGPL-3.0-only` com exceção OpenSSL. O OrbisLink é AGPL-3.0.
-- Ao ligar o chiaki-lib no mesmo APK, o **OrbisLink TV tem de ser distribuído sob AGPL-3.0** e o código-fonte correspondente a cada APK tem de estar disponível a quem o recebe.
-- "PlayStation", "PS5", "DualSense" e "Remote Play" são marcas da Sony. Não podem aparecer no nome nem no ícone da app.
+- chiaki-lib is `AGPL-3.0-only` with an OpenSSL exception. OrbisLink is AGPL-3.0.
+- By linking chiaki-lib in the same APK, **OrbisLink TV must be distributed under AGPL-3.0** and the source code corresponding to each APK must be available to whoever receives it.
+- "PlayStation", "PS5", "DualSense" and "Remote Play" are Sony trademarks. They must not appear in the app's name or icon.
 
-Ver ADR-0002.
+See ADR-0002.
 
-## 7. Estado da build (baseline)
+## 7. Build status (baseline)
 
-Detalhe em `docs/baseline.md`.
+Details in `docs/baseline.md`.
 
-- OrbisLink (job Linux do CI): build OK, **27/27 testes passam**.
-- App Android do chiaki-ng: **build debug OK**, com NDK 28.2 e 4 ABIs; as `.so` estão alinhadas a 16 KB. 16/16 testes JUnit passam. O lint dá 0 erros e 152 avisos.
-  - Para compilar nesta sessão, as fontes de OpenSSL, json-c e miniupnpc tiveram de ser fornecidas localmente, porque o proxy bloqueia `codeload.github.com`. O hash da OpenSSL foi verificado.
-- OrbisLinkTV: nada para construir.
+- OrbisLink (CI Linux job): build OK, **27/27 tests pass**.
+- chiaki-ng Android app: **debug build OK**, with NDK 28.2 and 4 ABIs; the `.so` files are 16 KB aligned. 16/16 JUnit tests pass. Lint gives 0 errors and 152 warnings.
+  - To build in this session, the OpenSSL, json-c and miniupnpc sources had to be supplied locally, because the proxy blocks `codeload.github.com`. The OpenSSL hash was verified.
+- OrbisLinkTV: nothing to build.
 
-## 8. Compatibilidade Android
+## 8. Android compatibility
 
-| | Conhecido (código) | Desconhecido (precisa de ADB / hardware) |
+| | Known (code) | Unknown (needs ADB / hardware) |
 |---|---|---|
-| SO | O chiaki-ng Android usa minSdk 24, target/compile 35, NDK 28.2 e flags de 16 KB page size. **Requisito:** qualquer Android TV minimamente recente → minSdk 28 (ADR-0004). **Dispositivo de referência:** `MITV-AFKR0`, Android TV 11 (API 30), kernel GKI 5.4.210 | `ro.product.cpu.abilist` do dispositivo de referência; comportamento noutras marcas (só emuladores no CI) |
-| Vídeo | O chiaki-lib tem presets só até 1080p; o desktop usa sempre H.264; o JNI antigo não usa flags de baixa latência | Decoders HEVC/AVC da box, `FEATURE_LowLatency`, latência real |
-| Áudio | O Oboe antigo não recupera de erros nem de mudança de dispositivo | MMAP/exclusive na box, latência HDMI/BT |
-| Input | O chiaki apresenta o comando como DS4 se `enable_dualsense=false` | Mapeamento do DualSense no kernel da box, vibrador do comando (API 31+), haptics por BT provavelmente impossíveis |
-| Rede | Discovery por broadcast nas portas 987/9302; registo e ctrl em 9295; stream em 9296-9297 | Se a box ou a rede filtram broadcast; Wi-Fi vs Ethernet |
-| Hardware | Dispositivo de referência identificado pelo utilizador (screenshot "Acerca de") | **Nada foi testado em dispositivo**: sem ADB ligado à sessão, sem PS5 |
+| OS | chiaki-ng Android uses minSdk 24, target/compile 35, NDK 28.2 and 16 KB page size flags. **Requirement:** any reasonably recent Android TV → minSdk 28 (ADR-0004). **Reference device:** `MITV-AFKR0`, Android TV 11 (API 30), GKI kernel 5.4.210 | The reference device's `ro.product.cpu.abilist`; behaviour on other brands (emulators only in the CI) |
+| Video | chiaki-lib has presets only up to 1080p; the desktop always uses H.264; the old JNI does not use low-latency flags | The box's HEVC/AVC decoders, `FEATURE_LowLatency`, real latency |
+| Audio | The old Oboe does not recover from errors or device changes | MMAP/exclusive on the box, HDMI/BT latency |
+| Input | chiaki presents the controller as DS4 if `enable_dualsense=false` | DualSense mapping in the box's kernel, controller vibrator (API 31+), haptics over BT probably impossible |
+| Network | Broadcast discovery on ports 987/9302; registration and ctrl on 9295; stream on 9296-9297 | Whether the box or the networks filter broadcast; Wi-Fi vs Ethernet |
+| Hardware | Reference device identified by the user ("About" screenshot) | **Nothing was tested on a device**: no ADB connected to the session, no PS5 |
 
-## 9. Riscos técnicos (por severidade)
+## 9. Technical risks (by severity)
 
-| Sev. | Risco | Mitigação proposta |
+| Sev. | Risk | Proposed mitigation |
 |---|---|---|
-| ~~Blocker~~ resolvido | ~~O repo OrbisLinkTV é privado~~ → tornado público pelo utilizador em 2026-12-06. Falta o ficheiro `LICENSE` (D4) | Adicionar `LICENSE` AGPL antes de entrar código |
-| Critical | Crash com conteúdo protegido se o display sink não for definido (bug herdável do JNI antigo) | O JNI novo define-o sempre, com um teste |
-| Critical | ✔ SEC-01: o registo escreve o payload decifrado (`RP-RegistKey`/`RP-Key`) num hexdump VERBOSE (`regist.c:808-809`). A app antiga regista ao nível ALL e deixa partilhar o log | Portar o filtro do OrbisLink (`chiaki_log_bridge.cpp:81-112`); nada de VERBOSE nem de logcat nativo em release |
-| Critical | Updater fail-open e sem autenticidade (desktop) | TV: fail-closed + verificação de package, certificado e versionCode (ADR-0003) |
-| Major | OpenSSL 1.1.1w (EOL) no chiaki-lib Android | Decisão D6 |
-| Major | Latência do decoder em SoC Amlogic | Medir na box; H.264 por omissão; MediaCodec assíncrono com chaves de baixa latência |
-| Major | Variedade de hardware (requisito "qualquer Android TV"): userspace de 32 bits, decoders diferentes por SoC, sem HEVC ou sem modo de baixa latência | `armeabi-v7a` obrigatório; H.264 por omissão; deteção em runtime; emuladores TV de várias APIs no CI |
-| Major | Dependências nativas descarregadas sem hash (json-c, miniupnpc) | Submódulos ou `URL_HASH` |
-| Major | Credenciais Remote Play em claro (Room no chiaki-ng, JSON no desktop); ✔ `allowBackup="true"` no chiaki-ng; exportação das chaves em JSON em claro (SEC-02/03) | AES-GCM com chave do Keystore, `allowBackup=false` + `dataExtractionRules`, sem exportação de credenciais |
-| Major | Assinatura e CI: no chiaki-ng o debug é assinado com a chave de release; no CI do OrbisLink `contents: write` vale para todos os jobs (SEC-06) | Keystore só em secrets ou num Environment protegido; permissões por job |
-| Minor | Haptics e gatilhos do DualSense indisponíveis por BT | MVP como DS4 + rumble via VibratorManager |
-| Minor | Sem `PLAN_OrbisLink_TV.md` | Decisão D1 |
+| ~~Blocker~~ resolved | ~~The OrbisLinkTV repo is private~~ → made public by the user on 2026-12-06. The `LICENSE` file is missing (D4) | Add the AGPL `LICENSE` before any code comes in |
+| Critical | Crash with protected content if the display sink is not set (bug inheritable from the old JNI) | The new JNI always sets it, with a test |
+| Critical | ✔ SEC-01: registration writes the decrypted payload (`RP-RegistKey`/`RP-Key`) in a VERBOSE hexdump (`regist.c:808-809`). The old app logs at ALL level and lets the log be shared | Port OrbisLink's filter (`chiaki_log_bridge.cpp:81-112`); no VERBOSE and no native logcat in release |
+| Critical | Fail-open updater without authenticity (desktop) | TV: fail-closed + package, certificate and versionCode verification (ADR-0003) |
+| Major | OpenSSL 1.1.1w (EOL) in the Android chiaki-lib | Decision D6 |
+| Major | Decoder latency on Amlogic SoCs | Measure on the box; H.264 by default; asynchronous MediaCodec with low-latency keys |
+| Major | Hardware variety ("any Android TV" requirement): 32-bit userspace, different decoders per SoC, no HEVC or no low-latency mode | `armeabi-v7a` mandatory; H.264 by default; runtime detection; TV emulators of several APIs in the CI |
+| Major | Native dependencies downloaded without a hash (json-c, miniupnpc) | Submodules or `URL_HASH` |
+| Major | Remote Play credentials in plain text (Room in chiaki-ng, JSON in the desktop); ✔ `allowBackup="true"` in chiaki-ng; key export in plain-text JSON (SEC-02/03) | AES-GCM with a Keystore key, `allowBackup=false` + `dataExtractionRules`, no credential export |
+| Major | Signing and CI: in chiaki-ng the debug build is signed with the release key; in OrbisLink's CI `contents: write` applies to all jobs (SEC-06) | Keystore only in secrets or in a protected Environment; per-job permissions |
+| Minor | DualSense haptics and triggers unavailable over BT | MVP as DS4 + rumble via VibratorManager |
+| Minor | No `PLAN_OrbisLink_TV.md` | Decision D1 |
 
-## 10. Decisões que exigem aprovação (Gate 0)
+## 10. Decisions requiring approval (Gate 0)
 
-| # | Decisão | Recomendação do lead | Urgência |
+| # | Decision | Lead's recommendation | Urgency |
 |---|---|---|---|
-| D1 | Fonte de requisitos: falta o `PLAN_OrbisLink_TV.md` | Fornecer o plano; até lá, o `CLAUDE.md` serve de plano | antes do Sprint 1 |
-| D2 | ✅ **Resolvida (2026-12-06):** repo `OrbisLinkTV` público; as releases do TV ficam nesse repo | — | — |
-| D3 | ✅ **Decidida (2026-12-06):** opção B (app nova + chiaki-lib intocado + JNI próprio), ADR-0001 aceite | — | — |
-| D4 | ✅ **Decidida (2026-12-06):** AGPL-3.0-or-later com a permissão OpenSSL; `LICENSE` adicionado; ADR-0002 aceite | — | — |
-| D5 | ✅ **Decidida (2026-12-06):** `applicationId` = `io.github.nosferatuzodd7.orbislinktv` | — | — |
-| D6 | OpenSSL 1.1.1w (EOL) vs OpenSSL 3 / mbedTLS | MVP com 1.1.1w (já validado pelo chiaki-ng) + tarefa de migração antes da beta pública | Sprint 2 |
-| D7 | ✅ **Requisito do utilizador:** qualquer Android TV minimamente recente, de qualquer marca. Proposta: minSdk 28, ABIs `armeabi-v7a`+`arm64-v8a`+`x86_64`, APK universal, deteção de codecs e input em runtime (ADR-0004) | Aceitar | Sprint 1 |
-| D8 | Contrato do updater (ADR-0003): canais `stable`/`beta` com `-dev.N`, fórmula do `versionCode`, fail-closed, manifesto JSON, repo fixo no `BuildConfig` | Aceitar | Sprint 4 (contrato já, código depois) |
-| D9 | Credenciais: AES-GCM com chave do Keystore (sem dependência nova) vs Tink; `allowBackup=false`; sem exportação de credenciais | Keystore + AES-GCM | Sprint 2 |
-| D9b | PSN remoto, holepunch e UPnP ficam fora da v1, só LAN (como no OrbisLink). O chiaki-lib compila-os na mesma | Aceitar | Sprint 2 |
-| D9c | Onde assinar as releases: secrets do repo vs GitHub Environment com revisores obrigatórios; manifesto assinado com chave offline (opção forte) ou só fail-closed + certificado (mínimo) | Environment com revisores + mínimo agora; manifesto assinado antes da beta pública | Sprint 4 |
-| D10 | DualSense no MVP: DS4 + rumble; haptics/gatilhos como investigação | Aceitar | Sprint 2 |
-| D11 | Parcial: o modelo e a versão já são conhecidos (`MITV-AFKR0`, Android TV 11). Para instalar e medir é preciso ADB (computador ligado à sessão por Remote Control, ou correr os comandos de `docs/testing.md` §5 e colar o resultado) | Necessário a partir do fim do Sprint 1 | Sprint 1 |
-| D12 | Endurecer o updater desktop (fail-open, corrida na publicação) | Abrir tarefa no repo OrbisLink; fora do âmbito do TV | quando quiseres |
+| D1 | Source of requirements: `PLAN_OrbisLink_TV.md` is missing | Provide the plan; until then, `CLAUDE.md` serves as the plan | before Sprint 1 |
+| D2 | ✅ **Resolved (2026-12-06):** `OrbisLinkTV` repo public; the TV releases live in that repo | — | — |
+| D3 | ✅ **Decided (2026-12-06):** option B (new app + untouched chiaki-lib + own JNI), ADR-0001 accepted | — | — |
+| D4 | ✅ **Decided (2026-12-06):** AGPL-3.0-or-later with the OpenSSL permission; `LICENSE` added; ADR-0002 accepted | — | — |
+| D5 | ✅ **Decided (2026-12-06):** `applicationId` = `io.github.nosferatuzodd7.orbislinktv` | — | — |
+| D6 | OpenSSL 1.1.1w (EOL) vs OpenSSL 3 / mbedTLS | MVP with 1.1.1w (already validated by chiaki-ng) + migration task before the public beta | Sprint 2 |
+| D7 | ✅ **User requirement:** any reasonably recent Android TV, of any brand. Proposal: minSdk 28, ABIs `armeabi-v7a`+`arm64-v8a`+`x86_64`, universal APK, runtime codec and input detection (ADR-0004) | Accept | Sprint 1 |
+| D8 | Updater contract (ADR-0003): `stable`/`beta` channels with `-dev.N`, `versionCode` formula, fail-closed, JSON manifest, repo fixed in `BuildConfig` | Accept | Sprint 4 (contract now, code later) |
+| D9 | Credentials: AES-GCM with a Keystore key (no new dependency) vs Tink; `allowBackup=false`; no credential export | Keystore + AES-GCM | Sprint 2 |
+| D9b | Remote PSN, holepunch and UPnP stay out of v1, LAN only (as in OrbisLink). chiaki-lib compiles them anyway | Accept | Sprint 2 |
+| D9c | Where to sign the releases: repo secrets vs GitHub Environment with required reviewers; manifest signed with an offline key (strong option) or just fail-closed + certificate (minimum) | Environment with reviewers + minimum now; signed manifest before the public beta | Sprint 4 |
+| D10 | DualSense in the MVP: DS4 + rumble; haptics/triggers as research | Accept | Sprint 2 |
+| D11 | Partial: the model and version are already known (`MITV-AFKR0`, Android TV 11). To install and measure, ADB is needed (computer connected to the session via Remote Control, or run the commands in `docs/testing.md` §5 and paste the result) | Needed from the end of Sprint 1 | Sprint 1 |
+| D12 | Harden the desktop updater (fail-open, publishing race) | Open a task in the OrbisLink repo; out of scope for the TV | whenever you want |
