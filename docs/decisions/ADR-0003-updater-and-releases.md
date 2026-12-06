@@ -20,7 +20,7 @@ Há duas lacunas confirmadas pelo lead:
 
 Há ainda um facto novo:
 
-- **O repositório `NosferatuZodd7/OrbisLinkTV` é privado.** A API de releases devolve 404 a pedidos anónimos e os assets não se descarregam sem token. Meter um token no APK é inaceitável, porque o token fica exposto a quem tiver o APK.
+- **O repositório `NosferatuZodd7/OrbisLinkTV` era privado durante a auditoria** (público desde 2026-12-06). A API de releases devolve 404 a pedidos anónimos e os assets não se descarregam sem token. Meter um token no APK é inaceitável, porque o token fica exposto a quem tiver o APK.
 
 ## Decisão (proposta)
 
@@ -28,7 +28,7 @@ Há ainda um facto novo:
    - `stable` corresponde a `vX.Y.Z`.
    - `beta` corresponde a `vX.Y.Z-dev.N`, com N igual ao número da execução do CI e um push por branch `beta`.
    - Comparação semver. Nunca há downgrade.
-2. **As releases do TV ficam no repositório `OrbisLinkTV`, que é público desde 2026-12-06** (opção (a), escolhida pelo utilizador), e nunca no repo do OrbisLink desktop. O updater desktop oferece qualquer release do seu repo, mesmo sem asset (`update_checker.cpp:78-141`). Opções, a decidir pelo utilizador:
+2. **As releases do TV ficam no repositório `OrbisLinkTV`, que é público desde 2026-12-06** (opção (a), escolhida pelo utilizador), e nunca no repo do OrbisLink desktop. O updater desktop oferece qualquer release do seu repo, mesmo sem asset (`update_checker.cpp:78-141`). Opções consideradas:
    - **(a)** Tornar o `OrbisLinkTV` público. É coerente com a AGPL e dá Actions ilimitadas.
    - **(b)** Manter o código privado e publicar só os APKs num repo público `OrbisLinkTV-releases`. A AGPL continua a obrigar a disponibilizar o código-fonte a quem recebe o APK (ver ADR-0002).
 3. **Verificação fail-closed.** O APK só é instalado se todas estas condições se verificarem:
