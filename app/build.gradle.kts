@@ -3,6 +3,26 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The root LICENSE stays the only copy in the repo; the About screen reads this build-time copy from assets.
+// Not a Copy task: the Variant API needs the output as a DirectoryProperty.
+abstract class CopyLicenseAsset : DefaultTask() {
+    @get:InputFile abstract val license: RegularFileProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        license.get().asFile.copyTo(outputDir.file("LICENSE").get().asFile, overwrite = true)
+    }
+}
+
+val copyLicenseAsset = tasks.register<CopyLicenseAsset>("copyLicenseAsset") {
+    license = rootProject.layout.projectDirectory.file("LICENSE")
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(copyLicenseAsset, CopyLicenseAsset::outputDir)
+}
+
 android {
     namespace = "io.github.nosferatuzodd7.orbislinktv"
     compileSdk {
@@ -21,12 +41,16 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Robolectric needs the merged resources and assets.
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -34,6 +58,16 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)
+    implementation(libs.androidx.navigation.compose)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric) {
+        // shortcut: the 165 MB native runtime (Maven Central rate-limits it per IP) only serves GraphicsMode/SQLiteMode
+        // NATIVE, which these tests do not use; drop this exclusion when Roborazzi screenshots (NATIVE graphics) are added.
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
 }
