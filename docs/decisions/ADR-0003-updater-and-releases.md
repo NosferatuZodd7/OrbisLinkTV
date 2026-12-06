@@ -1,6 +1,6 @@
 # ADR-0003 — Updater e contrato de releases
 
-- Estado: **Proposto** (aguarda aprovação do utilizador — Gate 0)
+- Estado: **Proposto**. Só o ponto 2 (repo público) foi decidido pelo utilizador, em 2026-12-06. O resto aguarda aprovação antes do Sprint 4
 - Data: 2026-12-06
 - Evidência: `docs/audit/updater.md` (Agente C), `docs/testing.md` §3, metadados do GitHub lidos pelo lead
 

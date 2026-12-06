@@ -1,6 +1,6 @@
 # ADR-0002 — Licença do OrbisLink TV: AGPL-3.0-or-later
 
-- Estado: **Proposto** (aguarda aprovação do utilizador — Gate 0)
+- Estado: **Aceite** pelo utilizador em 2026-12-06 (AGPL-3.0-or-later)
 - Data: 2026-12-06
 - Evidência: `docs/licenses.md` (Agente E); `chiaki-ng/COPYING:1-2, 663-672` (verificado pelo lead)
 

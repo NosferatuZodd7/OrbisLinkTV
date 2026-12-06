@@ -1,6 +1,6 @@
 # ADR-0001 — Integração do Remote Play: app Compose nova + chiaki-lib intocado + JNI próprio
 
-- Estado: **Proposto** (aguarda aprovação do utilizador — Gate 0)
+- Estado: **Aceite** pelo utilizador em 2026-12-06 (opção "App nova + core intocado")
 - Data: 2026-12-06
 - Evidência: `docs/audit/chiaki-ng.md` §2–§4
 

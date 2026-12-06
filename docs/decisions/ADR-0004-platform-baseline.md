@@ -1,6 +1,6 @@
 # ADR-0004 — Base da plataforma: package, SDKs, ABIs, toolchain, deps nativas
 
-- Estado: **Proposto**. O requisito de compatibilidade e o minSdk foram definidos pelo utilizador em 2026-12-06
+- Estado: **Parcialmente aceite** (2026-12-06): o utilizador decidiu o requisito de compatibilidade e o `applicationId` = `io.github.nosferatuzodd7.orbislinktv`. As restantes linhas continuam propostas
 - Data: 2026-12-06
 - Evidência: `docs/audit/chiaki-ng.md` §1.3, §5; `docs/baseline.md`; manifests das AARs no Maven do Google (lidos pelo lead)
 
