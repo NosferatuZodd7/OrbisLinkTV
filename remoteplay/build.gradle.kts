@@ -8,9 +8,33 @@ android {
         // Compose 1.13 (BOM 2026.12) requires API 37.1.
         version = release(37) { minorApiLevel = 1 }
     }
+    // ADR-0004 toolchain; the same NDK chiaki-ng's Android build uses.
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         minSdk = 28
+
+        ndk {
+            // ADR-0004: armeabi-v7a is required (32-bit-only TV userspaces); no x86.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
+
+        externalNativeBuild {
+            cmake {
+                // 16 KB page size support, as in chiaki-ng's android/app/build.gradle.
+                arguments += listOf(
+                    "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384",
+                )
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     compileOptions {
