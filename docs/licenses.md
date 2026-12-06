@@ -50,8 +50,8 @@ Legend:
 | gf-complete | `fa54a46` (commit of 2019-08-19) | `BSD-3-Clause` | `chiaki-ng/third-party/gf-complete/COPYING` | Yes (via jerasure, `chiaki-ng/third-party/CMakeLists.txt:17-51`) | Same as jerasure | Yes | Yes |
 | libcurl | `b1ef0e1` (`include/curl/curlver.h:35` → **8.11.0-DEV**, commit of 2024-11-06) | `curl` (parts: `ISC` in `lib/inet_ntop.c` and `lib/inet_pton.c`, `BSD-3-Clause` in `lib/krb5.c`) | `chiaki-ng/third-party/curl/COPYING`; `curl/LICENSES/` | Yes (`chiaki-ng/lib/CMakeLists.txt:188`; used in `lib/src/remote/holepunch.c` and `lib/src/aia*.c`) | Copyright notice and permission. `BSD-4-Clause-UC` (incompatible with GPL) only appears in `tests/server/tftpd.c`, which is not part of the lib | Yes | Yes |
 | OpenSSL (libcrypto, static) | **1.1.1w** | `OpenSSL` (dual OpenSSL/SSLeay license) — **not verified locally**, the tarball was not downloaded | `chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`; enabled by `-DCHIAKI_LIB_OPENSSL_EXTERNAL_PROJECT=ON` in `chiaki-ng/android/app/build.gradle:43` | Yes (`chiaki-ng/lib/CMakeLists.txt:200-201`) | Advertising clauses and notice. The corresponding source must include the source of the OpenSSL used (`chiaki-ng/COPYING:670-672`) | Yes | **Only with the exception** (see §3.3) |
-| json-c | 0.17-20230812 | `MIT` — **not verified locally** | `chiaki-ng/cmake/JsoncExternalProject.cmake:10-12`; `build.gradle:44` | Yes (`chiaki-ng/lib/CMakeLists.txt:150-153`) | Copyright notice and permission | Yes | Yes |
-| miniupnpc | 2.2.8 | `BSD-3-Clause` — **not verified locally** | `chiaki-ng/cmake/MiniupnpcExternalProject.cmake:10-13`; `build.gradle:45` | Yes (`chiaki-ng/lib/CMakeLists.txt:165-167`) | Notice and disclaimer | Yes | Yes |
+| json-c | 0.17-20230812 | `MIT` — verified in `third-party/json-c/COPYING` (OrbisLink TV submodule `b4c371f`) | OrbisLink TV: submodule `third-party/json-c`; chiaki-ng: `cmake/JsoncExternalProject.cmake:10-12` | Yes (`chiaki-ng/lib/CMakeLists.txt:150-153`) | Copyright notice and permission | Yes | Yes |
+| miniupnpc | 2.2.8 | `BSD-3-Clause` — verified in `third-party/miniupnp/miniupnpc/LICENSE` (OrbisLink TV submodule `b55145e`) | OrbisLink TV: submodule `third-party/miniupnp`; chiaki-ng: `cmake/MiniupnpcExternalProject.cmake:10-13` | Yes (`chiaki-ng/lib/CMakeLists.txt:165-167`) | Notice and disclaimer | Yes | Yes |
 | Opus | — | `BSD-3-Clause` (not verified) | Disabled on Android: `-DCHIAKI_LIB_ENABLE_OPUS=OFF` (`build.gradle:42`); only used if `CHIAKI_LIB_ENABLE_OPUS` (`chiaki-ng/lib/CMakeLists.txt:115-117,220`) | **No** (becomes Yes if there is a microphone, because the Opus encoder is needed) | — | Yes | Yes |
 | cpp-steam-tools | `d36565f` | `GPL-3.0` | `chiaki-ng/third-party/cpp-steam-tools/LICENSE:1-2` | **No** (`-DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF`, `build.gradle:46`) | — | — | Yes |
 | mbedTLS | v2.28.0 (`GIT_TAG 8b3f26a…`) | `Apache-2.0 OR GPL-2.0-or-later` (not verified) | `chiaki-ng/CMakeLists.txt:30,143-146` | **No** (the option is OFF) | — | — | — |
@@ -123,11 +123,11 @@ All of them result in an APK distributed under the AGPL-3.0.
 
 ### 4.1 Corresponding source code (AGPL §6)
 
-- [ ] **Public repository**, or an equivalent public location, **before** the first APK distributed to third parties. Today the repo is private (`docs/baseline.md:22`).
+- [x] **Public repository**, or an equivalent public location, **before** the first APK distributed to third parties. Done: the repository is public since 2026-12-06.
 - [ ] Each release (Stable and Beta) has a tag on the exact commit of the build. The APK and the source are in the **same place** (§6(d)), with a clear indication of where the source is.
 - [ ] **Complete source archive attached to each GitHub Release.** GitHub's automatic "Source code (zip)" **does not include submodules**, so chiaki-ng and the nested submodules would be left out. It must also include:
   - chiaki-ng itself and the nested submodules (nanopb, jerasure, gf-complete, curl);
-  - the OpenSSL, json-c and miniupnpc tarballs that CMake downloads (`chiaki-ng/cmake/*ExternalProject.cmake`);
+  - the json-c and miniupnpc submodules, and the OpenSSL 1.1.1w tarball that `remoteplay/src/main/cpp/CMakeLists.txt` downloads (pinned by SHA-256);
   - the build scripts: Gradle, CMake and the CI workflow.
 
   AGPL §1 defines "Corresponding Source" as including the compilation scripts.
@@ -215,7 +215,7 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 
 ## 7. Not yet verified
 
-- Actual licenses of the **OpenSSL 1.1.1w, json-c 0.17-20230812 and miniupnpc 2.2.8** tarballs: they were not downloaded (no network, no `_deps` folder on disk). The licenses given are the publicly known ones.
+- ~~Actual licenses of OpenSSL 1.1.1w, json-c and miniupnpc~~: verified in Sprint 1 from the sources the build uses. OpenSSL 1.1.1w: dual OpenSSL + SSLeay license (`LICENSE` of the tarball pinned by SHA-256); json-c: MIT; miniupnpc: BSD-3-Clause.
 - Licenses and `NOTICE` of the **Maven artifacts** (AndroidX, Material, Kotlin, Moshi/Okio, Oboe 1.10.0): there is no Gradle cache and no POMs were inspected.
 - **Compose / Compose for TV** dependencies of OrbisLink TV: the Gradle project does not exist yet.
 - Whether the **Oboe submodule** (`0ab5b12`) actually goes into the build. From reading the CMake it does not (the Maven prefab is used), but it was not confirmed by a build.

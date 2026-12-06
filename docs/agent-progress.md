@@ -9,7 +9,8 @@ In progress. Gate 0 approved by the user on 2026-12-06:
 - D4: AGPL-3.0-or-later, ADR-0002 accepted;
 - D5: `io.github.nosferatuzodd7.orbislinktv`;
 - D2: public repo;
-- requirement "any reasonably recent Android TV".
+- requirement "any reasonably recent Android TV";
+- English is the main language (UI default strings, code, commits, docs); pt-PT is a secondary UI translation.
 
 ## Completed
 ### Sprint 0
@@ -30,11 +31,17 @@ In progress. Gate 0 approved by the user on 2026-12-06:
   - `chiaki-unit` job on the host;
   - read-only token and Actions pinned by SHA.
   - Locally, `chiaki-unit` passes **110/110** on the host.
+  - First GitHub run green on `ae0b527` (both jobs). The Android job only fetches the submodules the build needs (`ae0b527`), and installs protoc and the SDK CMake (`edd3a77`).
+- [x] Agent B: native build of chiaki-lib + minimal JNI in `:remoteplay` (`3e5e183`, `0340893`, merged in `a1d31fb`):
+  - chiaki-ng `lib/` built by our own CMake, submodule untouched; json-c and miniupnpc as pinned submodules; OpenSSL 1.1.1w pinned by SHA-256;
+  - **Build verified**: `libchiakijni.so` for `armeabi-v7a`, `arm64-v8a`, `x86_64`; LOAD segments aligned to 16 KB; only the JNI symbol exported; `:remoteplay` lint: no issues.
+  - Integrated tree: `assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL.
+- [x] Project docs translated to English (`e7a6953`, merged in `e873932`).
+- [x] License inventory: json-c (MIT), miniupnpc (BSD-3-Clause) and OpenSSL 1.1.1w verified from the sources the build uses.
 
 ## In progress
-- [ ] Agent B: native build of chiaki-lib + minimal JNI in `:remoteplay`
 - [ ] Agent A: Compose for TV shell (D-pad navigation, theme/tokens, About/Licenses screen, Robolectric tests)
-- [ ] First CI run on GitHub
+- [ ] `abiFilters` in `:app`: the APK carries an `x86` AndroidX library without `libchiakijni.so` (Agent B finding)
 
 ## Blocked
 - [ ] ADB data from the reference device `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense (D11)
@@ -56,13 +63,14 @@ minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible)
 | Command | Result | Environment |
 |---|---|---|
 | OrbisLinkTV: `./gradlew assembleDebug lintDebug` (skeleton) | ✅ build; lint 0 errors, 2 warnings | Linux container, JDK 21, SDK 37.1 |
+| OrbisLinkTV: `./gradlew assembleDebug testDebugUnitTest lintDebug` (skeleton + native) | ✅ BUILD SUCCESSFUL | Linux container, NDK 28.2, CMake 3.22.1 |
+| GitHub CI on `ae0b527` | ✅ Android job + `chiaki-unit` job | GitHub Actions `ubuntu-latest` |
 | chiaki-ng: `cmake -DCHIAKI_ENABLE_TESTS=ON … && ctest` (host) | ✅ 110/110 munit tests | GCC 13.3, system OpenSSL 3.0.13 |
 | Device / PS5 | ❌ not tested (no hardware connected) | — |
 
 ## Active agent tasks
 | Agent | Task | Branch/worktree | Status | Deliverable |
 |---|---|---|---|---|
-| B — Chiaki-ng/Native | Native build of `:remoteplay` | `feature/chiaki-remote-play` @ `/home/user/wt/chiaki-remote-play` | in progress (resumed after the API limit) | `.so` for 3 ABIs, minimal JNI |
 | A — Android TV/Compose | UI shell | `feature/android-tv-shell` @ `/home/user/wt/android-tv-shell` | in progress (resumed after the API limit) | screens, theme, tests |
 
 ## Risks
@@ -73,7 +81,7 @@ See `docs/audit.md` §9. The main ones:
 - OpenSSL at EOL.
 
 ## Next actions
-1. Review and integrate the branches of Agents A and B. Run the integrated build, tests and lint.
+1. Review and integrate Agent A's branch, add `abiFilters` to `:app`. Run the integrated build, tests and lint.
 2. Agent D: extend the D-pad focus tests over the integrated shell.
 3. Android TV emulator in CI (decide whether it is justified now).
 4. Install on the reference device once ADB is available.
