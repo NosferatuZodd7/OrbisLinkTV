@@ -73,6 +73,8 @@ class ChiakiRemotePlayRepository internal constructor(
         val pinValue = parsePin(pin) ?: return Result.failure(RegistrationException.InvalidPin())
         val account = AccountId.parse(accountId).getOrElse { return Result.failure(it) }
         return registrationCall {
+            // Check the store first: once the console has registered us, keys that cannot be saved are lost.
+            store.all()
             val accountBytes = account.bytes()
             val blob = try {
                 registration.register(console.address, console.isPs5, console.systemVersion, accountBytes, pinValue, REGIST_TIMEOUT_MS)

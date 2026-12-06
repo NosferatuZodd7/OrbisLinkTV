@@ -116,9 +116,11 @@ class RegistrationTest {
     @Test
     fun `an unreadable store reaches the caller typed, and forgetting all clears it`() = runBlocking {
         tmp.root.resolve("credentials.bin").writeBytes(ByteArray(40) { 1 })
-        val repository = repository(FakeNative { blob(RegistBlob.OK) })
+        val native = FakeNative { blob(RegistBlob.OK) }
+        val repository = repository(native)
         assertTrue(repository.registrations().exceptionOrNull() is CredentialsUnreadableException)
         assertTrue(repository.registerConsole(ps5, "12345678", "1").exceptionOrNull() is CredentialsUnreadableException)
+        assertEquals("the console is not asked when the keys could not be saved", null, native.pin)
         assertTrue(repository.wakeConsole(ps5).exceptionOrNull() is CredentialsUnreadableException)
 
         repository.forgetAllRegistrations().getOrThrow()
