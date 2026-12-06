@@ -127,7 +127,11 @@ add_subdirectory("${CHIAKI_DIR}/lib" chiaki/lib)
 ##################
 # JNI
 ##################
-add_library(chiakijni SHARED chiaki-jni.c)
-target_link_libraries(chiakijni PRIVATE chiaki-lib)
-# Export only the JNI entry points, not OpenSSL/curl/chiaki symbols.
+add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c)
+target_link_libraries(chiakijni PRIVATE chiaki-lib log)
+# Export only the JNI entry points (JNIEXPORT): not our own helpers (hidden by
+# default) nor OpenSSL/curl/chiaki symbols (--exclude-libs).
+set_target_properties(chiakijni PROPERTIES C_VISIBILITY_PRESET hidden)
+# VERBOSE/DEBUG chiaki logs only in Debug builds; any other build type is a release.
+target_compile_definitions(chiakijni PRIVATE $<$<CONFIG:Debug>:OLTV_DEBUG_LOG>)
 target_link_options(chiakijni PRIVATE -Wl,--exclude-libs,ALL)
