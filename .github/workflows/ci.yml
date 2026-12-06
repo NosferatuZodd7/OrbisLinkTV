@@ -105,8 +105,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build-chiaki --output-on-failure
 
-      # :remoteplay's own native code on the host: the log filter (SEC-01) and discovery
-      # against a fake console, linked to the chiaki-lib just built.
+      # :remoteplay's own native code on the host: the log filter (SEC-01), discovery and
+      # registration/wake-up against a fake console, linked to the chiaki-lib just built.
       - name: remoteplay host tests
         run: |
           cmake -S remoteplay/src/test/native -B build-remoteplay -G Ninja -DCHIAKI_BUILD_DIR="$PWD/build-chiaki"
