@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Host tests of :remoteplay's native code (docs/testing.md). The log filter
+# needs nothing; discovery needs a host build of chiaki-lib, given as
+# -DCHIAKI_BUILD_DIR=<chiaki-ng build tree> (CI's chiaki-unit job has one).
+cmake_minimum_required(VERSION 3.22)
+project(orbislinktv-remoteplay-hosttests LANGUAGES C)
+enable_testing()
+
+set(CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../main/cpp")
+set(CMAKE_C_STANDARD 11)
+add_compile_options(-Wall -Wextra -Werror)
+add_compile_definitions(_GNU_SOURCE)
+find_package(Threads REQUIRED)
+
+add_executable(log_filter_test log_filter_test.c "${CPP_DIR}/log-filter.c")
+target_link_libraries(log_filter_test PRIVATE Threads::Threads)
+add_test(NAME log_filter_test COMMAND log_filter_test)
+
+if(CHIAKI_BUILD_DIR)
+	set(CHIAKI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third-party/chiaki-ng")
+	find_package(OpenSSL REQUIRED)
+	find_package(ZLIB REQUIRED)
+	add_executable(discovery_test discovery_test.c "${CPP_DIR}/discovery.c" "${CPP_DIR}/log-filter.c")
+	# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
+	target_include_directories(discovery_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
+	target_link_libraries(discovery_test PRIVATE
+		"${CHIAKI_BUILD_DIR}/lib/libchiaki.a"
+		"${CHIAKI_BUILD_DIR}/third-party/libjerasure.a"
+		"${CHIAKI_BUILD_DIR}/third-party/libgf_complete.a"
+		"${CHIAKI_BUILD_DIR}/third-party/curl/lib/libcurl.a"
+		OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads m)
+	add_test(NAME discovery_test COMMAND discovery_test)
+endif()
