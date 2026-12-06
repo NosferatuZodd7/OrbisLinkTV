@@ -127,7 +127,7 @@ add_subdirectory("${CHIAKI_DIR}/lib" chiaki/lib)
 ##################
 # JNI
 ##################
-add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c)
+add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c registration.c)
 target_link_libraries(chiakijni PRIVATE chiaki-lib log)
 # Export only the JNI entry points (JNIEXPORT): not our own helpers (hidden by
 # default) nor OpenSSL/curl/chiaki symbols (--exclude-libs).

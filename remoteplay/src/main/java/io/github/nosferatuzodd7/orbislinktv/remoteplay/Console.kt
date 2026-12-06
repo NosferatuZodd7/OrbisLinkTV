@@ -29,4 +29,28 @@ interface RemotePlayRepository {
 
     /** Asks one address directly: consoles on another subnet, or networks that drop broadcast. */
     suspend fun addConsole(address: String): Result<Console>
+
+    // Registration and wake-up (decision D9). Defaults keep existing fakes compiling. Besides
+    // RegistrationException, these fail with the store's typed errors: CredentialsUnreadableException
+    // (offer forgetAllRegistrations) and CredentialsUnavailableException (offer retry, never reset).
+
+    /**
+     * Registers this TV on [console] with the 8-digit [pin] the console shows (Settings > System > Remote Play >
+     * Link Device) and the PSN [accountId] in any form [AccountId.parse] reads. The PIN is not stored. Fails as above.
+     */
+    suspend fun registerConsole(console: Console, pin: String, accountId: String): Result<Registration> = unsupported()
+
+    /** Every stored registration. */
+    suspend fun registrations(): Result<List<Registration>> = unsupported()
+
+    /** Forgets every registration on the console with this [Console.id]. */
+    suspend fun forgetConsole(consoleId: String): Result<Unit> = unsupported()
+
+    /** Deletes every registration: the way out of an unreadable store (e.g. after a Keystore reset). */
+    suspend fun forgetAllRegistrations(): Result<Unit> = unsupported()
+
+    /** Wakes [console] from rest mode; it must be registered. Success means the packet was sent, not that it woke. */
+    suspend fun wakeConsole(console: Console): Result<Unit> = unsupported()
 }
+
+private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("not implemented by this repository"))

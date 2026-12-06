@@ -35,7 +35,7 @@ class ChiakiRemotePlayRepositoryTest {
     @Test
     fun `addConsole returns the console and fills in the address it asked`() = runBlocking {
         val native = FakeNative(probe = { ps5 })
-        val console = ChiakiRemotePlayRepository(native).addConsole(" 192.168.1.20 ").getOrThrow()
+        val console = discoveryRepository(native).addConsole(" 192.168.1.20 ").getOrThrow()
         assertEquals("192.168.1.20", native.probed)
         assertEquals("192.168.1.20", console.address)
         assertEquals("Sala", console.name)
@@ -43,7 +43,7 @@ class ChiakiRemotePlayRepositoryTest {
 
     @Test
     fun `addConsole fails clearly when nobody answers`() = runBlocking {
-        val error = ChiakiRemotePlayRepository(FakeNative()).addConsole("192.168.1.99").exceptionOrNull()
+        val error = discoveryRepository(FakeNative()).addConsole("192.168.1.99").exceptionOrNull()
         assertTrue(error is DiscoveryException.NoAnswer)
         assertTrue(error!!.message!!.contains("192.168.1.99"))
     }
@@ -51,31 +51,43 @@ class ChiakiRemotePlayRepositoryTest {
     @Test
     fun `addConsole refuses blank and unresolvable addresses`() = runBlocking {
         val native = FakeNative(probe = { throw IllegalArgumentException("Failed to parse address") })
-        val repository = ChiakiRemotePlayRepository(native)
+        val repository = discoveryRepository(native)
         assertTrue(repository.addConsole("   ").exceptionOrNull() is DiscoveryException.InvalidAddress)
         assertTrue(repository.addConsole("no such host").exceptionOrNull() is DiscoveryException.InvalidAddress)
     }
 
     @Test
     fun `socket and library failures become Unavailable instead of crashing`() = runBlocking {
-        val noSocket = ChiakiRemotePlayRepository(FakeNative(scan = { throw IOException("Network error") }))
+        val noSocket = discoveryRepository(FakeNative(scan = { throw IOException("Network error") }))
         assertTrue(noSocket.discoverConsoles().exceptionOrNull() is DiscoveryException.Unavailable)
-        val noLibrary = ChiakiRemotePlayRepository(FakeNative(probe = { throw UnsatisfiedLinkError("no chiakijni") }))
+        val noLibrary = discoveryRepository(FakeNative(probe = { throw UnsatisfiedLinkError("no chiakijni") }))
         assertTrue(noLibrary.addConsole("192.168.1.20").exceptionOrNull() is DiscoveryException.Unavailable)
     }
 
     @Test
     fun `discoverConsoles returns what answered, or an empty list`() = runBlocking {
-        assertEquals(listOf("Sala"), ChiakiRemotePlayRepository(FakeNative(scan = { ps5 })).discoverConsoles().getOrThrow().map { it.name })
-        assertEquals(emptyList<Console>(), ChiakiRemotePlayRepository(FakeNative()).discoverConsoles().getOrThrow())
+        assertEquals(listOf("Sala"), discoveryRepository(FakeNative(scan = { ps5 })).discoverConsoles().getOrThrow().map { it.name })
+        assertEquals(emptyList<Console>(), discoveryRepository(FakeNative()).discoverConsoles().getOrThrow())
     }
 
     @Test
     fun `native calls never run on the caller's thread`() = runBlocking {
         val native = FakeNative()
-        ChiakiRemotePlayRepository(native).discoverConsoles()
+        discoveryRepository(native).discoverConsoles()
         assertNotEquals(Thread.currentThread(), native.thread)
-        ChiakiRemotePlayRepository(native).addConsole("192.168.1.20")
+        discoveryRepository(native).addConsole("192.168.1.20")
         assertNotEquals(Thread.currentThread(), native.thread)
     }
 }
+
+// Discovery never touches registration or the store.
+private fun discoveryRepository(native: DiscoveryNative) = ChiakiRemotePlayRepository(
+    native,
+    object : RegistrationNative {
+        override fun register(address: String, ps5: Boolean, systemVersion: String, accountId: ByteArray, pin: Int, timeoutMs: Int) =
+            error("not used")
+
+        override fun wakeup(address: String, registKey: ByteArray, ps5: Boolean) = error("not used")
+    },
+    io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore(java.io.File("/nonexistent/credentials.bin")) { error("not used") },
+)
