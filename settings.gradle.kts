@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "OrbisLinkTV"
-include(":app", ":remoteplay")
+include(":app", ":remoteplay", ":updater")

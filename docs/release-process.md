@@ -67,3 +67,47 @@ In **each** of the two Environments, add these secrets:
 
 Create the `beta` branch from `main` once the updater is merged (merges into `main`/`beta` are yours to approve).
 Each push to `beta` then publishes a pre-release; install that first one by hand, once.
+
+## What the Release workflow does
+
+Status: the `:updater` library, this workflow and its script exist and are unit-tested. The Settings screen does not
+use the updater yet, the certificate file is not committed, and no release has been published.
+
+`.github/workflows/release.yml`, two jobs:
+
+1. **Signed APK** (holds the release key, read-only token). Tag = `v<VERSION_NAME>-dev.<run number>` on `beta`,
+   `v<VERSION_NAME>` on `main`. Builds with `-PreleaseTag=<tag>`, which sets `versionName` and `versionCode`
+   (ADR-0003 §5), runs the unit tests, then `scripts/release-manifest.py` checks the APK and writes the files below.
+   It stops, and nothing is published, if the APK is not signed by exactly the certificate in
+   `.github/release-cert-sha256.txt`, or its package, `versionName` or `versionCode` are not the ones the tag gives.
+2. **Publish** (holds the write token, no key). Creates the release as a draft, uploads the three files, then makes it
+   visible. An existing tag is never replaced.
+
+`.github/release-cert-sha256.txt` holds the `SHA256:` fingerprint from step 1 of the setup (public, one per line,
+`AB:CD:…` or plain hex, `#` starts a comment). Until it is committed, the workflow fails at the check.
+
+### Files of a release
+
+| File | What |
+|---|---|
+| `OrbisLinkTV-<version>.apk` | the signed APK |
+| `OrbisLinkTV-<version>.apk.sha256` | `sha256sum` format: `<hex>  <file name>` |
+| `update-manifest.json` | what the app checks the APK against |
+
+```json
+{
+  "schema": 1,
+  "packageName": "io.github.nosferatuzodd7.orbislinktv",
+  "versionName": "0.1.0-dev.12",
+  "versionCode": 1000012,
+  "apk": { "name": "OrbisLinkTV-0.1.0-dev.12.apk", "size": 12345678, "sha256": "<64 hex>" },
+  "signingCertSha256": ["<64 hex>"]
+}
+```
+
+The app (`:updater`) takes a release only if it has exactly these three files, and installs the APK only if: the
+`.sha256` file and the manifest give the same hash; the download has that hash and the manifest's size; the APK's
+package is the app's; its signing certificates are the installed app's **and** the manifest's; its `versionCode` is the
+manifest's and higher than the installed one. Any other answer refuses the update and deletes the download.
+
+A build without the release key (a debug or local build) has the updater off.
