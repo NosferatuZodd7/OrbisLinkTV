@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -36,6 +37,11 @@ import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.session.PreSessionRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
@@ -54,9 +60,18 @@ private enum class TopLevel(val route: String, @param:StringRes val label: Int) 
 }
 
 private const val LICENSE_ROUTE = "about/license"
+private const val SESSION_ROUTE = "consoles/session"
+private const val STREAM_ROUTE = "consoles/stream"
+private const val CONTROLLERS_ROUTE = "settings/controllers"
 
-private fun topLevelOf(route: String?) =
-    if (route == LICENSE_ROUTE) TopLevel.About else TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
+private fun topLevelOf(route: String?) = when (route) {
+    LICENSE_ROUTE -> TopLevel.About
+    CONTROLLERS_ROUTE -> TopLevel.Settings
+    else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
+}
+
+/** Routes below a tab: they put focus on their own first control, not on the tab. */
+private val subRoutes = setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE)
 
 /**
  * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
@@ -71,7 +86,7 @@ fun OrbisLinkTvApp() {
     val tabFocus = remember { TopLevel.entries.map { FocusRequester() } }
 
     // Start, D-pad and Back all end with focus on the visible tab, so focus is never lost with a removed screen.
-    LaunchedEffect(route) { if (route != LICENSE_ROUTE) tabFocus[selected.ordinal].requestFocus() }
+    LaunchedEffect(route) { if (route !in subRoutes) tabFocus[selected.ordinal].requestFocus() }
 
     fun open(destination: TopLevel) {
         if (navController.currentDestination?.route == destination.route) return
@@ -83,6 +98,7 @@ fun OrbisLinkTvApp() {
 
     // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like the D-pad on the tab row. A and B are in MainActivity.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
+        if (route == STREAM_ROUTE) return@onPreviewKeyEvent false // L1/R1 belong to the game there
         val step = when (event.key) {
             Key.ButtonL1 -> -1
             Key.ButtonR1 -> 1
@@ -95,9 +111,11 @@ fun OrbisLinkTvApp() {
     }
 
     Surface(Modifier.fillMaxSize().then(shoulderTabs), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
-        Column(Modifier.padding(OverscanPadding), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        // The stream is full screen: no tabs, no overscan margins (the console's picture is already TV-safe).
+        val fullScreen = route == STREAM_ROUTE
+        Column(if (fullScreen) Modifier else Modifier.padding(OverscanPadding), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
             // focusRestorer: coming back up from a screen lands on the selected tab, not the nearest one.
-            TabRow(selectedTabIndex = selected.ordinal, modifier = Modifier.focusRestorer()) {
+            if (!fullScreen) TabRow(selectedTabIndex = selected.ordinal, modifier = Modifier.focusRestorer()) {
                 TopLevel.entries.forEach { destination ->
                     Tab(
                         selected = destination == selected,
@@ -120,9 +138,42 @@ fun OrbisLinkTvApp() {
                 composable(TopLevel.Consoles.route) {
                     val context = LocalContext.current.applicationContext
                     // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                    ConsolesRoute(viewModel { ConsolesViewModel(remotePlayRepository(context)) })
+                    ConsolesRoute(viewModel { ConsolesViewModel(remotePlayRepository(context)) }, onConnect = { console ->
+                        RemotePlaySession.target = console
+                        navController.navigate(SESSION_ROUTE)
+                    })
                 }
-                composable(TopLevel.Settings.route) { SettingsScreen() }
+                composable(SESSION_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    val console = RemotePlaySession.target
+                    if (console == null) {
+                        // shortcut: the target console is not kept across process death; the user picks it again.
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        PreSessionRoute(
+                            console = console,
+                            coordinator = RemotePlaySession.coordinator(context),
+                            controllers = RemotePlaySession.controllers(context),
+                            store = remember { StreamSettingsStore.create(context) },
+                            onStarted = { navController.navigate(STREAM_ROUTE) },
+                            onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
+                        )
+                    }
+                }
+                composable(STREAM_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    StreamRoute(
+                        coordinator = RemotePlaySession.coordinator(context),
+                        controllers = RemotePlaySession.controllers(context),
+                        onEnded = { navController.popBackStack(STREAM_ROUTE, inclusive = true) },
+                    )
+                }
+                composable(CONTROLLERS_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    val pads by RemotePlaySession.controllers(context).controllers.collectAsState()
+                    ControllersScreen(pads, onDone = { navController.popBackStack() })
+                }
+                composable(TopLevel.Settings.route) { SettingsScreen(onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) }) }
                 composable(TopLevel.About.route) {
                     AboutScreen(version = BuildConfig.VERSION_NAME, onOpenLicense = { navController.navigate(LICENSE_ROUTE) })
                 }

@@ -149,9 +149,9 @@ class ConsolesScreenTest {
         // Up leaves the buttons for the field; the field never traps the D-pad.
         press(Key.DirectionUp)
         rule.onNode(isFocused()).assert(hasSetTextAction())
-        submit("192.168.2.40")
-        assertEquals(listOf("192.168.2.40"), repository.addCalls)
-        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.168.2.40")).assertIsDisplayed()
+        submit("192.0.2.40")
+        assertEquals(listOf("192.0.2.40"), repository.addCalls)
+        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.40")).assertIsDisplayed()
 
         press(Key.DirectionRight)
         assertFocused(R.string.consoles_add_cancel)

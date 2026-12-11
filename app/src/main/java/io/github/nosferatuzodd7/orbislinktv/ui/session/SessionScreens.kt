@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.session
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerFamily
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
+import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
+import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
+import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+
+@StringRes
+internal fun SessionError.labelRes() = when (this) {
+    SessionError.NotRegistered -> R.string.session_error_not_registered
+    SessionError.CredentialsUnavailable -> R.string.session_error_credentials
+    SessionError.SessionRefused -> R.string.session_error_refused
+    SessionError.InUse -> R.string.error_console_in_use
+    SessionError.ConsoleCrashed -> R.string.error_console_crashed
+    SessionError.VersionMismatch -> R.string.error_version_mismatch
+    SessionError.LoginPinRequired -> R.string.session_error_login_pin
+    SessionError.Unreachable -> R.string.session_error_unreachable
+    SessionError.ConnectTimeout -> R.string.session_error_timeout
+    SessionError.ConnectionLost -> R.string.session_error_lost
+    SessionError.DecoderUnavailable -> R.string.session_error_decoder
+    SessionError.Internal -> R.string.error_remote_play_unavailable
+}
+
+@StringRes
+internal fun EndReason.labelRes() = when (this) {
+    EndReason.UserStopped -> R.string.session_ended_user
+    EndReason.ConsoleShutDown -> R.string.session_ended_console
+    EndReason.AppBackgrounded -> R.string.session_ended_background
+}
+
+@StringRes
+private fun ControllerFamily.labelRes() = when (this) {
+    ControllerFamily.DualShock4 -> R.string.controller_family_ds4
+    ControllerFamily.DualSense -> R.string.controller_family_dualsense
+    ControllerFamily.DualSenseEdge -> R.string.controller_family_dualsense_edge
+    ControllerFamily.Generic -> R.string.controller_family_generic
+}
+
+private fun Resolution.label() = "${height}p"
+
+/** Before a session: which controller is there, the stream settings, and Start. Also shows how the last one ended. */
+@Composable
+fun PreSessionRoute(
+    console: Console,
+    coordinator: SessionCoordinator,
+    controllers: ControllerManager,
+    store: StreamSettingsStore,
+    onStarted: () -> Unit,
+    onOpenControllers: () -> Unit,
+) {
+    val state by coordinator.state.collectAsState()
+    val pads by controllers.controllers.collectAsState()
+    var settings by remember { mutableStateOf(store.load()) }
+    val hevcAllowed = remember(console) { console.isPs5 && coordinator.hevcDecoderAvailable() }
+    PreSessionScreen(
+        console = console,
+        pads = pads,
+        settings = settings.resolve(console.isPs5, hevcAllowed),
+        hevcAllowed = hevcAllowed,
+        last = state,
+        onChange = { settings = it; store.save(it) },
+        onStart = { if (coordinator.start(console, settings)) onStarted() },
+        onOpenControllers = onOpenControllers,
+    )
+}
+
+@Composable
+fun PreSessionScreen(
+    console: Console,
+    pads: List<GamepadInfo>,
+    settings: StreamSettings,
+    hevcAllowed: Boolean,
+    last: SessionState,
+    onChange: (StreamSettings) -> Unit,
+    onStart: () -> Unit,
+    onOpenControllers: () -> Unit,
+) {
+    val startFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { startFocus.requestFocus() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Text(console.name, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            if (pads.isEmpty()) stringResource(R.string.session_no_controller)
+            else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when (last) {
+            is SessionState.Failed -> if (last.console.id == console.id) Text(stringResource(last.error.labelRes()), color = MaterialTheme.colorScheme.error)
+            is SessionState.Disconnected -> if (last.console.id == console.id) Text(stringResource(last.reason.labelRes()))
+            else -> Unit
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            Button(onClick = onStart, modifier = Modifier.focusRequester(startFocus)) { Text(stringResource(R.string.session_start)) }
+            Button(onClick = onOpenControllers) { Text(stringResource(R.string.controllers_title)) }
+        }
+        Text(stringResource(R.string.session_settings), style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            Button(onClick = { onChange(SettingSteps.resolution(settings)) }) {
+                Text(stringResource(R.string.setting_resolution, settings.resolution.label()))
+            }
+            Button(onClick = { onChange(SettingSteps.fps(settings)) }) { Text(stringResource(R.string.setting_fps, settings.fps)) }
+            Button(onClick = { onChange(SettingSteps.bitrate(settings)) }) {
+                Text(
+                    settings.bitrateKbps?.let { stringResource(R.string.setting_bitrate_mbps, it / 1000) }
+                        ?: stringResource(R.string.setting_bitrate_auto, settings.effectiveBitrateKbps / 1000),
+                )
+            }
+            Button(onClick = { onChange(SettingSteps.codec(settings, hevcAllowed)) }) {
+                Text(stringResource(R.string.setting_codec, if (settings.codec == VideoCodec.H265) "HEVC" else "H.264"))
+            }
+        }
+        if (!hevcAllowed) Text(stringResource(R.string.setting_hevc_unavailable), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * The stream, full screen. Gamepads drive the console; Back (TV remote, or Options + Share on a controller) opens a
+ * small menu with the stream's numbers, Resume and Disconnect. When the session ends, [onEnded] leaves the screen.
+ */
+@Composable
+fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager, onEnded: () -> Unit) {
+    val state by coordinator.state.collectAsState()
+    val stats by coordinator.stats.collectAsState()
+    val pads by controllers.controllers.collectAsState()
+    var menu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isOver) { if (state.isOver) onEnded() }
+    // Only while the menu is closed does input go to the console; opening it releases everything.
+    DisposableEffect(menu) {
+        val input = if (menu) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
+        StreamInput.active = input
+        onDispose {
+            if (StreamInput.active === input) StreamInput.active = null
+            input?.detach()
+        }
+    }
+    // Leaving the screen any other way ends the session: it never runs on unseen.
+    DisposableEffect(Unit) { onDispose { if (!coordinator.state.value.isOver) coordinator.stop() } }
+    BackHandler { menu = !menu }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize().testTag(STREAM_SURFACE_TAG),
+            factory = { context ->
+                SurfaceView(context).apply {
+                    keepScreenOn = true
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) {
+                            coordinator.setSurface(holder.surface)
+                        }
+
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            coordinator.setSurface(null)
+                        }
+                    })
+                }
+            },
+        )
+        when (val s = state) {
+            is SessionState.Connecting -> Status(stringResource(R.string.session_connecting, s.console.name))
+            is SessionState.Reconnecting -> Status(stringResource(R.string.session_reconnecting, s.attempt))
+            is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
+            else -> Unit
+        }
+        if (stats?.contentBlocked == true) Status(stringResource(R.string.session_content_blocked))
+        if (menu) StreamMenu(stats, pads, onResume = { menu = false }, onDisconnect = { coordinator.stop() })
+    }
+}
+
+@Composable
+private fun Status(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, color = Color.White, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun StreamMenu(stats: StreamStats?, pads: List<GamepadInfo>, onResume: () -> Unit, onDisconnect: () -> Unit) {
+    val resumeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { resumeFocus.requestFocus() }
+    val unavailable = stringResource(R.string.stat_unavailable)
+    Box(Modifier.fillMaxSize().padding(OverscanPadding), contentAlignment = Alignment.TopEnd) {
+        Column(
+            Modifier.width(360.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.medium)
+                .padding(Spacing.Large).testTag(STREAM_MENU_TAG),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+        ) {
+            Text(stringResource(R.string.stream_menu_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
+            Text(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
+            Text(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
+            Text(stringResource(R.string.stat_packet_loss, stats?.packetLoss?.let { "%.1f %%".format(it * 100) } ?: unavailable))
+            Text(stringResource(R.string.stat_rtt, stats?.connectRttMs?.let { "%.0f ms".format(it) } ?: unavailable))
+            Text(stringResource(R.string.stat_latency_unavailable), style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (pads.isEmpty()) stringResource(R.string.session_no_controller)
+                else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                Button(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
+                Button(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
+            }
+        }
+    }
+}
+
+/** Every connected gamepad and what this app can really do with it. */
+@Composable
+fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
+    val firstFocus = remember { FocusRequester() }
+    val doneFocus = remember { FocusRequester() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Text(stringResource(R.string.controllers_title), style = MaterialTheme.typography.headlineSmall)
+        if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
+        pads.forEachIndexed { index, pad ->
+            // A button only so the D-pad can reach and scroll to each entry; it does nothing.
+            Button(onClick = {}, modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}")
+                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.capability_sent_as_ds4))
+                    Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)))
+                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.layout.hasAnalogTriggers)))
+                    Text(stringResource(R.string.capability_unverified))
+                }
+            }
+        }
+        Text(stringResource(R.string.controllers_menu_hint), style = MaterialTheme.typography.bodySmall)
+        Button(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.controllers_done)) }
+    }
+    // Focus is never left nowhere: the first controller, or Done when there is none.
+    LaunchedEffect(pads.isNotEmpty()) { (if (pads.isNotEmpty()) firstFocus else doneFocus).requestFocus() }
+}
+
+@Composable
+private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else R.string.no)
+
+const val STREAM_SURFACE_TAG = "stream_surface"
+const val STREAM_MENU_TAG = "stream_menu"

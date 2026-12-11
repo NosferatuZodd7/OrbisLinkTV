@@ -6,8 +6,8 @@
 > This review does **not** guarantee the absence of vulnerabilities. It reduces known risks; it does not eliminate them.
 
 References read:
-- `chiaki-ng/` = `/home/user/OrbisLink/third-party/chiaki-ng/` (commit `a9a2805`).
-- `OrbisLink/` = `/home/user/OrbisLink/` (commit `919685e`).
+- `chiaki-ng/` = `third-party/chiaki-ng` of the OrbisLink repository (commit `a9a2805`).
+- `OrbisLink/` = the OrbisLink repository root (commit `919685e`).
 - chiaki-ng Kotlin: `chiaki-ng/android/app/src/main/java/com/metallic/chiaki/` (abbreviated `…/chiaki/`).
 
 ---

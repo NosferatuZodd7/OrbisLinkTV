@@ -78,12 +78,18 @@ interface ConsolesEvents {
     fun askForgetAll() {}
     fun cancelForgetAll() {}
     fun forgetAll() {}
+    fun connect(console: Console) {}
 }
 
 @Composable
-fun ConsolesRoute(viewModel: ConsolesViewModel, modifier: Modifier = Modifier) {
+fun ConsolesRoute(viewModel: ConsolesViewModel, modifier: Modifier = Modifier, onConnect: (Console) -> Unit = {}) {
     val state by viewModel.state.collectAsState()
-    ConsolesScreen(state, viewModel, modifier)
+    val events = remember(viewModel, onConnect) {
+        object : ConsolesEvents by viewModel {
+            override fun connect(console: Console) = onConnect(console)
+        }
+    }
+    ConsolesScreen(state, events, modifier)
 }
 
 /**
@@ -426,7 +432,7 @@ private fun ConsolesErrorPreview() = Preview(ConsolesUiState(searchError = Conso
 @Preview(device = Devices.TV_1080p)
 @Composable
 private fun ConsolesAddFormPreview() =
-    Preview(ConsolesUiState(addForm = AddConsoleForm(address = "192.168.2.40", error = ConsolesError.NoAnswer)))
+    Preview(ConsolesUiState(addForm = AddConsoleForm(address = "192.0.2.40", error = ConsolesError.NoAnswer)))
 
 @Preview(device = Devices.TV_1080p)
 @Composable

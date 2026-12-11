@@ -9,8 +9,8 @@ document follows.
 
 References (read-only):
 
-- `OR` = `/home/user/OrbisLink` (Qt/C++ desktop app).
-- `CK` = `/home/user/OrbisLink/third-party/chiaki-ng` (submodule).
+- `OR` = the OrbisLink repository root (Qt/C++ desktop app).
+- `CK` = `third-party/chiaki-ng` of the OrbisLink repository (submodule).
 
 ---
 
@@ -471,3 +471,26 @@ None was added. For the lead's decision:
 - Whether `ACTION_MANAGE_UNKNOWN_APP_SOURCES` exists on the box's Android TV (U25).
 - Chosen behaviour for the TV remote's D-pad during the stream (§4.1).
 - Policy without a published SHA (U9).
+
+---
+
+## 10. What the session work is tested with (2026-12-11)
+
+Everything below is **Automated tests passed** at most: JVM, Robolectric (API 37, TV qualifiers
+`w960dp-h540dp-land-television-xhdpi`) and host native. No TV, controller or console was available; nothing in this
+section is *Device verified* or *PS5 verified*.
+
+| Area | Tests | How |
+|---|---|---|
+| Controller profiles | `InputNormalizerTest` (`:remoteplay`) | VID/PID → DS4 v1/v2, DualSense, Edge, generic |
+| Input normalisation | `InputNormalizerTest` | button map, triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ (picked from motion ranges), radial dead zone, hat → D-pad, key and analog triggers together, release |
+| Controller manager | `ControllerManagerTest` (fake `InputDeviceSource`) | merge of two pads, disconnect releases everything, release-all stops rumble, rumble before any input goes to the first pad that can rumble, the TV remote never drives the session |
+| Session state machine | `SessionCoordinatorTest` (fake backend, `kotlinx-coroutines-test` virtual time) | connect and user stop, single session, connect timeout, refusals not retried (during connect and while streaming), login PIN request, reconnect with backoff, give up after the maximum, attempt timeout, stop during backoff, console shutdown, stall watchdog, stale events ignored, surface/input/rumble only for the running session, backoff bounds and jitter, HEVC only for a PS5 with a decoder |
+| JNI glue | `ChiakiSessionBackendTest`, `ChiakiNativeTest` | native event codes → `SessionEvents`; the set of `external` functions matches the `Java_*` symbols |
+| Stream UI | `StreamNavigationTest` (Robolectric Compose, fake backend) | Back opens and closes the overlay, Resume, Disconnect, Options+Share opens the menu, gamepad keys reach the console and remote keys do not, the console ending the session returns to the pre-session screen |
+| Settings | `StreamSettingsStoreTest` | every field persisted; unknown values fall back to defaults |
+| Native | `libchiakijni.so` exports only `Java_*` (checked with `llvm-nm`); `chiaki-unit` and the native host tests are unchanged | host |
+
+Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
+strength on a real pad, the keycodes a given TV's kernel reports for a DualSense, and the whole session against a
+console. The decoders were only compiled.

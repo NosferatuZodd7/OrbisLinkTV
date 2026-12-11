@@ -65,6 +65,15 @@ Sprint 2 decisions, by the user on 2026-12-06: D6 (OpenSSL 1.1.1w in the MVP, Op
   - **Automated tests passed**: 21 Robolectric/JVM tests in `:app`.
 - [x] Credential store (D9): AES-256-GCM under an Android Keystore key, atomic writes, unreadable file reported (never treated as empty), keys redacted from `toString` (`bea1efe`). **Automated tests passed** 5/5 with a software key; the Keystore key itself is only exercisable on a device.
 
+### Session, controllers and stream UI (2026-12-11)
+Verification level of everything here: **Automated tests passed** (JVM, Robolectric, host native) at most. Nothing ran on a TV, controller or console.
+- [x] Controllers (`:remoteplay` `input/`): profiles by VID/PID (DS4 v1/v2, DualSense, Edge, generic), `InputNormalizer` to chiaki's controller state (triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ by motion range, radial dead zone), `ControllerManager` (merge, disconnect releases all, rumble through `VibratorManager`). The TV remote never drives the game. Touchpad click is not mapped (no verified key layout).
+- [x] `SessionCoordinator` state machine (Idle, Connecting, Streaming, Reconnecting, Stopping, Disconnected, Failed): timeouts, typed errors, bounded backoff with jitter, no retry on refusals, single session, release on stop, `onStop` ends the session.
+- [x] Native session (`session-jni.c`, `video-decoder.c`, `audio-decoder.c`, adapted from chiaki-ng's Android code, upstream licence kept): stored keys, display sink before start, H.264 (HEVC only for a PS5 with a decoder) to the stream `Surface`, Opus to AAudio, controller state, rumble, stats, quit reasons. **Build verified** for the three ABIs; only `Java_*` exported; not run.
+- [x] Stream UI: pre-session screen (settings persisted), full-screen stream with a Back / Options+Share overlay (resolution, measured fps, bitrate, packet loss, latency where chiaki exposes them, controller, Resume, Disconnect), Controllers screen. Registered consoles now have **Connect** as their primary (focused) action.
+- [x] Branding: adaptive launcher icon and TV banner from the maintainer's logo; README logo. The two lint warnings (icon, vector banner) are gone. **The logo contains the PlayStation symbol (Sony trademark)**, against `docs/design.md` and `docs/licenses.md` §5: needs a maintainer decision before release.
+- [x] Privacy: example IPs moved to 192.0.2.x; local paths removed from the docs.
+
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution
 - [ ] Back from the full license puts focus on the About tab, not on the "Full license" button (minor)
@@ -91,6 +100,8 @@ minSdk 28 and the ABIs in ADR-0004 stand as a conservative proposal (reversible)
 | GitHub CI on `ae0b527` | ✅ Android job + `chiaki-unit` job | GitHub Actions `ubuntu-latest` |
 | OrbisLinkTV: `./gradlew assembleDebug testDebugUnitTest lintDebug` (shell + native) | ✅ BUILD SUCCESSFUL; 3/3 tests; lint `:app` 0 errors, 2 warnings (banner, icon: waiting for design); `:remoteplay` no issues | Linux container |
 | chiaki-ng: `cmake -DCHIAKI_ENABLE_TESTS=ON … && ctest` (host) | ✅ 110/110 munit tests | GCC 13.3, system OpenSSL 3.0.13 |
+| OrbisLinkTV 2026-12-11: `./gradlew --max-workers=1 assembleDebug testDebugUnitTest lintDebug assembleRelease` (3 ABIs) | ✅ BUILD SUCCESSFUL; JVM `:app` 47/47, `:remoteplay` 76/76; lint `:app` and `:remoteplay` no issues | Linux container, NDK 28.2 |
+| Host: `chiaki-unit` + `:remoteplay` native host tests | ✅ 110/110 munit; 3/3 | GCC, system OpenSSL 3 |
 | Device / PS5 | ❌ not tested (no hardware connected) | — |
 
 ## Active agent tasks

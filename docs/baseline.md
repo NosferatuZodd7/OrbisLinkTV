@@ -79,3 +79,27 @@ echo "sdk.dir=/opt/android-sdk" > local.properties
 ## 3. OrbisLinkTV
 
 Nothing to build (empty repo). No tests, lint or CI.
+
+## 4. OrbisLinkTV — baseline before the session work (2026-12-11)
+
+Fresh container (the earlier one's SDK was gone), branch `claude/nova-ecosystem-master-plan-9dn2dn` at `b9186ed`, clean tree.
+
+| Item | Value |
+|---|---|
+| Machine | Linux x86_64 container, 4 vCPU shared with three other agents |
+| JDK | OpenJDK 21.0.13 |
+| Android SDK | `/opt/android-sdk` installed here: cmdline-tools 17093898, `platforms;android-37.1`, `build-tools;37.0.0`, `platform-tools`, `ndk;28.2.13676358`, `cmake;3.22.1`; licences accepted; `local.properties` (gitignored) points at it |
+| Host packages | `protobuf-compiler`, `libjson-c-dev`, `libminiupnpc-dev`, `libevent-dev`, `libopus-dev`, `zlib1g-dev`, `libssl-dev` (apt) |
+| Submodules | as CI: `git submodule update --init --depth 1`, then chiaki-ng's `nanopb curl jerasure gf-complete test/munit` |
+
+| Command | Result |
+|---|---|
+| `./gradlew --no-daemon --max-workers=1 assembleDebug testDebugUnitTest lintDebug`, first attempt | ❌ environment: Maven Central answered `429 Too Many Requests` while resolving the Gradle plugins (shared egress) |
+| same, with `-Dorg.gradle.internal.repository.max.tentatives=12 -Dorg.gradle.internal.repository.initial.backoff=2000` | ✅ BUILD SUCCESSFUL in 8m44s (native already built by an earlier interrupted run; a cold native build of the three ABIs takes about 15 min here) |
+| JVM tests | ✅ `:app` 40/40, `:remoteplay` 39/39 |
+| Lint | `:app` 0 errors, 2 warnings (`MissingApplicationIcon`, `VectorRaster` on the banner: waiting for design); `:remoteplay` no issues |
+| `chiaki-unit` (host, as CI) | ✅ 110/110 munit tests (GCC 13.3, system OpenSSL 3) |
+| `remoteplay/src/test/native` host tests (as CI) | ✅ 3/3 (`log_filter_test`, `discovery_test`, `registration_test`) |
+| Device / console | not available: nothing here is hardware-validated |
+
+`repo.gradle.org` is refused by the proxy (403); the build does not need it.

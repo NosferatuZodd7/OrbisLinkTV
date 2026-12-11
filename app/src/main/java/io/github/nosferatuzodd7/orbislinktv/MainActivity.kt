@@ -1,9 +1,13 @@
 package io.github.nosferatuzodd7.orbislinktv
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.ui.OrbisLinkTvApp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 
@@ -12,6 +16,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
     }
+
+    override fun onStart() {
+        super.onStart()
+        RemotePlaySession.controllers(this).start()
+    }
+
+    // Home, another app, or the TV going to sleep: the session ends explicitly, it never runs on unseen
+    // (docs/architecture.md §5). Coming back shows the pre-session screen with how it ended.
+    override fun onStop() {
+        RemotePlaySession.coordinator(this).stop(EndReason.AppBackgrounded)
+        RemotePlaySession.controllers(this).stop()
+        super.onStop()
+    }
+
+    // During a stream, gamepad input goes to the console before anything else sees it (StreamInput decides).
+    // RestrictedApi: a false positive, super is the public Activity.dispatchKeyEvent that androidx.core re-declares.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = StreamInput.active?.onKey(event) == true || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        StreamInput.active?.onMotion(event) == true || super.dispatchGenericMotionEvent(event)
 
     // Gamepad keys the screens leave unhandled. A (Cross) confirms like the remote's Center: tv-material clickables
     // accept only Center, Enter and NumPad Enter. B (Circle) is Back, through the same dispatcher as the system Back.

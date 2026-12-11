@@ -106,3 +106,51 @@ in the Android Keystore, `allowBackup=false`, never in logs. Details and alterna
   - there is no VERBOSE level in release.
 - **Credentials** encrypted with a Keystore key, `allowBackup=false`, no export.
 - **Updater fail-closed** and never active during a Remote Play session.
+
+## 9. As built: session, controllers and stream UI (2026-12-11)
+
+What exists now in the tree (JVM/Robolectric/host-tested only; **nothing here has run on a TV, console or controller**).
+
+```text
+:app
+  ui/OrbisLinkTvApp.kt        routes consoles → consoles/session (pre-session) → consoles/stream; settings/controllers
+  ui/session/SessionScreens.kt PreSessionScreen, StreamRoute (SurfaceView + Back overlay), ControllersScreen
+  session/StreamInput.kt      while streaming: gamepad events → ControllerManager; TV remote never reaches the game
+  session/StreamSettingsStore  SharedPreferences "stream_settings" (resolution, fps, bitrate, codec)
+  RemotePlay.kt               RemotePlaySession: one SessionCoordinator + ControllerManager per process
+:remoteplay
+  input/   ControllerProfile (VID/PID), InputNormalizer (axes/keys → ControllerState), ControllerManager (devices, rumble)
+  session/ SessionTypes (settings, typed errors, states), SessionCoordinator (state machine),
+           RemotePlaySessionBackend + ChiakiSessionBackend (JNI)
+  cpp/     session-jni.c (chiaki_session_*), video-decoder.c (AMediaCodec → Surface), audio-decoder.c (Opus → AAudio)
+```
+
+**Session state machine** (`SessionCoordinator`, single consumer of a `Channel`, so every transition is serialised):
+
+```text
+Idle ──start──► Connecting ──connected──► Streaming ──lost (retryable)──► Reconnecting ──connected──► Streaming
+                    │                         │                               │ (backoff 1 s..16 s, ±20 % jitter, 5 attempts)
+                    └──error / timeout 20 s──►└──────── Failed(error) ◄───────┘
+any ──stop──► Stopping ──► Disconnected(reason)      (UserStopped, ConsoleShutDown, AppBackgrounded)
+```
+
+- One session at a time; `start` while a session is live is ignored. A new `start` after `Disconnected`/`Failed` is allowed.
+- Never retried: credential and console refusals (`NotRegistered`, `CredentialsUnavailable`, `SessionRefused`, `InUse`,
+  `VersionMismatch`, `LoginPinRequired`, …). Retried: `Unreachable`, `ConnectTimeout`, `ConnectionLost` (incl. a video stall
+  of 15 s), and only after the stream had started.
+- chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`.
+- Release on stop: the controller is reset to idle, then `chiaki_session_stop/join/fini` run off the event loop with a
+  5 s bound. `MainActivity.onStop` stops the session (TV sleep, Home), so a session never survives in the background.
+
+**Native threads.** chiaki's threads call `NativeSessionEvents.onNativeEvent(type, a, b)`; each native thread is attached
+once and detached by a pthread key destructor when it exits. Kotlin only forwards the event into the coordinator's
+channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`; audio from the
+Opus receiver to `AMediaCodec` (`audio/opus`) and AAudio (D: AAudio instead of Oboe, no C++ runtime). The display
+sink is always set (§8).
+
+**Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony
+0x054C); every other gamepad is `Generic`. All of them map through the same `InputNormalizer` (Android's standard
+gamepad keycodes and axes; triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ chosen from the reported motion ranges;
+radial dead zone 10 %). DualSense is sent as a DS4 (D10, `enable_dualsense=false`); rumble goes to the controller's own
+vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad are not available. A disconnecting
+controller releases everything it held. The stream menu opens with Back on the TV remote or Options+Share on a gamepad.

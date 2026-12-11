@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.input
+
+import android.hardware.input.InputManager
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// Axis sets as the two driver generations report them (fake InputDevice.getMotionRange data, not read from hardware).
+private val stick = AxisRange(-1f, 1f)
+private val trigger = AxisRange(0f, 1f)
+
+/** Current kernels with AOSP's Sony key layouts: triggers on LTRIGGER/RTRIGGER (and BRAKE/GAS), right stick on Z/RZ. */
+val SonyAxes = mapOf(
+    MotionEvent.AXIS_X to stick, MotionEvent.AXIS_Y to stick, MotionEvent.AXIS_Z to stick, MotionEvent.AXIS_RZ to stick,
+    MotionEvent.AXIS_LTRIGGER to trigger, MotionEvent.AXIS_RTRIGGER to trigger,
+    MotionEvent.AXIS_BRAKE to trigger, MotionEvent.AXIS_GAS to trigger,
+    MotionEvent.AXIS_HAT_X to stick, MotionEvent.AXIS_HAT_Y to stick,
+)
+
+private const val GAMEPAD = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
+private const val REMOTE = InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD
+
+class InputNormalizerTest {
+    private fun motion(vararg values: Pair<Int, Float>): (Int) -> Float = { axis -> values.toMap()[axis] ?: 0f }
+
+    @Test
+    fun detectsFamiliesFromVendorAndProduct() {
+        assertEquals(ControllerFamily.DualShock4, ControllerProfile.detect(0x054C, 0x05C4).family)
+        assertEquals(ControllerFamily.DualShock4, ControllerProfile.detect(0x054C, 0x09CC).family)
+        assertEquals(ControllerFamily.DualSense, ControllerProfile.detect(0x054C, 0x0CE6).family)
+        assertEquals(ControllerFamily.DualSenseEdge, ControllerProfile.detect(0x054C, 0x0DF2).family)
+        assertEquals(ControllerFamily.Generic, ControllerProfile.detect(0x054C, 0x0268).family) // another Sony product
+        assertEquals(ControllerFamily.Generic, ControllerProfile.detect(0x045E, 0x0CE6).family) // same product, other vendor
+    }
+
+    @Test
+    fun buttonsMapToChiakiBits() {
+        val n = InputNormalizer(AxisLayout.from(SonyAxes))
+        assertTrue(n.onKey(KeyEvent.KEYCODE_BUTTON_A, true))
+        assertTrue(n.onKey(KeyEvent.KEYCODE_BUTTON_START, true))
+        assertTrue(n.onKey(KeyEvent.KEYCODE_BUTTON_MODE, true))
+        assertEquals(ControllerState.CROSS or ControllerState.OPTIONS or ControllerState.PS, n.state.buttons)
+        n.onKey(KeyEvent.KEYCODE_BUTTON_A, false)
+        assertEquals(ControllerState.OPTIONS or ControllerState.PS, n.state.buttons)
+        // Not a gamepad button: left for the UI.
+        assertFalse(n.onKey(KeyEvent.KEYCODE_BACK, true))
+        // Bits are chiaki's (controller.h): a change here breaks every button on the console.
+        assertEquals(1, ControllerState.CROSS)
+        assertEquals(1 shl 12, ControllerState.OPTIONS)
+        assertEquals(1 shl 15, ControllerState.PS)
+    }
+
+    @Test
+    fun sonyTriggersAreAnalogFromLtriggerAndRtrigger() {
+        val layout = AxisLayout.from(SonyAxes)
+        assertEquals(MotionEvent.AXIS_LTRIGGER, layout.leftTrigger?.first)
+        assertEquals(MotionEvent.AXIS_Z to MotionEvent.AXIS_RZ, layout.rightStick)
+        val n = InputNormalizer(layout)
+        n.onMotion(motion(MotionEvent.AXIS_LTRIGGER to 0.5f, MotionEvent.AXIS_RTRIGGER to 1f))
+        assertEquals(128, n.state.l2) // 0.5 * 255 rounded: the analog value is kept, not snapped to pressed
+        assertEquals(255, n.state.r2)
+    }
+
+    @Test
+    fun brakeAndGasWhenThereAreNoTriggerAxes() {
+        val axes = SonyAxes - MotionEvent.AXIS_LTRIGGER - MotionEvent.AXIS_RTRIGGER
+        val n = InputNormalizer(AxisLayout.from(axes))
+        n.onMotion(motion(MotionEvent.AXIS_BRAKE to 0.25f, MotionEvent.AXIS_GAS to 0.75f))
+        assertEquals(64, n.state.l2)
+        assertEquals(191, n.state.r2)
+    }
+
+    /** An old-kernel DS4 without the key layout: triggers on RX/RY resting at -1, right stick on Z/RZ. */
+    @Test
+    fun triggersOnRxRyRestingAtMinusOneReadZeroAtRest() {
+        val axes = mapOf(
+            MotionEvent.AXIS_X to stick, MotionEvent.AXIS_Y to stick, MotionEvent.AXIS_Z to stick, MotionEvent.AXIS_RZ to stick,
+            MotionEvent.AXIS_RX to AxisRange(-1f, 1f), MotionEvent.AXIS_RY to AxisRange(-1f, 1f),
+        )
+        // Both pairs centred on 0: nothing tells which is the trigger, so no analog triggers are guessed.
+        assertFalse(AxisLayout.from(axes).hasAnalogTriggers)
+        // With RX/RY reported from 0 they are the triggers and Z/RZ the right stick.
+        val zeroBased = axes + mapOf(MotionEvent.AXIS_RX to AxisRange(0f, 1f), MotionEvent.AXIS_RY to AxisRange(0f, 1f))
+        val layout = AxisLayout.from(zeroBased)
+        assertEquals(MotionEvent.AXIS_RX, layout.leftTrigger?.first)
+        assertEquals(MotionEvent.AXIS_Z to MotionEvent.AXIS_RZ, layout.rightStick)
+        // A range starting at -1 scales its rest to 0.
+        assertEquals(0f, AxisRange(-1f, 1f).unit(-1f))
+        assertEquals(1f, AxisRange(-1f, 1f).unit(1f))
+    }
+
+    @Test
+    fun genericPadWithTriggersOnZAndRzUsesRxRyAsRightStick() {
+        val axes = mapOf(
+            MotionEvent.AXIS_X to stick, MotionEvent.AXIS_Y to stick,
+            MotionEvent.AXIS_Z to trigger, MotionEvent.AXIS_RZ to trigger,
+            MotionEvent.AXIS_RX to stick, MotionEvent.AXIS_RY to stick,
+        )
+        val layout = AxisLayout.from(axes)
+        assertEquals(MotionEvent.AXIS_Z, layout.leftTrigger?.first)
+        assertEquals(MotionEvent.AXIS_RX to MotionEvent.AXIS_RY, layout.rightStick)
+    }
+
+    @Test
+    fun digitalTriggerKeysWithoutAxesArePressedOrReleased() {
+        val n = InputNormalizer(AxisLayout.from(mapOf(MotionEvent.AXIS_X to stick, MotionEvent.AXIS_Y to stick)))
+        assertFalse(AxisLayout.from(emptyMap()).hasAnalogTriggers)
+        n.onKey(KeyEvent.KEYCODE_BUTTON_L2, true)
+        assertEquals(255, n.state.l2)
+        n.onKey(KeyEvent.KEYCODE_BUTTON_L2, false)
+        assertEquals(0, n.state.l2)
+    }
+
+    @Test
+    fun stickRadialDeadZoneKeepsDirectionAndFullRange() {
+        val n = InputNormalizer(AxisLayout.from(SonyAxes))
+        n.onMotion(motion(MotionEvent.AXIS_X to 0.05f, MotionEvent.AXIS_Y to 0.05f)) // inside 0.10 radius
+        assertEquals(0.toShort(), n.state.leftX)
+        assertEquals(0.toShort(), n.state.leftY)
+        n.onMotion(motion(MotionEvent.AXIS_X to 1f))
+        assertEquals(Short.MAX_VALUE, n.state.leftX)
+        n.onMotion(motion(MotionEvent.AXIS_X to -1f))
+        assertEquals((-Short.MAX_VALUE).toShort(), n.state.leftX)
+        // A small diagonal outside the dead zone stays diagonal (a per-axis dead zone would zero both here).
+        n.onMotion(motion(MotionEvent.AXIS_RZ to 0.09f, MotionEvent.AXIS_Z to 0.09f))
+        assertTrue(n.state.rightX > 0 && n.state.rightX == n.state.rightY)
+        // Android's y grows downwards and goes to chiaki unchanged.
+        n.onMotion(motion(MotionEvent.AXIS_Y to 1f))
+        assertEquals(Short.MAX_VALUE, n.state.leftY)
+    }
+
+    @Test
+    fun hatAndDpadKeysCombineWithoutClearingEachOther() {
+        val n = InputNormalizer(AxisLayout.from(SonyAxes))
+        n.onMotion(motion(MotionEvent.AXIS_HAT_X to -1f, MotionEvent.AXIS_HAT_Y to 1f))
+        assertEquals(ControllerState.DPAD_LEFT or ControllerState.DPAD_DOWN, n.state.buttons)
+        n.onKey(KeyEvent.KEYCODE_DPAD_UP, true)
+        n.onKey(KeyEvent.KEYCODE_DPAD_UP, false)
+        assertEquals(ControllerState.DPAD_LEFT or ControllerState.DPAD_DOWN, n.state.buttons)
+        n.onMotion(motion())
+        assertEquals(0, n.state.buttons)
+    }
+
+    @Test
+    fun onlyGamepadSourcesCount() {
+        assertTrue(InputNormalizer.isGamepadSource(GAMEPAD))
+        assertTrue(InputNormalizer.isGamepadSource(InputDevice.SOURCE_JOYSTICK))
+        assertFalse(InputNormalizer.isGamepadSource(REMOTE))
+        assertFalse(InputNormalizer.isGamepadSource(InputDevice.SOURCE_KEYBOARD))
+    }
+
+    @Test
+    fun mergingTwoControllers() {
+        val a = ControllerState(buttons = ControllerState.CROSS, l2 = 10, leftX = 100)
+        val b = ControllerState(buttons = ControllerState.MOON, l2 = 200, leftX = -3000)
+        val m = a or b
+        assertEquals(ControllerState.CROSS or ControllerState.MOON, m.buttons)
+        assertEquals(200, m.l2)
+        assertEquals((-3000).toShort(), m.leftX)
+    }
+
+    @Test
+    fun rumbleStrengthsPerMotorCount() {
+        assertEquals(listOf(10, 200), rumbleStrengths(10, 200, 2))
+        assertEquals(listOf(200), rumbleStrengths(10, 200, 1))
+        assertEquals(emptyList<Int>(), rumbleStrengths(10, 200, 0))
+    }
+}
+
+class FakeInputDevices(vararg pads: GamepadInfo) : InputDeviceSource {
+    val pads = pads.associateBy { it.id }.toMutableMap()
+    var deviceListener: InputManager.InputDeviceListener? = null
+    val rumbles = mutableListOf<Triple<Int, Int, Int>>()
+
+    override fun deviceIds() = pads.keys.toIntArray()
+
+    override fun gamepad(id: Int) = pads[id]
+
+    override fun setListener(listener: InputManager.InputDeviceListener?) {
+        deviceListener = listener
+    }
+
+    override fun rumble(id: Int, left: Int, right: Int) {
+        rumbles += Triple(id, left, right)
+    }
+
+    fun remove(id: Int) {
+        pads.remove(id)
+        deviceListener?.onInputDeviceRemoved(id)
+    }
+}
+
+fun dualSense(id: Int = 7) = GamepadInfo(id, "Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), SonyAxes, hasRumble = true)
+
+fun ds4(id: Int = 8) = GamepadInfo(id, "Wireless Controller", ControllerProfile.detect(0x054C, 0x09CC), SonyAxes, hasRumble = true)
+
+class ControllerManagerTest {
+    @Test
+    fun listsGamepadsAndReleasesEverythingOnDisconnect() {
+        val devices = FakeInputDevices(dualSense(), ds4())
+        val manager = ControllerManager(devices)
+        val states = mutableListOf<ControllerState>()
+        manager.onStateChanged = { states += it }
+        manager.start()
+        assertEquals(listOf(ControllerFamily.DualSense, ControllerFamily.DualShock4), manager.controllers.value.map { it.profile.family })
+
+        assertTrue(manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_A, true))
+        assertTrue(manager.onMotion(7, GAMEPAD) { if (it == MotionEvent.AXIS_RTRIGGER) 1f else 0f })
+        assertTrue(manager.onKey(8, GAMEPAD, KeyEvent.KEYCODE_BUTTON_Y, true))
+        assertEquals(ControllerState.CROSS or ControllerState.PYRAMID, manager.state.buttons)
+        assertEquals(255, manager.state.r2)
+
+        devices.remove(7) // the DualSense goes away with Cross and R2 held
+        assertEquals(ControllerState(buttons = ControllerState.PYRAMID), manager.state)
+        assertEquals(manager.state, states.last())
+        assertEquals(listOf(ControllerFamily.DualShock4), manager.controllers.value.map { it.profile.family })
+
+        devices.remove(8)
+        assertTrue(manager.state.isIdle)
+    }
+
+    @Test
+    fun tvRemoteNeverDrivesTheSession() {
+        val manager = ControllerManager(FakeInputDevices(dualSense())).apply { start() }
+        // Same device id even: the event's source decides (a combined remote+pad reports per-event sources).
+        assertFalse(manager.onKey(7, REMOTE, KeyEvent.KEYCODE_DPAD_CENTER, true))
+        assertFalse(manager.onKey(7, REMOTE, KeyEvent.KEYCODE_BUTTON_A, true))
+        assertFalse(manager.onKey(99, GAMEPAD, KeyEvent.KEYCODE_BUTTON_A, true)) // unknown device: not a gamepad
+        assertTrue(manager.state.isIdle)
+    }
+
+    @Test
+    fun releaseAllStopsRumbleAndClearsInput() {
+        val devices = FakeInputDevices(dualSense())
+        val manager = ControllerManager(devices).apply { start() }
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_L1, true)
+        manager.rumble(300, 40) // clamped
+        assertEquals(Triple(7, 255, 40), devices.rumbles.last())
+        manager.releaseAll()
+        assertTrue(manager.state.isIdle)
+        assertEquals(Triple(7, 0, 0), devices.rumbles.last())
+    }
+
+    @Test
+    fun rumbleWithoutInputYetGoesToTheFirstGamepadThatCanRumble() {
+        val devices = FakeInputDevices(dualSense().copy(hasRumble = false), ds4())
+        ControllerManager(devices).apply { start() }.rumble(1, 2)
+        assertEquals(Triple(8, 1, 2), devices.rumbles.single())
+        assertNull(ControllerManager(FakeInputDevices()).apply { start(); rumble(1, 2) }.controllers.value.firstOrNull())
+    }
+}
