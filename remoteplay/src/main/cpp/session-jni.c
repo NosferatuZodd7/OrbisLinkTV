@@ -124,6 +124,26 @@ static OltvSession *session_of(jlong ptr)
 	return (OltvSession *)(intptr_t)ptr;
 }
 
+// chiaki_session_fini leaves its copy of the registration keys in the struct: wiped before the memory goes back.
+static void free_session(OltvSession *s)
+{
+	oltv_wipe(s, sizeof(*s));
+	free(s);
+}
+
+// Asks for a keyframe only while the stream is open. chiaki clears feedback_sender_active under
+// feedback_sender_mutex before it closes takion, so with the mutex held and the flag set takion stays open until we
+// let go (the CONNECTED/QUIT flag alone is not enough: takion closes before QUIT). As OrbisLink's requestKeyframe.
+static void request_keyframe(OltvSession *s)
+{
+	ChiakiStreamConnection *connection = &s->session.stream_connection;
+	if(chiaki_mutex_lock(&connection->feedback_sender_mutex) != CHIAKI_ERR_SUCCESS)
+		return;
+	if(connection->feedback_sender_active)
+		chiaki_session_request_idr(&s->session);
+	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
+}
+
 JNIEXPORT jlong JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(JNIEnv *env, jobject thiz,
 	jstring host, jboolean ps5, jbyteArray regist_key, jbyteArray rp_key, jint width, jint height, jint fps,
@@ -191,7 +211,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	oltv_wipe(&info, sizeof(info)); // chiaki keeps its own copy of the keys
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
-		free(s);
+		free_session(s);
 		throw_io(env, chiaki_error_string(err));
 		return 0;
 	}
@@ -206,7 +226,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 		oltv_audio_decoder_fini(&s->audio);
 		oltv_video_decoder_fini(&s->video);
 		(*env)->DeleteGlobalRef(env, s->listener);
-		free(s);
+		free_session(s);
 		return 0; // NoSuchMethodError pending
 	}
 
@@ -244,7 +264,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionClose(J
 	oltv_audio_decoder_fini(&s->audio);
 	oltv_video_decoder_fini(&s->video);
 	(*env)->DeleteGlobalRef(env, s->listener);
-	free(s);
+	free_session(s);
 }
 
 JNIEXPORT void JNICALL
@@ -257,8 +277,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetSurf
 	if(surface && !window)
 		return;
 	const bool started = oltv_video_decoder_set_window(&s->video, window);
-	if(started && atomic_load(&s->connected))
-		chiaki_session_request_idr(&s->session); // the new decoder starts from a keyframe
+	if(started)
+		request_keyframe(s); // the new decoder starts from a keyframe
 	if(surface && atomic_load(&s->video.failed))
 		send_event(s, EVENT_DECODER_FAILED, 0, 0);
 }
