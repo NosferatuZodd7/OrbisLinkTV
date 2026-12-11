@@ -15,9 +15,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 
 /** Settings. Stream settings live on the pre-session screen, next to Start, where they apply. */
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, onOpenControllers: () -> Unit = {}) {
+fun SettingsScreen(modifier: Modifier = Modifier, onOpenControllers: () -> Unit = {}, onOpenUpdates: () -> Unit = {}) {
     Column(modifier.fillMaxSize()) {
         ListItem(selected = false, onClick = onOpenControllers, headlineContent = { Text(stringResource(R.string.settings_controllers)) })
+        ListItem(selected = false, onClick = onOpenUpdates, headlineContent = { Text(stringResource(R.string.settings_updates)) })
     }
 }
 

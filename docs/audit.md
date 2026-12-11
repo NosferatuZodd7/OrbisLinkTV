@@ -8,8 +8,8 @@
 ## 0. Documentation gap
 
 `PLAN_OrbisLink_TV.md` **does not exist** in any of the repositories or in the environment. The requirements, phases and
-acceptance criteria used here come only from the `CLAUDE.md` that the user pasted into the conversation. `CLAUDE.md`
-is not in the repo either. **Action:** the user must provide the plan, or approve using `CLAUDE.md` as the plan.
+acceptance criteria used here come only from the project brief, which is not in the repository either.
+**Action:** the maintainer must provide the plan, or approve using the project brief as the plan.
 
 ## 1. Repositories inspected
 
@@ -133,7 +133,7 @@ Details in `docs/baseline.md`.
 
 | # | Decision | Lead's recommendation | Urgency |
 |---|---|---|---|
-| D1 | Source of requirements: `PLAN_OrbisLink_TV.md` is missing | Provide the plan; until then, `CLAUDE.md` serves as the plan | before Sprint 1 |
+| D1 | Source of requirements: `PLAN_OrbisLink_TV.md` is missing | Provide the plan; until then, the project brief serves as the plan | before Sprint 1 |
 | D2 | ✅ **Resolved (2026-12-06):** `OrbisLinkTV` repo public; the TV releases live in that repo | — | — |
 | D3 | ✅ **Decided (2026-12-06):** option B (new app + untouched chiaki-lib + own JNI), ADR-0001 accepted | — | — |
 | D4 | ✅ **Decided (2026-12-06):** AGPL-3.0-or-later with the OpenSSL permission; `LICENSE` added; ADR-0002 accepted | — | — |

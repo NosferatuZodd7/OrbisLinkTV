@@ -76,6 +76,7 @@ Verification level of everything here: **Automated tests passed** (JVM, Robolect
 - [x] Rest mode from the stream menu: confirmation (D-pad/gamepad, Cancel focused, Back cancels), `chiaki_session_goto_bed`, then the session stops. Tests: 2 coordinator tests, 1 Robolectric navigation test. Not run against a console.
 - [x] Review pass of the session code (2026-12-11). Fixed: the keyframe request on a new surface now holds chiaki's `feedback_sender_mutex` and checks `feedback_sender_active`, as OrbisLink does (takion closes before the QUIT event, so a connected flag is not enough); the native session struct, which holds chiaki's copy of the registration keys, is wiped before it is freed. Checked with no change needed: display sink set before start; JNI global ref released only after chiaki's threads are joined; chiaki threads attached once and detached at exit; no lock held across stop/join, so surface changes never wait for a disconnect (the main thread waits at most for a codec start/stop); stale events ignored by generation; keys wiped in Kotlin after `sessionCreate`. Open: one registration per console is assumed; Opus pre-skip is not passed as `csd-1` (at most 80 ms of start-up audio); frames larger than one MediaCodec input buffer are split.
 - [x] Mute in the stream menu: audio is still decoded but not played; the choice stays for reconnects and later sessions in the same app run. Tests: 1 coordinator test, 1 Robolectric test.
+- [x] Updates in Settings (`:updater` wired into `:app`): channel Stable/Beta (persisted, Stable by default), Check for updates, then up to date / version found / downloading / verifying / Android's install permission / waiting for Android's confirmation / failed, with one plain sentence per `Failure`. Nothing downloads or installs unless the user presses the button; no background checks. `BuildConfig.UPDATER_ENABLED` is true only for a release build that has both `-PreleaseTag` and the release keystore; other builds show one line and no buttons. Tests: 5 ViewModel tests with a fake updater, 1 Robolectric D-pad test. Never run against a real GitHub release or installer.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution
@@ -83,7 +84,7 @@ Verification level of everything here: **Automated tests passed** (JVM, Robolect
 
 ## Blocked
 - [ ] ADB data from the reference device `MITV-AFKR0` (Android TV 11): ABI, codecs, DualSense (D11)
-- [ ] `PLAN_OrbisLink_TV.md` does not exist (D1). Until it is provided, `CLAUDE.md` serves as the plan.
+- [ ] `PLAN_OrbisLink_TV.md` does not exist (D1). Until it is provided, the project brief serves as the plan.
 
 ## Decisions required
 See `docs/audit.md` §10. Still open:

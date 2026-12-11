@@ -20,7 +20,7 @@ once, and from then on the app updates itself.
 
 ## One-time setup (user)
 
-Nothing here passes through Claude or the repository. Never commit the keystore or its password.
+Nothing here passes through the repository or its CI logs. Never commit the keystore or its password.
 
 ### 1. Generate the release key (on your own computer)
 
@@ -34,8 +34,8 @@ keytool -genkeypair -v -keystore orbislinktv-release.jks -storetype PKCS12 \
 **Back up `orbislinktv-release.jks` and its password offline** (two places). If the key is lost, no installed copy can
 ever be updated again: everyone would have to uninstall and reinstall.
 
-Print its certificate fingerprint (public, not a secret) and send the `SHA256:` line to Claude: CI checks every APK
-against it.
+Print its certificate fingerprint and commit the `SHA256:` line to `.github/release-cert-sha256.txt` (public, not a
+secret): CI checks every APK against it.
 
 ```sh
 keytool -list -v -keystore orbislinktv-release.jks -alias orbislinktv | grep SHA256

@@ -23,7 +23,7 @@ OrbisLinkTV/
   updater/                      :updater — Android library: Updater, ApkInstaller
 ```
 
-Why only three modules: they are the three boundaries that `CLAUDE.md` §6.1 requires to be isolated (UI, Remote Play/JNI,
+Why only three modules: they are the three boundaries that the project brief (§6.1) requires to be isolated (UI, Remote Play/JNI,
 updater). More modules (`:domain`, `:designsystem`, `:data`…) only when there is code to justify them;
 within each module, the `ui/`, `domain/`, `data/` packages keep the layers.
 
@@ -47,7 +47,7 @@ Allowed dependencies:
 
 ## 4. Initial contracts
 
-The contracts in `CLAUDE.md` §6.2 are the starting point. Concrete adjustments are left for Sprint 1/2,
+The contracts in the project brief (§6.2) are the starting point. Concrete adjustments are left for Sprint 1/2,
 after being confirmed against the real chiaki-lib API (see `docs/audit/chiaki-ng.md`) and the updater
 (see `docs/audit/updater.md`).
 
@@ -162,3 +162,9 @@ chiaki only queues the request; its ctrl thread sends queued messages before it 
 safe (as in the OrbisLink desktop app). If the request cannot be queued the session keeps running and the menu says so.
 
 **Mute.** `SessionCoordinator.setMuted` keeps the choice (`muted` StateFlow) and applies it to every session it opens; natively the Opus output thread keeps decoding but drops the PCM instead of writing it to AAudio.
+
+**Updates (Settings → Updates).** `UpdatesViewModel` drives `:updater` through the small `Updates` interface
+(`AndroidUpdates` = `Updater` + `ApkInstaller` + `InstallResultReceiver.events`). Each step runs only on a button press:
+check (feed of `BuildConfig.UPDATER_REPOSITORY` for the chosen channel), download and verify (`Updater.prepare`, which
+reports when the download ends so the UI can show "verifying"), then `ApkInstaller.install`, which hands over to Android's
+own confirmation. Only installer answers to an install started from the screen count (the receiver's state is process-wide).

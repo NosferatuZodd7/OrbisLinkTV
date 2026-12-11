@@ -29,8 +29,11 @@ class Updater(
         return ReleaseFeed.pick(releases, channel, inspector.installed().versionCode)
     }
 
-    /** Downloads and verifies [offer]; returns the verified file, or throws with the reason it was refused. */
-    fun prepare(offer: UpdateOffer): Downloaded {
+    /**
+     * Downloads and verifies [offer]; returns the verified file, or throws with the reason it was refused.
+     * [onDownloaded] runs between the download and the checks (the UI shows "verifying").
+     */
+    fun prepare(offer: UpdateOffer, onDownloaded: () -> Unit = {}): Downloaded {
         if (!enabled) throw UpdateException(Failure.DISABLED, "this build does not update itself")
         if (offer.apk.size !in 1..maxApkSize) throw UpdateException(Failure.TOO_LARGE, "${offer.apk.size} bytes")
         val manifest = UpdateManifest.parse(downloader.text(offer.manifest.url, limit = 64 shl 10))
@@ -41,6 +44,7 @@ class Updater(
         // Only one APK is ever kept: an older download must not be installed by mistake.
         workDir.listFiles()?.forEach { it.delete() }
         val downloaded = downloader.file(offer.apk.url, File(workDir, "update.apk"), maxSize = offer.apk.size)
+        onDownloaded()
 
         val refusal = ApkVerifier.verify(
             offer = offer,
