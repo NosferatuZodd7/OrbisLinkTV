@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
+
+import android.view.Surface
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+val TestConsole = Console("A1B2C3D4E5F6", "Test PS5", "192.0.2.20", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
+
+class FakeSession(val events: SessionEvents) : BackendSession {
+    var closed = false
+    var frames = 0L
+    val controller = mutableListOf<ControllerState>()
+    var surfaceCalls = 0
+
+    override fun setSurface(surface: Surface?) {
+        surfaceCalls++
+    }
+
+    override fun setControllerState(state: ControllerState) {
+        controller += state
+    }
+
+    override fun stats() = RawStats(frames, bitrateMbps = 9.5, packetLoss = 0.01, connectRttMs = null)
+
+    override fun close() {
+        closed = true
+    }
+}
+
+/** Each [open] returns a new [FakeSession]; [failOpen] makes the next ones throw. */
+class FakeBackend : RemotePlaySessionBackend {
+    val sessions = mutableListOf<FakeSession>()
+    val requests = mutableListOf<SessionRequest>()
+    var failOpen: SessionError? = null
+    var hevc = false
+
+    val last get() = sessions.last()
+
+    override fun open(request: SessionRequest, events: SessionEvents): BackendSession {
+        requests += request
+        failOpen?.let { throw SessionStartException(it) }
+        return FakeSession(events).also { sessions += it }
+    }
+
+    override fun hevcDecoderAvailable() = hevc
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionCoordinatorTest {
+    private val timeouts = SessionTimeouts(
+        connectMs = 10_000, stallMs = 5_000, stopMs = 2_000, backoffBaseMs = 1_000, backoffMaxMs = 8_000,
+        backoffJitter = 0.2, maxReconnectAttempts = 3, statsIntervalMs = 1_000,
+    )
+
+    private fun TestScope.coordinator(backend: FakeBackend, random: Random = Random(1)) =
+        SessionCoordinator(backend, backgroundScope, StandardTestDispatcher(testScheduler), timeouts, random)
+
+    private fun TestScope.streaming(backend: FakeBackend): SessionCoordinator {
+        val c = coordinator(backend)
+        assertTrue(c.start(TestConsole, StreamSettings()))
+        runCurrent()
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        return c
+    }
+
+    @Test
+    fun idleConnectingStreamingThenUserStop() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        assertEquals(SessionState.Idle, c.state.value)
+        assertTrue(c.start(TestConsole, StreamSettings()))
+        assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+        runCurrent()
+        assertEquals(1, backend.sessions.size)
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+
+        c.stop()
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
+        assertTrue(backend.last.closed)
+        assertEquals(ControllerState.IDLE, backend.last.controller.last()) // released before closing
+    }
+
+    @Test
+    fun singleActiveSession() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        assertTrue(c.start(TestConsole, StreamSettings()))
+        assertFalse(c.start(TestConsole, StreamSettings()))
+        runCurrent()
+        assertEquals(1, backend.requests.size)
+        c.stop()
+        runCurrent()
+        assertTrue(c.start(TestConsole, StreamSettings())) // after it ended, a new one may start
+    }
+
+    @Test
+    fun connectTimeoutFailsWithoutRetry() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        advanceTimeBy(timeouts.connectMs - 1)
+        runCurrent()
+        assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.ConnectTimeout), c.state.value)
+        assertTrue(backend.last.closed)
+        assertEquals(1, backend.sessions.size)
+    }
+
+    @Test
+    fun refusalsDuringConnectFailWithTheirOwnError() = runTest {
+        for ((reason, error) in listOf(
+            QuitReason.SessionRequestInUse to SessionError.InUse,
+            QuitReason.SessionRequestVersionMismatch to SessionError.VersionMismatch,
+            QuitReason.SessionRequestCrash to SessionError.ConsoleCrashed,
+            QuitReason.PsnRegistFailed to SessionError.SessionRefused,
+            QuitReason.SessionRequestUnknown to SessionError.SessionRefused,
+            QuitReason.SessionRequestConnectionRefused to SessionError.Unreachable,
+        )) {
+            val backend = FakeBackend()
+            val c = coordinator(backend)
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            backend.last.events.onQuit(reason)
+            runCurrent()
+            assertEquals(SessionState.Failed(TestConsole, error), c.state.value)
+            assertTrue(backend.last.closed)
+        }
+    }
+
+    @Test
+    fun missingRegistrationFailsAtOnce() = runTest {
+        val backend = FakeBackend().apply { failOpen = SessionError.NotRegistered }
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.NotRegistered), c.state.value)
+    }
+
+    @Test
+    fun loginPinRequestFails() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested()
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.LoginPinRequired), c.state.value)
+    }
+
+    @Test
+    fun lostStreamReconnectsWithBackoffAndStreamsAgain() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.ConnectionLost), c.state.value)
+        assertTrue(backend.sessions[0].closed)
+        val delay = c.backoffMs(1).also { assertTrue(it in 800..1200) }
+        advanceTimeBy(1_300)
+        runCurrent()
+        assertEquals(2, backend.sessions.size)
+        assertTrue(delay > 0)
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+    }
+
+    @Test
+    fun reconnectGivesUpAfterMaxAttempts() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionUnknown)
+        runCurrent()
+        repeat(timeouts.maxReconnectAttempts) { i ->
+            assertEquals(i + 1, (c.state.value as SessionState.Reconnecting).attempt)
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.CtrlConnectFailed) // the console is not back yet
+            runCurrent()
+        }
+        assertEquals(SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+        assertEquals(1 + timeouts.maxReconnectAttempts, backend.sessions.size)
+        assertTrue(backend.sessions.all { it.closed })
+    }
+
+    @Test
+    fun reconnectAttemptTimesOutAndCountsAsAFailedAttempt() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(2, backend.sessions.size)
+        advanceTimeBy(timeouts.connectMs + 1)
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 2, SessionError.ConnectTimeout), c.state.value)
+        assertTrue(backend.sessions[1].closed)
+    }
+
+    @Test
+    fun credentialRefusalWhileStreamingIsNotRetried() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.PsnRegistFailed)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.SessionRefused), c.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, backend.sessions.size)
+    }
+
+    @Test
+    fun refusalDuringReconnectStopsRetrying() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        backend.failOpen = SessionError.NotRegistered // registration forgotten meanwhile
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.NotRegistered), c.state.value)
+    }
+
+    @Test
+    fun stopDuringReconnectBackoffCancelsIt() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        c.stop(EndReason.AppBackgrounded)
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.AppBackgrounded), c.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, backend.sessions.size) // no reconnect after the stop
+    }
+
+    @Test
+    fun consoleShutdownIsACleanEnd() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.ConsoleShutDown), c.state.value)
+    }
+
+    @Test
+    fun stallWatchdogTreatsFrozenVideoAsLost() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.frames = 100
+        advanceTimeBy(1_001)
+        runCurrent()
+        backend.last.frames = 160
+        advanceTimeBy(1_000)
+        runCurrent()
+        val stats = c.stats.value!!
+        assertEquals(60.0, stats.fps!!, 0.01)
+        assertEquals(9.5, stats.bitrateMbps!!, 0.0)
+        assertNull(stats.connectRttMs) // not measured: shown as unavailable
+        advanceTimeBy(timeouts.stallMs + 1_000) // frames stop advancing
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.ConnectionLost), c.state.value)
+        assertNull(c.stats.value)
+    }
+
+    @Test
+    fun staleEventsFromAClosedSessionAreIgnored() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val old = backend.last
+        c.stop()
+        runCurrent()
+        old.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        old.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
+    }
+
+    @Test
+    fun surfaceAndInputReachTheRunningSessionOnly() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.setControllerState(ControllerState(buttons = ControllerState.CROSS)) // nothing running: dropped
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(1, backend.last.surfaceCalls) // the current surface is handed to each new session
+        c.setControllerState(ControllerState(buttons = ControllerState.CROSS))
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), backend.last.controller.single())
+    }
+
+    @Test
+    fun rumbleIsForwardedFromTheCurrentSession() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val got = mutableListOf<Pair<Int, Int>>()
+        c.onRumble = { l, r -> got += l to r }
+        backend.last.events.onRumble(10, 20)
+        assertEquals(listOf(10 to 20), got)
+    }
+
+    @Test
+    fun backoffIsExponentialBoundedAndJittered() = runTest {
+        val c = coordinator(FakeBackend(), Random(7))
+        for (attempt in 1..10) {
+            val nominal = minOf(timeouts.backoffMaxMs, timeouts.backoffBaseMs shl (attempt - 1))
+            val d = c.backoffMs(attempt)
+            assertTrue("attempt $attempt: $d", d >= (nominal * 0.8).toLong() && d <= (nominal * 1.2).toLong())
+        }
+    }
+
+    @Test
+    fun settingsResolveHevcOnlyForPs5WithADecoder() {
+        val hevc = StreamSettings(codec = VideoCodec.H265)
+        assertEquals(VideoCodec.H265, hevc.resolve(isPs5 = true, hevcDecoder = true).codec)
+        assertEquals(VideoCodec.H264, hevc.resolve(isPs5 = false, hevcDecoder = true).codec)
+        assertEquals(VideoCodec.H264, hevc.resolve(isPs5 = true, hevcDecoder = false).codec)
+        assertEquals(15000, StreamSettings(Resolution.P1080).effectiveBitrateKbps)
+        assertEquals(QuitReason.PsnRegistFailed, QuitReason.of(13))
+        assertEquals(QuitReason.None, QuitReason.of(99))
+    }
+}

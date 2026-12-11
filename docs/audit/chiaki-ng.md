@@ -1,9 +1,9 @@
 # chiaki-ng audit and OrbisLink integration — Sprint 0 (Agent B)
 
 - Date: 2026-12-06. Mode: read-only, no builds, no network.
-- Audited submodule: `/home/user/OrbisLink/third-party/chiaki-ng`, commit `a9a2805` (v1.10.0; `git describe` gives `weekly-canary-release-b15d302…-3-ga9a2805`).
+- Audited submodule: `third-party/chiaki-ng` of the OrbisLink repository, commit `a9a2805` (v1.10.0; `git describe` gives `weekly-canary-release-b15d302…-3-ga9a2805`).
 - Nested submodules (`git submodule status`): `third-party/nanopb` (nanopb-0.4.9.1, `pb.h:68`), `third-party/curl` (8.11.0-DEV, `include/curl/curlver.h:35`), `third-party/jerasure`, `third-party/gf-complete`, `android/app/src/main/cpp/oboe`, `test/munit`, `switch/borealis`, `third-party/cpp-steam-tools`. All have content at this moment. On a first `ls` they were empty; they were probably initialised in parallel.
-- Paths relative to `chiaki-ng/` unless stated otherwise. `OL/` = `/home/user/OrbisLink/`.
+- Paths relative to `chiaki-ng/` unless stated otherwise. `OL/` = the OrbisLink repository root.
 - Legend: **[C]** confirmed in the code read; **[I]** inference or external knowledge, to be validated.
 
 ---

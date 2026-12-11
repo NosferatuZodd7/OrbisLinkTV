@@ -38,7 +38,7 @@ android {
         versionCode = 1
         versionName = providers.gradleProperty("VERSION_NAME").get()
         // ADR-0004: the ABIs :remoteplay builds; without this, AndroidX ships x86 libraries and the app crashes on x86 without libchiakijni.
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
+        ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
     buildTypes {

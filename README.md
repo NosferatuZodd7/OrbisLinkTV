@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/branding/orbislinktv-logo-512.png" alt="OrbisLinkTV logo" width="256"></p>
+
 # OrbisLink TV
 
 PS5 Remote Play for Android TV, built on the [chiaki-ng](https://github.com/streetpea/chiaki-ng) core library.

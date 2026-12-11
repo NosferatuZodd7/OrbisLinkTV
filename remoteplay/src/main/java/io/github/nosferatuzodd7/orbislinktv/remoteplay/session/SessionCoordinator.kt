@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
+
+import android.view.Surface
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.random.Random
+
+/** Every bound of the state machine, in milliseconds. */
+data class SessionTimeouts(
+    /** CONNECTING and each RECONNECTING attempt: until chiaki reports the session connected. */
+    val connectMs: Long = 20_000,
+    /** STREAMING: no decoded frame for this long counts as a lost stream. */
+    val stallMs: Long = 15_000,
+    /** STOPPING: chiaki's threads are waited for this long, then abandoned. */
+    val stopMs: Long = 5_000,
+    val backoffBaseMs: Long = 1_000,
+    val backoffMaxMs: Long = 16_000,
+    /** ±fraction of each backoff, so TVs that lost the same console do not all come back at once. */
+    val backoffJitter: Double = 0.2,
+    val maxReconnectAttempts: Int = 5,
+    /** How often stats are read (and the stall watchdog runs). */
+    val statsIntervalMs: Long = 1_000,
+)
+
+/**
+ * The Remote Play session state machine: IDLE → CONNECTING → STREAMING ⇄ RECONNECTING, ending in DISCONNECTED or
+ * FAILED through STOPPING. Discovery and registration happen before, in [io.github.nosferatuzodd7.orbislinktv
+ * .remoteplay.RemotePlayRepository]. One session at a time. Every transition runs on one coroutine, fed by a channel
+ * (public calls and chiaki's callbacks alike), so no two transitions ever race; each opened session has a generation
+ * and late events from an older one are dropped.
+ *
+ * Bounded: CONNECTING and each reconnect attempt by [SessionTimeouts.connectMs], STREAMING by the stall watchdog,
+ * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter, STOPPING by
+ * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, in use, version) are
+ * never retried.
+ */
+class SessionCoordinator(
+    private val backend: RemotePlaySessionBackend,
+    private val scope: CoroutineScope,
+    /** For the blocking native calls. */
+    private val blocking: CoroutineDispatcher = Dispatchers.IO,
+    private val timeouts: SessionTimeouts = SessionTimeouts(),
+    private val random: Random = Random.Default,
+) {
+    private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    private val _stats = MutableStateFlow<StreamStats?>(null)
+
+    /** Live numbers while streaming; null otherwise. */
+    val stats: StateFlow<StreamStats?> = _stats.asStateFlow()
+
+    /** Rumble from the console (low, high), on chiaki's thread. */
+    @Volatile var onRumble: ((Int, Int) -> Unit)? = null
+
+    private val events = Channel<Event>(Channel.UNLIMITED)
+    private val lock = Any()
+    private var session: BackendSession? = null // guarded by lock
+    private var surface: Surface? = null // guarded by lock
+    @Volatile private var generation = 0
+    private var request: SessionRequest? = null
+    private var attempt = 0
+    private var timer: Job? = null
+    private var watchdog: Job? = null
+    @Volatile private var contentBlocked = false
+
+    init {
+        scope.launch { for (event in events) handle(event) }
+    }
+
+    /** Starts a session unless one is running; false when one is. */
+    fun start(console: Console, settings: StreamSettings): Boolean {
+        if (!_state.value.isOver) return false
+        // Claimed here, synchronously, so a second start() before the loop runs is refused too.
+        _state.value = SessionState.Connecting(console)
+        events.trySend(Event.Start(SessionRequest(console, settings)))
+        return true
+    }
+
+    /** Ends the session (user, app in background, TV asleep). Safe in any state. */
+    fun stop(reason: EndReason = EndReason.UserStopped) {
+        events.trySend(Event.Stop(reason))
+    }
+
+    /** The video surface, or null when it is destroyed: the decoder lets go of it before this returns. */
+    fun setSurface(surface: Surface?) = synchronized(lock) {
+        this.surface = surface
+        session?.setSurface(surface)
+    }
+
+    /** Input for the console; ignored when nothing is streaming. */
+    fun setControllerState(state: ControllerState) = synchronized(lock) { session?.setControllerState(state) }
+
+    fun hevcDecoderAvailable() = backend.hevcDecoderAvailable()
+
+    private sealed interface Event {
+        data class Start(val request: SessionRequest) : Event
+        data class Stop(val reason: EndReason) : Event
+        data class Connected(val generation: Int) : Event
+        data class Quit(val generation: Int, val reason: QuitReason) : Event
+        data class LoginPin(val generation: Int) : Event
+        data class DecoderFailed(val generation: Int) : Event
+        data class ConnectTimeout(val generation: Int) : Event
+        data class Stalled(val generation: Int) : Event
+        data class Reconnect(val generation: Int) : Event
+    }
+
+    private suspend fun handle(event: Event) {
+        when (event) {
+            is Event.Start -> {
+                request = event.request
+                attempt = 0
+                open()
+            }
+            is Event.Stop -> stopSession(event.reason)
+            is Event.Connected -> if (event.generation == generation) onConnected()
+            is Event.Quit -> if (event.generation == generation) onQuit(event.reason)
+            is Event.LoginPin -> if (event.generation == generation) fail(SessionError.LoginPinRequired)
+            is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
+            is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
+            is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
+            is Event.Reconnect -> if (event.generation == generation) open()
+        }
+    }
+
+    private suspend fun open() {
+        val request = request ?: return
+        val gen = ++generation
+        _state.value = if (attempt == 0) SessionState.Connecting(request.console) else
+            (_state.value as? SessionState.Reconnecting ?: SessionState.Reconnecting(request.console, attempt, SessionError.ConnectionLost))
+        val opened = try {
+            withContext(blocking) { backend.open(request, Listener(gen)) }
+        } catch (e: SessionStartException) {
+            return if (attempt > 0 && e.error.retryable) lost(e.error) else finish(SessionState.Failed(request.console, e.error))
+        } catch (e: RuntimeException) {
+            return finish(SessionState.Failed(request.console, SessionError.Internal))
+        } catch (e: LinkageError) { // libchiakijni.so missing for this ABI
+            return finish(SessionState.Failed(request.console, SessionError.Internal))
+        }
+        if (gen != generation) { // stopped while opening
+            withContext(blocking) { opened.close() }
+            return
+        }
+        synchronized(lock) {
+            session = opened
+            opened.setSurface(surface)
+        }
+        timer = scope.launch {
+            delay(timeouts.connectMs)
+            events.send(Event.ConnectTimeout(gen))
+        }
+    }
+
+    private fun onConnected() {
+        val console = request?.console ?: return
+        if (_state.value !is SessionState.Connecting && _state.value !is SessionState.Reconnecting) return
+        timer?.cancel()
+        attempt = 0
+        _state.value = SessionState.Streaming(console)
+        startWatchdog(generation)
+    }
+
+    private suspend fun onQuit(reason: QuitReason) {
+        val error = reason.error()
+        when {
+            error != null -> lost(error)
+            reason == QuitReason.StreamConnectionRemoteShutdown -> close(SessionState.Disconnected(request!!.console, EndReason.ConsoleShutDown))
+            else -> close(SessionState.Disconnected(request!!.console, EndReason.UserStopped))
+        }
+    }
+
+    /**
+     * The session ended with [error]. Retried with backoff only if a stream had been established (STREAMING or
+     * already RECONNECTING) and the error allows it; otherwise FAILED.
+     */
+    private suspend fun lost(error: SessionError) {
+        val console = request?.console ?: return
+        val wasStreaming = _state.value is SessionState.Streaming || _state.value is SessionState.Reconnecting
+        releaseSession()
+        if (!wasStreaming || !error.retryable || attempt >= timeouts.maxReconnectAttempts) {
+            return finish(SessionState.Failed(console, error))
+        }
+        attempt++
+        val gen = ++generation
+        _state.value = SessionState.Reconnecting(console, attempt, error)
+        timer = scope.launch {
+            delay(backoffMs(attempt))
+            events.send(Event.Reconnect(gen))
+        }
+    }
+
+    private suspend fun fail(error: SessionError) {
+        releaseSession()
+        finish(SessionState.Failed(request?.console ?: return, error))
+    }
+
+    private suspend fun stopSession(reason: EndReason) {
+        val console = request?.console
+        if (_state.value.isOver || console == null) return
+        _state.value = SessionState.Stopping(console)
+        close(SessionState.Disconnected(console, reason))
+    }
+
+    private suspend fun close(end: SessionState) {
+        releaseSession()
+        finish(end)
+    }
+
+    private fun finish(end: SessionState) {
+        generation++ // anything still in flight for the old session is now stale
+        timer?.cancel()
+        _state.value = end
+    }
+
+    /** Stops timers and the native session; bounded by [SessionTimeouts.stopMs] (a hung join is abandoned, not waited). */
+    private suspend fun releaseSession() {
+        timer?.cancel()
+        watchdog?.cancel()
+        _stats.value = null
+        contentBlocked = false
+        val closing = synchronized(lock) { session.also { session = null } } ?: return
+        closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
+        val job = scope.async(blocking) { closing.close() }
+        withTimeoutOrNull(timeouts.stopMs) { job.await() }
+    }
+
+    internal fun backoffMs(attempt: Int): Long {
+        val base = min(timeouts.backoffMaxMs.toDouble(), timeouts.backoffBaseMs * 2.0.pow(attempt - 1))
+        val jitter = 1 + timeouts.backoffJitter * (random.nextDouble() * 2 - 1)
+        return (base * jitter).toLong()
+    }
+
+    private fun startWatchdog(gen: Int) {
+        val settings = request?.settings ?: return
+        watchdog = scope.launch {
+            var lastFrames = -1L
+            var stalledMs = 0L
+            while (true) {
+                delay(timeouts.statsIntervalMs)
+                val raw = synchronized(lock) { session?.stats() } ?: return@launch
+                val fps = if (lastFrames < 0) null else (raw.framesDecoded - lastFrames) * 1000.0 / timeouts.statsIntervalMs
+                stalledMs = if (raw.framesDecoded == lastFrames) stalledMs + timeouts.statsIntervalMs else 0
+                lastFrames = raw.framesDecoded
+                _stats.value = StreamStats(
+                    settings.resolution.width, settings.resolution.height, fps,
+                    raw.bitrateMbps, raw.packetLoss, raw.connectRttMs, contentBlocked,
+                )
+                if (stalledMs >= timeouts.stallMs) {
+                    events.send(Event.Stalled(gen))
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private inner class Listener(private val gen: Int) : SessionEvents {
+        override fun onConnected() {
+            events.trySend(Event.Connected(gen))
+        }
+
+        override fun onQuit(reason: QuitReason) {
+            events.trySend(Event.Quit(gen, reason))
+        }
+
+        override fun onRumble(left: Int, right: Int) {
+            if (gen == generation) onRumble?.invoke(left, right)
+        }
+
+        override fun onLoginPinRequested() {
+            events.trySend(Event.LoginPin(gen))
+        }
+
+        override fun onDecoderFailed() {
+            events.trySend(Event.DecoderFailed(gen))
+        }
+
+        override fun onContentBlocked(blocked: Boolean) {
+            contentBlocked = blocked
+        }
+    }
+}

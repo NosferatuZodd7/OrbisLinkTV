@@ -57,15 +57,13 @@ internal fun ConsolePage(
         }
         if (isRegistered) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                val canWake = console.state == ConsoleState.Standby
-                if (canWake) {
-                    Button(onClick = events::wake, modifier = Modifier.focusRequester(primaryFocus)) {
-                        Text(stringResource(R.string.console_wake))
-                    }
+                Button(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus)) {
+                    Text(stringResource(R.string.console_connect))
                 }
-                Button(onClick = events::forget, modifier = if (canWake) Modifier else Modifier.focusRequester(primaryFocus)) {
-                    Text(stringResource(R.string.console_forget))
+                if (console.state == ConsoleState.Standby) {
+                    Button(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
                 }
+                Button(onClick = events::forget) { Text(stringResource(R.string.console_forget)) }
             }
         } else {
             RegistrationForm(isBusy = selected.isBusy, pinFocus = primaryFocus, onRegister = events::register)

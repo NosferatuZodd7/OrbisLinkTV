@@ -13,11 +13,11 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 
-/** Placeholder: one focusable entry so the screen is reachable by D-pad until real settings exist. */
+/** Settings. Stream settings live on the pre-session screen, next to Start, where they apply. */
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(modifier: Modifier = Modifier, onOpenControllers: () -> Unit = {}) {
     Column(modifier.fillMaxSize()) {
-        ListItem(selected = false, onClick = {}, headlineContent = { Text(stringResource(R.string.settings_placeholder)) })
+        ListItem(selected = false, onClick = onOpenControllers, headlineContent = { Text(stringResource(R.string.settings_controllers)) })
     }
 }
 

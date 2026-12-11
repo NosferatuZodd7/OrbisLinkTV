@@ -1,13 +1,66 @@
 package io.github.nosferatuzodd7.orbislinktv
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.VisibleForTesting
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AndroidInputDevices
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.ChiakiSessionBackend
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
 @VisibleForTesting
 internal var remotePlayRepositoryFactory: (Context) -> RemotePlayRepository = { ChiakiRemotePlayRepository(it.applicationContext) }
 
+/** Likewise for the session backend and the input devices. */
+@VisibleForTesting
+internal var sessionBackendFactory: (Context) -> RemotePlaySessionBackend = { ChiakiSessionBackend(it.applicationContext) }
+
+@VisibleForTesting
+internal var inputDevicesFactory: (Context) -> InputDeviceSource = { AndroidInputDevices(it.applicationContext) }
+
 /** The only place the running app gets its Remote Play implementation from. */
 fun remotePlayRepository(context: Context): RemotePlayRepository = remotePlayRepositoryFactory(context)
+
+/**
+ * Process-wide session pieces: one [SessionCoordinator] (one session at a time) and one [ControllerManager].
+ * Main thread only.
+ */
+internal object RemotePlaySession {
+    private var coordinator: SessionCoordinator? = null
+    private var controllers: ControllerManager? = null
+
+    /** The console the pre-session screen is for. */
+    var target: Console? = null
+
+    fun coordinator(context: Context): SessionCoordinator = coordinator ?: SessionCoordinator(
+        sessionBackendFactory(context.applicationContext),
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    ).also { created ->
+        val main = Handler(Looper.getMainLooper())
+        val pads = controllers(context)
+        created.onRumble = { left, right -> main.post { pads.rumble(left, right) } }
+        coordinator = created
+    }
+
+    fun controllers(context: Context): ControllerManager =
+        controllers ?: ControllerManager(inputDevicesFactory(context.applicationContext)).also { controllers = it }
+
+    @VisibleForTesting
+    fun reset() {
+        coordinator?.stop()
+        controllers?.stop()
+        coordinator = null
+        controllers = null
+        target = null
+    }
+}

@@ -127,8 +127,10 @@ add_subdirectory("${CHIAKI_DIR}/lib" chiaki/lib)
 ##################
 # JNI
 ##################
-add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c registration.c)
-target_link_libraries(chiakijni PRIVATE chiaki-lib log)
+add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c registration.c
+	session-jni.c video-decoder.c audio-decoder.c)
+# mediandk: MediaCodec; android: ANativeWindow; aaudio: PCM output (API 26+, minSdk is 28).
+target_link_libraries(chiakijni PRIVATE chiaki-lib log mediandk android aaudio)
 # Export only the JNI entry points (JNIEXPORT): not our own helpers (hidden by
 # default) nor OpenSSL/curl/chiaki symbols (--exclude-libs).
 set_target_properties(chiakijni PROPERTIES C_VISIBILITY_PRESET hidden)

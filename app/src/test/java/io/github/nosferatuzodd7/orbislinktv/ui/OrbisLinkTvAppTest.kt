@@ -70,7 +70,7 @@ class OrbisLinkTvAppTest {
 
         press(Key.DirectionRight)
         assertFocused(R.string.nav_settings)
-        rule.onNodeWithText(string(R.string.settings_placeholder)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.settings_controllers)).assertIsDisplayed()
 
         press(Key.DirectionRight)
         assertFocused(R.string.nav_about)
@@ -120,7 +120,7 @@ class OrbisLinkTvAppTest {
     fun gamepadShouldersSwitchTabsAndBGoesBack() {
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused(R.string.nav_settings)
-        rule.onNodeWithText(string(R.string.settings_placeholder)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.settings_controllers)).assertIsDisplayed()
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused(R.string.nav_about)
         gamepad(KeyEvent.KEYCODE_BUTTON_R1) // Last tab: no wrapping.

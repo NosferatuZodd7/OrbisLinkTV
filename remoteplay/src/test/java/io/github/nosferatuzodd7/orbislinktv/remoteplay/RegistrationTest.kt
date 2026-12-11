@@ -22,7 +22,7 @@ class RegistrationTest {
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val store by lazy { CredentialStore(tmp.root.resolve("credentials.bin")) { key } }
 
-    private val ps5 = Console("AABBCCDDEEFF", "Sala", "192.168.1.20", ConsoleState.Standby, true, "09000000")
+    private val ps5 = Console("AABBCCDDEEFF", "Sala", "192.0.2.20", ConsoleState.Standby, true, "09000000")
     private val registKey = "0a1b2c3d".toByteArray().copyOf(16) // as chiaki pads it with \0
     private val rpKey = ByteArray(16) { (it * 7).toByte() }
 
@@ -152,7 +152,7 @@ class RegistrationTest {
 
         repository.registerConsole(ps5, "12345678", "1").ok()
         repository.wakeConsole(ps5.copy(id = "aabbccddeeff")).getOrThrow()
-        assertEquals("192.168.1.20", native.woke!!.first)
+        assertEquals("192.0.2.20", native.woke!!.first)
         assertArrayEquals(registKey, native.woke!!.second)
         assertTrue(native.woke!!.third)
 

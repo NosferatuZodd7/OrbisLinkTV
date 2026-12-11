@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
+
+import android.content.Context
+import android.media.MediaCodecList
+import android.view.Surface
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiNative
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.RegisteredConsole
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import java.io.IOException
+
+/** Called by session-jni.c by name and signature: kept through R8 by consumer-rules.pro. */
+interface NativeSessionEvents {
+    fun onNativeEvent(type: Int, a: Int, b: Int)
+}
+
+// session-jni.c EVENT_*.
+internal const val EVENT_CONNECTED = 0
+internal const val EVENT_QUIT = 1
+internal const val EVENT_RUMBLE = 2
+internal const val EVENT_LOGIN_PIN = 3
+internal const val EVENT_CANT_DISPLAY = 4
+internal const val EVENT_DECODER_FAILED = 5
+
+/** The native event codes to [SessionEvents]; a decoder that cannot start ends the session as a lost stream would. */
+internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvents) {
+    when (type) {
+        EVENT_CONNECTED -> events.onConnected()
+        EVENT_QUIT -> events.onQuit(QuitReason.of(a))
+        EVENT_RUMBLE -> events.onRumble(a and 0xff, b and 0xff)
+        EVENT_LOGIN_PIN -> events.onLoginPinRequested()
+        EVENT_CANT_DISPLAY -> events.onContentBlocked(a != 0)
+        EVENT_DECODER_FAILED -> events.onDecoderFailed()
+    }
+}
+
+/**
+ * The registration a session uses for [consoleId]: the first one stored for it.
+ * shortcut: one PSN account per console is assumed; offer a choice when several accounts registered the same console.
+ */
+internal fun registrationFor(consoleId: String, stored: List<RegisteredConsole>): RegisteredConsole =
+    stored.firstOrNull { it.hostId.equals(consoleId, ignoreCase = true) } ?: throw SessionStartException(SessionError.NotRegistered)
+
+/** [RemotePlaySessionBackend] on chiaki-lib (session-jni.c). Runs on a real TV only: the JVM has no libchiakijni. */
+class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
+    private val store = CredentialStore.create(context.applicationContext)
+
+    override fun open(request: SessionRequest, events: SessionEvents): BackendSession {
+        if (!hasDecoder(VideoCodec.H264.mime)) throw SessionStartException(SessionError.DecoderUnavailable)
+        val stored = try {
+            store.all()
+        } catch (e: IOException) { // CredentialsUnreadableException, CredentialsUnavailableException
+            throw SessionStartException(SessionError.CredentialsUnavailable, e)
+        }
+        try {
+            return start(request, registrationFor(request.console.id, stored), events)
+        } finally {
+            stored.forEach { it.registKey.fill(0); it.rpKey.fill(0) } // native holds its own copy by now
+        }
+    }
+
+    private fun start(request: SessionRequest, registered: RegisteredConsole, events: SessionEvents): BackendSession {
+        val settings = request.settings.resolve(registered.isPs5, hevcDecoderAvailable())
+        val listener = object : NativeSessionEvents {
+            override fun onNativeEvent(type: Int, a: Int, b: Int) = dispatchNativeEvent(type, a, b, events)
+        }
+        val ptr = try {
+            ChiakiNative.sessionCreate(
+                request.console.address, registered.isPs5, registered.registKey, registered.rpKey,
+                settings.resolution.width, settings.resolution.height, settings.fps, settings.effectiveBitrateKbps,
+                settings.codec.chiakiValue, listener,
+            )
+        } catch (e: IOException) {
+            throw SessionStartException(SessionError.Internal, e)
+        } catch (e: LinkageError) {
+            throw SessionStartException(SessionError.Internal, e)
+        }
+        val result = ChiakiNative.sessionStart(ptr)
+        if (result != 0) {
+            ChiakiNative.sessionClose(ptr, started = false)
+            throw SessionStartException(SessionError.Internal, IOException("chiaki error $result"))
+        }
+        return NativeSession(ptr)
+    }
+
+    override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime)
+
+    private fun hasDecoder(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        .any { !it.isEncoder && it.supportedTypes.any { type -> type.equals(mime, ignoreCase = true) } }
+}
+
+/**
+ * One native session. The pointer is only used under [lock] and only while not [closed]; [close] marks it closed
+ * under the lock, then stops and joins outside it, so a surface change never waits for chiaki's threads.
+ */
+private class NativeSession(private val ptr: Long) : BackendSession {
+    private val lock = Any()
+    private var closed = false
+    private val stats = DoubleArray(4)
+
+    override fun setSurface(surface: Surface?) = synchronized(lock) {
+        if (!closed) ChiakiNative.sessionSetSurface(ptr, surface)
+    }
+
+    override fun setControllerState(state: ControllerState) = synchronized(lock) {
+        if (!closed) {
+            ChiakiNative.sessionSetControllerState(
+                ptr, state.buttons, state.l2, state.r2,
+                state.leftX.toInt(), state.leftY.toInt(), state.rightX.toInt(), state.rightY.toInt(),
+            )
+        }
+    }
+
+    override fun stats(): RawStats = synchronized(lock) {
+        if (!closed) ChiakiNative.sessionStats(ptr, stats)
+        fun measured(v: Double) = v.takeIf { it >= 0 }
+        RawStats(stats[0].toLong(), measured(stats[1]), measured(stats[2]), measured(stats[3]))
+    }
+
+    override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            ChiakiNative.sessionSetSurface(ptr, null) // the decoder lets go of the surface first
+        }
+        ChiakiNative.sessionClose(ptr, started = true)
+    }
+}

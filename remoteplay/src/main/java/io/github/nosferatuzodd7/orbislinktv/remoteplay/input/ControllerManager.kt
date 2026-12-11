@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.input
+
+import android.content.Context
+import android.hardware.input.InputManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** A connected gamepad, as read once from its `InputDevice`: plain data, so tests build it without a device. */
+data class GamepadInfo(
+    val id: Int,
+    val name: String,
+    val profile: ControllerProfile,
+    val axes: Map<Int, AxisRange>,
+    /** The device has at least one vibrator the app can drive. */
+    val hasRumble: Boolean,
+) {
+    val layout: AxisLayout by lazy { AxisLayout.from(axes) }
+}
+
+/** The input devices of the system, behind an interface so [ControllerManager] runs on the JVM. */
+interface InputDeviceSource {
+    fun deviceIds(): IntArray
+
+    /** The device as a gamepad, or null when it is not one (a TV remote, a keyboard, or already gone). */
+    fun gamepad(id: Int): GamepadInfo?
+
+    fun setListener(listener: InputManager.InputDeviceListener?)
+
+    /** Drives the device's motors: [left] low-frequency, [right] high-frequency, 0..255; both 0 stops. */
+    fun rumble(id: Int, left: Int, right: Int)
+}
+
+/**
+ * Tracks the connected gamepads (InputManager add/remove/change) and their input. Several gamepads drive one session
+ * together ([ControllerState.or]). A gamepad that disconnects has every input released at once, so nothing stays
+ * pressed on the console. Call everything from the main thread, where input events arrive.
+ */
+class ControllerManager(private val source: InputDeviceSource) {
+    private val normalizers = LinkedHashMap<Int, InputNormalizer>()
+    private val _controllers = MutableStateFlow<List<GamepadInfo>>(emptyList())
+
+    /** Connected gamepads, in the order they were seen. */
+    val controllers: StateFlow<List<GamepadInfo>> = _controllers.asStateFlow()
+
+    /** Called with the merged state each time it changes. */
+    var onStateChanged: ((ControllerState) -> Unit)? = null
+
+    /** The merged state of every gamepad. */
+    var state: ControllerState = ControllerState.IDLE
+        private set
+
+    /** The gamepad that last sent input: rumble goes to it. */
+    private var lastActive: Int? = null
+
+    private val listener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refresh()
+
+        override fun onInputDeviceRemoved(deviceId: Int) = refresh()
+
+        // A device can change into, or out of, a gamepad (e.g. a Bluetooth reconnect): re-read it, released.
+        override fun onInputDeviceChanged(deviceId: Int) {
+            normalizers.remove(deviceId)
+            refresh()
+        }
+    }
+
+    fun start() {
+        source.setListener(listener)
+        refresh()
+    }
+
+    fun stop() {
+        source.setListener(null)
+        releaseAll()
+    }
+
+    /** A key from any device. Returns true when it was a gamepad's game input (the console consumes it). */
+    fun onKey(deviceId: Int, source: Int, keyCode: Int, down: Boolean): Boolean {
+        if (!InputNormalizer.isGamepadSource(source)) return false
+        val normalizer = normalizer(deviceId) ?: return false
+        if (!normalizer.onKey(keyCode, down)) return false
+        lastActive = deviceId
+        publish()
+        return true
+    }
+
+    /** A joystick motion from any device; [axis] reads `MotionEvent.getAxisValue`. Returns true when consumed. */
+    fun onMotion(deviceId: Int, source: Int, axis: (Int) -> Float): Boolean {
+        if (!InputNormalizer.isGamepadSource(source)) return false
+        val normalizer = normalizer(deviceId) ?: return false
+        normalizer.onMotion(axis)
+        lastActive = deviceId
+        publish()
+        return true
+    }
+
+    fun onKeyEvent(event: KeyEvent): Boolean {
+        val down = when (event.action) {
+            KeyEvent.ACTION_DOWN -> true
+            KeyEvent.ACTION_UP -> false
+            else -> return false
+        }
+        return onKey(event.deviceId, event.source, event.keyCode, down)
+    }
+
+    fun onMotionEvent(event: MotionEvent): Boolean =
+        event.action == MotionEvent.ACTION_MOVE && onMotion(event.deviceId, event.source, event::getAxisValue)
+
+    /** Releases every input of every gamepad: the stream paused or ended. */
+    fun releaseAll() {
+        normalizers.values.forEach(InputNormalizer::release)
+        publish()
+        lastActive?.let { source.rumble(it, 0, 0) }
+    }
+
+    /** Rumble from the console, to the gamepad in use (decision D10: DualSense haptics arrive as DS4 rumble). */
+    fun rumble(left: Int, right: Int) {
+        val id = lastActive ?: _controllers.value.firstOrNull { it.hasRumble }?.id ?: return
+        source.rumble(id, left.coerceIn(0, 255), right.coerceIn(0, 255))
+    }
+
+    private fun normalizer(id: Int): InputNormalizer? = normalizers[id] ?: source.gamepad(id)?.let { info ->
+        InputNormalizer(info.layout).also {
+            normalizers[id] = it
+            if (_controllers.value.none { c -> c.id == id }) _controllers.value = _controllers.value + info
+        }
+    }
+
+    private fun refresh() {
+        val present = source.deviceIds().toList().mapNotNull(source::gamepad)
+        val ids = present.map { it.id }.toSet()
+        normalizers.keys.retainAll(ids) // a removed gamepad's held inputs go with it
+        if (lastActive !in ids) lastActive = null
+        _controllers.value = present
+        publish()
+    }
+
+    private fun publish() {
+        val merged = normalizers.values.fold(ControllerState.IDLE) { acc, n -> acc or n.state }
+        if (merged != state) {
+            state = merged
+            onStateChanged?.invoke(merged)
+        }
+    }
+}
+
+/** [InputDeviceSource] on the platform's InputManager. */
+class AndroidInputDevices(context: Context) : InputDeviceSource {
+    private val inputManager = context.getSystemService(InputManager::class.java)
+    private var listener: InputManager.InputDeviceListener? = null
+
+    override fun deviceIds(): IntArray = inputManager.inputDeviceIds
+
+    override fun gamepad(id: Int): GamepadInfo? {
+        val device = inputManager.getInputDevice(id) ?: return null
+        if (device.isVirtual || !InputNormalizer.isGamepadSource(device.sources)) return null
+        val axes = device.motionRanges
+            .filter { InputNormalizer.isGamepadSource(it.source) }
+            .associate { it.axis to AxisRange(it.min, it.max) }
+        return GamepadInfo(id, device.name, ControllerProfile.detect(device.vendorId, device.productId), axes, vibrators(device).isNotEmpty())
+    }
+
+    override fun setListener(listener: InputManager.InputDeviceListener?) {
+        this.listener?.let(inputManager::unregisterInputDeviceListener)
+        this.listener = listener
+        listener?.let { inputManager.registerInputDeviceListener(it, Handler(Looper.getMainLooper())) }
+    }
+
+    override fun rumble(id: Int, left: Int, right: Int) {
+        val vibrators = inputManager.getInputDevice(id)?.let(::vibrators).orEmpty()
+        val strengths = rumbleStrengths(left, right, vibrators.size)
+        vibrators.zip(strengths).forEach { (vibrator, strength) ->
+            if (strength == 0) {
+                vibrator.cancel()
+            } else {
+                val amplitude = if (vibrator.hasAmplitudeControl()) strength else VibrationEffect.DEFAULT_AMPLITUDE
+                // The console sends a new value when the rumble changes and 0 when it stops; the long duration only
+                // bounds a missed stop.
+                vibrator.vibrate(VibrationEffect.createOneShot(RUMBLE_MAX_MS, amplitude))
+            }
+        }
+    }
+
+    // API 31+: one vibrator per motor through VibratorManager; before that a single combined one (ADR-0004).
+    private fun vibrators(device: InputDevice): List<Vibrator> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = device.vibratorManager
+            manager.vibratorIds.map(manager::getVibrator)
+        } else {
+            @Suppress("DEPRECATION")
+            listOfNotNull(device.vibrator.takeIf { it.hasVibrator() })
+        }
+
+    private companion object {
+        const val RUMBLE_MAX_MS = 10_000L
+    }
+}
+
+/**
+ * Motor strengths for [motors] vibrators (VibrationEffect amplitude 1..255, 0 = off): with two, low-frequency left
+ * and high-frequency right as the console sends them; with one, the stronger of the two.
+ */
+fun rumbleStrengths(left: Int, right: Int, motors: Int): List<Int> = when {
+    motors >= 2 -> listOf(left, right) + List(motors - 2) { 0 }
+    motors == 1 -> listOf(maxOf(left, right))
+    else -> emptyList()
+}

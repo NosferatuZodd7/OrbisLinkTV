@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">OrbisLink TV</string>
     <string name="source_url" translatable="false">https://github.com/NosferatuZodd7/OrbisLinkTV</string>
 
@@ -13,7 +13,7 @@
     <string name="consoles_add_by_address">Add by IP address</string>
     <string name="consoles_error_discovery">Could not search the local network</string>
     <string name="consoles_address_label">IP address or hostname</string>
-    <string name="consoles_address_invalid">Enter an IPv4 address, such as 192.168.1.20, or a hostname</string>
+    <string name="consoles_address_invalid">Enter an IPv4 address, such as 192.0.2.20, or a hostname</string>
     <string name="consoles_adding">Contacting %1$s…</string>
     <string name="consoles_no_answer">No console answered at %1$s</string>
     <string name="consoles_add_confirm">Add</string>
@@ -51,7 +51,6 @@
     <string name="store_forget_all_question">Forget every registration on this TV? Each console will ask for a new PIN.</string>
     <string name="store_forget_all_confirm">Forget all</string>
 
-    <string name="settings_placeholder">More settings coming soon</string>
 
     <string name="about_version">Version %1$s</string>
     <string name="about_copyright">Copyright © 2026 the OrbisLink TV authors</string>
@@ -62,4 +61,59 @@
     <string name="about_full_license">Full license</string>
 
     <string name="license_loading">Loading…</string>
+
+    <!-- Remote Play session -->
+    <string name="console_connect">Connect</string>
+    <string name="session_start">Start Remote Play</string>
+    <string name="session_settings">Stream settings</string>
+    <string name="session_no_controller">No controller connected. Pair one in the TV\'s Bluetooth settings: the TV remote does not control games.</string>
+    <string name="session_controller_ready">Controller: %1$s</string>
+    <string name="setting_resolution">Resolution: %1$s</string>
+    <string name="setting_fps">Frame rate: %1$d fps</string>
+    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Bitrate: auto (%1$d Mbit/s)</string>
+    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">Bitrate: %1$d Mbit/s</string>
+    <string name="setting_codec">Codec: %1$s</string>
+    <string name="setting_hevc_unavailable">HEVC is only offered for a PS5 when this TV has an HEVC decoder.</string>
+    <string name="session_connecting">Connecting to %1$s…</string>
+    <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
+    <string name="session_stopping">Disconnecting…</string>
+    <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
+    <string name="session_ended_user">Disconnected.</string>
+    <string name="session_ended_console">The console ended the session (it was turned off or went to rest mode).</string>
+    <string name="session_ended_background">The session ended because the app left the screen.</string>
+    <string name="session_error_not_registered">This TV is not registered on that console. Register it first.</string>
+    <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
+    <string name="session_error_refused">The console refused the session. If this keeps happening, register this TV on the console again.</string>
+    <string name="session_error_login_pin">The console asks for its sign-in passcode. This is not supported yet: turn the passcode off on the console to connect.</string>
+    <string name="session_error_unreachable">The console did not answer. Is it on, awake and on the same network?</string>
+    <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
+    <string name="session_error_lost">The connection to the console was lost.</string>
+    <string name="session_error_decoder">This TV could not set up the video decoder. Try a lower resolution or H.264.</string>
+    <string name="stream_menu_title">Remote Play</string>
+    <string name="stream_resume">Resume</string>
+    <string name="stream_disconnect">Disconnect</string>
+    <string name="stat_unavailable">unavailable</string>
+    <string name="stat_resolution">Resolution: %1$s</string>
+    <string name="stat_fps">Measured frame rate: %1$s</string>
+    <string name="stat_bitrate">Measured bitrate: %1$s</string>
+    <string name="stat_packet_loss">Packet loss: %1$s</string>
+    <string name="stat_rtt">Round trip at connection: %1$s</string>
+    <string name="stat_latency_unavailable">Live latency is not measured by the Remote Play library.</string>
+
+    <!-- Controllers -->
+    <string name="settings_controllers">Controllers</string>
+    <string name="controllers_title">Controllers</string>
+    <string name="controllers_none">No controller connected.</string>
+    <string name="controllers_done">Done</string>
+    <string name="controllers_menu_hint">During a stream, Back on the TV remote or Options + Share on the controller opens the stream menu.</string>
+    <string name="controller_family_ds4">DualShock 4</string>
+    <string name="controller_family_dualsense">DualSense</string>
+    <string name="controller_family_dualsense_edge">DualSense Edge</string>
+    <string name="controller_family_generic">Other gamepad</string>
+    <string name="capability_sent_as_ds4">Sent to the console as a DualShock 4.</string>
+    <string name="capability_rumble">Rumble: %1$s</string>
+    <string name="capability_analog_triggers">Analog L2/R2: %1$s</string>
+    <string name="capability_unverified">Adaptive triggers, touchpad and motion sensors: unavailable.</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
 </resources>

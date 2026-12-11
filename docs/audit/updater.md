@@ -1,8 +1,8 @@
 # Audit of the OrbisLink (desktop) updater and proposed contract for OrbisLink TV
 
 Agent C (Updater / GitHub Actions) — Sprint 0, read-only.
-Audited source: `/home/user/OrbisLink` (version `project(OrbisLink VERSION 1.4.3)`, `CMakeLists.txt:3`).
-All `file:line` references are relative to `/home/user/OrbisLink` unless stated otherwise.
+Audited source: the OrbisLink repository root (version `project(OrbisLink VERSION 1.4.3)`, `CMakeLists.txt:3`).
+All `file:line` references are relative to the OrbisLink repository root unless stated otherwise.
 No network calls, builds or commits were made.
 
 ---
@@ -363,7 +363,7 @@ Proposal: `PackageInstaller.Session` as the only path; `FileProvider` only as a 
 
 ### 5.9 Releases repository and TV workflow
 
-- **Recommendation (to be confirmed)**: releases in the `OrbisLinkTV` repository itself (the local `origin` of `/home/user/OrbisLinkTV` points to `github.com/NosferatuZodd7/OrbisLinkTV`), separate from `OrbisLink`. Concrete reason: the desktop updater considers **any** release of its repository, even without a platform asset (`update_checker.cpp:78-141`; `tests/test_update.cpp:265-273`), so TV releases with `vX.Y.Z` tags in the desktop repository would be offered to desktop users; besides, the version lines are independent.
+- **Recommendation (to be confirmed)**: releases in the `OrbisLinkTV` repository itself (the `origin` of this repository points to `github.com/NosferatuZodd7/OrbisLinkTV`), separate from `OrbisLink`. Concrete reason: the desktop updater considers **any** release of its repository, even without a platform asset (`update_checker.cpp:78-141`; `tests/test_update.cpp:265-273`), so TV releases with `vX.Y.Z` tags in the desktop repository would be offered to desktop users; besides, the version lines are independent.
 - Outline of the TV's `release.yml` (to be implemented in another sprint): `version` (decides `vX.Y.Z[-dev.N]`, validates tag ↔ `VERSION_NAME`, computes `versionCode`) → `build` (`contents: read`; signs with a keystore in a protected environment) → `publish` (`contents: write`; creates a **draft** release, uploads APK + `.sha256` + manifest, confirms with `apksigner verify --print-certs` that the certificate is the expected one (repository variable with the certificate's SHA-256), then publishes) → pruning of devs (5).
 - Proposed secrets (they do not exist yet; names only): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Variable (non-secret): `RELEASE_CERT_SHA256`.
 

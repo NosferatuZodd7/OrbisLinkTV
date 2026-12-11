@@ -16,14 +16,14 @@ class DiscoveryTest {
     @Test
     fun `consoles keep any Unicode name, emoji included`() {
         val consoles = consolesFrom(
-            fields("1122334455AA", "Sala 🎮 PS5", "192.168.1.20", "ready", "1", "09000000", "Astro Bot") +
-                fields("AABBCCDDEEFF", "Quarto", "192.168.1.21", "standby", "0", "08000000", null),
+            fields("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", "ready", "1", "09000000", "Astro Bot") +
+                fields("AABBCCDDEEFF", "Quarto", "192.0.2.21", "standby", "0", "08000000", null),
         )
 
         assertEquals(
             listOf(
-                Console("1122334455AA", "Sala 🎮 PS5", "192.168.1.20", ConsoleState.Ready, true, "09000000", "Astro Bot"),
-                Console("AABBCCDDEEFF", "Quarto", "192.168.1.21", ConsoleState.Standby, false, "08000000", null),
+                Console("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", ConsoleState.Ready, true, "09000000", "Astro Bot"),
+                Console("AABBCCDDEEFF", "Quarto", "192.0.2.21", ConsoleState.Standby, false, "08000000", null),
             ),
             consoles,
         )
@@ -93,7 +93,13 @@ class ChiakiNativeTest {
         // Loaded without running its init block, which needs the .so.
         val type = Class.forName(ChiakiNative::class.java.name, false, javaClass.classLoader)
         val natives = type.declaredMethods.filter { java.lang.reflect.Modifier.isNative(it.modifiers) }.map { it.name }
-        // chiaki-jni.c defines Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_<name>.
-        assertEquals(setOf("libInit", "discoveryProbe", "discoveryScan", "register", "wakeup"), natives.toSet())
+        // chiaki-jni.c and session-jni.c define Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_<name>.
+        assertEquals(
+            setOf(
+                "libInit", "discoveryProbe", "discoveryScan", "register", "wakeup",
+                "sessionCreate", "sessionStart", "sessionClose", "sessionSetSurface", "sessionSetControllerState", "sessionStats",
+            ),
+            natives.toSet(),
+        )
     }
 }

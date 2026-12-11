@@ -67,7 +67,7 @@ class ConsolesViewModelTest {
         val repository = FakeRemotePlayRepository()
         val viewModel = viewModel(repository)
         viewModel.openAddForm()
-        for (input in listOf("", "   ", "192.168.1.300", "192.168.1", "1.2.3.4.5", "my console", "-ps5.local", "ps5..local", "ps5_living")) {
+        for (input in listOf("", "   ", "192.0.2.300", "192.0.2", "1.2.3.4.5", "my console", "-ps5.local", "ps5..local", "ps5_living")) {
             viewModel.submitAddress(input)
             assertEquals(input, ConsolesError.InvalidAddress, viewModel.state.value.addForm?.error)
         }
@@ -76,7 +76,7 @@ class ConsolesViewModelTest {
 
     @Test
     fun acceptsIpv4AddressesAndHostnames() {
-        for (input in listOf("192.168.1.20", "10.0.0.1", "255.255.255.255", "ps5", "PS5-living.local", "ps5.home.arpa")) {
+        for (input in listOf("192.0.2.20", "198.51.100.1", "255.255.255.255", "ps5", "PS5-living.local", "ps5.home.arpa")) {
             assertTrue(input, isValidAddress(input))
         }
     }
@@ -86,10 +86,10 @@ class ConsolesViewModelTest {
         val repository = FakeRemotePlayRepository()
         val viewModel = viewModel(repository)
         viewModel.openAddForm()
-        viewModel.submitAddress(" 192.168.2.40 ")
+        viewModel.submitAddress(" 192.0.2.40 ")
 
-        assertEquals(listOf("192.168.2.40"), repository.addCalls)
-        assertEquals(AddConsoleForm(address = "192.168.2.40", error = ConsolesError.NoAnswer), viewModel.state.value.addForm)
+        assertEquals(listOf("192.0.2.40"), repository.addCalls)
+        assertEquals(AddConsoleForm(address = "192.0.2.40", error = ConsolesError.NoAnswer), viewModel.state.value.addForm)
         assertTrue(viewModel.state.value.consoles.isEmpty())
     }
 
@@ -110,7 +110,7 @@ class ConsolesViewModelTest {
 
     @Test
     fun consoleAddedByAddressStaysAfterARescanThatDoesNotSeeIt() {
-        val other = Ps4.copy(id = "FFEEDDCCBBAA", address = "10.0.5.7")
+        val other = Ps4.copy(id = "FFEEDDCCBBAA", address = "192.0.2.57")
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(other.address to other))
         val viewModel = viewModel(repository)
         viewModel.openAddForm()

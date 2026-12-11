@@ -258,7 +258,7 @@ private const val OCTET = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
 private val IPV4 = Regex("$OCTET(\\.$OCTET){3}")
 private val HOST_LABEL = Regex("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
-/** True for a dotted IPv4 address or an RFC 1123 hostname. A numeric last label must be IPv4, so "192.168.1.300" fails. */
+/** True for a dotted IPv4 address or an RFC 1123 hostname. A numeric last label must be IPv4, so "192.0.2.300" fails. */
 internal fun isValidAddress(input: String): Boolean {
     val labels = input.split('.')
     if (labels.last().all { it in '0'..'9' }) return IPV4.matches(input)

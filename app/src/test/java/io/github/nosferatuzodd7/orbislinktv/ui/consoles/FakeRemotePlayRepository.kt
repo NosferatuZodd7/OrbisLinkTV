@@ -7,8 +7,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 
-val Ps5 = Console("A1B2C3D4E5F6", "Living room PS5", "192.168.1.20", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
-val Ps4 = Console("0A1B2C3D4E5F", "Bedroom PS4", "192.168.1.31", ConsoleState.Standby, isPs5 = false, systemVersion = "08000000")
+val Ps5 = Console("A1B2C3D4E5F6", "Living room PS5", "192.0.2.20", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
+val Ps4 = Console("0A1B2C3D4E5F", "Bedroom PS4", "192.0.2.31", ConsoleState.Standby, isPs5 = false, systemVersion = "08000000")
 
 /**
  * Discovery returns [discovered]; adding answers only the addresses in [answers]. Registration succeeds unless

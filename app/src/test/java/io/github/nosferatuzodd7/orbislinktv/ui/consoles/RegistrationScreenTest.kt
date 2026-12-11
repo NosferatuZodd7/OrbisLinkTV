@@ -157,7 +157,7 @@ class RegistrationScreenTest {
     }
 
     @Test
-    fun registeringShowsTheConsoleAsRegisteredWithForgetFocused() {
+    fun registeringShowsTheConsoleAsRegisteredWithConnectFocused() {
         show()
         open(0)
         type("12345678")
@@ -169,6 +169,9 @@ class RegistrationScreenTest {
         rule.onNodeWithText(string(R.string.console_registered_info)).assertIsDisplayed()
         // The PS5 is Ready: no Wake.
         rule.onAllNodesWithText(string(R.string.console_wake)).assertCountEquals(0)
+        // Connect is the primary action of a registered console; Forget is next to it.
+        assertFocused(R.string.console_connect)
+        press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
     }
 
@@ -177,6 +180,8 @@ class RegistrationScreenTest {
         repository.registered += Ps4.id
         show()
         open(1)
+        assertFocused(R.string.console_connect)
+        press(Key.DirectionRight)
         assertFocused(R.string.console_wake)
         press(Key.DirectionCenter)
         assertEquals(listOf(Ps4.id), repository.wakeCalls)

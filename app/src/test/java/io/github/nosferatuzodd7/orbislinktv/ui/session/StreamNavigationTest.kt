@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.session
+
+import android.hardware.input.InputManager
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.ViewGroup
+import androidx.annotation.StringRes
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.MainActivity
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
+import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.BackendSession
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RawStats
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionEvents
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionRequest
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+
+private class FakeSession(val events: SessionEvents) : BackendSession {
+    val input = CopyOnWriteArrayList<ControllerState>()
+    @Volatile var closed = false
+
+    override fun setSurface(surface: Surface?) = Unit
+
+    override fun setControllerState(state: ControllerState) {
+        input += state
+    }
+
+    override fun stats() = RawStats(0, null, null, null)
+
+    override fun close() {
+        closed = true
+    }
+}
+
+private class FakeBackend : RemotePlaySessionBackend {
+    val sessions = CopyOnWriteArrayList<FakeSession>()
+
+    override fun open(request: SessionRequest, events: SessionEvents): BackendSession = FakeSession(events).also { sessions += it }
+
+    override fun hevcDecoderAvailable() = false
+}
+
+private const val PAD_ID = 7
+private const val GAMEPAD = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
+
+private class OnePad : InputDeviceSource {
+    private val pad = GamepadInfo(
+        PAD_ID, "Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6),
+        mapOf(MotionEvent.AXIS_X to AxisRange(-1f, 1f), MotionEvent.AXIS_Y to AxisRange(-1f, 1f)), hasRumble = true,
+    )
+
+    override fun deviceIds() = intArrayOf(PAD_ID)
+
+    override fun gamepad(id: Int) = pad.takeIf { id == PAD_ID }
+
+    override fun setListener(listener: InputManager.InputDeviceListener?) = Unit
+
+    override fun rumble(id: Int, left: Int, right: Int) = Unit
+}
+
+/** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StreamNavigationTest {
+    private val backend = FakeBackend()
+
+    init {
+        RemotePlaySession.reset()
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        sessionBackendFactory = { backend }
+        inputDevicesFactory = { OnePad() }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @After fun tearDown() = RemotePlaySession.reset()
+
+    private fun string(@StringRes id: Int) = rule.activity.getString(id)
+
+    private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun waitForText(text: String) = rule.waitUntil(5_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitForTag(tag: String, present: Boolean = true) =
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == present }
+
+    private fun key(keyCode: Int, action: Int, source: Int, deviceId: Int = PAD_ID) = rule.runOnUiThread {
+        rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).requestFocus()
+        rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, keyCode, 0, 0, deviceId, 0, 0, source))
+    }
+
+    private fun coordinatorState() = RemotePlaySession.coordinator(rule.activity).state.value
+
+    /** Console list → registered console → Connect → pre-session → Start → stream, connected. */
+    private fun openStream() {
+        waitForText(Ps5.name)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.console_connect))
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.console_connect))
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.session_start))
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.session_start))
+        press(Key.DirectionCenter)
+        waitForTag(STREAM_SURFACE_TAG)
+        rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
+        backend.sessions.last().events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+    }
+
+    @Test
+    fun backOpensTheMenuResumeClosesItDisconnectLeaves() {
+        openStream()
+        rule.onNodeWithTag(STREAM_SURFACE_TAG).assertIsDisplayed()
+
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_resume))
+        press(Key.DirectionCenter)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        assertTrue(coordinatorState() is SessionState.Streaming)
+
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_disconnect))
+        press(Key.DirectionCenter)
+
+        // Back on the pre-session screen, which says how the session ended.
+        waitForText(string(R.string.session_ended_user))
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+        assertTrue(backend.sessions.single().closed)
+        rule.onNode(isFocused()).assert(hasText(string(R.string.session_start)))
+    }
+
+    @Test
+    fun gamepadDrivesTheConsoleAndTheTvRemoteDoesNot() {
+        openStream()
+        val session = backend.sessions.single()
+        key(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN, GAMEPAD)
+        rule.waitUntil(5_000) { session.input.lastOrNull() == ControllerState(buttons = ControllerState.CROSS) }
+        key(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, GAMEPAD)
+        rule.waitUntil(5_000) { session.input.last().isIdle }
+
+        // Circle on the gamepad is a game button, not Back: no menu.
+        key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_UP, GAMEPAD)
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+
+        // The TV remote's Center never reaches the console.
+        val before = session.input.size
+        key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD, deviceId = 3)
+        key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP, InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD, deviceId = 3)
+        rule.waitForIdle()
+        assertEquals(before, session.input.size)
+    }
+
+    @Test
+    fun optionsPlusShareOpensTheMenuAndReleasesEverything() {
+        openStream()
+        val session = backend.sessions.single()
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.ACTION_DOWN, GAMEPAD)
+        waitForTag(STREAM_MENU_TAG)
+        assertTrue(session.input.last().isIdle)
+    }
+
+    @Test
+    fun consoleEndingTheSessionReturnsToPreSession() {
+        openStream()
+        backend.sessions.single().events.onQuit(io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason.StreamConnectionRemoteShutdown)
+        waitForText(string(R.string.session_ended_console))
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+    }
+}

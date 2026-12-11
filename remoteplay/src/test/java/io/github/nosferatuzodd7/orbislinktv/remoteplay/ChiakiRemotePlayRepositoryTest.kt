@@ -35,17 +35,17 @@ class ChiakiRemotePlayRepositoryTest {
     @Test
     fun `addConsole returns the console and fills in the address it asked`() = runBlocking {
         val native = FakeNative(probe = { ps5 })
-        val console = discoveryRepository(native).addConsole(" 192.168.1.20 ").getOrThrow()
-        assertEquals("192.168.1.20", native.probed)
-        assertEquals("192.168.1.20", console.address)
+        val console = discoveryRepository(native).addConsole(" 192.0.2.20 ").getOrThrow()
+        assertEquals("192.0.2.20", native.probed)
+        assertEquals("192.0.2.20", console.address)
         assertEquals("Sala", console.name)
     }
 
     @Test
     fun `addConsole fails clearly when nobody answers`() = runBlocking {
-        val error = discoveryRepository(FakeNative()).addConsole("192.168.1.99").exceptionOrNull()
+        val error = discoveryRepository(FakeNative()).addConsole("192.0.2.99").exceptionOrNull()
         assertTrue(error is DiscoveryException.NoAnswer)
-        assertTrue(error!!.message!!.contains("192.168.1.99"))
+        assertTrue(error!!.message!!.contains("192.0.2.99"))
     }
 
     @Test
@@ -61,7 +61,7 @@ class ChiakiRemotePlayRepositoryTest {
         val noSocket = discoveryRepository(FakeNative(scan = { throw IOException("Network error") }))
         assertTrue(noSocket.discoverConsoles().exceptionOrNull() is DiscoveryException.Unavailable)
         val noLibrary = discoveryRepository(FakeNative(probe = { throw UnsatisfiedLinkError("no chiakijni") }))
-        assertTrue(noLibrary.addConsole("192.168.1.20").exceptionOrNull() is DiscoveryException.Unavailable)
+        assertTrue(noLibrary.addConsole("192.0.2.20").exceptionOrNull() is DiscoveryException.Unavailable)
     }
 
     @Test
@@ -75,7 +75,7 @@ class ChiakiRemotePlayRepositoryTest {
         val native = FakeNative()
         discoveryRepository(native).discoverConsoles()
         assertNotEquals(Thread.currentThread(), native.thread)
-        discoveryRepository(native).addConsole("192.168.1.20")
+        discoveryRepository(native).addConsole("192.0.2.20")
         assertNotEquals(Thread.currentThread(), native.thread)
     }
 }

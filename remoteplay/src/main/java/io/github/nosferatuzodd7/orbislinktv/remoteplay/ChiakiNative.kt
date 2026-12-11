@@ -43,4 +43,43 @@ object ChiakiNative {
     /** Sends the wake-up packet; [registKey] is `rp_regist_key` (16 bytes). Returns a ChiakiErrorCode, 0 on success. */
     @JvmName("wakeup")
     internal external fun wakeup(address: String, registKey: ByteArray, ps5: Boolean): Int
+
+    // Remote Play session (session-jni.c). sessionCreate copies the keys into chiaki; the caller wipes its arrays.
+
+    /** Sets up decoders and `chiaki_session_init`; returns the native session. Throws [java.io.IOException]. */
+    @JvmName("sessionCreate")
+    internal external fun sessionCreate(
+        host: String,
+        ps5: Boolean,
+        registKey: ByteArray,
+        rpKey: ByteArray,
+        width: Int,
+        height: Int,
+        fps: Int,
+        bitrateKbps: Int,
+        codec: Int,
+        listener: io.github.nosferatuzodd7.orbislinktv.remoteplay.session.NativeSessionEvents,
+    ): Long
+
+    /** `chiaki_session_start`: a ChiakiErrorCode, 0 on success. */
+    @JvmName("sessionStart")
+    internal external fun sessionStart(session: Long): Int
+
+    /** Stops and joins (when [started]) and frees the session: [session] is invalid afterwards. Blocks. */
+    @JvmName("sessionClose")
+    internal external fun sessionClose(session: Long, started: Boolean)
+
+    /** The decoder's output surface; null stops the decoder and releases the old surface before returning. */
+    @JvmName("sessionSetSurface")
+    internal external fun sessionSetSurface(session: Long, surface: android.view.Surface?)
+
+    /** A `ChiakiControllerState`, field by field (input.ControllerState documents the mapping). */
+    @JvmName("sessionSetControllerState")
+    internal external fun sessionSetControllerState(
+        session: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int,
+    )
+
+    /** Fills [out] with frames rendered, Mbit/s, packet loss and connect RTT in ms; -1 where unmeasured. */
+    @JvmName("sessionStats")
+    internal external fun sessionStats(session: Long, out: DoubleArray)
 }

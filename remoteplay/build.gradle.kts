@@ -13,10 +13,13 @@ android {
 
     defaultConfig {
         minSdk = 28
+        // Keeps the Kotlin method session-jni.c calls by name through R8 in the app's release build.
+        consumerProguardFiles("consumer-rules.pro")
 
         ndk {
             // ADR-0004: armeabi-v7a is required (32-bit-only TV userspaces); no x86.
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            // -Pabis=x86_64 builds one ABI while iterating; releases and CI build all three.
+            abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
 
         externalNativeBuild {
@@ -44,7 +47,9 @@ android {
 }
 
 dependencies {
-    implementation(libs.kotlinx.coroutines.core)
+    // api: StateFlow is part of the public session and controller API.
+    api(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

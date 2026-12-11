@@ -8,11 +8,11 @@ Factual basis (commits read):
 
 | Repository | Commit | How I confirmed |
 |---|---|---|
-| OrbisLink (reference) | `919685e413030dc9702157d2c7cc56b900807d2a` | `git log -1` in `/home/user/OrbisLink` |
+| OrbisLink (reference) | `919685e413030dc9702157d2c7cc56b900807d2a` | `git log -1` in the OrbisLink repository root |
 | chiaki-ng (OrbisLink submodule) | `a9a2805884cfa83865fdfcc09ca3ddfcd628aa42` (`v1.10.0-85-ga9a2805`) | `git ls-tree HEAD third-party/` and `git submodule status` in OrbisLink; version 1.10.0 in `third-party/chiaki-ng/CMakeLists.txt:41-43` |
 | OrbisLink TV | only `README.md`; **private** repository with no declared license | `docs/baseline.md:22` |
 
-Paths below are relative to `/home/user/OrbisLink/` unless stated otherwise. `chiaki-ng/` = `third-party/chiaki-ng/`.
+Paths below are relative to the OrbisLink repository root unless stated otherwise. `chiaki-ng/` = `third-party/chiaki-ng/`.
 
 ---
 
@@ -224,3 +224,25 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 - Trademark status of "Orbis" and "OrbisLink".
 - Legal risk of the keys and constants of the Remote Play protocol in `chiaki-lib` (for example `lib/src/rpcrypt.c`): not assessed, because it is outside software licenses.
 - Whether there is a CMake option to exclude `holepunch.c` / curl / miniupnpc from `chiaki-lib`. I found none: `chiaki-ng/lib/CMakeLists.txt:43,90` always include holepunch and `:188` always links curl.
+
+---
+
+## 8. chiaki-ng Android code adapted into OrbisLink TV (2026-12-11)
+
+| OrbisLink TV file | Adapted from (submodule `third-party/chiaki-ng` @ `a9a2805`) | Licence kept |
+|---|---|---|
+| `remoteplay/src/main/cpp/video-decoder.{c,h}` | `android/app/src/main/cpp/video-decoder.{c,h}` | `LicenseRef-AGPL-3.0-only-OpenSSL` |
+| `remoteplay/src/main/cpp/audio-decoder.{c,h}` | `android/app/src/main/cpp/audio-decoder.{c,h}` | `LicenseRef-AGPL-3.0-only-OpenSSL` |
+| `remoteplay/src/main/cpp/session-jni.c` | session lifecycle of `android/app/src/main/cpp/chiaki-jni.c` | `LicenseRef-AGPL-3.0-only-OpenSSL` |
+
+- These files keep the upstream SPDX identifier (AGPL-3.0-**only** + OpenSSL exception): code derived from an
+  "only" licence cannot be relicensed as "or-later". Each header names the upstream file and lists what was changed
+  (AGPL §5(a)). Our own files stay `AGPL-3.0-or-later`; the APK as a whole is under the AGPL-3.0-only terms of chiaki-ng.
+- The gamepad button table in `remoteplay/.../input/InputNormalizer.kt` follows the mapping of chiaki-ng's
+  `android/app/src/main/java/com/metallic/chiaki/stream/StreamInput.kt` (Android keycodes → DS4 buttons); no code was copied.
+- **Oboe is not used.** Audio goes to AAudio, a platform NDK library (`libaaudio.so`), so §2.2's Oboe rows do not apply
+  to the APK. No new Maven or native dependency was added; `kotlinx-coroutines-test` (Apache-2.0) is test-only.
+- Branding: `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-xhdpi/banner.png` and
+  `docs/branding/orbislinktv-logo-512.png` come from the project logo supplied by the maintainer. **The logo contains the
+  PlayStation symbol, a Sony trademark**; this contradicts §5 recommendation 2 and `docs/design.md` ("no Sony artwork").
+  It is installed as requested and needs a maintainer decision before any public release.

@@ -84,8 +84,8 @@ class ConsolesScreenTest {
     @Test
     fun listShowsEachConsoleAndDpadReachesTheListAndTheActions() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))))
-        rule.onNodeWithText("PS5 · 192.168.1.20").assertIsDisplayed()
-        rule.onNodeWithText("PS4 · 192.168.1.31").assertIsDisplayed()
+        rule.onNodeWithText("PS5 · 192.0.2.20").assertIsDisplayed()
+        rule.onNodeWithText("PS4 · 192.0.2.31").assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_ready)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_standby)).assertIsDisplayed()
 
@@ -142,16 +142,16 @@ class ConsolesScreenTest {
         show(repository)
         openAddForm()
 
-        submit("192.168.1.300")
+        submit("192.0.2.300")
         rule.onNodeWithText(string(R.string.consoles_address_invalid)).assertIsDisplayed()
         assertTrue(repository.addCalls.isEmpty())
 
         // Up leaves the buttons for the field; the field never traps the D-pad.
         press(Key.DirectionUp)
         rule.onNode(isFocused()).assert(hasSetTextAction())
-        submit("192.168.2.40")
-        assertEquals(listOf("192.168.2.40"), repository.addCalls)
-        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.168.2.40")).assertIsDisplayed()
+        submit("192.0.2.40")
+        assertEquals(listOf("192.0.2.40"), repository.addCalls)
+        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.40")).assertIsDisplayed()
 
         press(Key.DirectionRight)
         assertFocused(R.string.consoles_add_cancel)

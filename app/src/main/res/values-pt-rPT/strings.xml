@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="nav_consoles">Consolas</string>
     <string name="nav_settings">Definições</string>
     <string name="nav_about">Acerca</string>
@@ -10,7 +10,7 @@
     <string name="consoles_add_by_address">Adicionar por endereço IP</string>
     <string name="consoles_error_discovery">Não foi possível procurar na rede local</string>
     <string name="consoles_address_label">Endereço IP ou nome do anfitrião</string>
-    <string name="consoles_address_invalid">Introduza um endereço IPv4, como 192.168.1.20, ou um nome de anfitrião</string>
+    <string name="consoles_address_invalid">Introduza um endereço IPv4, como 192.0.2.20, ou um nome de anfitrião</string>
     <string name="consoles_adding">A contactar %1$s…</string>
     <string name="consoles_no_answer">Nenhuma consola respondeu em %1$s</string>
     <string name="consoles_add_confirm">Adicionar</string>
@@ -48,7 +48,6 @@
     <string name="store_forget_all_question">Esquecer todos os registos nesta TV? Cada consola vai pedir um novo PIN.</string>
     <string name="store_forget_all_confirm">Esquecer todos</string>
 
-    <string name="settings_placeholder">Mais definições em breve</string>
 
     <string name="about_version">Versão %1$s</string>
     <string name="about_copyright">Copyright © 2026 os autores do OrbisLink TV</string>
@@ -59,4 +58,59 @@
     <string name="about_full_license">Licença completa</string>
 
     <string name="license_loading">A carregar…</string>
+
+    <!-- Sessão Remote Play -->
+    <string name="console_connect">Ligar</string>
+    <string name="session_start">Iniciar Remote Play</string>
+    <string name="session_settings">Definições de transmissão</string>
+    <string name="session_no_controller">Nenhum comando ligado. Emparelhe um nas definições de Bluetooth da TV: o comando da TV não controla jogos.</string>
+    <string name="session_controller_ready">Comando: %1$s</string>
+    <string name="setting_resolution">Resolução: %1$s</string>
+    <string name="setting_fps">Fotogramas: %1$d fps</string>
+    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Débito: automático (%1$d Mbit/s)</string>
+    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">Débito: %1$d Mbit/s</string>
+    <string name="setting_codec">Codec: %1$s</string>
+    <string name="setting_hevc_unavailable">O HEVC só é oferecido para uma PS5 quando esta TV tem um descodificador HEVC.</string>
+    <string name="session_connecting">A ligar a %1$s…</string>
+    <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
+    <string name="session_stopping">A desligar…</string>
+    <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
+    <string name="session_ended_user">Desligado.</string>
+    <string name="session_ended_console">A consola terminou a sessão (foi desligada ou entrou em modo de repouso).</string>
+    <string name="session_ended_background">A sessão terminou porque a aplicação saiu do ecrã.</string>
+    <string name="session_error_not_registered">Esta TV não está registada nessa consola. Registe-a primeiro.</string>
+    <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tente novamente ou registe a consola outra vez.</string>
+    <string name="session_error_refused">A consola recusou a sessão. Se continuar a acontecer, registe esta TV na consola outra vez.</string>
+    <string name="session_error_login_pin">A consola pede o código de acesso da conta. Ainda não é suportado: desative o código na consola para ligar.</string>
+    <string name="session_error_unreachable">A consola não respondeu. Está ligada, acordada e na mesma rede?</string>
+    <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tente novamente.</string>
+    <string name="session_error_lost">A ligação à consola perdeu-se.</string>
+    <string name="session_error_decoder">Esta TV não conseguiu preparar o descodificador de vídeo. Experimente uma resolução mais baixa ou H.264.</string>
+    <string name="stream_menu_title">Remote Play</string>
+    <string name="stream_resume">Continuar</string>
+    <string name="stream_disconnect">Desligar</string>
+    <string name="stat_unavailable">indisponível</string>
+    <string name="stat_resolution">Resolução: %1$s</string>
+    <string name="stat_fps">Fotogramas medidos: %1$s</string>
+    <string name="stat_bitrate">Débito medido: %1$s</string>
+    <string name="stat_packet_loss">Perda de pacotes: %1$s</string>
+    <string name="stat_rtt">Tempo de ida e volta na ligação: %1$s</string>
+    <string name="stat_latency_unavailable">A latência em tempo real não é medida pela biblioteca de Remote Play.</string>
+
+    <!-- Comandos -->
+    <string name="settings_controllers">Comandos</string>
+    <string name="controllers_title">Comandos</string>
+    <string name="controllers_none">Nenhum comando ligado.</string>
+    <string name="controllers_done">Concluído</string>
+    <string name="controllers_menu_hint">Durante a transmissão, Voltar no comando da TV ou Options + Share no comando abre o menu da transmissão.</string>
+    <string name="controller_family_ds4">DualShock 4</string>
+    <string name="controller_family_dualsense">DualSense</string>
+    <string name="controller_family_dualsense_edge">DualSense Edge</string>
+    <string name="controller_family_generic">Outro comando</string>
+    <string name="capability_sent_as_ds4">Enviado à consola como um DualShock 4.</string>
+    <string name="capability_rumble">Vibração: %1$s</string>
+    <string name="capability_analog_triggers">L2/R2 analógicos: %1$s</string>
+    <string name="capability_unverified">Gatilhos adaptativos, painel tátil e sensores de movimento: indisponíveis.</string>
+    <string name="yes">sim</string>
+    <string name="no">não</string>
 </resources>
