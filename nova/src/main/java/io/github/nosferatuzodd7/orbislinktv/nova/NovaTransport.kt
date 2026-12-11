@@ -14,8 +14,8 @@ interface NovaTransport {
     /** Opens a fresh connection and delivers lifecycle and messages to [listener]. */
     fun connect(listener: Listener)
 
-    /** Sends one text frame. */
-    fun send(text: String)
+    /** Sends one text frame. Returns false if it could not be enqueued (the socket is null, closing or closed). */
+    fun send(text: String): Boolean
 
     /** Closes the connection (no more callbacks expected after). */
     fun close()
@@ -33,11 +33,16 @@ interface NovaTransport {
  * `ws://<console>:7710/nova/v1`; the host app must permit cleartext to the console (network-security config). This
  * module is the client only and does not change the app manifest. Not covered by unit tests (needs a live server);
  * the state machine is tested through a fake transport.
+ *
+ * OkHttp is an implementation detail: the public constructor takes only [url] so a consumer never needs okhttp on its
+ * own classpath. The internal constructor injecting an [OkHttpClient] is for same-module tests.
  */
-class OkHttpTransport(
+class OkHttpTransport internal constructor(
     private val url: String,
-    private val client: OkHttpClient = OkHttpClient(),
+    private val client: OkHttpClient,
 ) : NovaTransport {
+    constructor(url: String) : this(url, OkHttpClient())
+
     @Volatile private var socket: WebSocket? = null
 
     override fun connect(listener: NovaTransport.Listener) {
@@ -66,9 +71,7 @@ class OkHttpTransport(
         })
     }
 
-    override fun send(text: String) {
-        socket?.send(text)
-    }
+    override fun send(text: String): Boolean = socket?.send(text) ?: false
 
     override fun close() {
         socket?.close(1000, null)
