@@ -41,17 +41,28 @@ class OkHttpTransport(
     @Volatile private var socket: WebSocket? = null
 
     override fun connect(listener: NovaTransport.Listener) {
+        socket?.close(1000, null) // one connection at a time: drop any previous socket before opening a new one
         // OkHttp routes WebSockets over http(s); ws:// / wss:// map to http:// / https://.
         val httpUrl = url.replaceFirst("ws://", "http://").replaceFirst("wss://", "https://")
         val request = Request.Builder().url(httpUrl).build()
+        // Each callback is ignored unless it comes from the socket that is currently ours, so a superseded or
+        // already-closed connection cannot deliver a stale hello, message or failure into the live session.
         socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
-            override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(text)
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, null)
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket === socket) listener.onOpen()
             }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = listener.onClosed(code, reason)
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = listener.onFailure(t)
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (webSocket === socket) listener.onMessage(text)
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, null) // complete the close handshake even for a superseded socket
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket === socket) listener.onClosed(code, reason)
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (webSocket === socket) listener.onFailure(t)
+            }
         })
     }
 

@@ -1,11 +1,15 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,9 +37,9 @@ class NovaClientTest {
         assertEquals(NovaState.Pairing(awaitingCode = true), client.state.value)
         val pairNonce = transport.request("auth.pair.begin").getJSONObject("params").getString("client_nonce")
 
-        val credential = client.completePairing("123456")
+        val grantedScopes = client.completePairing("123456")
         assertEquals(NovaState.Paired, client.state.value)
-        assertEquals(DEVICE_SECRET, credential.deviceSecret)
+        assertTrue(Scope.READ_SYSTEM in grantedScopes) // the scopes are returned; the secret is not
         assertEquals(DEVICE_SECRET, store.credential!!.deviceSecret)
         // The proof the client sent is HMAC(code) over the pairing id and the nonce it chose itself.
         assertEquals(
@@ -113,6 +117,116 @@ class NovaClientTest {
         val client = nova(transport, store)
         client.connect()
         assertEquals(NovaErrorCode.UNAUTHENTICATED, asNova(runCatching { client.login() }.exceptionOrNull()).code)
+        // A failed login does not leave the client stuck in LoggingIn; it returns to the pre-login state.
+        assertEquals(NovaState.Connected, client.state.value)
+    }
+
+    @Test
+    fun loginWhenAlreadyLoggedInIsProtocolError() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.login() }.exceptionOrNull()).code)
+    }
+
+    @Test
+    fun reconnectResetsSeq() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login(); client.call("system.getStatus")
+        client.connect(); client.login() // a fresh connection restarts the per-connection seq
+        client.call("system.getStatus")
+        assertEquals(1, JSONObject(transport.sent.last()).getInt("seq"))
+    }
+
+    @Test
+    fun concurrentCallsSendStrictlyIncreasingSeq() = runBlocking {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+        val n = 50
+        coroutineScope { repeat(n) { launch(Dispatchers.Default) { client.call("system.getStatus") } } }
+        val seqs = transport.sent.map { JSONObject(it) }.filter { it.has("seq") }.map { it.getInt("seq") }
+        assertEquals((1..n).toList(), seqs) // seq → sign → send is atomic, so send order equals seq order
+    }
+
+    @Test
+    fun callOnSpentSessionFailsFastWithoutSending() = runTest {
+        val transport = FakeTransport().apply {
+            responder = { req ->
+                val id = req.getString("id")
+                if (req.getString("method") == "auth.login") successText(id, """{"session_expires_in_ms":3600000,"granted_scopes":["READ_SYSTEM"],"capabilities":[]}""")
+                else errorText(id, "SESSION_EXPIRED", "session over")
+            }
+        }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+        try { client.call("system.getStatus") } catch (e: NovaException) { /* ends the session */ }
+        val before = transport.sent.size
+        assertEquals(NovaErrorCode.SESSION_EXPIRED, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code)
+        assertEquals(before, transport.sent.size) // nothing new went on the wire
+    }
+
+    @Test
+    fun malformedDeviceSecretIsProtocolErrorAndNothingStored() = runTest {
+        val transport = FakeTransport().apply {
+            responder = { req ->
+                val id = req.getString("id")
+                when (req.getString("method")) {
+                    "auth.pair.begin" -> successText(id, """{"pairing_id":"p-0001","expires_in_ms":120000}""")
+                    "auth.pair.complete" -> successText(id, """{"device_id":"dev-1","device_secret":"nothex","granted_scopes":["READ_SYSTEM"]}""")
+                    else -> errorText(id, "METHOD_NOT_FOUND")
+                }
+            }
+        }
+        val store = FakeCredentialStore()
+        val client = nova(transport, store)
+        client.connect(); client.beginPairing()
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.completePairing("123456") }.exceptionOrNull()).code)
+        assertNull(store.credential)
+    }
+
+    @Test
+    fun malformedStoredCredentialIsClearedAndFailsLogin() = runTest {
+        val store = FakeCredentialStore(DeviceCredential("dev-1", "not-64-hex", setOf(Scope.READ_SYSTEM)))
+        val client = nova(FakeTransport().apply { responder = ::defaultRoute }, store)
+        client.connect()
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.login() }.exceptionOrNull()).code)
+        assertNull(store.credential) // the unusable credential is dropped
+        assertTrue(client.state.value is NovaState.Failed)
+    }
+
+    @Test
+    fun badPairingCodeIsRejectedBeforeAnyRequest() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val client = nova(transport)
+        client.connect(); client.beginPairing()
+        val before = transport.sent.size
+        assertEquals(NovaErrorCode.INVALID_REQUEST, asNova(runCatching { client.completePairing("12ab") }.exceptionOrNull()).code)
+        assertEquals(before, transport.sent.size) // a malformed code never reaches the wire
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun oversizedAndDeeplyNestedFramesAreDroppedNotCrash() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+
+        val received = mutableListOf<NovaEvent>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) { client.events.collect { received += it } }
+        transport.deliver(" ".repeat(300_000)) // over 256 KiB
+        val deep = "{".repeat(100) + "}".repeat(100)
+        transport.deliver("""{"protocol":"nova.bridge","version":"1.0","type":"event","event":"x","event_id":"deep","seq":1,"source":"nova","payload":$deep}""")
+        transport.deliver(eventText("job.progress", "e-ok"))
+        collector.cancel()
+
+        assertEquals(listOf("e-ok"), received.map { it.eventId }) // only the well-formed frame survived
     }
 
     @Test

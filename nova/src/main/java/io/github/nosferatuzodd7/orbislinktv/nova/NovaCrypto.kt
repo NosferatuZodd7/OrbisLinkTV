@@ -45,15 +45,23 @@ object NovaCrypto {
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
-    /** @throws IllegalArgumentException when [s] is not an even-length string of hex digits. */
-    fun hexToBytes(s: String): ByteArray {
+    /**
+     * Decodes lowercase hex. Strict on purpose (the protocol is all-lowercase hex): only `0-9a-f`, never uppercase or
+     * Unicode digits that [Character.digit] would otherwise accept, and an even length (optionally [expectedBytes]).
+     * @throws IllegalArgumentException when [s] is not valid lowercase hex of the required length.
+     */
+    fun hexToBytes(s: String, expectedBytes: Int = -1): ByteArray {
         require(s.length % 2 == 0) { "hex length is odd" }
+        require(expectedBytes < 0 || s.length == expectedBytes * 2) { "expected $expectedBytes bytes of hex" }
         return ByteArray(s.length / 2) {
-            val hi = Character.digit(s[it * 2], 16)
-            val lo = Character.digit(s[it * 2 + 1], 16)
-            require(hi >= 0 && lo >= 0) { "not hex" }
-            ((hi shl 4) or lo).toByte()
+            ((hexDigit(s[it * 2]) shl 4) or hexDigit(s[it * 2 + 1])).toByte()
         }
+    }
+
+    private fun hexDigit(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        else -> throw IllegalArgumentException("not lowercase hex")
     }
 
     private fun utf8(s: String) = s.toByteArray(Charsets.UTF_8)
