@@ -1,0 +1,5 @@
+# OrbisLink TV release signing certificate, SHA-256 of the certificate.
+# Public, not a secret. The Release workflow (scripts/release-manifest.py) refuses any APK
+# that is not signed by exactly this certificate.
+# One fingerprint per line; AB:CD:... or plain hex; '#' starts a comment.
+F5:76:75:6A:24:DA:21:64:45:C7:92:7E:75:A5:F4:8D:E4:D0:F7:11:5B:3C:06:4B:EA:D7:7F:99:A6:4C:CE:35
