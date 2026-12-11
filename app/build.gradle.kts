@@ -23,6 +23,20 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(copyLicenseAsset, CopyLicenseAsset::outputDir)
 }
 
+// ADR-0003 §5: the release workflow passes its tag (-PreleaseTag=vX.Y.Z[-dev.N]); other builds stay at versionCode 1.
+// scripts/release-manifest.py checks the built APK against the same tag.
+val releaseTag = providers.gradleProperty("releaseTag").orNull
+val releaseVersionCode = releaseTag?.let { tag ->
+    val m = Regex("""v(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:-dev\.(\d{1,5}))?""").matchEntire(tag)
+        ?: error("releaseTag $tag is not vX.Y.Z or vX.Y.Z-dev.N")
+    val (major, minor, patch) = m.groupValues.subList(1, 4).map(String::toInt)
+    val dev = m.groupValues[4].toIntOrNull()
+    require(major <= 20 && minor <= 99 && patch <= 99 && (dev == null || dev <= 9998)) { "releaseTag $tag is outside the versionCode range" }
+    major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + (dev ?: 9999)
+}
+// The release key (docs/release-process.md): only the Release workflow has it.
+val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE").orNull
+
 android {
     namespace = "io.github.nosferatuzodd7.orbislinktv"
     compileSdk {
@@ -35,10 +49,19 @@ android {
         applicationId = "io.github.nosferatuzodd7.orbislinktv"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = providers.gradleProperty("VERSION_NAME").get()
+        versionCode = releaseVersionCode ?: 1
+        versionName = releaseTag?.removePrefix("v") ?: providers.gradleProperty("VERSION_NAME").get()
         // ADR-0004: the ABIs :remoteplay builds; without this, AndroidX ships x86 libraries and the app crashes on x86 without libchiakijni.
         ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = providers.environmentVariable("ORBISLINKTV_KEYSTORE_PASSWORD").get()
+            keyAlias = "orbislinktv"
+            keyPassword = storePassword // PKCS12: one password
+        }
     }
 
     buildTypes {
@@ -46,9 +69,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // shortcut: test builds only, signed with this machine's debug key until there is a release key (D9c);
-            // switching keys later means uninstalling the test build first.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key: a test build signed with this machine's debug key. The app cannot update it,
+            // and moving to a release build means uninstalling it first.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

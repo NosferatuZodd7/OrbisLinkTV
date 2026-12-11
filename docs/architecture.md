@@ -20,7 +20,7 @@ OrbisLinkTV/
   app/                          :app — single Activity, Compose for TV, navigation, ViewModels, wiring
   remoteplay/                   :remoteplay — Android library: CMake → chiaki-lib + own JNI,
                                   RemotePlayRepository (Kotlin), MediaCodec decoder, audio, input
-  updater/                      :updater — Android library: UpdateRepository, ApkInstaller
+  updater/                      :updater — Android library: Updater, ApkInstaller
 ```
 
 Why only three modules: they are the three boundaries that `CLAUDE.md` §6.1 requires to be isolated (UI, Remote Play/JNI,
@@ -41,7 +41,7 @@ Allowed dependencies:
 |---|---|---|
 | UI (Composables) | `:app` `ui/` | receives immutable state, emits intents; no network, JNI or I/O |
 | ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
-| Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `UpdateRepository`, `ApkInstaller`, sealed states |
+| Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `Updater`, `ApkInstaller`, sealed states |
 | Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack/Oboe, HTTP, PackageInstaller |
 | Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 
