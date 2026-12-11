@@ -20,11 +20,8 @@ class NovaProviderTest {
         val caps = NovaProvider.map(NovaMessages.parseCapabilities(JSONArray(MANIFEST)))
         assertEquals(CapabilitySupport.SUPPORTED, caps[ConsoleCapability.STATUS]) // supported+available+granted
         assertEquals(CapabilitySupport.SUPPORTED, caps[ConsoleCapability.EVENTS])
-        assertEquals(CapabilitySupport.UNTESTED, caps[ConsoleCapability.NOTIFY]) // supported but not available
-        assertEquals(CapabilitySupport.UNSUPPORTED, caps[ConsoleCapability.KLOG]) // diagnostics not supported
-        // NOVA v1 has no equivalent for these.
-        for (c in listOf(ConsoleCapability.INSTALL, ConsoleCapability.UNINSTALL, ConsoleCapability.INSTALL_QUEUE,
-                ConsoleCapability.REST_MODE, ConsoleCapability.SAVES, ConsoleCapability.FILES)) {
+        // Only status and events are NOVA v1 capabilities; every other console capability is Unsupported.
+        for (c in ConsoleCapability.entries - setOf(ConsoleCapability.STATUS, ConsoleCapability.EVENTS)) {
             assertEquals(CapabilitySupport.UNSUPPORTED, caps[c])
         }
     }
@@ -33,8 +30,36 @@ class NovaProviderTest {
     fun untestedWhenMappedCapabilityAbsentFromManifest() {
         val onlyStatus = """[{"id":"system.status","supported":true,"available":true,"permission_required":"READ_SYSTEM","granted":true,"provider":"nova","platforms":[],"limitations":[],"version":"1.0"}]"""
         val caps = NovaProvider.map(NovaMessages.parseCapabilities(JSONArray(onlyStatus)))
-        assertEquals(CapabilitySupport.UNTESTED, caps[ConsoleCapability.EVENTS])
-        assertEquals(CapabilitySupport.UNTESTED, caps[ConsoleCapability.NOTIFY])
+        assertEquals(CapabilitySupport.UNTESTED, caps[ConsoleCapability.EVENTS]) // mapped but absent from the manifest
+        assertEquals(CapabilitySupport.UNSUPPORTED, caps[ConsoleCapability.NOTIFY]) // not a NOVA v1 capability
+    }
+
+    @Test
+    fun verifyIdentityRecordsThenFlagsAProviderChange() = runTest {
+        var infoCalls = 0
+        val transport = FakeTransport().apply {
+            responder = { req ->
+                val id = req.getString("id")
+                when (req.getString("method")) {
+                    "auth.login" -> successText(id, """{"session_expires_in_ms":3600000,"granted_scopes":["READ_SYSTEM"],"capabilities":[]}""")
+                    "system.getInfo" -> {
+                        val providerId = if (infoCalls++ == 0) "nova" else "ps4bridge"
+                        successText(id, """{"bridge_version":"1.2.3","protocol_version":"1.0","platform":"host","provider":{"id":"$providerId","name":"x","version":"1"}}""")
+                    }
+                    else -> errorText(id, "METHOD_NOT_FOUND")
+                }
+            }
+        }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val provider = NovaProvider(NovaClient(transport, store, "OrbisLinkTV").also { it.connect(); it.login() })
+        assertEquals(ProviderOutcome.Ok(Unit), provider.verifyIdentity())
+        assertEquals(ProviderOutcome.Err(ProviderError.ProviderChanged), provider.verifyIdentity())
+    }
+
+    @Test
+    fun verifyIdentityRequiresLogin() = runTest {
+        val provider = provider(FakeTransport().apply { responder = ::defaultRoute })
+        assertEquals(ProviderOutcome.Err(ProviderError.AuthRequired), provider.verifyIdentity())
     }
 
     @Test

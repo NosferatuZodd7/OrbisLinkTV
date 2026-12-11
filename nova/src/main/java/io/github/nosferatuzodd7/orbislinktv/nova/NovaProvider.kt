@@ -4,14 +4,20 @@ package io.github.nosferatuzodd7.orbislinktv.nova
  * NOVA as a [ConsoleProvider]: wraps a [NovaClient] and maps the NOVA Bridge capability manifest (PROTOCOL.md §5) onto
  * the shared tri-state vocabulary. The only provider for now; the interface is the seam for others later.
  *
- * The capability mapping is a judgement call until the SDK freezes the language-neutral interface: NOVA v1 models
- * status, events, notifications and diagnostic logs, and structurally has no package install, rest mode, save or
- * arbitrary-file access (§6: "no shell, memory, process-control or arbitrary-path method"). Those are reported
- * [CapabilitySupport.UNSUPPORTED]. A mapped capability the manifest does not list is [CapabilitySupport.UNTESTED].
+ * Capability mapping (per the maintainer, pending the SDK's canonical table in nova-sdk docs/PROVIDER.md): NOVA v1
+ * models only `status` and `events`. `notify` (a toast on the console screen) and `klog` (the kernel log) are
+ * [CapabilitySupport.UNSUPPORTED] — the Bridge's `notifications` methods are the Runtime's own inbox and `diagnostics`
+ * returns NOVA's redacted own log, neither of which is what those capabilities mean. `install`, `uninstall`,
+ * `installQueue`, `restMode`, `saves` and `files` are also Unsupported: NOVA v1 has no such method (§6; rest mode is
+ * Remote Play's). A mapped capability the manifest omits is [CapabilitySupport.UNTESTED].
  */
 class NovaProvider(private val client: NovaClient) : ConsoleProvider {
     override val id: String = "nova"
     override val displayName: String = "NOVA Bridge"
+
+    private data class Identity(val providerId: String, val protocolMajor: String)
+
+    @Volatile private var identity: Identity? = null
 
     override suspend fun detect(): ProviderOutcome<Boolean> {
         client.serverHello()?.let { return ProviderOutcome.Ok(true) }
@@ -37,13 +43,38 @@ class NovaProvider(private val client: NovaClient) : ConsoleProvider {
         return ProviderOutcome.Ok(map(manifest))
     }
 
+    /**
+     * Reads the full (post-login) `system.getInfo` and records `provider.id` + the protocol major on the first call;
+     * a later change of either means the console now runs a different provider or major, reported
+     * [ProviderError.ProviderChanged]. The caller runs this after login and on each reconnect. Pre-login it is
+     * [ProviderError.AuthRequired] (the reduced `system.getInfo` carries no provider details, §4.3).
+     */
+    suspend fun verifyIdentity(): ProviderOutcome<Unit> {
+        val info = try {
+            client.call("system.getInfo")
+        } catch (e: NovaException) {
+            return ProviderOutcome.Err(ProviderError.from(e))
+        }
+        val current = Identity(
+            providerId = info.optJSONObject("provider")?.optString("id").orEmpty(),
+            protocolMajor = info.optString("protocol_version").substringBefore('.'),
+        )
+        val recorded = identity
+        return when {
+            recorded == null -> {
+                identity = current
+                ProviderOutcome.Ok(Unit)
+            }
+            recorded != current -> ProviderOutcome.Err(ProviderError.ProviderChanged)
+            else -> ProviderOutcome.Ok(Unit)
+        }
+    }
+
     companion object {
         /** The NOVA capability id behind each shared capability; absent = NOVA v1 has no equivalent. */
         private val NOVA_ID: Map<ConsoleCapability, String> = mapOf(
             ConsoleCapability.STATUS to "system.status",
             ConsoleCapability.EVENTS to "events",
-            ConsoleCapability.NOTIFY to "notifications",
-            ConsoleCapability.KLOG to "diagnostics",
         )
 
         /**
