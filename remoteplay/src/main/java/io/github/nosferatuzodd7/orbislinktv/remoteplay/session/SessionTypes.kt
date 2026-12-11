@@ -170,6 +170,8 @@ interface BackendSession {
 
     fun stats(): RawStats
 
+    fun setMuted(muted: Boolean)
+
     /** Asks the console to enter rest mode; false when it could not be asked. */
     fun gotoBed(): Boolean
 

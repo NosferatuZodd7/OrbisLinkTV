@@ -21,6 +21,7 @@ ChiakiErrorCode oltv_audio_decoder_init(OltvAudioDecoder *decoder, ChiakiLog *lo
 	memset(decoder, 0, sizeof(*decoder));
 	decoder->log = log;
 	atomic_init(&decoder->shutdown, false);
+	atomic_init(&decoder->muted, false);
 	return chiaki_mutex_init(&decoder->mutex, false);
 }
 
@@ -199,7 +200,8 @@ static void *output_thread_func(void *user)
 			continue;
 		size_t size = 0;
 		uint8_t *pcm = AMediaCodec_getOutputBuffer(codec, (size_t)index, &size);
-		if(pcm && info.size > 0 && frame_bytes > 0)
+		// Muted: still decoded (the codec keeps its state), just not played.
+		if(pcm && info.size > 0 && frame_bytes > 0 && !atomic_load(&decoder->muted))
 			AAudioStream_write(stream, pcm + info.offset, info.size / frame_bytes, 0); // non-blocking
 		AMediaCodec_releaseOutputBuffer(codec, (size_t)index, false);
 	}

@@ -90,6 +90,8 @@
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Continuar</string>
     <string name="stream_disconnect">Desligar</string>
+    <string name="stream_mute">Silenciar</string>
+    <string name="stream_unmute">Repor o som</string>
     <string name="stream_rest">Repouso</string>
     <string name="stream_rest_title">Pôr a consola em repouso?</string>
     <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>

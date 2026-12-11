@@ -322,6 +322,15 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionGotoBed
 	return JNI_TRUE;
 }
 
+JNIEXPORT void JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetMuted(JNIEnv *env, jobject thiz, jlong ptr,
+	jboolean muted)
+{
+	(void)env;
+	(void)thiz;
+	atomic_store(&session_of(ptr)->audio.muted, muted);
+}
+
 // out = { frames rendered, measured Mbit/s, packet loss 0..1, connect RTT ms }; -1 where there is no measurement.
 // Read without chiaki's locks, as OrbisLink does: a stale number only shows for a second.
 JNIEXPORT void JNICALL

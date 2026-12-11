@@ -66,6 +66,11 @@ class SessionCoordinator(
     /** Live numbers while streaming; null otherwise. */
     val stats: StateFlow<StreamStats?> = _stats.asStateFlow()
 
+    private val _muted = MutableStateFlow(false)
+
+    /** Whether the console's audio is muted on this TV; kept across reconnects and sessions. */
+    val muted: StateFlow<Boolean> = _muted.asStateFlow()
+
     /** Rumble from the console (low, high), on chiaki's thread. */
     @Volatile var onRumble: ((Int, Int) -> Unit)? = null
 
@@ -113,6 +118,11 @@ class SessionCoordinator(
     fun setSurface(surface: Surface?) = synchronized(lock) {
         this.surface = surface
         session?.setSurface(surface)
+    }
+
+    fun setMuted(muted: Boolean) = synchronized(lock) {
+        _muted.value = muted
+        session?.setMuted(muted)
     }
 
     /** Input for the console; ignored when nothing is streaming. */
@@ -171,6 +181,7 @@ class SessionCoordinator(
         synchronized(lock) {
             session = opened
             opened.setSurface(surface)
+            opened.setMuted(_muted.value)
         }
         timer = scope.launch {
             delay(timeouts.connectMs)

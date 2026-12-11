@@ -79,6 +79,10 @@ object ChiakiNative {
         session: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int,
     )
 
+    /** Mutes or unmutes the console's audio on this TV (the stream goes on). */
+    @JvmName("sessionSetMuted")
+    internal external fun sessionSetMuted(session: Long, muted: Boolean)
+
     /** Asks the console to enter rest mode; false when the session is not connected or the request failed. */
     @JvmName("sessionGotoBed")
     internal external fun sessionGotoBed(session: Long): Boolean

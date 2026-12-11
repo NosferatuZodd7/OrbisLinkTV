@@ -63,6 +63,11 @@ private class FakeSession(val events: SessionEvents) : BackendSession {
     override fun stats() = RawStats(0, null, null, null)
 
     @Volatile var gotoBedCalls = 0
+    val muted = CopyOnWriteArrayList<Boolean>()
+
+    override fun setMuted(muted: Boolean) {
+        this.muted += muted
+    }
 
     override fun gotoBed() = true.also { gotoBedCalls++ }
 
@@ -181,7 +186,8 @@ class StreamNavigationTest {
         val session = backend.sessions.single()
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_mute))
         press(Key.DirectionRight)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest))
         press(Key.DirectionCenter)
@@ -205,6 +211,20 @@ class StreamNavigationTest {
         waitForText(string(R.string.session_ended_rest))
         assertEquals(1, session.gotoBedCalls)
         assertTrue(session.closed)
+    }
+
+    @Test
+    fun muteTogglesTheConsoleAudioAndStaysForTheNextSession() {
+        openStream()
+        val session = backend.sessions.single()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_mute))
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { session.muted.lastOrNull() == true }
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_unmute))
+        assertTrue(RemotePlaySession.coordinator(rule.activity).muted.value)
     }
 
     @Test

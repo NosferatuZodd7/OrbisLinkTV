@@ -170,6 +170,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val state by coordinator.state.collectAsState()
     val stats by coordinator.stats.collectAsState()
     val pads by controllers.controllers.collectAsState()
+    val muted by coordinator.muted.collectAsState()
     var menu by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isOver) { if (state.isOver) onEnded() }
@@ -215,7 +216,8 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         if (stats?.contentBlocked == true) Status(stringResource(R.string.session_content_blocked))
         if (menu) {
             StreamMenu(
-                stats, pads, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
+                stats, pads, muted, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
+                onToggleMute = { coordinator.setMuted(!muted) },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
             )
@@ -235,8 +237,10 @@ private fun Status(text: String) {
 private fun StreamMenu(
     stats: StreamStats?,
     pads: List<GamepadInfo>,
+    muted: Boolean,
     onResume: () -> Unit,
     onDisconnect: () -> Unit,
+    onToggleMute: () -> Unit,
     onRest: (() -> Boolean)?,
 ) {
     val resumeFocus = remember { FocusRequester() }
@@ -275,6 +279,11 @@ private fun StreamMenu(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 Button(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
                 Button(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                Button(onClick = onToggleMute) {
+                    Text(stringResource(if (muted) R.string.stream_unmute else R.string.stream_mute))
+                }
                 if (onRest != null) {
                     Button(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus)) {
                         Text(stringResource(R.string.stream_rest))

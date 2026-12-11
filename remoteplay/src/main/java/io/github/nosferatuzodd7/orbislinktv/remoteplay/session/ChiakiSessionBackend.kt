@@ -112,6 +112,10 @@ private class NativeSession(private val ptr: Long) : BackendSession {
         }
     }
 
+    override fun setMuted(muted: Boolean) = synchronized(lock) {
+        if (!closed) ChiakiNative.sessionSetMuted(ptr, muted)
+    }
+
     override fun gotoBed(): Boolean = synchronized(lock) { !closed && ChiakiNative.sessionGotoBed(ptr) }
 
     override fun stats(): RawStats = synchronized(lock) {

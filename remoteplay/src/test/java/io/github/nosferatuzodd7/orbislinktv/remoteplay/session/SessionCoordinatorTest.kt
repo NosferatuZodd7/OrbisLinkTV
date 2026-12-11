@@ -27,6 +27,11 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var surfaceCalls = 0
     var gotoBedCalls = 0
     var gotoBedAccepted = true
+    val muted = mutableListOf<Boolean>()
+
+    override fun setMuted(muted: Boolean) {
+        this.muted += muted
+    }
 
     override fun setSurface(surface: Surface?) {
         surfaceCalls++
@@ -133,6 +138,21 @@ class SessionCoordinatorTest {
         runCurrent()
         assertEquals(SessionState.Streaming(TestConsole), c.state.value)
         assertFalse(backend.last.closed)
+    }
+
+    @Test
+    fun muteReachesTheSessionAndCarriesOverToTheNextOne() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        assertEquals(listOf(false), backend.last.muted) // applied when the session opens
+        c.setMuted(true)
+        assertEquals(listOf(false, true), backend.last.muted)
+        c.stop()
+        runCurrent()
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(listOf(true), backend.last.muted)
+        assertTrue(c.muted.value)
     }
 
     @Test
