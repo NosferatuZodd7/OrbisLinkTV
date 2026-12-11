@@ -1,0 +1,84 @@
+name: NOVA interop
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: nova-interop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'pull_request' }}
+
+# Read-only token: CI never writes to the repository.
+permissions:
+  contents: read
+
+env:
+  # The NOVA Bridge contract this client is tested against. This pin is the single source of truth; bumping it is a
+  # reviewed change, and the guard step below fails the build if the checked-out commit does not match it.
+  NOVA_SDK_PIN: 608526daa9376204b559a0aade52294fc8539c94
+
+jobs:
+  nova-interop:
+    name: NOVA client vs C++ mock Bridge (pinned)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned by commit SHA; the comment says which release it is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # NOVA-SDK (the contract and the C++ mock Bridge) at the exact pinned commit, beside the repo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NosferatuZodd7/nova-sdk
+          ref: ${{ env.NOVA_SDK_PIN }}
+          path: nova-sdk
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fail if the NOVA-SDK pin drifted
+        run: |
+          head="$(git -C nova-sdk rev-parse HEAD)"
+          if [ "$head" != "$NOVA_SDK_PIN" ]; then
+            echo "nova-sdk is at $head, expected $NOVA_SDK_PIN"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Also validates gradle-wrapper.jar against the official checksums.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # The mock Bridge is pure C++ with a vendored JSON library; only the host compiler and CMake are needed
+      # (no Android NDK, no Remote Play submodules).
+      - name: Build the mock Bridge
+        run: |
+          cmake -S nova-sdk -B nova-sdk/build -DCMAKE_BUILD_TYPE=Release \
+            -DNOVA_BUILD_TESTS=OFF -DNOVA_BUILD_EXAMPLES=OFF -DNOVA_BUILD_C_API=OFF -DNOVA_BUILD_CONFORMANCE=OFF
+          cmake --build nova-sdk/build --target nova-mock-bridge -j2
+
+      # NOVA_MOCK_BRIDGE makes the opt-in NovaBridgeInteropTest run (it is skipped when the var is unset, e.g. in ci.yml).
+      - name: Interop test against the mock Bridge
+        env:
+          NOVA_MOCK_BRIDGE: ${{ github.workspace }}/nova-sdk/build/mock_bridge/nova-mock-bridge
+        run: >
+          ./gradlew --no-daemon --console=plain --max-workers=1
+          -Dorg.gradle.internal.repository.max.retries=10
+          -Dorg.gradle.internal.repository.initial.backoff=5000
+          :nova:testDebugUnitTest --tests "*NovaBridgeInteropTest"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nova-interop-reports
+          path: |
+            nova/build/reports/
+            nova/build/test-results/
+          if-no-files-found: ignore
