@@ -10,3 +10,7 @@ captures/
 *.jks
 *.keystore
 *.p12
+
+# Python bytecode from scripts/
+__pycache__/
+*.pyc
