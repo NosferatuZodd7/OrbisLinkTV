@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,11 +9,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -48,7 +49,13 @@ class NovaClient(
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val idSeq = AtomicInteger(0)
     private val seq = AtomicLong(0)
-    private val seenEventIds = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    // Connection-scoped de-dup, bounded to the last DEDUP_WINDOW ids (the Bridge's ids are unique per start, so only a
+    // short window can collide). Cleared on connect and close. Guarded by seenLock; LinkedHashMap is not thread-safe.
+    private val seenLock = Any()
+    private val seenEventIds = object : LinkedHashMap<String, Boolean>(16, 0.75f, false) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > DEDUP_WINDOW
+    }
 
     // Serializes "take seq → sign → register pending → send" so the wire seq order matches the send order (§4.3);
     // also the barrier that publishes the session key, so a concurrent call() never signs with a half-set key.
@@ -153,22 +160,26 @@ class NovaClient(
         val proof = NovaCrypto.pairingProof(code, id0, nonce)
         val (id, text) = buildUnsigned("auth.pair.complete", JSONObject().put("pairing_id", id0).put("proof", proof))
         val result = sendAndAwait(id, text)
-        val credential = parsed {
-            val deviceId = result.getString("device_id")
-            val secret = result.getString("device_secret")
-            if (deviceId.isBlank() || deviceId.length > 128) {
-                throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "implausible device_id")
+        // The Bridge has now registered the device. Store the credential under NonCancellable so a caller cancelled
+        // right after the response cannot lose the one-time secret (which would orphan the registration).
+        return withContext(NonCancellable) {
+            val credential = parsed {
+                val deviceId = result.getString("device_id")
+                val secret = result.getString("device_secret")
+                if (deviceId.isBlank() || deviceId.length > 128) {
+                    throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "implausible device_id")
+                }
+                if (!DeviceCredential.SECRET.matches(secret)) {
+                    throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "device_secret is not 64 lowercase hex chars")
+                }
+                DeviceCredential(deviceId, secret, NovaMessages.scopeSet(result, "granted_scopes"))
             }
-            if (!DeviceCredential.SECRET.matches(secret)) {
-                throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "device_secret is not 64 lowercase hex chars")
-            }
-            DeviceCredential(deviceId, secret, NovaMessages.scopeSet(result, "granted_scopes"))
+            store.save(credential)
+            pairingId = null
+            pairingNonce = null
+            _state.value = NovaState.Paired
+            credential.grantedScopes
         }
-        store.save(credential)
-        pairingId = null
-        pairingNonce = null
-        _state.value = NovaState.Paired
-        return credential.grantedScopes
     }
 
     /**
@@ -233,7 +244,7 @@ class NovaClient(
             val key = sessionKey ?: throw NovaException(NovaErrorCode.UNAUTHENTICATED, "not logged in")
             val text = NovaMessages.signed(id, method, params, seq.incrementAndGet(), key)
             pending[id] = d
-            transport.send(text)
+            sendOrFail(id, text)
         }
         return awaitResponse(id, d)
     }
@@ -345,7 +356,13 @@ class NovaClient(
         } catch (e: JSONException) {
             return
         }
-        if (seenEventIds.add(event.eventId)) _events.tryEmit(event)
+        if (markSeen(event.eventId)) _events.tryEmit(event)
+    }
+
+    // True if this id has not been seen on this connection. An over-long id is emitted but not retained, so a flood of
+    // junk ids cannot grow the window.
+    private fun markSeen(id: String): Boolean = synchronized(seenLock) {
+        if (id.length > MAX_EVENT_ID_CHARS) true else seenEventIds.put(id, true) == null
     }
 
     private fun requireNotLoggedIn() {
@@ -373,7 +390,7 @@ class NovaClient(
         manifest = null
         pairingId = null
         pairingNonce = null
-        seenEventIds.clear()
+        synchronized(seenLock) { seenEventIds.clear() }
     }
 
     private fun nextId(): String = "c-${idSeq.incrementAndGet()}"
@@ -387,9 +404,18 @@ class NovaClient(
         val d = CompletableDeferred<JSONObject>()
         synchronized(sendLock) {
             pending[id] = d
-            transport.send(text)
+            sendOrFail(id, text)
         }
         return awaitResponse(id, d)
+    }
+
+    // A send that the transport could not even deliver (socket gone/closing) fails the request at once with
+    // TRANSPORT_ERROR, rather than waiting out the full request timeout for a response that will never come.
+    private fun sendOrFail(id: String, text: String) {
+        if (!transport.send(text)) {
+            pending.remove(id)
+            throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "frame could not be sent", retryable = true)
+        }
     }
 
     // withTimeoutOrNull (not withTimeout) so an enclosing timeout or cancellation of the caller is never rewritten
@@ -410,6 +436,8 @@ class NovaClient(
     private companion object {
         const val MAX_FRAME_CHARS = 256 * 1024
         const val MAX_JSON_DEPTH = 64
+        const val DEDUP_WINDOW = 1024
+        const val MAX_EVENT_ID_CHARS = 256
         val CODE6 = Regex("^[0-9]{6}$")
 
         /** True if the JSON object/array nesting in [text] exceeds [max], scanned without parsing (string-aware). */

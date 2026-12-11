@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.nova
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -9,6 +10,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,7 +37,12 @@ class NovaClientTest {
 
         assertEquals(120_000L, client.beginPairing(listOf(Scope.READ_SYSTEM)))
         assertEquals(NovaState.Pairing(awaitingCode = true), client.state.value)
-        val pairNonce = transport.request("auth.pair.begin").getJSONObject("params").getString("client_nonce")
+        val beginParams = transport.request("auth.pair.begin").getJSONObject("params")
+        val pairNonce = beginParams.getString("client_nonce")
+        // The request actually carries the client kind, a 32-hex nonce and the requested scopes (not an echoed stub).
+        assertEquals("tv", beginParams.getString("client_kind"))
+        assertTrue(Regex("^[0-9a-f]{32}$").matches(pairNonce))
+        assertEquals("READ_SYSTEM", beginParams.getJSONArray("requested_scopes").getString(0))
 
         val grantedScopes = client.completePairing("123456")
         assertEquals(NovaState.Paired, client.state.value)
@@ -68,7 +75,12 @@ class NovaClientTest {
         )
 
         assertEquals(setOf("job.*"), client.subscribe(listOf("job.*")))
+        val subEvents = transport.request("events.subscribe").getJSONObject("params").getJSONArray("events")
+        assertEquals(1, subEvents.length())
+        assertEquals("job.*", subEvents.getString(0))
         assertEquals(emptySet<String>(), client.unsubscribe())
+        // The no-argument unsubscribe omits `events` entirely (remove all, §8), rather than sending an empty array.
+        assertFalse(transport.request("events.unsubscribe").getJSONObject("params").has("events"))
     }
 
     @Test
@@ -285,5 +297,66 @@ class NovaClientTest {
         collector.cancel()
 
         assertEquals(listOf("e-1", "e-2"), received.map { it.eventId })
+    }
+
+    @Test
+    fun sendFailureIsImmediateTransportErrorNotTimeout() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+        transport.sendSucceeds = false
+        // A frame that cannot be enqueued fails at once with TRANSPORT_ERROR, not after the request timeout.
+        assertEquals(NovaErrorCode.TRANSPORT_ERROR, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code)
+    }
+
+    @Test
+    fun unansweredRequestTimesOutDeadlineExceeded() = runTest {
+        val transport = FakeTransport().apply { responder = { null } } // never answers a request
+        val client = NovaClient(transport, FakeCredentialStore(), "tv", requestTimeoutMs = 1_000)
+        client.connect()
+        assertEquals(NovaErrorCode.DEADLINE_EXCEEDED, asNova(runCatching { client.beginPairing() }.exceptionOrNull()).code)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun closeWhileRequestPendingFailsItWithTransportError() = runTest {
+        val transport = FakeTransport().apply { responder = { null } }
+        val client = NovaClient(transport, FakeCredentialStore(), "tv")
+        client.connect()
+        // Unconfined runs beginPairing up to its await, so the request is registered as pending before the close.
+        // runCatching inside the coroutine keeps the failure from cancelling the test's own scope.
+        val call = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { client.beginPairing() } }
+        transport.closeWith(1000, "bye")
+        assertEquals(NovaErrorCode.TRANSPORT_ERROR, asNova(call.await().exceptionOrNull()).code)
+    }
+
+    @Test
+    fun malformedHelloFailsConnectWithProtocolError() = runTest {
+        val noPayload = """{"protocol":"nova.bridge","version":"1.0","type":"event","event":"hello","event_id":"e","seq":1,"source":"nova"}"""
+        val client = NovaClient(FakeTransport(hello = noPayload), FakeCredentialStore(), "tv", requestTimeoutMs = 1_000)
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.connect() }.exceptionOrNull()).code)
+        assertTrue(client.state.value is NovaState.Failed)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun eventDedupIsBoundedSoEvictedIdsReappear() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+
+        val received = mutableListOf<String>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) { client.events.collect { received += it.eventId } }
+        // Fill past the dedup window; the earliest id is then evicted and a repeat of it is emitted again, while a
+        // recent id is still suppressed. (Window is 1024.)
+        for (i in 0..1024) transport.deliver(eventText("job.progress", "e-$i"))
+        transport.deliver(eventText("job.progress", "e-0")) // evicted → re-emitted
+        transport.deliver(eventText("job.progress", "e-1024")) // still in window → suppressed
+        collector.cancel()
+
+        assertEquals(1026, received.size) // 1025 unique + the one re-emitted eviction
+        assertEquals("e-0", received.last())
     }
 }
