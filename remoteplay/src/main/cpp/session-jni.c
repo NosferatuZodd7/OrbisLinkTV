@@ -281,6 +281,27 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetCont
 	chiaki_session_set_controller_state(&session_of(ptr)->session, &state);
 }
 
+// Asks the console to enter rest mode. chiaki only queues the message for its ctrl thread, which sends queued
+// messages before it honours a stop, so the caller may stop the session right after. Kotlin calls this under the
+// same lock and "not closed" check as every other call on the pointer.
+JNIEXPORT jboolean JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionGotoBed(JNIEnv *env, jobject thiz, jlong ptr)
+{
+	(void)env;
+	(void)thiz;
+	OltvSession *s = session_of(ptr);
+	if(!atomic_load(&s->connected))
+		return JNI_FALSE;
+	const ChiakiErrorCode err = chiaki_session_goto_bed(&s->session);
+	if(err != CHIAKI_ERR_SUCCESS)
+	{
+		CHIAKI_LOGW(s->session.log, "Could not ask the console to enter rest mode: %s", chiaki_error_string(err));
+		return JNI_FALSE;
+	}
+	CHIAKI_LOGI(s->session.log, "Asked the console to enter rest mode");
+	return JNI_TRUE;
+}
+
 // out = { frames rendered, measured Mbit/s, packet loss 0..1, connect RTT ms }; -1 where there is no measurement.
 // Read without chiaki's locks, as OrbisLink does: a stale number only shows for a second.
 JNIEXPORT void JNICALL

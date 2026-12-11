@@ -25,6 +25,8 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var frames = 0L
     val controller = mutableListOf<ControllerState>()
     var surfaceCalls = 0
+    var gotoBedCalls = 0
+    var gotoBedAccepted = true
 
     override fun setSurface(surface: Surface?) {
         surfaceCalls++
@@ -35,6 +37,11 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     }
 
     override fun stats() = RawStats(frames, bitrateMbps = 9.5, packetLoss = 0.01, connectRttMs = null)
+
+    override fun gotoBed(): Boolean {
+        gotoBedCalls++
+        return gotoBedAccepted
+    }
 
     override fun close() {
         closed = true
@@ -97,6 +104,35 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
         assertTrue(backend.last.closed)
         assertEquals(ControllerState.IDLE, backend.last.controller.last()) // released before closing
+    }
+
+    @Test
+    fun restModeAsksTheConsoleThenStops() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        assertTrue(c.gotoBed())
+        assertEquals(1, backend.last.gotoBedCalls)
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.RestMode), c.state.value)
+        assertTrue(backend.last.closed)
+    }
+
+    @Test
+    fun restModeOnlyWhileStreamingAndAFailedRequestKeepsTheSession() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertFalse(c.gotoBed()) // still connecting: nothing to carry the request
+        assertEquals(0, backend.last.gotoBedCalls)
+
+        backend.last.events.onConnected()
+        runCurrent()
+        backend.last.gotoBedAccepted = false
+        assertFalse(c.gotoBed())
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        assertFalse(backend.last.closed)
     }
 
     @Test

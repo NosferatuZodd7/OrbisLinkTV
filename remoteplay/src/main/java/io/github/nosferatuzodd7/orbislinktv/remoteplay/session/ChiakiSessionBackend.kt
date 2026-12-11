@@ -112,6 +112,8 @@ private class NativeSession(private val ptr: Long) : BackendSession {
         }
     }
 
+    override fun gotoBed(): Boolean = synchronized(lock) { !closed && ChiakiNative.sessionGotoBed(ptr) }
+
     override fun stats(): RawStats = synchronized(lock) {
         if (!closed) ChiakiNative.sessionStats(ptr, stats)
         fun measured(v: Double) = v.takeIf { it >= 0 }

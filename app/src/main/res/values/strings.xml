@@ -81,6 +81,7 @@
     <string name="session_ended_user">Disconnected.</string>
     <string name="session_ended_console">The console ended the session (it was turned off or went to rest mode).</string>
     <string name="session_ended_background">The session ended because the app left the screen.</string>
+    <string name="session_ended_rest">The console is entering rest mode.</string>
     <string name="session_error_not_registered">This TV is not registered on that console. Register it first.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
     <string name="session_error_refused">The console refused the session. If this keeps happening, register this TV on the console again.</string>
@@ -92,6 +93,11 @@
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Resume</string>
     <string name="stream_disconnect">Disconnect</string>
+    <string name="stream_rest">Rest mode</string>
+    <string name="stream_rest_title">Put the console in rest mode?</string>
+    <string name="stream_rest_body">The session ends and the console enters rest mode, like choosing it in its power menu. Anything unsaved in the game is lost. Wake it again from its card.</string>
+    <string name="stream_rest_cancel">Cancel</string>
+    <string name="stream_rest_failed">The console could not be asked to enter rest mode. The session is still running.</string>
     <string name="stat_unavailable">unavailable</string>
     <string name="stat_resolution">Resolution: %1$s</string>
     <string name="stat_fps">Measured frame rate: %1$s</string>

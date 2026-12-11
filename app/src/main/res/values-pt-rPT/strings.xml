@@ -78,6 +78,7 @@
     <string name="session_ended_user">Desligado.</string>
     <string name="session_ended_console">A consola terminou a sessão (foi desligada ou entrou em modo de repouso).</string>
     <string name="session_ended_background">A sessão terminou porque a aplicação saiu do ecrã.</string>
+    <string name="session_ended_rest">A consola está a entrar em repouso.</string>
     <string name="session_error_not_registered">Esta TV não está registada nessa consola. Registe-a primeiro.</string>
     <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tente novamente ou registe a consola outra vez.</string>
     <string name="session_error_refused">A consola recusou a sessão. Se continuar a acontecer, registe esta TV na consola outra vez.</string>
@@ -89,6 +90,11 @@
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Continuar</string>
     <string name="stream_disconnect">Desligar</string>
+    <string name="stream_rest">Repouso</string>
+    <string name="stream_rest_title">Pôr a consola em repouso?</string>
+    <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>
+    <string name="stream_rest_cancel">Cancelar</string>
+    <string name="stream_rest_failed">Não foi possível pedir à consola para entrar em repouso. A sessão continua.</string>
     <string name="stat_unavailable">indisponível</string>
     <string name="stat_resolution">Resolução: %1$s</string>
     <string name="stat_fps">Fotogramas medidos: %1$s</string>

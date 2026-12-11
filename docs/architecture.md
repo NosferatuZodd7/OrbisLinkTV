@@ -154,3 +154,9 @@ gamepad keycodes and axes; triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ ch
 radial dead zone 10 %). DualSense is sent as a DS4 (D10, `enable_dualsense=false`); rumble goes to the controller's own
 vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad are not available. A disconnecting
 controller releases everything it held. The stream menu opens with Back on the TV remote or Options+Share on a gamepad.
+
+**Rest mode.** The stream menu has *Rest mode* while streaming. After a confirmation (Cancel focused), the coordinator
+calls `chiaki_session_goto_bed` through `BackendSession.gotoBed()` (same lock and "not closed" check as every other call on
+the native pointer; native also requires the session to be connected), then stops the session with `EndReason.RestMode`.
+chiaki only queues the request; its ctrl thread sends queued messages before it honours a stop, so stopping at once is
+safe (as in the OrbisLink desktop app). If the request cannot be queued the session keeps running and the menu says so.
