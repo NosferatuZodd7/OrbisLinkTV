@@ -37,8 +37,18 @@ data class Capability(
     val deprecated: Boolean,
 )
 
-/** The stored device credential (PROTOCOL.md §4.2). [deviceSecret] is sensitive: never log it. */
-data class DeviceCredential(val deviceId: String, val deviceSecret: String, val grantedScopes: Set<Scope>)
+/**
+ * The stored device credential (PROTOCOL.md §4.2). [deviceSecret] is sensitive: never log it. [toString] redacts it so
+ * the secret cannot leak through a logged state, exception or data-class print.
+ */
+data class DeviceCredential(val deviceId: String, val deviceSecret: String, val grantedScopes: Set<Scope>) {
+    override fun toString(): String = "DeviceCredential(deviceId=$deviceId, grantedScopes=$grantedScopes, deviceSecret=<redacted>)"
+
+    companion object {
+        /** A well-formed device secret: 64 lowercase hex chars (the 32 key bytes, §4.2). */
+        val SECRET = Regex("^[0-9a-f]{64}$")
+    }
+}
 
 /** The server `hello` event payload (PROTOCOL.md §4.3). */
 data class ServerHello(
@@ -63,6 +73,9 @@ data class NovaEvent(
 sealed interface NovaState {
     data object Disconnected : NovaState
     data object Connecting : NovaState
+
+    /** The hello was received and the version negotiated; not yet paired or logged in. */
+    data object Connected : NovaState
 
     /** Pairing begun; [awaitingCode] is true while waiting for the 6-digit console code to be entered. */
     data class Pairing(val awaitingCode: Boolean) : NovaState

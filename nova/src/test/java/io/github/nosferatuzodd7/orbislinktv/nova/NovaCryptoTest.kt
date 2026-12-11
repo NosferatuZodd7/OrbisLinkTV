@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -56,6 +57,17 @@ class NovaCryptoTest {
             "aa70ea742b2edd983baf27de1dbd067df4ba9e1d3fb99fbe4176d3a96d798580",
             NovaCrypto.computeMac(NovaCrypto.hexToBytes(sessionKeyHex), maced),
         )
+    }
+
+    @Test
+    fun hexToBytesIsStrictLowercaseHexOfTheRightLength() {
+        // Must not accept uppercase, non-hex, odd length, Unicode digits, or the wrong length when one is required.
+        assertThrows(IllegalArgumentException::class.java) { NovaCrypto.hexToBytes("AA") }
+        assertThrows(IllegalArgumentException::class.java) { NovaCrypto.hexToBytes("zz") }
+        assertThrows(IllegalArgumentException::class.java) { NovaCrypto.hexToBytes("abc") }
+        assertThrows(IllegalArgumentException::class.java) { NovaCrypto.hexToBytes("٠١") } // Arabic-Indic digits
+        assertThrows(IllegalArgumentException::class.java) { NovaCrypto.hexToBytes("00", expectedBytes = 32) }
+        assertEquals(2, NovaCrypto.hexToBytes("00ff").size)
     }
 
     @Test
