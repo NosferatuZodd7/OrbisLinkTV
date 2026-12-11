@@ -52,6 +52,10 @@ android {
         versionCode = releaseVersionCode ?: 1
         versionName = releaseTag?.removePrefix("v") ?: providers.gradleProperty("VERSION_NAME").get()
         // ADR-0004: the ABIs :remoteplay builds; without this, AndroidX ships x86 libraries and the app crashes on x86 without libchiakijni.
+        // ADR-0003: the only repository the updater reads. Only an official release build updates itself: it has the
+        // release tag (its versionCode) and the release key (the certificate the next release is checked against).
+        buildConfigField("String", "UPDATER_REPOSITORY", "\"NosferatuZodd7/OrbisLinkTV\"")
+        buildConfigField("boolean", "UPDATER_ENABLED", "false")
         ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
@@ -72,6 +76,7 @@ android {
             // Without the release key: a test build signed with this machine's debug key. The app cannot update it,
             // and moving to a release build means uninstalling it first.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
         }
     }
 
@@ -91,6 +96,7 @@ android {
 
 dependencies {
     implementation(project(":remoteplay"))
+    implementation(project(":updater"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)

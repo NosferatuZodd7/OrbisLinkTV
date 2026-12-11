@@ -48,6 +48,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
+import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
+import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
@@ -63,15 +67,16 @@ private const val LICENSE_ROUTE = "about/license"
 private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
+private const val UPDATES_ROUTE = "settings/updates"
 
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE -> TopLevel.About
-    CONTROLLERS_ROUTE -> TopLevel.Settings
+    CONTROLLERS_ROUTE, UPDATES_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
-private val subRoutes = setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE)
+private val subRoutes = setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE)
 
 /**
  * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
@@ -173,7 +178,18 @@ fun OrbisLinkTvApp() {
                     val pads by RemotePlaySession.controllers(context).controllers.collectAsState()
                     ControllersScreen(pads, onDone = { navController.popBackStack() })
                 }
-                composable(TopLevel.Settings.route) { SettingsScreen(onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) }) }
+                composable(UPDATES_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    val updates = remember { updatesFactory(context) }
+                    val store = remember { UpdateChannelStore.create(context) }
+                    UpdatesScreen(viewModel { UpdatesViewModel(updates, store.load(), store::save) }, updates)
+                }
+                composable(TopLevel.Settings.route) {
+                    SettingsScreen(
+                        onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
+                        onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
+                    )
+                }
                 composable(TopLevel.About.route) {
                     AboutScreen(version = BuildConfig.VERSION_NAME, onOpenLicense = { navController.navigate(LICENSE_ROUTE) })
                 }
