@@ -98,6 +98,17 @@ class SessionCoordinator(
         events.trySend(Event.Stop(reason))
     }
 
+    /**
+     * Puts the console in rest mode, then ends the session. Only while streaming; false (and the session keeps
+     * running) when the console could not be asked.
+     */
+    fun gotoBed(): Boolean {
+        if (_state.value !is SessionState.Streaming) return false
+        if (synchronized(lock) { session?.gotoBed() } != true) return false
+        stop(EndReason.RestMode)
+        return true
+    }
+
     /** The video surface, or null when it is destroyed: the decoder lets go of it before this returns. */
     fun setSurface(surface: Surface?) = synchronized(lock) {
         this.surface = surface

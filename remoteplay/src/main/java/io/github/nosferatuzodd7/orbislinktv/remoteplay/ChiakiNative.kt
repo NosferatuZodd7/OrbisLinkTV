@@ -79,6 +79,10 @@ object ChiakiNative {
         session: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int,
     )
 
+    /** Asks the console to enter rest mode; false when the session is not connected or the request failed. */
+    @JvmName("sessionGotoBed")
+    internal external fun sessionGotoBed(session: Long): Boolean
+
     /** Fills [out] with frames rendered, Mbit/s, packet loss and connect RTT in ms; -1 where unmeasured. */
     @JvmName("sessionStats")
     internal external fun sessionStats(session: Long, out: DoubleArray)

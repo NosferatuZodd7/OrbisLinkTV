@@ -62,6 +62,10 @@ private class FakeSession(val events: SessionEvents) : BackendSession {
 
     override fun stats() = RawStats(0, null, null, null)
 
+    @Volatile var gotoBedCalls = 0
+
+    override fun gotoBed() = true.also { gotoBedCalls++ }
+
     override fun close() {
         closed = true
     }
@@ -169,6 +173,38 @@ class StreamNavigationTest {
         waitForTag(STREAM_SURFACE_TAG, present = false)
         assertTrue(backend.sessions.single().closed)
         rule.onNode(isFocused()).assert(hasText(string(R.string.session_start)))
+    }
+
+    @Test
+    fun restModeAsksFirstWithCancelFocusedThenPutsTheConsoleToRest() {
+        openStream()
+        val session = backend.sessions.single()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest))
+        press(Key.DirectionCenter)
+
+        // Cancel is focused; Back closes the question, the stream keeps running and focus returns to Rest mode.
+        waitForTag(REST_CONFIRM_TAG)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
+        back()
+        waitForTag(REST_CONFIRM_TAG, present = false)
+        waitForTag(STREAM_MENU_TAG)
+        rule.waitUntil(5_000) { rule.onAllNodes(isFocused() and hasText(string(R.string.stream_rest))).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, session.gotoBedCalls)
+        assertTrue(coordinatorState() is SessionState.Streaming)
+
+        press(Key.DirectionCenter)
+        waitForTag(REST_CONFIRM_TAG)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest))
+        press(Key.DirectionCenter)
+
+        waitForText(string(R.string.session_ended_rest))
+        assertEquals(1, session.gotoBedCalls)
+        assertTrue(session.closed)
     }
 
     @Test

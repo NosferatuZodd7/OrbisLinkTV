@@ -102,7 +102,7 @@ enum class QuitReason {
 }
 
 /** Why a session ended without an error. */
-enum class EndReason { UserStopped, ConsoleShutDown, AppBackgrounded }
+enum class EndReason { UserStopped, ConsoleShutDown, AppBackgrounded, RestMode }
 
 sealed interface SessionState {
     data object Idle : SessionState
@@ -169,6 +169,9 @@ interface BackendSession {
     fun setControllerState(state: ControllerState)
 
     fun stats(): RawStats
+
+    /** Asks the console to enter rest mode; false when it could not be asked. */
+    fun gotoBed(): Boolean
 
     fun close()
 }

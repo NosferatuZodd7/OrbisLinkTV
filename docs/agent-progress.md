@@ -73,6 +73,7 @@ Verification level of everything here: **Automated tests passed** (JVM, Robolect
 - [x] Stream UI: pre-session screen (settings persisted), full-screen stream with a Back / Options+Share overlay (resolution, measured fps, bitrate, packet loss, latency where chiaki exposes them, controller, Resume, Disconnect), Controllers screen. Registered consoles now have **Connect** as their primary (focused) action.
 - [x] Branding: adaptive launcher icon and TV banner from the maintainer's logo; README logo. The two lint warnings (icon, vector banner) are gone. **The logo contains the PlayStation symbol (Sony trademark)**, against `docs/design.md` and `docs/licenses.md` §5: needs a maintainer decision before release.
 - [x] Privacy: example IPs moved to 192.0.2.x; local paths removed from the docs.
+- [x] Rest mode from the stream menu: confirmation (D-pad/gamepad, Cancel focused, Back cancels), `chiaki_session_goto_bed`, then the session stops. Tests: 2 coordinator tests, 1 Robolectric navigation test. Not run against a console.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

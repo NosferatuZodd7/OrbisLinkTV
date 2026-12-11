@@ -73,6 +73,7 @@ internal fun EndReason.labelRes() = when (this) {
     EndReason.UserStopped -> R.string.session_ended_user
     EndReason.ConsoleShutDown -> R.string.session_ended_console
     EndReason.AppBackgrounded -> R.string.session_ended_background
+    EndReason.RestMode -> R.string.session_ended_rest
 }
 
 @StringRes
@@ -212,7 +213,13 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             else -> Unit
         }
         if (stats?.contentBlocked == true) Status(stringResource(R.string.session_content_blocked))
-        if (menu) StreamMenu(stats, pads, onResume = { menu = false }, onDisconnect = { coordinator.stop() })
+        if (menu) {
+            StreamMenu(
+                stats, pads, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
+                // Only a streaming session can carry the request.
+                onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
+            )
+        }
     }
 }
 
@@ -223,10 +230,30 @@ private fun Status(text: String) {
     }
 }
 
+/** [onRest] asks the console to enter rest mode and is null when that is not possible; false when the request failed. */
 @Composable
-private fun StreamMenu(stats: StreamStats?, pads: List<GamepadInfo>, onResume: () -> Unit, onDisconnect: () -> Unit) {
+private fun StreamMenu(
+    stats: StreamStats?,
+    pads: List<GamepadInfo>,
+    onResume: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRest: (() -> Boolean)?,
+) {
     val resumeFocus = remember { FocusRequester() }
+    val restFocus = remember { FocusRequester() }
+    var confirmRest by remember { mutableStateOf(false) }
+    var restAsked by remember { mutableStateOf(false) }
+    var restFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { resumeFocus.requestFocus() }
+    if (confirmRest) {
+        RestConfirmation(
+            onCancel = { confirmRest = false },
+            onConfirm = { confirmRest = false; restFailed = onRest?.invoke() != true },
+        )
+        return
+    }
+    // Coming back from the confirmation (this runs each time the menu reappears) focus lands on Rest mode again.
+    LaunchedEffect(Unit) { if (restAsked) (if (onRest != null) restFocus else resumeFocus).requestFocus() }
     val unavailable = stringResource(R.string.stat_unavailable)
     Box(Modifier.fillMaxSize().padding(OverscanPadding), contentAlignment = Alignment.TopEnd) {
         Column(
@@ -248,6 +275,36 @@ private fun StreamMenu(stats: StreamStats?, pads: List<GamepadInfo>, onResume: (
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 Button(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
                 Button(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
+                if (onRest != null) {
+                    Button(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus)) {
+                        Text(stringResource(R.string.stream_rest))
+                    }
+                }
+            }
+            if (restFailed) Text(stringResource(R.string.stream_rest_failed), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** Rest mode ends the game unsaved: asked first, with Cancel focused so a stray Center press does nothing. */
+@Composable
+private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.requestFocus() }
+    BackHandler(onBack = onCancel)
+    Box(Modifier.fillMaxSize().padding(OverscanPadding), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(520.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
+                .padding(Spacing.Large).testTag(REST_CONFIRM_TAG),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        ) {
+            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.stream_rest_body))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
+                    Text(stringResource(R.string.stream_rest_cancel))
+                }
+                Button(onClick = onConfirm) { Text(stringResource(R.string.stream_rest)) }
             }
         }
     }
@@ -286,3 +343,4 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"
+const val REST_CONFIRM_TAG = "rest_confirm"
