@@ -93,6 +93,8 @@
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Resume</string>
     <string name="stream_disconnect">Disconnect</string>
+    <string name="stream_mute">Mute</string>
+    <string name="stream_unmute">Unmute</string>
     <string name="stream_rest">Rest mode</string>
     <string name="stream_rest_title">Put the console in rest mode?</string>
     <string name="stream_rest_body">The session ends and the console enters rest mode, like choosing it in its power menu. Anything unsaved in the game is lost. Wake it again from its card.</string>

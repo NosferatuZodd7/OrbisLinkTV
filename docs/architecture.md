@@ -160,3 +160,5 @@ calls `chiaki_session_goto_bed` through `BackendSession.gotoBed()` (same lock an
 the native pointer; native also requires the session to be connected), then stops the session with `EndReason.RestMode`.
 chiaki only queues the request; its ctrl thread sends queued messages before it honours a stop, so stopping at once is
 safe (as in the OrbisLink desktop app). If the request cannot be queued the session keeps running and the menu says so.
+
+**Mute.** `SessionCoordinator.setMuted` keeps the choice (`muted` StateFlow) and applies it to every session it opens; natively the Opus output thread keeps decoding but drops the PCM instead of writing it to AAudio.

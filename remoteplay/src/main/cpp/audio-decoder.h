@@ -28,6 +28,7 @@ typedef struct oltv_audio_decoder_t
 	uint64_t timestamp;
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
+	atomic_bool muted; // decoded audio is dropped instead of played
 } OltvAudioDecoder;
 
 ChiakiErrorCode oltv_audio_decoder_init(OltvAudioDecoder *decoder, ChiakiLog *log);
