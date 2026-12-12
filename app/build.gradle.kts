@@ -36,6 +36,8 @@ val releaseVersionCode = releaseTag?.let { tag ->
 }
 // The release key (docs/release-process.md): only the Release workflow has it.
 val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE").orNull
+// A tagged build is a release: it is signed with the release key or not built at all.
+check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
 android {
     namespace = "io.github.nosferatuzodd7.orbislinktv"
@@ -73,9 +75,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Without the release key: a test build signed with this machine's debug key. The app cannot update it,
-            // and moving to a release build means uninstalling it first.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Never the debug key: without the release key this builds app-release-unsigned.apk, which installs nowhere.
+            signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
         }
     }

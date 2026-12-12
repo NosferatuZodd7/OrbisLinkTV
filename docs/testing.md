@@ -424,7 +424,7 @@ Blocking (all PRs):
 
 | # | Gate | Notes |
 |---|---|---|
-| G1 | `assembleDebug` + `assembleRelease` build (signed with a test key) for all of the box's ABIs + the emulator's ABI | Kotlin warnings as errors (equivalent to `-DORBISLINK_WARNINGS_AS_ERRORS=ON`, `OR/.github/workflows/ci.yml:42`) |
+| G1 | `assembleDebug` + `assembleRelease` build (unsigned without the release key; never the debug key) for all of the box's ABIs + the emulator's ABI | Kotlin warnings as errors (equivalent to `-DORBISLINK_WARNINGS_AS_ERRORS=ON`, `OR/.github/workflows/ci.yml:42`) |
 | G2 | Android Lint with baseline, fails on new errors | includes the stock TV checks (`MissingLeanbackLauncher`, `MissingLeanbackSupport`, `ImpliedTouchscreenHardware`) — no new dependencies |
 | G3 | JVM tests of `:app`, `:remoteplay`, `:updater` (includes Robolectric/Compose/D-pad) | |
 | G4 | Roborazzi `verify` against versioned baselines | only after the dependency is approved |

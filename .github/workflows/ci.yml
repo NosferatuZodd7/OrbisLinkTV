@@ -39,6 +39,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Throwaway keystores only; the real key never reaches CI.
+      - name: Test the release key check
+        run: bash scripts/test-check-release-key.sh
+
       # Also validates gradle-wrapper.jar against the official checksums.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
