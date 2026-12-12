@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+/** What the payload screen is showing. */
+sealed interface PayloadsState {
+    object Loading : PayloadsState
+    data class Ready(val items: List<PayloadItem>, val unreachableFolders: List<String>) : PayloadsState
+
+    /** The whole scan failed (the console could not be reached at all). */
+    object Error : PayloadsState
+}
+
+/** An action waiting for the user to confirm; nothing touches the console until [PayloadsCoordinator.confirm]. */
+sealed interface PendingAction {
+    val item: PayloadItem
+
+    data class Execute(override val item: PayloadItem) : PendingAction
+    data class Boot(override val item: PayloadItem, val on: Boolean) : PendingAction
+}
+
+/** The result of a confirmed action, for a one-off message to the user (no console address ever included). */
+sealed interface PayloadOutcome {
+    val name: String
+
+    data class Executed(override val name: String) : PayloadOutcome
+    data class ExecuteNotSupported(override val name: String) : PayloadOutcome
+    data class ExecuteFailed(override val name: String) : PayloadOutcome
+    data class BootChanged(override val name: String, val on: Boolean) : PayloadOutcome
+    data class BootNotSupported(override val name: String) : PayloadOutcome
+    data class BootFailed(override val name: String) : PayloadOutcome
+}
+
+/**
+ * Drives the payload menu: loads the list, and runs "Executar" / "Arrancar no boot" only after the user confirms.
+ * Nothing reaches the console on its own — [askExecute]/[askBoot] merely arm a [pending] action with a safe default
+ * (the UI focuses Cancel), and [confirm] is what calls the [PayloadsEngine]. State lives in flows the UI observes; the
+ * confirm/cancel/not-supported decisions are plain and tested on the JVM. One action at a time: arming clears any
+ * earlier one, and confirm consumes it before any blocking work so a double tap cannot run it twice.
+ */
+class PayloadsCoordinator(
+    private val engine: PayloadsEngine,
+    /** For the blocking FTP/loader calls. */
+    private val blocking: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val _state = MutableStateFlow<PayloadsState>(PayloadsState.Loading)
+    val state: StateFlow<PayloadsState> = _state.asStateFlow()
+
+    private val _pending = MutableStateFlow<PendingAction?>(null)
+    val pending: StateFlow<PendingAction?> = _pending.asStateFlow()
+
+    /** (Re)reads the payloads on the console. */
+    suspend fun refresh() {
+        _state.value = PayloadsState.Loading
+        _state.value = try {
+            val catalog = withContext(blocking) { engine.loadCatalog() }
+            PayloadsState.Ready(catalog.items, catalog.unreachableFolders)
+        } catch (e: Exception) {
+            PayloadsState.Error
+        }
+    }
+
+    fun askExecute(item: PayloadItem) {
+        _pending.value = PendingAction.Execute(item)
+    }
+
+    fun askBoot(item: PayloadItem, on: Boolean) {
+        _pending.value = PendingAction.Boot(item, on)
+    }
+
+    /** The user backed out of the confirmation: nothing is sent. */
+    fun cancel() {
+        _pending.value = null
+    }
+
+    /**
+     * Runs the pending action and returns its outcome for a one-off message, or null if nothing was pending (e.g. a
+     * second confirm after the first already consumed it). The caller shows the message; the console address never
+     * leaves this layer.
+     */
+    suspend fun confirm(): PayloadOutcome? {
+        val action = _pending.value ?: return null
+        _pending.value = null
+        return when (action) {
+            is PendingAction.Execute -> when (val result = withContext(blocking) { engine.execute(action.item) }) {
+                is ExecuteResult.Sent -> PayloadOutcome.Executed(action.item.name)
+                is ExecuteResult.Failed -> when (result.why) {
+                    RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(action.item.name)
+                    RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(action.item.name)
+                }
+            }
+            is PendingAction.Boot -> {
+                val result = withContext(blocking) { engine.setBoot(action.item, action.on) }
+                if (result is BootResult.Changed) refresh() // reflect the new boot state in the list
+                when (result) {
+                    is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on)
+                    is BootResult.NotSupported -> PayloadOutcome.BootNotSupported(action.item.name)
+                    is BootResult.Failed -> PayloadOutcome.BootFailed(action.item.name)
+                }
+            }
+        }
+    }
+}

@@ -29,6 +29,17 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var gotoBedAccepted = true
     val muted = mutableListOf<Boolean>()
 
+    /** The passcode this console has stored (null = none); the coordinator reads it to answer a login-PIN request. */
+    var storedPin: String? = null
+    /** Each answer the coordinator sent: the digits and whether it asked to remember them. */
+    val submittedPins = mutableListOf<Pair<String, Boolean>>()
+
+    override fun storedPasscode(): CharArray? = storedPin?.toCharArray()
+
+    override fun submitLoginPin(pin: CharArray, remember: Boolean) {
+        submittedPins += String(pin) to remember
+    }
+
     override fun setMuted(muted: Boolean) {
         this.muted += muted
     }
@@ -215,14 +226,110 @@ class SessionCoordinatorTest {
     }
 
     @Test
-    fun loginPinRequestFails() = runTest {
+    fun loginPinUsesTheStoredPasscodeWithoutAsking() = runTest {
         val backend = FakeBackend()
         val c = coordinator(backend)
         c.start(TestConsole, StreamSettings())
         runCurrent()
-        backend.last.events.onLoginPinRequested()
+        backend.last.storedPin = "4821"
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        assertEquals(listOf("4821" to false), backend.last.submittedPins) // stored PIN sent, not remembered again
+        assertEquals(SessionState.Connecting(TestConsole), c.state.value) // still connecting, user not asked
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+    }
+
+    @Test
+    fun loginPinWithNothingStoredAsksTheUserAndSendsWhatIsTyped() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested(incorrect = false) // no stored passcode
+        runCurrent()
+        assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = false), c.state.value)
+        assertTrue(backend.last.submittedPins.isEmpty()) // nothing sent until the user answers
+
+        c.submitLoginPin("1357".toCharArray(), remember = false)
+        runCurrent()
+        assertEquals(listOf("1357" to false), backend.last.submittedPins)
+        assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+    }
+
+    @Test
+    fun aRejectedStoredPasscodeAsksTheUserOnceThenGivesUp() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.storedPin = "0000"
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        assertEquals(listOf("0000" to false), backend.last.submittedPins)
+
+        // The console rejects the stored passcode: the user is asked once.
+        backend.last.events.onLoginPinRequested(incorrect = true)
+        runCurrent()
+        assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = true), c.state.value)
+        c.submitLoginPin("1234".toCharArray(), remember = false)
+        runCurrent()
+        assertEquals(listOf("0000" to false, "1234" to false), backend.last.submittedPins)
+
+        // That one is rejected too: the session fails rather than loop.
+        backend.last.events.onLoginPinRequested(incorrect = true)
         runCurrent()
         assertEquals(SessionState.Failed(TestConsole, SessionError.LoginPinRequired), c.state.value)
+        assertTrue(backend.last.closed)
+    }
+
+    @Test
+    fun rememberingIsOptInAndOffByDefault() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        // The auto stored-passcode path never remembers, and a user answer only remembers when asked to.
+        c.submitLoginPin("2468".toCharArray(), remember = true)
+        runCurrent()
+        assertEquals(listOf("2468" to true), backend.last.submittedPins)
+    }
+
+    @Test
+    fun theUserCanCancelTheLoginPinPromptAndTheSessionEnds() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = false), c.state.value)
+        c.cancelLoginPin()
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
+        assertTrue(backend.last.closed)
+    }
+
+    @Test
+    fun awaitingLoginPinDoesNotTimeOutWhileTheUserTypes() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        advanceTimeBy(timeouts.connectMs * 3) // the user takes a long time
+        runCurrent()
+        assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = false), c.state.value) // still waiting, not failed
+        c.submitLoginPin("1111".toCharArray(), remember = false)
+        runCurrent()
+        // After answering, the connect timer runs again and still bounds the connection.
+        advanceTimeBy(timeouts.connectMs + 1)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.ConnectTimeout), c.state.value)
     }
 
     @Test

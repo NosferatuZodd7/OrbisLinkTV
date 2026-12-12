@@ -29,7 +29,7 @@ internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvent
         EVENT_CONNECTED -> events.onConnected()
         EVENT_QUIT -> events.onQuit(QuitReason.of(a))
         EVENT_RUMBLE -> events.onRumble(a and 0xff, b and 0xff)
-        EVENT_LOGIN_PIN -> events.onLoginPinRequested()
+        EVENT_LOGIN_PIN -> events.onLoginPinRequested(incorrect = a != 0)
         EVENT_CANT_DISPLAY -> events.onContentBlocked(a != 0)
         EVENT_DECODER_FAILED -> events.onDecoderFailed()
     }
@@ -81,7 +81,11 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
             ChiakiNative.sessionClose(ptr, started = false)
             throw SessionStartException(SessionError.Internal, IOException("chiaki error $result"))
         }
-        return NativeSession(ptr)
+        // The stored passcode (if any) is tried first on a login-PIN request; remembering a typed one re-reads the
+        // store so it never needs the wiped keys. The passcode String cannot be wiped (JVM), but the arrays here can.
+        return NativeSession(ptr, registered.passcode?.toCharArray()) { pin ->
+            runCatching { store.setPasscode(registered.hostId, registered.accountId, String(pin)) }
+        }
     }
 
     override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime)
@@ -94,10 +98,29 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
  * One native session. The pointer is only used under [lock] and only while not [closed]; [close] marks it closed
  * under the lock, then stops and joins outside it, so a surface change never waits for chiaki's threads.
  */
-private class NativeSession(private val ptr: Long) : BackendSession {
+private class NativeSession(
+    private val ptr: Long,
+    /** The console's stored passcode, captured at open so it survives the key wipe; wiped on [close]. */
+    private val passcode: CharArray?,
+    /** Persists a passcode the user asked to remember (re-reads the store). */
+    private val onRemember: (CharArray) -> Unit,
+) : BackendSession {
     private val lock = Any()
     private var closed = false
     private val stats = DoubleArray(4)
+
+    override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }
+
+    override fun submitLoginPin(pin: CharArray, remember: Boolean) = synchronized(lock) {
+        if (closed) return@synchronized
+        if (remember) onRemember(pin)
+        val bytes = ByteArray(pin.size) { pin[it].code.toByte() } // ASCII digits
+        try {
+            ChiakiNative.sessionSetLoginPin(ptr, bytes)
+        } finally {
+            bytes.fill(0)
+        }
+    }
 
     override fun setSurface(surface: Surface?) = synchronized(lock) {
         if (!closed) ChiakiNative.sessionSetSurface(ptr, surface)
@@ -128,6 +151,7 @@ private class NativeSession(private val ptr: Long) : BackendSession {
         synchronized(lock) {
             if (closed) return
             closed = true
+            passcode?.fill('\u0000') // the stored passcode leaves no copy once the session is done
             ChiakiNative.sessionSetSurface(ptr, null) // the decoder lets go of the surface first
         }
         ChiakiNative.sessionClose(ptr, started = true)

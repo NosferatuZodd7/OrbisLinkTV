@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import java.nio.charset.StandardCharsets
+
+/** An in-memory [PayloadTransport] for the engine/coordinator tests. */
+class FakeTransport : PayloadTransport {
+    val dirs = HashMap<String, List<FtpEntry>>()
+    val files = HashMap<String, ByteArray>()
+
+    /** Dir paths whose listing fails as if the folder/server did not answer (not final). */
+    val unreachable = HashSet<String>()
+    val stored = LinkedHashMap<String, ByteArray>()
+    val deleted = mutableListOf<String>()
+    val fetched = mutableListOf<String>()
+
+    fun dir(path: String, vararg entries: FtpEntry) { dirs[path] = entries.toList() }
+    fun text(path: String, body: String) { files[path] = body.toByteArray(StandardCharsets.UTF_8) }
+
+    override fun list(dir: String): List<FtpEntry> {
+        if (dir in unreachable) throw FtpException("not answering", final = false)
+        return dirs[dir] ?: throw FtpException("no such folder", final = true)
+    }
+
+    override fun fetch(path: String, maxBytes: Int): ByteArray {
+        fetched.add(path)
+        val bytes = files[path] ?: throw FtpException("no such file", final = true)
+        if (bytes.size > maxBytes) throw FtpException("too large", final = true)
+        return bytes
+    }
+
+    override fun store(path: String, bytes: ByteArray) {
+        stored[path] = bytes
+        files[path] = bytes
+        val parent = path.substringBeforeLast('/')
+        val name = path.substringAfterLast('/')
+        val list = dirs[parent]?.toMutableList() ?: mutableListOf()
+        if (list.none { it.name == name }) list.add(FtpEntry(name, path, bytes.size.toLong()))
+        dirs[parent] = list // a stored file shows up in later listings, like a real server
+    }
+
+    override fun delete(path: String) {
+        if (files.remove(path) == null) throw FtpException("no such file", final = true)
+        deleted.add(path)
+        val parent = path.substringBeforeLast('/')
+        dirs[parent]?.let { dirs[parent] = it.filterNot { e -> e.path == path } }
+    }
+}
+
+/** A [LoaderSender] that records sends and answers success or refusal as told. */
+class FakeLoader(private val accepts: Boolean) : LoaderSender {
+    data class Sent(val host: String, val port: Int, val bytes: Int)
+    val sends = mutableListOf<Sent>()
+    override fun send(host: String, port: Int, bytes: ByteArray): LoaderResult {
+        sends.add(Sent(host, port, bytes.size))
+        return if (accepts) LoaderResult(sent = true) else LoaderResult(sent = false, error = "refused")
+    }
+}

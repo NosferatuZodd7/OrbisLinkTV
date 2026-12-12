@@ -136,8 +136,10 @@ class RegistrationScreenTest {
 
         assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
         rule.onNodeWithText(string(R.string.console_registered_info)).assertIsDisplayed()
-        // Connect is the primary action; a Ready PS5 has no Wake, so Right lands on Forget.
+        // Connect is the primary action; a Ready PS5 has no Wake, so Right lands on Payloads, then Forget.
         assertFocused(R.string.console_connect)
+        press(Key.DirectionRight)
+        assertFocused(R.string.console_payloads)
         press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
     }
@@ -225,6 +227,8 @@ class RegistrationScreenTest {
         rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
 
         press(Key.DirectionRight)
+        assertFocused(R.string.console_payloads)
+        press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
         press(Key.DirectionCenter) // ask to forget
         rule.onNodeWithText(string(R.string.console_forget_explain)).assertIsDisplayed()
@@ -244,7 +248,8 @@ class RegistrationScreenTest {
         show()
         open(1)
         press(Key.DirectionRight)
-        press(Key.DirectionRight) // Connect -> Wake -> Forget
+        press(Key.DirectionRight)
+        press(Key.DirectionRight) // Connect -> Wake -> Payloads -> Forget
         assertFocused(R.string.console_forget)
         press(Key.DirectionCenter)
         assertFocused(R.string.consoles_add_cancel)

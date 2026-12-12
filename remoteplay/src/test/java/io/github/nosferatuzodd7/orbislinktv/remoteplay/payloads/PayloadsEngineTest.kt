@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The catalog builder and the engine over fake FTP/loader backends. Example addresses only (RFC 5737). */
+class PayloadsEngineTest {
+    private val host = "198.51.100.10"
+
+    private fun entry(dir: String, name: String, size: Long = 10, isDir: Boolean = false) =
+        FtpEntry(name = name, path = "$dir/$name", size = size, isDirectory = isDir)
+
+    @Test
+    fun buildsThePs4CatalogWithBootStateAndMarksUnreadableFolders() {
+        val t = FakeTransport()
+        t.dir("/data/GoldHEN/payloads", entry("/data/GoldHEN/payloads", "goldhen.bin", size = 500))
+        // /data/payloads is not defined -> its listing fails -> reported unreachable, not a crash.
+        t.dir(
+            "/data/GoldHEN/plugins",
+            entry("/data/GoldHEN/plugins", "game_patch.prx"),
+            entry("/data/GoldHEN/plugins", "afr.prx"),
+        )
+        t.text(
+            "/data/GoldHEN/plugins.ini",
+            "[default]\n/data/GoldHEN/plugins/game_patch.prx=true\n/data/GoldHEN/plugins/afr.prx=false\n",
+        )
+
+        val catalog = PayloadCatalog.load(Kind.PS4, t)
+        assertTrue(catalog.unreachableFolders.contains("payload-library"))
+
+        val goldhen = catalog.items.first { it.name == "goldhen.bin" }
+        assertTrue(goldhen.critical)
+        assertTrue(goldhen.sendable)
+        assertEquals(9090, goldhen.port)
+        assertEquals(AutoStart.NONE, goldhen.bootMechanism)
+        assertTrue(goldhen.description.isNotEmpty()) // known payload
+
+        val gamePatch = catalog.items.first { it.name == "game_patch.prx" }
+        assertEquals(AutoStart.INI, gamePatch.bootMechanism)
+        assertTrue(gamePatch.onBoot)
+        assertFalse(gamePatch.sendable) // a plugin, not a loader payload
+        assertFalse(catalog.items.first { it.name == "afr.prx" }.onBoot)
+    }
+
+    @Test
+    fun ps5MarkerAndNestedListUnderstoodForBootState() {
+        val t = FakeTransport()
+        t.dir(
+            "/data/etaHEN/payloads",
+            entry("/data/etaHEN/payloads", "etahen.elf"),
+            entry("/data/etaHEN/payloads", "etahen.elf.auto_start"), // the marker
+            entry("/data/etaHEN/payloads", "ftpsrv.elf"),
+        )
+        t.dir("/data/etaHEN/plugins") // empty
+        t.dir("/data/ps5_autoloader", entry("/data/ps5_autoloader", "kstuff.elf"))
+        t.text("/data/ps5_autoloader/autoload.txt", "kstuff.elf\n")
+        // PLDMGR: a sub-folder per payload a level down.
+        t.dir("/data/pldmgr/payloads", entry("/data/pldmgr/payloads", "websrv", isDir = true))
+        t.dir("/data/pldmgr/payloads/websrv", entry("/data/pldmgr/payloads/websrv", "websrv.elf"))
+        t.text("/data/pldmgr/autoload.txt", "websrv.elf\n")
+
+        val items = PayloadCatalog.load(Kind.PS5, t).items
+        assertTrue(items.first { it.name == "etahen.elf" }.onBoot) // its marker is there
+        assertFalse(items.first { it.name == "ftpsrv.elf" }.onBoot)
+        assertFalse(items.any { it.name == "etahen.elf.auto_start" }) // the marker is not itself a payload
+        assertTrue(items.first { it.name == "kstuff.elf" }.onBoot) // listed in autoload.txt
+        val websrv = items.first { it.name == "websrv.elf" }
+        assertEquals("/data/pldmgr/payloads/websrv/websrv.elf", websrv.path)
+        assertTrue(websrv.onBoot)
+    }
+
+    private fun engine(t: FakeTransport, loaderOk: Boolean) =
+        PayloadsEngine(Kind.PS5, host, t, FakeLoader(loaderOk))
+
+    private fun item(name: String, path: String, port: Int = 9021, sendable: Boolean = true) = PayloadItem(
+        name = name, path = path, folderId = "autoloader", size = 10, version = "", description = "", source = "",
+        sendable = sendable, port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+    )
+
+    @Test
+    fun executeSendsTheBytesToTheLoaderPort() {
+        val t = FakeTransport().apply { files["/x.elf"] = ByteArray(128) }
+        val loader = FakeLoader(accepts = true)
+        val result = PayloadsEngine(Kind.PS5, host, t, loader).execute(item("x.elf", "/x.elf", port = 9021))
+        assertEquals(ExecuteResult.Sent, result)
+        assertEquals(1, loader.sends.size)
+        assertEquals(host, loader.sends[0].host)
+        assertEquals(9021, loader.sends[0].port)
+        assertEquals(128, loader.sends[0].bytes)
+    }
+
+    @Test
+    fun executeReportsNotSupportedWhenThePortDoesNotAnswer() {
+        val t = FakeTransport().apply { files["/x.elf"] = ByteArray(8) }
+        val result = engine(t, loaderOk = false).execute(item("x.elf", "/x.elf"))
+        assertEquals(ExecuteResult.Failed(RunFailure.NOT_SUPPORTED), result)
+    }
+
+    @Test
+    fun executeRefusesANonSendableFileWithoutFetching() {
+        val t = FakeTransport()
+        val result = engine(t, loaderOk = true).execute(item("cfg.ini", "/cfg.ini", sendable = false))
+        assertEquals(ExecuteResult.Failed(RunFailure.NOT_SUPPORTED), result)
+        assertTrue(t.fetched.isEmpty())
+    }
+
+    @Test
+    fun executeReportsAFetchFailureWhenTheFileIsGone() {
+        val t = FakeTransport()
+        val result = engine(t, loaderOk = true).execute(item("x.elf", "/x.elf"))
+        assertEquals(ExecuteResult.Failed(RunFailure.FETCH), result)
+    }
+
+    @Test
+    fun setBootMarkerWritesAndRemovesTheMarkerFile() {
+        val t = FakeTransport()
+        val e = engine(t, loaderOk = true)
+        val marker = item("etahen.elf", "/data/etaHEN/payloads/etahen.elf").copy(bootMechanism = AutoStart.MARKER)
+        assertEquals(BootResult.Changed(true), e.setBoot(marker, on = true))
+        assertTrue(t.stored.containsKey("/data/etaHEN/payloads/etahen.elf.auto_start"))
+        assertEquals(BootResult.Changed(false), e.setBoot(marker, on = false))
+        assertTrue(t.deleted.contains("/data/etaHEN/payloads/etahen.elf.auto_start"))
+    }
+
+    @Test
+    fun setBootListEditsTheAutoloadFile() {
+        val t = FakeTransport().apply { text("/data/ps5_autoloader/autoload.txt", "kstuff.elf\n") }
+        val e = engine(t, loaderOk = true)
+        val listed = item("ftpsrv.elf", "/data/ps5_autoloader/ftpsrv.elf")
+            .copy(bootMechanism = AutoStart.LIST, configPath = "/data/ps5_autoloader/autoload.txt")
+        assertEquals(BootResult.Changed(true), e.setBoot(listed, on = true))
+        assertEquals("kstuff.elf\nftpsrv.elf\n", String(t.stored["/data/ps5_autoloader/autoload.txt"]!!))
+    }
+
+    @Test
+    fun setBootIniEditsPluginsIniEvenWhenItDoesNotYetExist() {
+        val t = FakeTransport() // no plugins.ini on the console yet
+        val e = engine(t, loaderOk = true)
+        val plugin = item("afr.prx", "/data/GoldHEN/plugins/afr.prx", sendable = false)
+            .copy(bootMechanism = AutoStart.INI, configPath = "/data/GoldHEN/plugins.ini")
+        assertEquals(BootResult.Changed(true), e.setBoot(plugin, on = true))
+        assertEquals("[default]\n/data/GoldHEN/plugins/afr.prx=true\n", String(t.stored["/data/GoldHEN/plugins.ini"]!!))
+    }
+
+    @Test
+    fun setBootIsNotSupportedWhenTheFolderHasNoBootMechanism() {
+        val result = engine(FakeTransport(), loaderOk = true).setBoot(item("x.elf", "/x.elf"), on = true)
+        assertEquals(BootResult.NotSupported, result)
+    }
+}

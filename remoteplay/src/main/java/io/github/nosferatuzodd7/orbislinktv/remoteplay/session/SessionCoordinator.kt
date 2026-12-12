@@ -85,6 +85,10 @@ class SessionCoordinator(
     private var watchdog: Job? = null
     @Volatile private var contentBlocked = false
 
+    /** Which login passcode this session has tried, so a rejection is answered once and never loops (§login-pin). */
+    private enum class PinAttempt { None, Stored, User }
+    private var pinAttempt = PinAttempt.None
+
     init {
         scope.launch { for (event in events) handle(event) }
     }
@@ -130,12 +134,21 @@ class SessionCoordinator(
 
     fun hevcDecoderAvailable() = backend.hevcDecoderAvailable()
 
+    /** The user typed a login passcode (only meaningful while [SessionState.AwaitingLoginPin]); [pin] is wiped here. */
+    fun submitLoginPin(pin: CharArray, remember: Boolean) {
+        events.trySend(Event.SubmitPin(generation, pin, remember))
+    }
+
+    /** The user backed out of the login-passcode prompt: end the session. */
+    fun cancelLoginPin() = stop()
+
     private sealed interface Event {
         data class Start(val request: SessionRequest) : Event
         data class Stop(val reason: EndReason) : Event
         data class Connected(val generation: Int) : Event
         data class Quit(val generation: Int, val reason: QuitReason) : Event
-        data class LoginPin(val generation: Int) : Event
+        data class LoginPin(val generation: Int, val incorrect: Boolean) : Event
+        data class SubmitPin(val generation: Int, val pin: CharArray, val remember: Boolean) : Event
         data class DecoderFailed(val generation: Int) : Event
         data class ConnectTimeout(val generation: Int) : Event
         data class Stalled(val generation: Int) : Event
@@ -152,7 +165,8 @@ class SessionCoordinator(
             is Event.Stop -> stopSession(event.reason)
             is Event.Connected -> if (event.generation == generation) onConnected()
             is Event.Quit -> if (event.generation == generation) onQuit(event.reason)
-            is Event.LoginPin -> if (event.generation == generation) fail(SessionError.LoginPinRequired)
+            is Event.LoginPin -> if (event.generation == generation) onLoginPin(event.incorrect) else Unit
+            is Event.SubmitPin -> onPinSubmitted(event)
             is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
             is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
             is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
@@ -162,6 +176,7 @@ class SessionCoordinator(
 
     private suspend fun open() {
         val request = request ?: return
+        pinAttempt = PinAttempt.None // each opened session answers login-PIN requests from scratch
         val gen = ++generation
         _state.value = if (attempt == 0) SessionState.Connecting(request.console) else
             (_state.value as? SessionState.Reconnecting ?: SessionState.Reconnecting(request.console, attempt, SessionError.ConnectionLost))
@@ -183,10 +198,47 @@ class SessionCoordinator(
             opened.setSurface(surface)
             opened.setMuted(_muted.value)
         }
+        armConnectTimer(gen)
+    }
+
+    /** CONNECTING is bounded by [SessionTimeouts.connectMs]; paused while the user types a login passcode, then re-armed. */
+    private fun armConnectTimer(gen: Int) {
         timer = scope.launch {
             delay(timeouts.connectMs)
             events.send(Event.ConnectTimeout(gen))
         }
+    }
+
+    /**
+     * The console wants its sign-in passcode. The stored one is tried first (once); after that, or when none is stored,
+     * the user is asked. A passcode the user typed and the console rejected is not retried: the session fails rather
+     * than loop (§login-pin). The connect timer is paused while the user is asked so typing cannot time the session out.
+     */
+    private suspend fun onLoginPin(incorrect: Boolean) {
+        val console = request?.console ?: return
+        if (incorrect && pinAttempt == PinAttempt.User) return fail(SessionError.LoginPinRequired)
+        val stored = if (!incorrect && pinAttempt == PinAttempt.None) synchronized(lock) { session?.storedPasscode() } else null
+        timer?.cancel()
+        if (stored != null) {
+            pinAttempt = PinAttempt.Stored
+            synchronized(lock) { session?.submitLoginPin(stored, remember = false) }
+            stored.fill('\u0000')
+            armConnectTimer(generation)
+        } else {
+            _state.value = SessionState.AwaitingLoginPin(console, retry = incorrect)
+        }
+    }
+
+    private fun onPinSubmitted(event: Event.SubmitPin) {
+        val console = request?.console
+        if (event.generation != generation || _state.value !is SessionState.AwaitingLoginPin || console == null) {
+            return event.pin.fill('\u0000') // stale or unexpected: drop it, never keep the user's digits around
+        }
+        pinAttempt = PinAttempt.User
+        synchronized(lock) { session?.submitLoginPin(event.pin, event.remember) }
+        event.pin.fill('\u0000')
+        _state.value = SessionState.Connecting(console)
+        armConnectTimer(generation)
     }
 
     private fun onConnected() {
@@ -304,8 +356,8 @@ class SessionCoordinator(
             if (gen == generation) onRumble?.invoke(left, right)
         }
 
-        override fun onLoginPinRequested() {
-            events.trySend(Event.LoginPin(gen))
+        override fun onLoginPinRequested(incorrect: Boolean) {
+            events.trySend(Event.LoginPin(gen, incorrect))
         }
 
         override fun onDecoderFailed() {

@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The payload rules, ported one-for-one from OrbisLink's `test_payload.cpp`, so the TV behaves like the PC. */
+class PayloadLayoutTest {
+    @Test
+    fun knowsWhereEachConsoleKeepsItsPayloads() {
+        val ps4 = PayloadLayout.folders(Kind.PS4)
+        assertEquals(3, ps4.size)
+        assertEquals("goldhen.bin", ps4[0].criticalFile)
+        assertEquals(AutoStart.INI, ps4[2].autoStart)
+        val ps5 = PayloadLayout.folders(Kind.PS5)
+        assertEquals("/data/etaHEN/payloads", ps5[0].path)
+        assertEquals(AutoStart.MARKER, ps5[0].autoStart)
+        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[2].configPath)
+        assertEquals(4, ps5.size)
+        assertTrue(ps5[3].nested)
+        assertEquals("/data/pldmgr/autoload.txt", ps5[3].configPath)
+
+        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, "goldhen.bin"))
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, "kstuff.ELF"))
+        assertEquals(9020, PayloadLayout.loaderPort(Kind.PS5, "etaHEN.bin"))
+        assertEquals(9026, PayloadLayout.loaderPort(Kind.PS5, "loader.lua"))
+        assertEquals(9025, PayloadLayout.loaderPort(Kind.PS5, "app.jar"))
+        assertEquals(50000, PayloadLayout.loaderPort(Kind.PS5, "app.js"))
+        assertTrue(PayloadLayout.sendable(Kind.PS5, "ftpsrv.elf"))
+        assertFalse(PayloadLayout.sendable(Kind.PS4, "game_patch.prx"))
+        assertFalse(PayloadLayout.sendable(Kind.PS5, "config.ini"))
+    }
+
+    @Test
+    fun keepsTheAutoloaderListInOrder() {
+        val text = "!5000\nkstuff.elf\n!1000\nftpsrv.elf\nwebsrv.elf\n"
+        assertTrue(PayloadLayout.autoloadListed(text, "ftpsrv.elf"))
+        assertFalse(PayloadLayout.autoloadListed(text, "FTPSRV.elf")) // names are case-sensitive
+        assertEquals(3, PayloadLayout.autoloadEntries(text).size)
+
+        assertEquals("!5000\nkstuff.elf\nwebsrv.elf\n", PayloadLayout.autoloadSet(text, "ftpsrv.elf", false))
+        assertEquals("!1000\nftpsrv.elf\nwebsrv.elf\n", PayloadLayout.autoloadSet(text, "kstuff.elf", false))
+        assertEquals("kstuff.elf\nshsrv.elf\n", PayloadLayout.autoloadSet("kstuff.elf\n\n", "shsrv.elf", true))
+        assertEquals(text, PayloadLayout.autoloadSet(text, "kstuff.elf", true))
+        assertEquals("a.elf\n", PayloadLayout.autoloadSet("", "a.elf", true))
+        assertEquals("a.elf\r\nb.elf\r\n", PayloadLayout.autoloadSet("a.elf\r\n", "b.elf", true))
+    }
+
+    @Test
+    fun turnsGoldhenPluginsOnAndOff() {
+        val ini = "; plugins\n" +
+            "[default]\n" +
+            "/data/GoldHEN/plugins/game_patch.prx=true\n" +
+            "/data/GoldHEN/plugins/afr.prx=false\n" +
+            "/data/GoldHEN/plugins/old.prx\n" +
+            "\n" +
+            "[CUSA00001]\n" +
+            "/data/GoldHEN/plugins/afr.prx=true\n"
+        assertTrue(PayloadLayout.pluginEnabled(ini, "/data/GoldHEN/plugins/game_patch.prx"))
+        assertFalse(PayloadLayout.pluginEnabled(ini, "/data/GoldHEN/plugins/afr.prx")) // on for one game only
+        assertTrue(PayloadLayout.pluginEnabled(ini, "/data/GoldHEN/plugins/old.prx")) // no value: on
+        assertFalse(PayloadLayout.pluginEnabled(ini, "/data/GoldHEN/plugins/missing.prx"))
+
+        val on = PayloadLayout.pluginSet(ini, "/data/GoldHEN/plugins/afr.prx", true)
+        assertTrue(PayloadLayout.pluginEnabled(on, "/data/GoldHEN/plugins/afr.prx"))
+        assertTrue(on.contains("[CUSA00001]\n/data/GoldHEN/plugins/afr.prx=true"))
+
+        val added = PayloadLayout.pluginSet(ini, "/data/GoldHEN/plugins/fps.prx", true)
+        assertTrue(added.contains("old.prx\n/data/GoldHEN/plugins/fps.prx=true\n\n[CUSA00001]"))
+        assertEquals(ini, PayloadLayout.pluginSet(ini, "/data/GoldHEN/plugins/fps.prx", false))
+
+        assertEquals(
+            "[default]\n/y.prx=true\n\n[CUSA1]\n/x.prx=true\n",
+            PayloadLayout.pluginSet("[CUSA1]\n/x.prx=true\n", "/y.prx", true),
+        )
+    }
+
+    @Test
+    fun namesAPayloadWhateverItsVersionAndType() {
+        assertEquals("kstuff-lite", PayloadLayout.payloadKey("kstuff-lite_v1.10.elf"))
+        assertEquals("goldhen", PayloadLayout.payloadKey("GoldHEN_v2.4b18.3.bin"))
+        assertEquals("etahen", PayloadLayout.payloadKey("etaHEN-2.5B.bin"))
+        assertEquals("afr", PayloadLayout.payloadKey("afr.prx"))
+        assertEquals("ps4debug", PayloadLayout.payloadKey("ps4debug.bin"))
+        assertEquals("ps5-app-dumper", PayloadLayout.payloadKey("ps5-app-dumper.elf"))
+        assertEquals("ftpsrv", PayloadLayout.payloadKey("ftpsrv.self"))
+        assertEquals("fan threshold", PayloadLayout.payloadKey("Fan Threshold 1.0.bin"))
+        assertEquals("force_30_fps", PayloadLayout.payloadKey("force_30_fps.prx"))
+
+        assertEquals("v2.4b18.3", PayloadLayout.payloadVersion("GoldHEN_v2.4b18.3.bin"))
+        assertEquals("v1.10", PayloadLayout.payloadVersion("kstuff-lite_v1.10.elf"))
+        assertEquals("", PayloadLayout.payloadVersion("ps4debug.bin"))
+    }
+
+    @Test
+    fun knowsTheCommonPayloadsByTheirWholeName() {
+        fun source(file: String) = PayloadLayout.knownPayload(file)?.source ?: "(unknown)"
+        assertEquals("https://github.com/aydencharles/onionHEN", source("OnionHEN.elf"))
+        assertEquals("https://github.com/Michele-M-Media/HYPERHEN", source("HyperHEN_v0.9.5.elf"))
+        assertEquals("https://github.com/Pharaoh2k/ps5debug-NG", source("ps5debug-NG.elf"))
+        assertEquals("https://github.com/Pharaoh2k/ps5debug-NG", source("ps5debug-NG_v1.3.3.elf"))
+        assertEquals("https://github.com/ps5-payload-dev/klogsrv", source("klogsrv.elf"))
+        assertEquals("https://github.com/devchmod/TITAN-CORE", source("TITAN-CORE-v1.0.elf"))
+
+        assertNotNull(PayloadLayout.knownPayload("ps5debug.elf"))
+        assertNotEquals(PayloadLayout.knownPayload("ps5debug.elf"), PayloadLayout.knownPayload("ps5debug-NG.elf"))
+        assertNotNull(PayloadLayout.knownPayload("kstuff-lite_v1.11.elf"))
+        assertEquals(PayloadLayout.knownPayload("kstuff-lite_v1.11.elf"), PayloadLayout.knownPayload("kstuff.elf"))
+        assertNull(PayloadLayout.knownPayload("kstuffx.elf"))
+        assertNull(PayloadLayout.knownPayload("kstuff-lite-test.elf"))
+        assertNotEquals(PayloadLayout.knownPayload("onionHEN.elf"), PayloadLayout.knownPayload("hen.bin"))
+        assertNotEquals(PayloadLayout.knownPayload("hyperhen.elf"), PayloadLayout.knownPayload("hen.bin"))
+        assertNull(PayloadLayout.knownPayload("onionHEN-ftpsrv-plugin.elf"))
+        assertNull(PayloadLayout.knownPayload("hyperhen_elfldr.elf"))
+        assertNull(PayloadLayout.knownPayload("onion_elfldr.elf"))
+        assertNotNull(PayloadLayout.knownPayload("relapse.elf"))
+        assertNull(PayloadLayout.knownPayload("relapsed.elf"))
+        assertNull(PayloadLayout.knownPayload(""))
+        assertNull(PayloadLayout.knownPayload(".elf"))
+
+        for (file in listOf("OnionHEN.elf", "HyperHEN.elf", "ps5debug-NG.elf", "klogsrv.elf", "relapse.elf")) {
+            val url = source(file)
+            assertTrue(url.startsWith("https://github.com/"))
+            assertFalse(url.contains("/download/"))
+        }
+    }
+}

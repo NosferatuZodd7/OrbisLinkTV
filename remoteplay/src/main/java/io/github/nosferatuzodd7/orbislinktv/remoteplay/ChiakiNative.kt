@@ -65,6 +65,10 @@ object ChiakiNative {
     @JvmName("sessionStart")
     internal external fun sessionStart(session: Long): Int
 
+    /** Answers a login-PIN request with [pin] (ASCII digits); chiaki copies them and the native buffer is wiped. */
+    @JvmName("sessionSetLoginPin")
+    internal external fun sessionSetLoginPin(session: Long, pin: ByteArray)
+
     /** Stops and joins (when [started]) and frees the session: [session] is invalid afterwards. Blocks. */
     @JvmName("sessionClose")
     internal external fun sessionClose(session: Long, started: Boolean)

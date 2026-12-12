@@ -29,6 +29,34 @@
     <string name="console_forget_explain">Forgetting only removes the copy stored on this TV. To revoke access, remove the device from the console\'s Remote Play device list. If this registration also came from the PC, revoking it on the console cuts off both the PC and the TV.</string>
     <string name="console_wake_sent">Wake-up sent. The console can take a few seconds to start.</string>
 
+    <!-- Payload menu: the payloads already on the console (orbislink-transfer) -->
+    <string name="console_payloads">Payloads</string>
+    <string name="payloads_title">Payloads on %1$s</string>
+    <string name="payloads_loading">Reading the payloads on the console…</string>
+    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running, on the same network.</string>
+    <string name="payloads_empty">No payloads were found on the console.</string>
+    <string name="payloads_retry">Try again</string>
+    <string name="payloads_back">Back</string>
+    <string name="payloads_unreachable">Some folders did not answer: %1$s</string>
+    <string name="payloads_no_description">No description.</string>
+    <string name="payloads_critical">The jailbreak itself depends on this file. Changing or running it can stop homebrew from working.</string>
+    <string name="payloads_version">Version %1$s</string>
+    <string name="payloads_run">Run</string>
+    <string name="payloads_boot_on">Start at boot</string>
+    <string name="payloads_boot_off">Stop starting at boot</string>
+    <string name="payloads_confirm">Confirm</string>
+    <string name="payloads_cancel">Cancel</string>
+    <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it.</string>
+    <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
+    <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
+    <string name="payloads_sent">Sent %1$s to the console.</string>
+    <string name="payloads_not_supported">%1$s is not supported on this console: the loader port did not answer.</string>
+    <string name="payloads_run_failed">Could not read %1$s from the console.</string>
+    <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
+    <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
+    <string name="payloads_boot_not_supported">This folder cannot start a payload at boot.</string>
+    <string name="payloads_boot_failed">Could not change the boot setting for %1$s.</string>
+
     <!-- Receive a registration from a PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receive registration from PC</string>
     <string name="receive_recommended">Receive from PC (recommended)</string>
@@ -127,7 +155,12 @@
     <string name="session_error_not_registered">This TV is not registered on that console. Register it first.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
     <string name="session_error_refused">The console refused the session. If this keeps happening, register this TV on the console again.</string>
-    <string name="session_error_login_pin">The console asks for its sign-in passcode. This is not supported yet: turn the passcode off on the console to connect.</string>
+    <string name="session_error_login_pin">The sign-in passcode was not accepted. Start the session again to try once more.</string>
+    <string name="session_login_pin_title">Sign-in passcode</string>
+    <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
+    <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
+    <string name="session_login_pin_remember_on">Remember on this TV: on</string>
+    <string name="session_login_pin_remember_off">Remember on this TV: off</string>
     <string name="session_error_unreachable">The console did not answer. Is it on, awake and on the same network?</string>
     <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
     <string name="session_error_lost">The connection to the console was lost.</string>

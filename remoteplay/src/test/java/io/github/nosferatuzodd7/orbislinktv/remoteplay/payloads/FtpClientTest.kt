@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The FTP subset against a loopback double that speaks like the HEN servers (greeting, anonymous login, PASV, LIST or
+ * MLSD, SIZE, RETR, STOR, DELE) — mirrors the mock console's `FtpSession`. Covers listing parse, the dropping of
+ * symlinks and unsafe names, the fetch size limit, and a server that never answers (timeout).
+ */
+class FtpClientTest {
+    private var server: MockFtp? = null
+
+    @After fun tearDown() = server?.close() ?: Unit
+
+    private fun client(mlsd: Boolean = false, readTimeoutMs: Int = 4_000): FtpClient {
+        val s = MockFtp(mlsd).also { server = it; it.start() }
+        return FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = readTimeoutMs))
+    }
+
+    @Test
+    fun listsAFolderOverListDroppingSymlinksAndUnsafeNames() {
+        val c = client(mlsd = false)
+        server!!.dir("/data/payloads", listOf(
+            MockFtp.Node("goldhen.bin", size = 42),
+            MockFtp.Node("sub", isDir = true),
+            MockFtp.Node("link.elf", isSymlink = true, target = "/data/evil.elf"),
+            MockFtp.Node("..", isDir = true), // the server listing "." / ".." must never become entries
+        ))
+        val entries = c.list("/data/payloads")
+        assertEquals(listOf("sub", "goldhen.bin"), entries.map { it.name }) // dirs first, then by name
+        val file = entries.first { it.name == "goldhen.bin" }
+        assertEquals(42L, file.size)
+        assertEquals("/data/payloads/goldhen.bin", file.path)
+        assertFalse(entries.any { it.name == "link.elf" }) // symlink dropped
+    }
+
+    @Test
+    fun listsAFolderOverMlsdWhenOffered() {
+        val c = client(mlsd = true)
+        server!!.dir("/data/etaHEN/payloads", listOf(
+            MockFtp.Node("etahen.elf", size = 7),
+            MockFtp.Node("plugins", isDir = true),
+            MockFtp.Node("sl.elf", isSymlink = true, target = "x"),
+        ))
+        val entries = c.list("/data/etaHEN/payloads")
+        assertEquals(listOf("plugins", "etahen.elf"), entries.map { it.name })
+        assertEquals(7L, entries.first { it.name == "etahen.elf" }.size)
+    }
+
+    @Test
+    fun fetchReadsASmallFileAndEnforcesTheSizeLimit() {
+        val c = client()
+        val content = ByteArray(300) { it.toByte() }
+        server!!.file("/data/payloads/x.bin", content)
+        assertArrayEquals(content, c.fetch("/data/payloads/x.bin", maxBytes = 1024))
+        val tooSmall = assertThrows(FtpException::class.java) { c.fetch("/data/payloads/x.bin", maxBytes = 100) }
+        assertTrue(tooSmall.final) // the SIZE reply already says it is too big: no point retrying
+    }
+
+    @Test
+    fun storeAndDeleteRoundTrip() {
+        val c = client()
+        c.store("/data/ps5_autoloader/autoload.txt", "kstuff.elf\n".toByteArray())
+        assertArrayEquals("kstuff.elf\n".toByteArray(), server!!.content("/data/ps5_autoloader/autoload.txt"))
+        c.delete("/data/ps5_autoloader/autoload.txt")
+        assertFalse(server!!.has("/data/ps5_autoloader/autoload.txt"))
+    }
+
+    @Test
+    fun aServerThatNeverAnswersFailsWithinTheReadTimeout() {
+        val stalled = MockFtp(mlsd = false, stall = true).also { server = it; it.start() }
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = stalled.port, connectTimeoutMs = 2_000, readTimeoutMs = 400))
+        val started = System.currentTimeMillis()
+        assertThrows(FtpException::class.java) { c.list("/data/payloads") }
+        assertTrue(System.currentTimeMillis() - started < 3_000)
+    }
+
+    // ── pure parser tests (no socket) ───────────────────────────────────────────
+
+    @Test
+    fun parsesAUnixListing() {
+        val listing = "drwxr-xr-x  2 ps4 ps4   4096 Jan 01 00:00 plugins\r\n" +
+            "-rw-r--r--  1 ps4 ps4    128 Jan 01 00:00 goldhen.bin\r\n" +
+            "lrwxrwxrwx  1 ps4 ps4      0 Jan 01 00:00 link.elf -> /data/evil.elf\r\n"
+        val entries = FtpClient.parseListing(listing, "/data/payloads")
+        assertEquals(listOf("plugins", "goldhen.bin", "link.elf"), entries.map { it.name })
+        assertEquals(128L, entries.first { it.name == "goldhen.bin" }.size)
+        assertTrue(entries.first { it.name == "link.elf" }.isSymlink)
+        assertTrue(entries.first { it.name == "plugins" }.isDirectory)
+        assertEquals("/data/payloads/goldhen.bin", entries.first { it.name == "goldhen.bin" }.path)
+    }
+
+    @Test
+    fun parsesAnMlsdListing() {
+        val listing = "type=cdir;modify=20260101000000; .\r\n" +
+            "type=dir;size=0;modify=20260101000000; plugins\r\n" +
+            "type=file;size=99;modify=20260101000000; etahen.elf\r\n" +
+            "type=OS.unix=symlink;size=0; link.elf\r\n"
+        val entries = FtpClient.parseMachineListing(listing, "/data/etaHEN/payloads")
+        assertEquals(listOf("plugins", "etahen.elf", "link.elf"), entries.map { it.name })
+        assertEquals(99L, entries.first { it.name == "etahen.elf" }.size)
+        assertTrue(entries.first { it.name == "link.elf" }.isSymlink)
+        assertFalse(entries.any { it.name == "." })
+    }
+}

@@ -57,6 +57,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
@@ -80,6 +82,7 @@ private const val UPDATES_ROUTE = "settings/updates"
 private const val ACCOUNTS_ROUTE = "settings/accounts"
 private const val TV_NAME_ROUTE = "settings/tv-name"
 private const val RECEIVE_ROUTE = "consoles/receive"
+private const val PAYLOADS_ROUTE = "consoles/payloads"
 
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE -> TopLevel.About
@@ -89,7 +92,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE)
+    setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
 
 /**
  * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
@@ -163,7 +166,24 @@ fun OrbisLinkTvApp() {
                             navController.navigate(SESSION_ROUTE)
                         },
                         onReceiveFromPc = { navController.navigate(RECEIVE_ROUTE) },
+                        onOpenPayloads = { console ->
+                            RemotePlaySession.target = console
+                            navController.navigate(PAYLOADS_ROUTE)
+                        },
                     )
+                }
+                composable(PAYLOADS_ROUTE) {
+                    val console = RemotePlaySession.target
+                    if (console == null) {
+                        // shortcut: the target console is not kept across process death; the user picks it again.
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        PayloadsRoute(
+                            viewModel { PayloadsViewModel(console) },
+                            consoleName = console.name,
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
                 }
                 composable(RECEIVE_ROUTE) {
                     val context = LocalContext.current.applicationContext

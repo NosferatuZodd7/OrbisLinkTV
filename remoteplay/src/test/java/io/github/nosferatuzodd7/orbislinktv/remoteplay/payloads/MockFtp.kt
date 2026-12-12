@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.charset.StandardCharsets
+import kotlin.concurrent.thread
+
+/**
+ * A tiny in-memory FTP server on loopback, speaking the subset the HEN consoles' servers do (greeting, anonymous
+ * login, PASV, LIST/MLSD, SIZE, RETR, STOR, DELE). Mirrors the mock console's `FtpSession` closely enough to exercise
+ * [FtpClient]. Test-only; never used in the app.
+ */
+class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false) {
+    data class Node(
+        val name: String,
+        val isDir: Boolean = false,
+        val size: Long = 0,
+        val isSymlink: Boolean = false,
+        val target: String = "",
+    )
+
+    private val listings = HashMap<String, List<Node>>()
+    private val files = HashMap<String, ByteArray>()
+    private lateinit var listener: ServerSocket
+    @Volatile private var running = true
+    val port: Int get() = listener.localPort
+
+    fun dir(path: String, nodes: List<Node>) { listings[norm(path)] = nodes }
+    fun file(path: String, bytes: ByteArray) { files[norm(path)] = bytes }
+    fun content(path: String): ByteArray? = files[norm(path)]
+    fun has(path: String): Boolean = files.containsKey(norm(path))
+
+    fun start() {
+        listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (running) {
+                val conn = try { listener.accept() } catch (e: Exception) { break }
+                thread(isDaemon = true) { runCatching { serve(conn) } }
+            }
+        }
+    }
+
+    fun close() {
+        running = false
+        runCatching { listener.close() }
+    }
+
+    private fun serve(conn: Socket) {
+        val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
+        val out = conn.getOutputStream()
+        fun send(line: String) { out.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8)); out.flush() }
+        send("220 Mock FTP Server")
+        if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
+        var dataListener: ServerSocket? = null
+        while (true) {
+            val line = reader.readLine() ?: break
+            val sp = line.indexOf(' ')
+            val cmd = (if (sp == -1) line else line.substring(0, sp)).uppercase()
+            val arg = if (sp == -1) "" else line.substring(sp + 1)
+            when (cmd) {
+                "USER" -> send("331 Need password")
+                "PASS" -> send("230 Logged in")
+                "TYPE" -> send("200 Type set")
+                "FEAT" -> {
+                    send("211-Features")
+                    send(" SIZE")
+                    if (mlsd) send(" MLSD")
+                    send("211 End")
+                }
+                "PASV" -> {
+                    dataListener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
+                    val p = dataListener.localPort
+                    send("227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
+                }
+                "LIST", "MLSD" -> {
+                    val nodes = listings[norm(arg)]
+                    if (nodes == null) { send("550 No such folder"); dataListener?.close(); dataListener = null }
+                    else {
+                        send("150 Here it comes")
+                        val data = dataListener!!.accept()
+                        val body = nodes.joinToString("") { (if (cmd == "LIST") unixLine(it) else mlsdLine(it)) + "\r\n" }
+                        data.getOutputStream().write(body.toByteArray(StandardCharsets.UTF_8))
+                        data.close(); dataListener.close(); dataListener = null
+                        send("226 Transfer complete")
+                    }
+                }
+                "SIZE" -> files[norm(arg)]?.let { send("213 ${it.size}") } ?: send("550 No such file")
+                "RETR" -> {
+                    val bytes = files[norm(arg)]
+                    if (bytes == null) { send("550 No such file"); dataListener?.close(); dataListener = null }
+                    else {
+                        send("150 Sending")
+                        val data = dataListener!!.accept()
+                        data.getOutputStream().write(bytes); data.close(); dataListener.close(); dataListener = null
+                        send("226 Transfer complete")
+                    }
+                }
+                "STOR" -> {
+                    send("150 Receiving")
+                    val data = dataListener!!.accept()
+                    files[norm(arg)] = data.getInputStream().readBytes()
+                    data.close(); dataListener.close(); dataListener = null
+                    send("226 Transfer complete")
+                }
+                "DELE" -> if (files.remove(norm(arg)) != null) send("250 Deleted") else send("550 No such file")
+                "QUIT" -> { send("221 Bye"); break }
+                else -> send("502 Not supported")
+            }
+        }
+        runCatching { conn.close() }
+    }
+
+    private fun unixLine(n: Node): String {
+        val perms = when { n.isSymlink -> "lrwxrwxrwx"; n.isDir -> "drwxr-xr-x"; else -> "-rw-r--r--" }
+        val shown = if (n.isSymlink) "${n.name} -> ${n.target}" else n.name
+        return "$perms   1 ps4 ps4 ${n.size} Jan 01 00:00 $shown"
+    }
+
+    private fun mlsdLine(n: Node): String {
+        val type = when { n.isSymlink -> "OS.unix=symlink"; n.isDir -> "dir"; else -> "file" }
+        return "type=$type;size=${n.size};modify=20260101000000; ${n.name}"
+    }
+
+    private fun norm(path: String) = "/" + path.split('/').filter { it.isNotEmpty() }.joinToString("/")
+}

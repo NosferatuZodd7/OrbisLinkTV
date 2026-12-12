@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The menu's decisions: load, confirm, cancel, and the "not supported" reports. No console address leaves here. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class PayloadsCoordinatorTest {
+    private val host = "198.51.100.11"
+
+    private fun transportWithOnePs5Payload(): FakeTransport = FakeTransport().apply {
+        dir("/data/etaHEN/payloads", FtpEntry("etahen.elf", "/data/etaHEN/payloads/etahen.elf", 64))
+        dir("/data/etaHEN/plugins")
+        dir("/data/ps5_autoloader", FtpEntry("kstuff.elf", "/data/ps5_autoloader/kstuff.elf", 32))
+        text("/data/ps5_autoloader/autoload.txt", "")
+        dir("/data/pldmgr/payloads")
+        files["/data/etaHEN/payloads/etahen.elf"] = ByteArray(64)
+        files["/data/ps5_autoloader/kstuff.elf"] = ByteArray(32)
+    }
+
+    private fun coordinator(t: FakeTransport, loaderOk: Boolean): Pair<PayloadsCoordinator, FakeLoader> {
+        val loader = FakeLoader(loaderOk)
+        val engine = PayloadsEngine(Kind.PS5, host, t, loader)
+        return PayloadsCoordinator(engine, blocking = UnconfinedTestDispatcher()) to loader
+    }
+
+    @Test
+    fun refreshLoadsTheListOfPayloads() = runTest {
+        val (c, _) = coordinator(transportWithOnePs5Payload(), loaderOk = true)
+        c.refresh()
+        val state = c.state.value
+        assertTrue(state is PayloadsState.Ready)
+        assertTrue((state as PayloadsState.Ready).items.any { it.name == "etahen.elf" })
+    }
+
+    @Test
+    fun cancellingAConfirmationSendsNothing() = runTest {
+        val t = transportWithOnePs5Payload()
+        val (c, loader) = coordinator(t, loaderOk = true)
+        c.refresh()
+        val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        c.askExecute(item)
+        assertTrue(c.pending.value is PendingAction.Execute)
+        c.cancel()
+        assertNull(c.pending.value)
+        assertTrue(loader.sends.isEmpty())
+        assertFalse(t.fetched.contains(item.path)) // the payload itself was never fetched
+    }
+
+    @Test
+    fun confirmingAnExecuteFetchesAndSendsOnce() = runTest {
+        val t = transportWithOnePs5Payload()
+        val (c, loader) = coordinator(t, loaderOk = true)
+        c.refresh()
+        val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        c.askExecute(item)
+        val outcome = c.confirm()
+        assertEquals(PayloadOutcome.Executed("etahen.elf"), outcome)
+        assertEquals(1, loader.sends.size)
+        assertNull(c.pending.value)
+        // A second confirm after the first consumed the action does nothing.
+        assertNull(c.confirm())
+        assertEquals(1, loader.sends.size)
+    }
+
+    @Test
+    fun aLoaderThatDoesNotAnswerReportsNotSupported() = runTest {
+        val t = transportWithOnePs5Payload()
+        val (c, _) = coordinator(t, loaderOk = false)
+        c.refresh()
+        val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        c.askExecute(item)
+        assertEquals(PayloadOutcome.ExecuteNotSupported("etahen.elf"), c.confirm())
+    }
+
+    @Test
+    fun confirmingBootThroughAMarkerChangesItAndRefreshesTheList() = runTest {
+        val t = transportWithOnePs5Payload()
+        val (c, _) = coordinator(t, loaderOk = true)
+        c.refresh()
+        val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        assertEquals(AutoStart.MARKER, item.bootMechanism)
+        c.askBoot(item, on = true)
+        assertEquals(PayloadOutcome.BootChanged("etahen.elf", true), c.confirm())
+        assertTrue(t.stored.containsKey("/data/etaHEN/payloads/etahen.elf.auto_start"))
+        // The list was re-read, so the item now shows as booting.
+        assertTrue((c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }.onBoot)
+    }
+
+    @Test
+    fun bootIsReportedNotSupportedForAFolderWithoutAMechanism() = runTest {
+        val t = transportWithOnePs5Payload()
+        val (c, _) = coordinator(t, loaderOk = true)
+        val noBoot = PayloadItem(
+            name = "x.elf", path = "/x.elf", folderId = "f", size = 1, version = "", description = "", source = "",
+            sendable = true, port = 9021, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+        )
+        c.askBoot(noBoot, on = true)
+        assertEquals(PayloadOutcome.BootNotSupported("x.elf"), c.confirm())
+    }
+}

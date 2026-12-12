@@ -13,7 +13,7 @@ class ChiakiSessionBackendTest {
         override fun onConnected() { log += "connected" }
         override fun onQuit(reason: QuitReason) { log += "quit $reason" }
         override fun onRumble(left: Int, right: Int) { log += "rumble $left $right" }
-        override fun onLoginPinRequested() { log += "pin" }
+        override fun onLoginPinRequested(incorrect: Boolean) { log += "pin $incorrect" }
         override fun onContentBlocked(blocked: Boolean) { log += "blocked $blocked" }
         override fun onDecoderFailed() { log += "decoder" }
     }
@@ -24,12 +24,13 @@ class ChiakiSessionBackendTest {
         dispatchNativeEvent(EVENT_CONNECTED, 0, 0, r)
         dispatchNativeEvent(EVENT_QUIT, 11, 0, r)
         dispatchNativeEvent(EVENT_RUMBLE, 255, 7, r)
-        dispatchNativeEvent(EVENT_LOGIN_PIN, 0, 0, r)
+        dispatchNativeEvent(EVENT_LOGIN_PIN, 0, 0, r) // pin_incorrect == 0: first request
+        dispatchNativeEvent(EVENT_LOGIN_PIN, 1, 0, r) // pin_incorrect != 0: a passcode was rejected
         dispatchNativeEvent(EVENT_CANT_DISPLAY, 1, 0, r)
         dispatchNativeEvent(EVENT_DECODER_FAILED, 0, 0, r)
         dispatchNativeEvent(42, 0, 0, r) // unknown: ignored
         assertEquals(
-            listOf("connected", "quit StreamConnectionRemoteDisconnected", "rumble 255 7", "pin", "blocked true", "decoder"),
+            listOf("connected", "quit StreamConnectionRemoteDisconnected", "rumble 255 7", "pin false", "pin true", "blocked true", "decoder"),
             r.log,
         )
     }

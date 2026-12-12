@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.charset.StandardCharsets
+
+/** One entry a listing returned. [name] is a single path segment; [path] is the absolute path on the console. */
+data class FtpEntry(
+    val name: String,
+    val path: String,
+    val size: Long = 0,
+    val isDirectory: Boolean = false,
+    val isSymlink: Boolean = false,
+)
+
+/** The server refused, or the transfer failed. [final] means asking again will not change the answer (no such file, access denied). */
+class FtpException(message: String, val final: Boolean = false) : IOException(message)
+
+/** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
+interface PayloadTransport {
+    /** Lists [dir]; entries whose name is unsafe (see [PayloadPaths.safeName]) or that are symlinks are dropped. */
+    fun list(dir: String): List<FtpEntry>
+
+    /** Reads the whole small file at [path] into memory, failing if it is larger than [maxBytes]. */
+    fun fetch(path: String, maxBytes: Int): ByteArray
+
+    /** Writes a small file at [path] (boot markers, autoload.txt). */
+    fun store(path: String, bytes: ByteArray)
+
+    fun delete(path: String)
+}
+
+/**
+ * A small FTP client for the HEN servers (GoldHEN 2121, etaHEN on the PS5): anonymous login, passive mode, and only
+ * LIST/MLSD, SIZE, RETR and STOR/DELE of small files, inside the fixed payload folders. A subset ported from
+ * OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes
+ * its own control connection: HEN servers dislike parallel connections, and the menu never needs two at once.
+ */
+class FtpClient(private val config: Config) : PayloadTransport {
+    data class Config(
+        val host: String,
+        val port: Int = 2121,
+        val user: String = "anonymous",
+        val password: String = "anonymous@orbislinktv",
+        val connectTimeoutMs: Int = 10_000,
+        val readTimeoutMs: Int = 15_000,
+    )
+
+    override fun list(dir: String): List<FtpEntry> = session { s ->
+        val base = PayloadPaths.normalize(dir)
+        val machine = s.featureMlsd()
+        val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base")
+        val entries = if (machine) parseMachineListing(raw, base) else parseListing(raw, base)
+        // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
+        entries.filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+    }
+
+    override fun fetch(path: String, maxBytes: Int): ByteArray = session { s ->
+        s.size(path)?.let { if (it > maxBytes) throw FtpException("file too large: $it bytes", final = true) }
+        val bytes = s.retr(path, maxBytes)
+        bytes
+    }
+
+    override fun store(path: String, bytes: ByteArray) = session { s -> s.stor(path, bytes) }
+
+    override fun delete(path: String) = session<Unit> { s -> s.command("DELE $path", expect = 250) }
+
+    private fun <T> session(block: (Session) -> T): T {
+        val control = Socket()
+        try {
+            control.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
+            control.soTimeout = config.readTimeoutMs
+            val s = Session(control, config)
+            s.login()
+            return block(s)
+        } catch (e: FtpException) {
+            throw e
+        } catch (e: IOException) {
+            // A console or folder that does not answer (refused, timed out, reset): a failure the menu can report,
+            // not a thrown exception the caller must know the socket layer for. Not final: trying again may work.
+            throw FtpException(e.message ?: e.javaClass.simpleName, final = false)
+        } finally {
+            runCatching { control.close() }
+        }
+    }
+
+    /** One logged-in control connection. Each data transfer opens its own PASV socket. */
+    private class Session(private val control: Socket, private val config: Config) {
+        private val reader = BufferedReader(InputStreamReader(control.getInputStream(), StandardCharsets.UTF_8))
+        private val writer = control.getOutputStream()
+        private var mlsd: Boolean? = null
+
+        init {
+            readReply() // the 220 greeting
+        }
+
+        fun login() {
+            command("USER ${config.user}", expect = null) // 331 (need password) or 230 (no password needed)
+            command("PASS ${config.password}", expect = null)
+            command("TYPE I", expect = 200)
+        }
+
+        fun featureMlsd(): Boolean {
+            mlsd?.let { return it }
+            val reply = runCatching { command("FEAT", expect = null) }.getOrNull() ?: ""
+            // The HEN servers that have it name MLSD in the FEAT list; most only have LIST.
+            return (reply.lineSequence().any { it.trim().equals("MLSD", ignoreCase = true) }).also { mlsd = it }
+        }
+
+        fun size(path: String): Long? {
+            val reply = runCatching { command("SIZE $path", expect = 213) }.getOrNull() ?: return null
+            return reply.substringAfterLast(' ').trim().toLongOrNull()
+        }
+
+        /** Runs a data command whose data connection carries text (LIST/MLSD), returning what the server sent. */
+        fun transferIn(dataCommand: String): String {
+            val data = openPassive()
+            try {
+                command(dataCommand, expect = 150) // 150/125: about to open the data connection
+                return data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
+            } finally {
+                runCatching { data.close() }
+                readReply() // the 226 that follows the data connection closing
+            }
+        }
+
+        fun retr(path: String, maxBytes: Int): ByteArray {
+            val data = openPassive()
+            try {
+                command("RETR $path", expect = 150)
+                val input = data.getInputStream()
+                val out = ByteArray(maxBytes)
+                var total = 0
+                while (total < maxBytes) {
+                    val n = input.read(out, total, maxBytes - total)
+                    if (n < 0) break
+                    total += n
+                }
+                if (total >= maxBytes && input.read() >= 0) throw FtpException("file too large (over $maxBytes bytes)", final = true)
+                return out.copyOf(total)
+            } finally {
+                runCatching { data.close() }
+                readReply()
+            }
+        }
+
+        fun stor(path: String, bytes: ByteArray) {
+            val data = openPassive()
+            try {
+                command("STOR $path", expect = 150)
+                data.getOutputStream().write(bytes)
+                data.getOutputStream().flush()
+            } finally {
+                runCatching { data.close() }
+                readReply()
+            }
+        }
+
+        private fun openPassive(): Socket {
+            val reply = command("PASV", expect = 227)
+            val nums = PASV.find(reply)?.groupValues ?: throw FtpException("the console did not open a data connection")
+            val host = "${nums[1]}.${nums[2]}.${nums[3]}.${nums[4]}"
+            val port = (nums[5].toInt() shl 8) or nums[6].toInt()
+            val data = Socket()
+            data.connect(InetSocketAddress(host, port), config.connectTimeoutMs)
+            data.soTimeout = config.readTimeoutMs
+            return data
+        }
+
+        /** Sends a command and reads its reply. When [expect] is set, a different code throws (final for 4xx/5xx). */
+        fun command(line: String, expect: Int?): String {
+            writer.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8))
+            writer.flush()
+            val reply = readReply()
+            if (expect != null) {
+                val code = reply.take(3).toIntOrNull()
+                if (code != expect) throw FtpException("server said: ${reply.trim()}", final = code != null && code >= 400)
+            }
+            return reply
+        }
+
+        /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"). */
+        private fun readReply(): String {
+            val first = reader.readLine() ?: throw FtpException("the console closed the connection")
+            if (first.length >= 4 && first[3] == '-') {
+                val code = first.take(3)
+                val sb = StringBuilder(first).append('\n')
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    sb.append(line).append('\n')
+                    if (line.length >= 4 && line.startsWith(code) && line[3] == ' ') break
+                }
+                return sb.toString()
+            }
+            return first
+        }
+    }
+
+    companion object {
+        private val PASV = Regex("""\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)""")
+
+        /** Lenient parser of a Unix/MS-DOS LIST reply; ported from OrbisLink's `FtpClient::parseListing`. */
+        fun parseListing(listing: String, baseDir: String): List<FtpEntry> {
+            val base = PayloadPaths.normalize(baseDir)
+            val entries = mutableListOf<FtpEntry>()
+            for (rawLine in listing.split('\n')) {
+                val line = rawLine.removeSuffix("\r")
+                if (line.isBlank()) continue
+                val e = parseUnixLine(line) ?: parseDosLine(line) ?: FtpEntry(name = line.trim(), path = "")
+                if (e.name.isEmpty() || e.name == "." || e.name == "..") continue
+                entries.add(e.copy(path = PayloadPaths.normalize("$base/${e.name}")))
+            }
+            return sortEntries(entries)
+        }
+
+        /** Parser of an MLSD reply ("type=dir;size=0;modify=…; name"); ported from `FtpClient::parseMachineListing`. */
+        fun parseMachineListing(listing: String, baseDir: String): List<FtpEntry> {
+            val base = PayloadPaths.normalize(baseDir)
+            val entries = mutableListOf<FtpEntry>()
+            for (rawLine in listing.split('\n')) {
+                val line = rawLine.removeSuffix("\r")
+                val space = line.indexOf(' ')
+                if (space <= 0 || space + 1 >= line.length) continue
+                val name = line.substring(space + 1)
+                if (name == "." || name == "..") continue
+                var type = ""
+                var typed = false
+                var size = 0L
+                for (fact in line.substring(0, space).split(';')) {
+                    val eq = fact.indexOf('='); if (eq == -1) continue
+                    val key = fact.substring(0, eq).lowercase()
+                    val value = fact.substring(eq + 1)
+                    when (key) {
+                        "type" -> { type = value.lowercase(); typed = true }
+                        "size", "sizd" -> size = value.toLongOrNull() ?: 0
+                    }
+                }
+                if (!typed || type == "cdir" || type == "pdir") continue
+                val isDir = type == "dir"
+                entries.add(
+                    FtpEntry(
+                        name = name,
+                        path = PayloadPaths.normalize("$base/$name"),
+                        size = if (isDir) 0 else size,
+                        isDirectory = isDir,
+                        isSymlink = type.contains("slink") || type.contains("symlink"),
+                    ),
+                )
+            }
+            return sortEntries(entries)
+        }
+
+        // Field order of a Unix LIST: drwxr-xr-x  2 user group  4096 Jan 01 00:00 name with spaces
+        private fun parseUnixLine(line: String): FtpEntry? {
+            if (line.length < 10) return null
+            val first = line[0]
+            if (first !in "d-lbcps") return null
+            val fields = line.trimStart().split(Regex("\\s+"), limit = 9)
+            if (fields.size < 9) return null
+            var name = fields[8].trim()
+            if (name.isEmpty()) return null
+            val symlink = first == 'l'
+            if (symlink) {
+                val arrow = name.indexOf(" -> ")
+                if (arrow != -1) name = name.substring(0, arrow)
+            }
+            return FtpEntry(name = name, path = "", size = fields[4].toLongOrNull() ?: 0, isDirectory = first == 'd', isSymlink = symlink)
+        }
+
+        // MS-DOS format, in case some server uses it: 01-01-70  00:00AM       <DIR>          name
+        private fun parseDosLine(line: String): FtpEntry? {
+            val fields = line.trim().split(Regex("\\s+"), limit = 4)
+            if (fields.size < 4) return null
+            val date = fields[0]
+            if (date.length < 6 || !date.contains('-')) return null
+            val name = fields[3].trim()
+            if (name.isEmpty()) return null
+            return if (fields[2] == "<DIR>") FtpEntry(name = name, path = "", isDirectory = true)
+            else fields[2].toLongOrNull()?.let { FtpEntry(name = name, path = "", size = it) }
+        }
+
+        private fun sortEntries(entries: List<FtpEntry>): List<FtpEntry> =
+            entries.sortedWith(compareByDescending<FtpEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
+    }
+}

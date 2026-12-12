@@ -71,6 +71,10 @@ private class FakeSession(val events: SessionEvents) : BackendSession {
 
     override fun gotoBed() = true.also { gotoBedCalls++ }
 
+    override fun storedPasscode(): CharArray? = null
+
+    override fun submitLoginPin(pin: CharArray, remember: Boolean) = Unit
+
     override fun close() {
         closed = true
     }
