@@ -39,7 +39,8 @@ class AndroidUpdates(context: Context) : Updates {
     private val app = context.applicationContext
     override val enabled = BuildConfig.UPDATER_ENABLED
     private val updater = Updater(
-        BuildConfig.UPDATER_REPOSITORY, enabled, AndroidApkInspector(app), File(app.cacheDir, "updates"), Downloader(),
+        BuildConfig.UPDATER_REPOSITORY, enabled, BuildConfig.RELEASE_CERT_SHA256.split(',').filter { it.isNotEmpty() }.toSet(),
+        AndroidApkInspector(app), File(app.cacheDir, "updates"), Downloader(),
     )
     private val installer = ApkInstaller(app)
     override val installState = InstallResultReceiver.events

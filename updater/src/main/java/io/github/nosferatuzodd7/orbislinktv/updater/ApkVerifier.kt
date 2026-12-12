@@ -30,8 +30,9 @@ object ApkVerifier {
 
     /**
      * ADR-0003 §3. Accepts only when the hash exists and matches (manifest and `.sha256` agree), every size agrees, the
-     * package and the signing certificate set are the installed app's, and the version code is the offered one and
-     * above the installed one. Returns null when accepted, otherwise the first reason found.
+     * package and the signing certificate set are the installed app's and the repository's release certificates
+     * ([releaseCertSha256], from .github/release-cert-sha256.txt), and the version code is the offered one and above
+     * the installed one. Returns null when accepted, otherwise the first reason found.
      */
     fun verify(
         offer: UpdateOffer,
@@ -41,6 +42,7 @@ object ApkVerifier {
         downloadedSize: Long,
         apk: ApkFacts?,
         installed: ApkFacts,
+        releaseCertSha256: Set<String>,
     ): UpdateException? {
         fun no(failure: Failure, detail: String) = UpdateException(failure, detail)
 
@@ -60,9 +62,9 @@ object ApkVerifier {
         if (apk.packageName != installed.packageName || manifest.packageName != installed.packageName)
             return no(Failure.PACKAGE_MISMATCH, "${apk.packageName} is not ${installed.packageName}")
 
-        if (installed.signingCertSha256.isEmpty() || apk.signingCertSha256 != installed.signingCertSha256 ||
-            manifest.signingCertSha256 != installed.signingCertSha256
-        ) return no(Failure.CERTIFICATE_MISMATCH, "signed by another key")
+        if (releaseCertSha256.isEmpty() || installed.signingCertSha256 != releaseCertSha256 ||
+            apk.signingCertSha256 != releaseCertSha256 || manifest.signingCertSha256 != releaseCertSha256
+        ) return no(Failure.CERTIFICATE_MISMATCH, "not signed with the release key")
 
         if (apk.versionCode != manifest.versionCode) return no(Failure.VERSION_MISMATCH, "APK is ${apk.versionCode}, manifest ${manifest.versionCode}")
         if (apk.versionCode <= installed.versionCode) return no(Failure.NOT_NEWER, "${apk.versionCode} ≤ ${installed.versionCode}")

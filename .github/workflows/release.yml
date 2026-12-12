@@ -180,8 +180,12 @@ jobs:
       # A draft until every file is up: the app never sees a release with a file missing. An existing tag is never replaced.
       - name: Publish the release
         run: |
+          notes="Signed with the release key; the .sha256 file next to the APK is its SHA-256."
           prerelease=""
-          case "$TAG" in *-dev.*) prerelease="--prerelease" ;; esac
+          case "$TAG" in *-dev.*)
+            prerelease="--prerelease"
+            notes="**Versão de teste, não validada em hardware.** Test build, not validated on hardware. $notes" ;;
+          esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $prerelease \
-            --title "OrbisLink TV ${TAG#v}" --generate-notes dist/*
+            --title "OrbisLink TV ${TAG#v}" --notes "$notes" --generate-notes dist/*
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

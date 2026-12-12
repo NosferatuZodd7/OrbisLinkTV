@@ -39,7 +39,7 @@ class UpdaterTest {
     )
 
     private fun updater(web: FakeWeb, enabled: Boolean = true) =
-        Updater(repo, enabled, inspector, tmp.root.resolve("updates"), web.downloader)
+        Updater(repo, enabled, setOf(CERT), inspector, tmp.root.resolve("updates"), web.downloader)
 
     @Test
     fun offersDownloadsAndVerifies() {

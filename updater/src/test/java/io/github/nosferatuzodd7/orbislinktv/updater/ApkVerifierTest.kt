@@ -26,7 +26,8 @@ class ApkVerifierTest {
         size: Long = bytes.size.toLong(),
         apk: ApkFacts? = this.apk,
         installed: ApkFacts = this.installed,
-    ) = ApkVerifier.verify(offer, manifest, sha256File, downloaded, size, apk, installed)?.failure
+        release: Set<String> = setOf(CERT),
+    ) = ApkVerifier.verify(offer, manifest, sha256File, downloaded, size, apk, installed, release)?.failure
 
     @Test
     fun acceptsOnlyWhenEverythingAgrees() {
@@ -52,6 +53,11 @@ class ApkVerifierTest {
         assertEquals(Failure.CERTIFICATE_MISMATCH, verify(manifest = manifest.copy(signingCertSha256 = setOf(OTHER_CERT))))
         // An installed app whose certificates Android did not give: nothing is trusted.
         assertEquals(Failure.CERTIFICATE_MISMATCH, verify(installed = installed.copy(signingCertSha256 = emptySet()), apk = apk.copy(signingCertSha256 = emptySet()), manifest = manifest))
+        // Everything agrees with the installed app, but that is not the repository's release key (a test build).
+        val other = setOf(OTHER_CERT)
+        assertEquals(Failure.CERTIFICATE_MISMATCH, verify(installed = installed.copy(signingCertSha256 = other),
+            apk = apk.copy(signingCertSha256 = other), manifest = manifest.copy(signingCertSha256 = other)))
+        assertEquals(Failure.CERTIFICATE_MISMATCH, verify(release = emptySet()))
         assertEquals(Failure.VERSION_MISMATCH, verify(apk = apk.copy(versionCode = code + 1)))
         assertEquals(Failure.NOT_NEWER, verify(installed = installed.copy(versionCode = code)))
     }

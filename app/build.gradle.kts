@@ -39,6 +39,13 @@ val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE")
 // A tagged build is a release: it is signed with the release key or not built at all.
 check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
+// The release certificate the updater accepts (ADR-0003 §3): the file the Release workflow checks against.
+val releaseCertSha256 = rootProject.file(".github/release-cert-sha256.txt").readLines()
+    .map { it.substringBefore('#').trim().replace(":", "").lowercase() }.filter { it.isNotEmpty() }
+check(releaseCertSha256.isNotEmpty() && releaseCertSha256.all { Regex("[0-9a-f]{64}").matches(it) }) { "bad .github/release-cert-sha256.txt" }
+// CI test builds: signed with a key made for that one run and deleted with it, never the debug key (docs/testing.md).
+val testKeystore = providers.environmentVariable("ORBISLINKTV_TEST_KEYSTORE_FILE").orNull
+
 android {
     namespace = "io.github.nosferatuzodd7.orbislinktv"
     compileSdk {
@@ -58,6 +65,7 @@ android {
         // release tag (its versionCode) and the release key (the certificate the next release is checked against).
         buildConfigField("String", "UPDATER_REPOSITORY", "\"NosferatuZodd7/OrbisLinkTV\"")
         buildConfigField("boolean", "UPDATER_ENABLED", "false")
+        buildConfigField("String", "RELEASE_CERT_SHA256", "\"${releaseCertSha256.joinToString(",")}\"")
         ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
@@ -68,9 +76,21 @@ android {
             keyAlias = "orbislinktv"
             keyPassword = storePassword // PKCS12: one password
         }
+        if (testKeystore != null) create("ciTest") {
+            storeFile = file(testKeystore)
+            storePassword = providers.environmentVariable("ORBISLINKTV_TEST_KEYSTORE_PASSWORD").get()
+            keyAlias = "test"
+            keyPassword = storePassword
+        }
     }
 
     buildTypes {
+        // A test build is its own app ("OrbisLink TV (teste)"): it installs beside a release and never replaces one.
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            signingConfigs.findByName("ciTest")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -139,7 +139,7 @@
     <string name="update_failure_manifest_mismatch">O APK transferido não corresponde à descrição da atualização.</string>
     <string name="update_failure_unreadable_apk">O Android não conseguiu ler o APK transferido.</string>
     <string name="update_failure_package">O APK transferido é de outra aplicação.</string>
-    <string name="update_failure_certificate">O APK transferido não está assinado com a chave desta aplicação.</string>
+    <string name="update_failure_certificate">O APK transferido não está assinado com a chave de release do OrbisLink TV. Não foi instalado.</string>
     <string name="update_failure_version">A versão do APK transferido não corresponde à da versão publicada.</string>
     <string name="update_failure_not_newer">O APK transferido não é mais recente do que a aplicação instalada.</string>
     <string name="controllers_title">Comandos</string>

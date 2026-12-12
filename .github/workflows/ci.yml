@@ -53,8 +53,35 @@ jobs:
           sudo apt-get install -y protobuf-compiler python3-protobuf
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
 
+      # The test APK is signed with a key made for this run and deleted with it: never the debug key, whose password is
+      # public, so nobody can sign an APK that passes for this one (docs/testing.md, "Test APK from CI").
+      - name: Make this run's test key
+        run: |
+          pw=$(openssl rand -hex 24)
+          echo "::add-mask::$pw"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 -storepass "$pw" -alias test \
+            -keyalg RSA -keysize 3072 -validity 30 -dname "CN=OrbisLink TV CI test build" 2>/dev/null
+          echo "ORBISLINKTV_TEST_KEYSTORE_FILE=$RUNNER_TEMP/test.p12" >> "$GITHUB_ENV"
+          echo "ORBISLINKTV_TEST_KEYSTORE_PASSWORD=$pw" >> "$GITHUB_ENV"
+
       - name: Build, test, lint
         run: ./gradlew --console=plain assembleDebug testDebugUnitTest lintDebug
+
+      - name: Check the test APK's signer
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          apksigner=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)/apksigner
+          want=$(keytool -J-Duser.language=en -list -v -keystore "$ORBISLINKTV_TEST_KEYSTORE_FILE" \
+            -storepass:env ORBISLINKTV_TEST_KEYSTORE_PASSWORD -alias test | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+          got=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          rm -f "$ORBISLINKTV_TEST_KEYSTORE_FILE"
+          if [ -z "$want" ] || [ "$got" != "$want" ]; then
+            echo "::error::The test APK is not signed with this run's test key. Nothing is uploaded."
+            exit 1
+          fi
+          mkdir -p test-apk
+          cp "$apk" test-apk/OrbisLinkTV-test.apk
+          (cd test-apk && sha256sum OrbisLinkTV-test.apk > OrbisLinkTV-test.apk.sha256)
 
       - name: Upload reports
         if: always()
@@ -66,11 +93,12 @@ jobs:
             */build/test-results/
           if-no-files-found: ignore
 
-      - name: Upload debug APK
+      - name: Upload the test APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: orbislinktv-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: orbislinktv-test-apk
+          path: test-apk/
+          retention-days: 7
 
   # chiaki-ng's own unit tests (munit: crypto, takion, FEC, bitstream) run nowhere upstream;
   # here they guard the exact core commit the app ships (docs/testing.md §1).
