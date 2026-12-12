@@ -96,6 +96,9 @@ class ConsolesScreenTest {
         rule.onNode(isFocused()).assert(hasText(Ps4.name))
         press(Key.DirectionUp)
         press(Key.DirectionUp)
+        // The actions row now holds a third button; Up from the list lands on the rightmost, "Receber registo do PC".
+        assertFocused(R.string.receive_from_pc)
+        press(Key.DirectionLeft)
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionLeft)
         assertFocused(R.string.consoles_search_again)
@@ -191,6 +194,8 @@ class ConsolesScreenTest {
         press(Key.DirectionDown)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
         press(Key.DirectionUp)
+        assertFocused(R.string.receive_from_pc) // Up lands on the rightmost action
+        press(Key.DirectionLeft)
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionCenter)
         rule.onNode(isFocused()).assert(hasSetTextAction())

@@ -65,6 +65,15 @@ class AccountIdTest {
     }
 
     @Test
+    fun `a 32 hex digit OpenPSID is refused as not an account id`() {
+        for (text in listOf("0123456789ABCDEF0123456789ABCDEF", "0x0123456789abcdef0123456789abcdef")) {
+            val e = AccountId.parse(text).exceptionOrNull()
+            assertTrue(text, e is RegistrationException.InvalidAccountId)
+            assertTrue(text, e!!.message!!.contains("OpenPSID"))
+        }
+    }
+
+    @Test
     fun `toString does not show the ID`() {
         assertTrue("1234567890123456789" !in parse("1234567890123456789").toString())
     }

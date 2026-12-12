@@ -43,10 +43,19 @@ import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.PreSessionRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.psnAccountStore
+import io.github.nosferatuzodd7.orbislinktv.credentialStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.transfer.RegistrationReceiver
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferRoute
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferViewModel
+import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameScreen
+import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameStore
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
@@ -68,15 +77,19 @@ private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
 private const val UPDATES_ROUTE = "settings/updates"
+private const val ACCOUNTS_ROUTE = "settings/accounts"
+private const val TV_NAME_ROUTE = "settings/tv-name"
+private const val RECEIVE_ROUTE = "consoles/receive"
 
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE -> TopLevel.About
-    CONTROLLERS_ROUTE, UPDATES_ROUTE -> TopLevel.Settings
+    CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
-private val subRoutes = setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE)
+private val subRoutes =
+    setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE)
 
 /**
  * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
@@ -143,10 +156,26 @@ fun OrbisLinkTvApp() {
                 composable(TopLevel.Consoles.route) {
                     val context = LocalContext.current.applicationContext
                     // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                    ConsolesRoute(viewModel { ConsolesViewModel(remotePlayRepository(context)) }, onConnect = { console ->
-                        RemotePlaySession.target = console
-                        navController.navigate(SESSION_ROUTE)
-                    })
+                    ConsolesRoute(
+                        viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) },
+                        onConnect = { console ->
+                            RemotePlaySession.target = console
+                            navController.navigate(SESSION_ROUTE)
+                        },
+                        onReceiveFromPc = { navController.navigate(RECEIVE_ROUTE) },
+                    )
+                }
+                composable(RECEIVE_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    ReceiveTransferRoute(
+                        viewModel {
+                            ReceiveTransferViewModel(
+                                sessionFactory = { RegistrationReceiver.openWindow(TvNameStore.create(context).load()) },
+                                store = RegistrationReceiver.store(credentialStore(context)),
+                            )
+                        },
+                        onDone = { navController.popBackStack() },
+                    )
                 }
                 composable(SESSION_ROUTE) {
                     val context = LocalContext.current.applicationContext
@@ -188,6 +217,19 @@ fun OrbisLinkTvApp() {
                     SettingsScreen(
                         onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                         onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
+                        onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
+                        onOpenTvName = { navController.navigate(TV_NAME_ROUTE) },
+                    )
+                }
+                composable(TV_NAME_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    TvNameScreen(remember { TvNameStore.create(context) }, onDone = { navController.popBackStack() })
+                }
+                composable(ACCOUNTS_ROUTE) {
+                    val context = LocalContext.current.applicationContext
+                    PsnAccountsRoute(
+                        viewModel { PsnAccountsViewModel(psnAccountStore(context)) },
+                        onDone = { navController.popBackStack() },
                     )
                 }
                 composable(TopLevel.About.route) {

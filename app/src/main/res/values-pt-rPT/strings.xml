@@ -22,8 +22,49 @@
     <string name="console_registered">Registada</string>
     <string name="console_registered_info">Esta TV está registada nesta consola.</string>
     <string name="console_wake">Acordar</string>
-    <string name="console_forget">Esquecer</string>
+    <string name="console_forget">Esquecer nesta TV</string>
+    <string name="console_forget_explain">Esquecer só remove a cópia guardada nesta TV. Para revogar o acesso, remova o dispositivo da lista de dispositivos de Reprodução Remota da consola. Se este registo também veio do PC, revogá-lo na consola corta tanto o PC como a TV.</string>
     <string name="console_wake_sent">Pedido para acordar enviado. A consola pode demorar alguns segundos a arrancar.</string>
+
+    <!-- Receber um registo do PC (orbislink-transfer/1) -->
+    <string name="receive_from_pc">Receber registo do PC</string>
+    <string name="receive_recommended">Receber do PC (recomendado)</string>
+    <string name="receive_opening">A abrir…</string>
+    <string name="receive_waiting_title">À espera do PC</string>
+    <string name="receive_waiting_body">No PC, abra o OrbisLink e envie o registo para esta TV. Se a TV não aparecer, escreva o endereço dela:</string>
+    <string name="receive_waiting_tv_name">Este televisor: %1$s</string>
+    <string name="receive_waiting_countdown">Tempo restante: %1$d s</string>
+    <string name="receive_address">%1$s:%2$d</string>
+    <string name="receive_sas_title">escreva este código no PC</string>
+    <string name="receive_sas_from">De %1$s</string>
+    <string name="receive_code_title">%1$s quer enviar um registo. Escreva o código de confirmação que o PC mostra.</string>
+    <string name="receive_code_warning">Confirme só se acabou de escrever este código no PC e o PC está à espera.</string>
+    <string name="receive_code_hint">o PC mostra-o depois de \"Confirme em\"</string>
+    <string name="receive_code_wrong">Código errado. Restam %1$d tentativas.</string>
+    <string name="receive_continue">Continuar</string>
+    <string name="receive_cancel">Cancelar</string>
+    <string name="receive_save_question">Guardar o registo de %1$s (%2$s) enviado por %3$s?</string>
+    <string name="receive_replaces">Substitui o registo existente de %1$s (%2$s)</string>
+    <string name="receive_save">Guardar</string>
+    <string name="receive_done_saved">Registo guardado na TV.</string>
+    <string name="receive_done_declined">O registo não foi guardado.</string>
+    <string name="receive_done_timed_out">O tempo esgotou-se: nenhum PC se ligou.</string>
+    <string name="receive_done_failed">Não foi possível concluir a transferência. Abra de novo a janela na TV e volte a enviar do PC.</string>
+    <string name="receive_done">Concluir</string>
+
+    <!-- Nome da TV para a transferência do PC -->
+    <string name="settings_tv_name">Nome da TV para transferência do PC</string>
+    <string name="tv_name_title">Nome da TV</string>
+    <string name="tv_name_help">O PC mostra este nome quando envia um registo. Circula sem cifra na rede, por isso mantenha-o neutro. Não pode conter algarismos.</string>
+    <string name="tv_name_label">Nome da TV (sem algarismos)</string>
+    <string name="tv_name_invalid">O nome não pode conter algarismos e tem de ter pelo menos um carácter visível.</string>
+    <string name="tv_name_save">Guardar</string>
+    <string name="register_account_new">Nova conta</string>
+    <string name="register_account_other">Outro formato</string>
+    <string name="register_account_decimal_hint">Introduza o ID da conta como número decimal.</string>
+    <string name="register_account_other_hint">Introduza o ID da conta em hexadecimal (0x…) ou base64.</string>
+    <string name="keypad_ok">OK</string>
+    <string name="keypad_backspace">Apagar</string>
     <string name="register_pin_steps_ps5">Para registar esta TV, abra Definições → Sistema → Reprodução Remota → Associar dispositivo na consola e introduza o PIN de 8 dígitos que aparece. O PIN é válido durante alguns minutos.</string>
     <string name="register_pin_steps_ps4">Para registar esta TV, abra Definições → Definições de ligação da Reprodução Remota → Adicionar dispositivo na consola e introduza o PIN de 8 dígitos que aparece. O PIN é válido durante alguns minutos.</string>
     <string name="register_account_help">O ID da conta PSN é um número, não o nome de utilizador: introduza-o em decimal. Tem de pertencer à conta com sessão iniciada na consola.</string>
@@ -33,6 +74,7 @@
     <string name="register_in_progress">A registar…</string>
     <string name="error_invalid_pin">O PIN são os 8 dígitos que a consola mostra.</string>
     <string name="error_invalid_account_id">Isto não é um ID de conta PSN. Introduza o número decimal.</string>
+    <string name="error_account_id_openpsid">Isto parece um OpenPSID (o identificador da própria consola, 32 dígitos hexadecimais), não um ID de conta. O ID de conta tem 16 dígitos hexadecimais — o OrbisLink no PC chama-lhe PSID.</string>
     <string name="error_wrong_pin">A consola rejeitou o PIN. Peça um novo na consola (só é válido durante alguns minutos) e introduza-o novamente.</string>
     <string name="error_account_not_recognised">A consola não reconheceu o ID da conta. Tem de pertencer à conta PSN com sessão iniciada na consola quando o PIN foi pedido (cada utilizador tem o seu), não ao nome de utilizador.</string>
     <string name="error_console_in_use">A Reprodução Remota da consola está a ser usada por outro dispositivo. Feche essa sessão e tente novamente.</string>
@@ -104,6 +146,23 @@
     <string name="stat_packet_loss">Perda de pacotes: %1$s</string>
     <string name="stat_rtt">Tempo de ida e volta na ligação: %1$s</string>
     <string name="stat_latency_unavailable">A latência em tempo real não é medida pela biblioteca de Remote Play.</string>
+
+    <!-- Contas PSN -->
+    <string name="settings_accounts">Contas PSN</string>
+    <string name="accounts_title">Contas PSN (Account ID / PSID)</string>
+    <string name="accounts_help">O Account ID é o número de 64 bits da sua conta PSN. O OrbisLink no PC chama-lhe PSID quando o mostra em hexadecimal (16 dígitos); é o mesmo número. Não é o nome de utilizador nem o OpenPSID da consola (32 dígitos).</string>
+    <string name="accounts_add">Adicionar conta</string>
+    <string name="accounts_empty">Ainda não há contas guardadas.</string>
+    <string name="accounts_edit">Editar</string>
+    <string name="accounts_delete">Eliminar</string>
+    <string name="accounts_name_label">Nome (opcional)</string>
+    <string name="accounts_editing_id">ID da conta: %1$s</string>
+    <string name="accounts_save">Guardar</string>
+    <string name="accounts_delete_question">Eliminar esta conta guardada? Só a remove desta lista; não afeta nenhum registo.</string>
+    <string name="accounts_error_unreadable">Não é possível ler as contas guardadas, por exemplo depois de o armazenamento seguro ter sido reposto.</string>
+    <string name="accounts_error_unavailable">O armazenamento seguro não está disponível neste momento. Tente novamente.</string>
+    <string name="accounts_clear">Apagar contas guardadas</string>
+    <string name="accounts_clear_question">Apagar todas as contas guardadas? Limpa a lista nesta TV; não afeta nenhum registo.</string>
 
     <!-- Comandos -->
     <string name="settings_controllers">Comandos</string>

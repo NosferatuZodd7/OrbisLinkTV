@@ -4,6 +4,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -15,8 +17,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import javax.crypto.KeyGenerator
 
 private const val PIN = "1234 5678"
 private const val ACCOUNT = "1234567890123456789"
@@ -26,11 +31,18 @@ class RegistrationViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)))
 
+    @get:Rule val tmp = TemporaryFolder()
+
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ConsolesViewModel(repository, dispatcher)
+    private fun accountStore(): PsnAccountStore {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        return PsnAccountStore(tmp.root.resolve("accounts.bin")) { key }
+    }
+
+    private fun viewModel(accounts: PsnAccountStore? = null) = ConsolesViewModel(repository, dispatcher, accounts)
 
     private fun opened(consoleId: String = Ps5.id) = viewModel().apply { openConsole(consoleId) }
 
@@ -149,9 +161,55 @@ class RegistrationViewModelTest {
         assertEquals(listOf(Ps4.id), repository.wakeCalls)
         assertTrue(viewModel.state.value.selected!!.wakeSent)
 
+        // Forget asks first: a bare forget() does nothing until it is confirmed.
+        viewModel.forget()
+        assertTrue(Ps4.id in viewModel.state.value.registeredIds)
+        viewModel.askForget()
+        assertTrue(viewModel.state.value.selected!!.confirmingForget)
+        viewModel.cancelForget()
+        viewModel.forget()
+        assertTrue(Ps4.id in viewModel.state.value.registeredIds)
+
+        viewModel.askForget()
         viewModel.forget()
         assertFalse(Ps4.id in viewModel.state.value.registeredIds)
         assertFalse(Ps4.id in repository.registered)
+    }
+
+    @Test
+    fun registeredCheckAndForgetIgnoreHostIdCase() {
+        // Item 6: the store returns the host ID in upper case; discovery may give it in lower case.
+        repository.registered += Ps5.id.lowercase()
+        val viewModel = viewModel()
+        assertTrue(viewModel.state.value.isRegistered(Ps5.id))
+
+        viewModel.openConsole(Ps5.id) // discovery's id is upper-case (Ps5.id)
+        viewModel.askForget()
+        viewModel.forget()
+        assertFalse(viewModel.state.value.isRegistered(Ps5.id))
+        assertTrue(repository.registered.isEmpty())
+    }
+
+    @Test
+    fun savedAccountsAreOfferedAndASuccessfulRegistrationSavesTheAccount() {
+        val accounts = accountStore().apply { save(PsnAccount("FYHpffQQIhE=", "Sala")) }
+        val viewModel = ConsolesViewModel(repository, dispatcher, accounts).apply { openConsole(Ps5.id) }
+        assertEquals(listOf("FYHpffQQIhE="), viewModel.state.value.savedAccounts.map { it.accountId })
+
+        viewModel.register(PIN, ACCOUNT)
+        // The fake stores every registration under base64 "AQIDBAUGBwg=".
+        assertTrue("AQIDBAUGBwg=" in accounts.all().map { it.accountId })
+        assertTrue("AQIDBAUGBwg=" in viewModel.state.value.savedAccounts.map { it.accountId })
+        assertEquals("Sala", accounts.all().first { it.accountId == "FYHpffQQIhE=" }.displayName)
+    }
+
+    @Test
+    fun reRegisteringASavedNamedAccountKeepsItsName() {
+        // The fake stores every registration under base64 "AQIDBAUGBwg="; that account already has a name.
+        val accounts = accountStore().apply { save(PsnAccount("AQIDBAUGBwg=", "Quarto")) }
+        val viewModel = ConsolesViewModel(repository, dispatcher, accounts).apply { openConsole(Ps5.id) }
+        viewModel.register(PIN, ACCOUNT)
+        assertEquals("Quarto", accounts.all().single { it.accountId == "AQIDBAUGBwg=" }.displayName)
     }
 
     @Test

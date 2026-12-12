@@ -7,8 +7,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -54,7 +52,8 @@ class GamepadConsoleTest {
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
-        rule.onNode(isFocused()).assert(hasSetTextAction()).assert(hasContentDescription(string(R.string.register_pin_label)))
+        // On an unregistered console the recommended "receive from PC" button is the focused primary action.
+        rule.onNode(isFocused()).assert(hasText(string(R.string.receive_recommended)))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))

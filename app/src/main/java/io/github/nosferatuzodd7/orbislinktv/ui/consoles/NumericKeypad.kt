@@ -1,0 +1,134 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.consoles
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+
+/**
+ * On-screen numeric keypad for the remote: a D-pad grid of 0–9, backspace and OK, with the clear focus ring the
+ * tv-material [Button] draws. It is only buttons and text, so it never opens the system keyboard. A physical
+ * keyboard's digits and backspace work too; a gamepad's A/Center presses the focused key and its B/Back is left to
+ * the screen. A remote whose OK sends Enter presses the focused key as well: Enter on a digit or backspace key acts
+ * on that key, and only confirms when the focus is on OK (or off the grid). [firstKeyFocus] lands on "1" when the
+ * step opens; [mask] shows the value as dots, for a PIN.
+ */
+@Composable
+internal fun NumericKeypad(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    maxLength: Int,
+    firstKeyFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    mask: Boolean = false,
+) {
+    val append = { c: Char -> if (value.length < maxLength) onValueChange(value + c) }
+    val backspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) }
+    // What the focused key does, so a remote's OK (Enter) presses that key instead of always confirming.
+    var focusedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    Column(
+        modifier.onPreviewKeyEvent { event ->
+            if (!enabled) return@onPreviewKeyEvent false
+            // A remote's OK can arrive as Enter: act on the focused key, like Center does. Consume both the down
+            // and the up so the focused Button does not also fire its own Enter-click (which would act twice).
+            if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                if (event.type == KeyEventType.KeyDown) (focusedAction ?: onConfirm)()
+                return@onPreviewKeyEvent true
+            }
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val digit = digitOf(event)
+            when {
+                digit != null -> true.also { append(digit) }
+                event.key == Key.Backspace || event.key == Key.Delete -> true.also { backspace() }
+                else -> false // the D-pad keys must still move focus between the keys
+            }
+        },
+        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+    ) {
+        val shown = when {
+            value.isEmpty() -> "—"
+            mask -> "•".repeat(value.length)
+            else -> value
+        }
+        Text(shown, style = MaterialTheme.typography.headlineSmall)
+        val rows = listOf("123", "456", "789")
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                row.forEach { d ->
+                    val act = { append(d) }
+                    Key(d.toString(), enabled, onClick = act, onFocusGained = { focusedAction = act },
+                        modifier = if (r == 0 && d == '1') Modifier.focusRequester(firstKeyFocus) else Modifier)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            Key("⌫", enabled, onClick = backspace, onFocusGained = { focusedAction = backspace },
+                contentDescription = stringResource(R.string.keypad_backspace))
+            val zero = { append('0') }
+            Key("0", enabled, onClick = zero, onFocusGained = { focusedAction = zero })
+            Key(stringResource(R.string.keypad_ok), enabled, onClick = onConfirm, onFocusGained = { focusedAction = onConfirm })
+        }
+    }
+}
+
+@Composable
+private fun Key(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onFocusGained: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .width(KeyWidth)
+            .onFocusChanged { if (it.isFocused) onFocusGained() }
+            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
+    ) {
+        Box(Modifier.width(KeyWidth), contentAlignment = Alignment.Center) { Text(label) }
+    }
+}
+
+private val KeyWidth = 72.dp
+
+private val DigitKeys = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
+private val NumPadKeys =
+    listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8, Key.NumPad9)
+
+/** A digit from a physical keyboard: by number-row or keypad key code, or by the typed character for other layouts. */
+private fun digitOf(event: androidx.compose.ui.input.key.KeyEvent): Char? {
+    DigitKeys.indexOf(event.key).let { if (it >= 0) return '0' + it }
+    NumPadKeys.indexOf(event.key).let { if (it >= 0) return '0' + it }
+    return event.utf16CodePoint.takeIf { it in '0'.code..'9'.code }?.toChar()
+}

@@ -15,6 +15,7 @@ enum { ERROR = 1 << 0, WARNING = 1 << 1, INFO = 1 << 2, VERBOSE = 1 << 3, DEBUG 
 #define RELEASE (INFO | WARNING | ERROR)
 
 static const char hex_char[] = "0123456789abcdef";
+static const char mask_text[] = "[REDACTED]";
 
 // Same format as chiaki_log_hexdump (lib/src/log.c): every row it would log.
 static int dump_rows(const unsigned char *buf, size_t size, char rows[][128])
@@ -104,6 +105,53 @@ static void masks_secrets_in_key_value_form(void)
 	free(http);
 }
 
+// Addresses and host IDs are masked wherever they appear (made-up values; IPs from 192.0.2.0/24 and 2001:db8::/32).
+static void masks_addresses_and_host_ids(void)
+{
+	const struct { const char *in; const char *gone; } cases[] = {
+		{ "Discovery sending probe to 192.0.2.20:9295", "192.0.2.20" },
+		{ "Registered console at host a1:b2:c3:d4:e5:f6", "a1:b2:c3:d4:e5:f6" },
+		{ "Registered console at host A1-B2-C3-D4-E5-F6", "A1-B2-C3-D4-E5-F6" },
+		{ "Bound socket to fe80:0000:0000:0000:0204:61ff:fe9d:f156", "fe9d:f156" },
+		{ "Peer 2001:db8::2:1 answered the probe", "2001:db8::2:1" },
+		{ "Listening on ::1 for replies", "::1" },
+		{ "Console A1B2C3D4E5F6 is ready", "A1B2C3D4E5F6" },
+		{ "host=A1B2C3D4E5F6;port=9295", "A1B2C3D4E5F6" }, // non-hex context on both sides
+		{ "A1B2C3D4E5F6 answered", "A1B2C3D4E5F6" }, // at the start of the line
+	};
+	for(size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		char *out = filtered(cases[i].in);
+		CHECK(strstr(out, cases[i].gone) == NULL);
+		CHECK(strstr(out, mask_text) != NULL);
+		free(out);
+	}
+}
+
+// The patterns must use only POSIX ERE. glibc accepts \b, \w, \s, \d, \<, \> as GNU
+// extensions, but Android's bionic regex (BSD-derived) treats them as literals, so a
+// pattern using them would silently stop matching on a device. Reject them in the source:
+// a regex escape in a C string literal is two backslashes then the letter.
+static void patterns_avoid_glibc_only_regex_syntax(void)
+{
+	FILE *f = fopen(LOG_FILTER_SRC, "rb");
+	CHECK(f != NULL);
+	if(!f)
+		return;
+	int prev2 = 0, prev1 = 0, c;
+	while((c = fgetc(f)) != EOF)
+	{
+		if(prev2 == '\\' && prev1 == '\\' && strchr("bBwWsSdD<>", c))
+		{
+			fprintf(stderr, "glibc-only regex escape \\%c in %s\n", (char)c, LOG_FILTER_SRC);
+			CHECK(false);
+		}
+		prev2 = prev1;
+		prev1 = c;
+	}
+	fclose(f);
+}
+
 static void ordinary_lines_pass_unchanged(void)
 {
 	const char *lines[] = {
@@ -112,6 +160,8 @@ static void ordinary_lines_pass_unchanged(void)
 		"Session has quit",
 		"offset is fine", // starts like the header, is not it
 		"Takion Send Buffer overflow 12 0x1f",
+		"Session started at 12:34:56", // a time, not a host ID
+		"Key fingerprint 0123456789abcdef", // 16 hex: an account-ID hex form, not a 12-hex host ID
 		"",
 	};
 	for(size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++)
@@ -139,6 +189,8 @@ int main(void)
 	drops_a_short_last_row();
 	drops_a_raw_hex_dump();
 	masks_secrets_in_key_value_form();
+	masks_addresses_and_host_ids();
+	patterns_avoid_glibc_only_regex_syntax();
 	ordinary_lines_pass_unchanged();
 	release_levels_drop_verbose_and_debug();
 	if(failures)

@@ -8,56 +8,61 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.text.AnnotatedString
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.IOException
+import javax.crypto.KeyGenerator
 
-// Same harness as ConsolesScreenTest: a button above the screen stands in for the tab row.
+// A button above the screen stands in for the tab row, as in ConsolesScreenTest.
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class RegistrationScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val tmp = TemporaryFolder()
 
     private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)))
+    private val base64Of = { decimal: String -> AccountId.parse(decimal).getOrThrow().base64 }
 
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun show() {
-        val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined)
+    private fun accountStore(vararg accounts: PsnAccount): PsnAccountStore {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        return PsnAccountStore(tmp.root.resolve("accounts.bin")) { key }.apply { accounts.forEach(::save) }
+    }
+
+    private fun show(accounts: PsnAccountStore? = null) {
+        val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined, accounts)
         val tab = FocusRequester()
         rule.setContent {
             OrbisLinkTvTheme {
@@ -75,17 +80,34 @@ class RegistrationScreenTest {
 
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
 
-    private fun assertFieldFocused(@StringRes label: Int) =
-        rule.onNode(isFocused()).assert(hasSetTextAction()).assert(hasContentDescription(string(label)))
+    private fun typeDigits(digits: String) = digits.forEach { press(digitKey(it)) }
 
-    /** From the tab, D-pad down the list to the console at [index] and open it with Center. */
+    private fun digitKey(c: Char) = listOf(
+        Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
+    )[c - '0']
+
+    /** From the tab, D-pad down to the console at [index] and open it. */
     private fun open(index: Int) {
         press(Key.DirectionDown)
         repeat(index) { press(Key.DirectionDown) }
         press(Key.DirectionCenter)
     }
 
-    private fun type(text: String) = rule.onNode(isFocused()).performTextReplacement(text)
+    /** Open an unregistered console, then step past the focused "receive from PC" button to the registration form below. */
+    private fun openForRegistration(index: Int) {
+        open(index)
+        assertFocused(R.string.receive_recommended)
+        press(Key.DirectionDown)
+    }
+
+    /** Confirm the keypad from its "1" key (where focus lands when a step opens): move to OK and press it.
+     *  No climbing up first — above the keypad sit the account buttons, so Up would leave the grid. */
+    private fun okKeypad() {
+        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionRight) }
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.keypad_ok))
+        press(Key.DirectionCenter)
+    }
 
     @Test
     fun listMarksRegisteredConsoles() {
@@ -96,87 +118,102 @@ class RegistrationScreenTest {
     }
 
     @Test
-    fun unregisteredConsoleOpensTheFormAndTheDpadGoesThroughIt() {
+    fun theAccountStepOffersANewAccountInDecimalThenRegistersOnThePinStep() {
         show()
-        open(0)
-        rule.onNodeWithText(string(R.string.register_pin_steps_ps5)).assertIsDisplayed()
+        openForRegistration(0)
         rule.onNodeWithText(string(R.string.register_account_help)).assertIsDisplayed()
-        assertFieldFocused(R.string.register_pin_label)
+        assertFocused(R.string.register_account_new)
 
-        press(Key.DirectionDown)
-        assertFieldFocused(R.string.register_account_label)
-        press(Key.DirectionDown)
-        assertFocused(R.string.register_confirm)
-        press(Key.DirectionUp)
-        assertFieldFocused(R.string.register_account_label)
-        press(Key.DirectionUp)
-        assertFieldFocused(R.string.register_pin_label)
+        press(Key.DirectionCenter) // Nova conta -> decimal keypad
+        rule.onNode(isFocused()).assertTextEquals("1") // the keypad's first key
+        typeDigits("1234567890123456789")
+        okKeypad() // account entered -> PIN step
 
-        // Back returns to the list, on the console that was open.
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
-    }
+        rule.onNodeWithText(string(R.string.register_pin_steps_ps5)).assertIsDisplayed()
+        rule.onNode(isFocused()).assertTextEquals("1") // the PIN keypad's first key
+        typeDigits("12345678")
+        okKeypad()
 
-    @Test
-    fun ps4ShowsItsOwnPinSteps() {
-        show()
-        open(1)
-        rule.onNodeWithText(string(R.string.register_pin_steps_ps4)).assertIsDisplayed()
-    }
-
-    @Test
-    fun malformedPinIsRejectedWithoutCallingTheRepository() {
-        show()
-        open(0)
-        type("1234")
-        press(Key.DirectionDown)
-        type("1234567890123456789")
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-
-        rule.onNodeWithText(string(R.string.error_invalid_pin)).assertIsDisplayed()
-        assertTrue(repository.registerCalls.isEmpty())
-        assertFocused(R.string.register_confirm)
-    }
-
-    @Test
-    fun rejectionIsShownAndThePinIsNotKept() {
-        repository.registerFailure = RegistrationException.Rejected(RejectReason.WrongPin)
-        show()
-        open(0)
-        type("1234 5678")
-        press(Key.DirectionDown)
-        type("1234567890123456789")
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-
-        assertEquals(1, repository.registerCalls.size)
-        rule.onNodeWithText(string(R.string.error_wrong_pin)).assertIsDisplayed()
-        rule.onNodeWithContentDescription(string(R.string.register_pin_label)).assert(editableTextIs(""))
-        rule.onNodeWithContentDescription(string(R.string.register_account_label)).assert(editableTextIs("1234567890123456789"))
-    }
-
-    @Test
-    fun registeringShowsTheConsoleAsRegisteredWithConnectFocused() {
-        show()
-        open(0)
-        type("12345678")
-        press(Key.DirectionDown)
-        type("1234567890123456789")
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-
+        assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
         rule.onNodeWithText(string(R.string.console_registered_info)).assertIsDisplayed()
-        // The PS5 is Ready: no Wake.
-        rule.onAllNodesWithText(string(R.string.console_wake)).assertCountEquals(0)
-        // Connect is the primary action of a registered console; Forget is next to it.
+        // Connect is the primary action; a Ready PS5 has no Wake, so Right lands on Forget.
         assertFocused(R.string.console_connect)
         press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
     }
 
     @Test
-    fun registeredConsoleInStandbyWakesAndForgets() {
+    fun otherFormatUsesTheSystemKeyboardAndTheSharedParser() {
+        show()
+        openForRegistration(0)
+        press(Key.DirectionRight) // Nova conta -> Outro formato
+        assertFocused(R.string.register_account_other)
+        press(Key.DirectionCenter)
+        rule.onNode(isFocused()).assert(hasSetTextAction()) // a real text field (system keyboard), not the keypad
+        rule.onNode(isFocused()).performTextReplacement("0x112210F47DE98115")
+        rule.onNode(isFocused()).performImeAction()
+
+        rule.onNode(isFocused()).assertTextEquals("1") // moved to the PIN keypad
+        typeDigits("12345678")
+        okKeypad()
+        assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
+    }
+
+    @Test
+    fun a32HexEntryIsRefusedAsAnOpenPsid() {
+        show()
+        openForRegistration(0)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter) // Outro formato
+        rule.onNode(isFocused()).performTextReplacement("0123456789ABCDEF0123456789ABCDEF")
+        rule.onNode(isFocused()).performImeAction()
+        rule.onNodeWithText("OpenPSID", substring = true).assertIsDisplayed()
+        assert(repository.registerCalls.isEmpty())
+    }
+
+    @Test
+    fun aSavedAccountCanBePickedWithoutRetyping() {
+        show(accountStore(PsnAccount(base64Of("1234567890123456789"), "Sala")))
+        openForRegistration(0)
+        rule.onNode(isFocused()).assertTextEquals("Sala") // the lone saved account is pre-selected (focused)
+        press(Key.DirectionCenter) // pick it -> PIN step
+        rule.onNode(isFocused()).assertTextEquals("1")
+        typeDigits("12345678")
+        okKeypad()
+        assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
+    }
+
+    @Test
+    fun ps4ShowsItsOwnPinSteps() {
+        show()
+        openForRegistration(1)
+        press(Key.DirectionCenter) // Nova conta
+        typeDigits("5")
+        okKeypad()
+        rule.onNodeWithText(string(R.string.register_pin_steps_ps4)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRejectionIsShownAndThePinIsCleared() {
+        repository.registerFailure = RegistrationException.Rejected(RejectReason.WrongPin)
+        show()
+        openForRegistration(0)
+        press(Key.DirectionCenter)
+        typeDigits("5")
+        okKeypad()
+        typeDigits("12345678")
+        okKeypad()
+
+        assertEquals(1, repository.registerCalls.size)
+        rule.onNodeWithText(string(R.string.error_wrong_pin)).assertIsDisplayed()
+        // The PIN was cleared: confirming again with nothing typed is rejected as an invalid PIN, not re-sent.
+        okKeypad()
+        assertEquals(1, repository.registerCalls.size)
+        rule.onNodeWithText(string(R.string.error_invalid_pin)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aStandbyConsoleWakesThenForgetsWithAConfirmation() {
         repository.registered += Ps4.id
         show()
         open(1)
@@ -189,58 +226,30 @@ class RegistrationScreenTest {
 
         press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
-        press(Key.DirectionCenter)
-        rule.onNodeWithText(string(R.string.register_pin_steps_ps4)).assertIsDisplayed()
-        assertFieldFocused(R.string.register_pin_label)
-    }
+        press(Key.DirectionCenter) // ask to forget
+        rule.onNodeWithText(string(R.string.console_forget_explain)).assertIsDisplayed()
+        assertFocused(R.string.consoles_add_cancel) // Cancelar is focused
+        assertEquals(true, Ps4.id in repository.registered)
 
-    @Test
-    fun unreadableStoreAsksBeforeForgettingEverything() {
-        repository.registrationsFailure = CredentialsUnreadableException(IOException("bad tag"))
-        show()
-        rule.onNodeWithText(string(R.string.store_unreadable)).assertIsDisplayed()
-
-        // The banner sits above the actions row: Down enters the list, Up climbs to the banner.
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
-        press(Key.DirectionUp)
-        assertFocused(R.string.store_forget_all)
-        press(Key.DirectionCenter)
-        rule.onNodeWithText(string(R.string.store_forget_all_question)).assertIsDisplayed()
-        assertFocused(R.string.consoles_add_cancel)
-        assertEquals(0, repository.forgetAllCalls)
-
-        press(Key.DirectionCenter)
-        assertEquals(0, repository.forgetAllCalls)
-        rule.onNodeWithText(string(R.string.store_unreadable)).assertIsDisplayed()
-
-        rule.onNodeWithText(string(R.string.store_forget_all)).assertIsDisplayed()
-        press(Key.DirectionUp)
-        press(Key.DirectionUp)
-        assertFocused(R.string.store_forget_all)
-        press(Key.DirectionCenter)
         press(Key.DirectionRight)
-        assertFocused(R.string.store_forget_all_confirm)
-        press(Key.DirectionCenter)
-        assertEquals(1, repository.forgetAllCalls)
-        rule.onAllNodesWithText(string(R.string.store_unreadable)).assertCountEquals(0)
+        assertFocused(R.string.console_forget)
+        press(Key.DirectionCenter) // confirm
+        assertFalse(Ps4.id in repository.registered)
+        rule.onNodeWithText(string(R.string.register_account_help)).assertIsDisplayed() // back to the registration form
     }
 
     @Test
-    fun unavailableStoreOffersRetryOnly() {
-        repository.registrationsFailure = CredentialsUnavailableException(IOException("keystore busy"))
+    fun cancellingForgetReturnsToTheActions() {
+        repository.registered += Ps4.id
         show()
-        rule.onNodeWithText(string(R.string.store_unavailable)).assertIsDisplayed()
-        rule.onAllNodesWithText(string(R.string.store_forget_all)).assertCountEquals(0)
-
-        repository.registrationsFailure = null
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
-        press(Key.DirectionUp)
-        assertFocused(R.string.store_retry)
+        open(1)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight) // Connect -> Wake -> Forget
+        assertFocused(R.string.console_forget)
         press(Key.DirectionCenter)
-        rule.onAllNodesWithText(string(R.string.store_unavailable)).assertCountEquals(0)
+        assertFocused(R.string.consoles_add_cancel)
+        press(Key.DirectionCenter) // Cancelar
+        assertFocused(R.string.console_connect)
+        assertEquals(true, Ps4.id in repository.registered)
     }
-
-    private fun editableTextIs(text: String) = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text))
 }

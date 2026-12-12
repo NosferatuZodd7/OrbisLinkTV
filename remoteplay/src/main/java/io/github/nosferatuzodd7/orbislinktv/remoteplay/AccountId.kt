@@ -39,9 +39,20 @@ class AccountId private constructor(private val value: Long) {
                     cleaned.toULongOrNull()?.toLong() ?: return invalid("That number is too large to be an account ID.")
                 else -> {
                     val digits = (if (explicitHex) cleaned.substring(2) else cleaned).filterNot { it == ':' || it == '-' }
-                    digits.takeIf { it.length == 16 && it.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' } }?.toULongOrNull(16)?.toLong() ?: return invalid(
-                        "This is not an account ID. Type the decimal number, the 16 hexadecimal digits or the 12 base64 characters.",
-                    )
+                    val allHex = digits.isNotEmpty() && digits.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' }
+                    when {
+                        allHex && digits.length == 16 -> digits.toULongOrNull(16)?.toLong()
+                            ?: return invalid("That is not a valid 16-digit hexadecimal account ID.")
+                        // An OpenPSID is the console's own 16-byte identifier (32 hex digits), not the account ID.
+                        allHex && digits.length == 32 -> return invalid(
+                            "That looks like an OpenPSID (the console's own identifier, 32 hexadecimal digits), not an " +
+                                "account ID. The account ID is 16 hexadecimal digits (OrbisLink on the PC calls it the PSID).",
+                            openPsid = true,
+                        )
+                        else -> return invalid(
+                            "This is not an account ID. Type the decimal number, the 16 hexadecimal digits or the 12 base64 characters.",
+                        )
+                    }
                 }
             }
             return Result.success(AccountId(value))
@@ -52,7 +63,8 @@ class AccountId private constructor(private val value: Long) {
             return AccountId(bytes.foldIndexed(0L) { i, acc, b -> acc or ((b.toLong() and 0xff) shl (i * 8)) })
         }
 
-        private fun invalid(message: String) = Result.failure<AccountId>(RegistrationException.InvalidAccountId(message))
+        private fun invalid(message: String, openPsid: Boolean = false) =
+            Result.failure<AccountId>(RegistrationException.InvalidAccountId(message, openPsid))
 
         private fun isBase64Char(c: Char) = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "+/-_"
 

@@ -1,23 +1,13 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.security.GeneralSecurityException
-import java.security.KeyStore
-import java.security.ProviderException
-import javax.crypto.AEADBadTagException
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * What registration on a console returned. These keys authenticate the TV on the console:
@@ -37,12 +27,16 @@ class RegisteredConsole(
     /** `rp_key`, 16 bytes. */
     val rpKey: ByteArray,
     val rpKeyType: Int,
+    /** The console's Remote Play login passcode (exactly 4 ASCII digits), when one was transferred; a session secret. */
+    val passcode: String? = null,
 ) {
     init {
         require(registKey.size == KEY_SIZE && rpKey.size == KEY_SIZE) { "registration keys are $KEY_SIZE bytes" }
+        require(passcode == null || (passcode.length == 4 && passcode.all { it in '0'..'9' })) { "passcode is 4 digits" }
     }
 
-    override fun toString() = "RegisteredConsole(hostId=$hostId, nickname=$nickname, isPs5=$isPs5, keys=<redacted>)"
+    override fun toString() =
+        "RegisteredConsole(hostId=$hostId, nickname=$nickname, isPs5=$isPs5, hasPasscode=${passcode != null}, keys=<redacted>)"
 
     internal companion object {
         const val KEY_SIZE = 16
@@ -61,7 +55,8 @@ class CredentialsUnavailableException(cause: Throwable) : IOException("credentia
  * never treated as empty: a save after that would silently erase every registration.
  * One process-wide lock: several instances may point at the same file.
  */
-class CredentialStore(private val file: File, private val key: () -> SecretKey) {
+class CredentialStore(file: File, key: () -> SecretKey) {
+    private val vault = KeystoreVault(file, key, AAD)
 
     /** @throws CredentialsUnreadableException, CredentialsUnavailableException */
     fun all(): List<RegisteredConsole> = synchronized(LOCK) { read() }
@@ -79,21 +74,10 @@ class CredentialStore(private val file: File, private val key: () -> SecretKey) 
     }
 
     /** Deletes every registration: the only way out of [CredentialsUnreadableException]. */
-    fun reset() = synchronized(LOCK) {
-        if (file.exists() && !file.delete()) throw IOException("cannot delete $file")
-    }
+    fun reset() = synchronized(LOCK) { vault.delete() }
 
     private fun read(): List<RegisteredConsole> {
-        if (!file.exists()) return emptyList()
-        val plain = try {
-            decrypt(file.readBytes())
-        } catch (e: AEADBadTagException) {
-            throw CredentialsUnreadableException(e) // tampered, or encrypted with a key that no longer exists
-        } catch (e: GeneralSecurityException) {
-            throw CredentialsUnavailableException(e)
-        } catch (e: ProviderException) {
-            throw CredentialsUnavailableException(e)
-        }
+        val plain = vault.read() ?: return emptyList()
         return try {
             decode(plain)
         } catch (e: IOException) {
@@ -103,68 +87,19 @@ class CredentialStore(private val file: File, private val key: () -> SecretKey) 
         }
     }
 
-    private fun write(consoles: List<RegisteredConsole>) {
-        val blob = try {
-            encrypt(encode(consoles))
-        } catch (e: GeneralSecurityException) {
-            throw CredentialsUnavailableException(e)
-        } catch (e: ProviderException) {
-            throw CredentialsUnavailableException(e)
-        }
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(blob)
-            out.fd.sync() // TVs lose power by the plug: the data must be on disk before the rename
-        }
-        if (!tmp.renameTo(file)) {
-            tmp.delete()
-            throw IOException("cannot replace $file")
-        }
-    }
-
-    private fun encrypt(plain: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key()) // the cipher picks a fresh random IV; the Keystore requires it
-        cipher.updateAAD(AAD)
-        val iv = cipher.iv
-        check(iv.size == IV_SIZE)
-        return iv + cipher.doFinal(plain)
-    }
-
-    private fun decrypt(blob: ByteArray): ByteArray {
-        if (blob.size < IV_SIZE + TAG_BITS / 8) throw AEADBadTagException("file too short")
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, blob, 0, IV_SIZE))
-        cipher.updateAAD(AAD)
-        return cipher.doFinal(blob, IV_SIZE, blob.size - IV_SIZE)
-    }
+    private fun write(consoles: List<RegisteredConsole>) = vault.write(encode(consoles))
 
     companion object {
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val IV_SIZE = 12
-        private const val TAG_BITS = 128
-        private const val FORMAT_VERSION = 1
-        private const val KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "orbislinktv-credentials"
+        // v1: no passcode. v2 adds a per-console optional passcode; v1 files stay readable (§8.3).
+        private const val FORMAT_VERSION = 2
         private const val MAX_CONSOLES = 1000
-        private val AAD = "orbislinktv-credentials-v$FORMAT_VERSION".toByteArray()
+        // The store's crypto identity, independent of the inner FORMAT_VERSION; must not change or old files stop decrypting.
+        private val AAD = "orbislinktv-credentials-v1".toByteArray()
         private val LOCK = Any()
 
         /** The app's store: a file excluded from backups, under a Keystore key that never leaves the device. */
         fun create(context: Context) =
-            CredentialStore(File(context.noBackupFilesDir, "credentials.bin")) { keystoreKey() }
-
-        // Under LOCK (callers hold it): two first uses must not both generate, the second would replace the first.
-        private fun keystoreKey(): SecretKey {
-            val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-            (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-            val spec = KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply { init(spec) }.generateKey()
-        }
+            CredentialStore(File(context.noBackupFilesDir, "credentials.bin")) { KeystoreVault.keystoreKey() }
 
         internal fun encode(consoles: List<RegisteredConsole>): ByteArray {
             require(consoles.size <= MAX_CONSOLES) { "too many registrations" }
@@ -176,6 +111,8 @@ class CredentialStore(private val file: File, private val key: () -> SecretKey) 
                     out.writeUTF(c.hostId); out.writeUTF(c.nickname); out.writeUTF(c.accountId)
                     out.writeBoolean(c.isPs5); out.writeInt(c.target); out.writeInt(c.rpKeyType)
                     out.write(c.registKey); out.write(c.rpKey)
+                    out.writeBoolean(c.passcode != null)
+                    if (c.passcode != null) out.writeUTF(c.passcode)
                 }
             }
             return bytes.toByteArray()
@@ -183,13 +120,14 @@ class CredentialStore(private val file: File, private val key: () -> SecretKey) 
 
         internal fun decode(plain: ByteArray): List<RegisteredConsole> = DataInputStream(ByteArrayInputStream(plain)).use { input ->
             val version = input.readInt()
-            if (version != FORMAT_VERSION) throw IOException("unknown credentials format $version")
+            if (version !in 1..FORMAT_VERSION) throw IOException("unknown credentials format $version")
             List(input.readInt().also { require(it in 0..MAX_CONSOLES) }) {
                 val hostId = input.readUTF(); val nickname = input.readUTF(); val accountId = input.readUTF()
                 val ps5 = input.readBoolean(); val target = input.readInt(); val rpKeyType = input.readInt()
                 val registKey = ByteArray(RegisteredConsole.KEY_SIZE).also(input::readFully)
                 val rpKey = ByteArray(RegisteredConsole.KEY_SIZE).also(input::readFully)
-                RegisteredConsole(hostId, nickname, accountId, ps5, target, registKey, rpKey, rpKeyType)
+                val passcode = if (version >= 2 && input.readBoolean()) input.readUTF() else null
+                RegisteredConsole(hostId, nickname, accountId, ps5, target, registKey, rpKey, rpKeyType, passcode)
             }.also { if (input.read() != -1) throw IOException("trailing bytes") }
         }
     }

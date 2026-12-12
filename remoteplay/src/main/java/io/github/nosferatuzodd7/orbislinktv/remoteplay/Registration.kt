@@ -23,7 +23,8 @@ enum class RejectReason { WrongPin, AccountNotRecognised, InUse, ConsoleCrashed,
 sealed class RegistrationException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class InvalidPin : RegistrationException("The PIN is the 8 digits the console shows under Remote Play > Link Device.")
 
-    class InvalidAccountId(message: String) : RegistrationException(message)
+    /** [openPsid] marks the one case the UI localizes specially: a 32-hex OpenPSID typed instead of the account ID. */
+    class InvalidAccountId(message: String, val openPsid: Boolean = false) : RegistrationException(message)
 
     class Rejected(val reason: RejectReason) : RegistrationException(rejectMessage(reason))
 

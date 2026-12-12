@@ -9,9 +9,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.security.InvalidKeyException
+import java.util.Base64
 import javax.crypto.KeyGenerator
 import kotlin.concurrent.thread
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 
 // The Android Keystore does not exist on the JVM: these tests use a software AES key.
 // The Keystore key itself is only exercised on a device.
@@ -131,4 +133,38 @@ class CredentialStoreTest {
         assertFalse(console().toString().contains(console().registKey.joinToString()))
         assertTrue(console().toString().contains("<redacted>"))
     }
+
+    @Test
+    fun goldenBlobDecryptsWithTheFixedKey() {
+        // A fixed IV||ciphertext||tag blob, AES-256-GCM under a fixed software key with the v1 credentials AAD,
+        // must still decrypt to the known registration: this locks the on-disk crypto envelope and format.
+        val key = SecretKeySpec(Base64.getDecoder().decode(GOLDEN_KEY_B64), "AES")
+        val file = tmp.root.resolve("credentials.bin")
+        file.writeBytes(Base64.getDecoder().decode(GOLDEN_CREDENTIALS_BLOB_B64))
+        val read = CredentialStore(file) { key }.all().single()
+        assertEquals("001122334455", read.hostId)
+        assertEquals("Golden", read.nickname)
+        assertEquals("FYHpffQQIhE=", read.accountId)
+        assertTrue(read.isPs5)
+        assertEquals(1000100, read.target)
+        assertEquals(0, read.rpKeyType)
+        assertArrayEquals(ByteArray(16) { it.toByte() }, read.registKey)
+        assertArrayEquals(ByteArray(16) { (it + 16).toByte() }, read.rpKey)
+        assertEquals(null, read.passcode) // a v1 file has no passcode field and still reads
+    }
+
+    @Test
+    fun passcodeRoundTripsAndIsRejectedWhenNotFourDigits() {
+        store().save(console().let { RegisteredConsole(it.hostId, it.nickname, it.accountId, it.isPs5, it.target, it.registKey, it.rpKey, it.rpKeyType, "0472") })
+        assertEquals("0472", store().all().single().passcode)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegisteredConsole("aabbccddeeff", "n", "AAAAAAAAAAE=", true, 1000100, ByteArray(16), ByteArray(16), 0, "12a4")
+        }
+    }
 }
+
+// Shared golden vector (used by PsnAccountStoreTest too): fixed 256-bit AES key and a credentials blob encrypted
+// under it with the v1 credentials AAD. Generated once offline; invented values only.
+internal const val GOLDEN_KEY_B64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+internal const val GOLDEN_CREDENTIALS_BLOB_B64 =
+    "AAECAwQFBgcICQoLRwLWGsXlwhqNTae7gNhKX7DlswDFTl96fwiJ4XgHAL5HSeaMyadDyT3MOtCJhyd6SllgjVrWotg8ky8fH+v85Pswy3TcwTdzD0C/ePiXF/IjltR8aRWfxAsUebG3EOiB/D8uxgc="

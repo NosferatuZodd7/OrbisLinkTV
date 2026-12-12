@@ -15,6 +15,9 @@ find_package(Threads REQUIRED)
 
 add_executable(log_filter_test log_filter_test.c "${CPP_DIR}/log-filter.c")
 target_link_libraries(log_filter_test PRIVATE Threads::Threads)
+# The test reads the source to reject glibc-only regex escapes (\b, \w, ...), which
+# are literals on Android's bionic (BSD-derived) regex and would silently not match.
+target_compile_definitions(log_filter_test PRIVATE LOG_FILTER_SRC="${CPP_DIR}/log-filter.c")
 add_test(NAME log_filter_test COMMAND log_filter_test)
 
 if(CHIAKI_BUILD_DIR)
