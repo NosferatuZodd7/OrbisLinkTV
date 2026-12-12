@@ -46,13 +46,17 @@ internal fun ReceiveTransferScreen(
 ) {
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         when (state) {
-            ReceiveState.Opening -> Message(stringResource(R.string.receive_opening))
+            // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
+            ReceiveState.Opening -> {
+                Message(stringResource(R.string.receive_opening))
+                FocusedCancel(onCancel, Unit)
+            }
             is ReceiveState.Waiting -> Waiting(state, onCancel)
             is ReceiveState.ShowSas -> {
                 OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
                 Text(state.sas, style = MaterialTheme.typography.displayMedium)
                 Text(stringResource(R.string.receive_sas_title))
-                CancelButton(onCancel, remember { FocusRequester() })
+                FocusedCancel(onCancel, state)
             }
             is ReceiveState.EnterCode -> EnterCode(state, onSubmitCode, onCancel)
             is ReceiveState.Confirm -> Confirm(state, onSave, onCancel)
@@ -121,6 +125,13 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
         CancelButton(onCancel, cancelFocus)
         Button(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
     }
+}
+
+@Composable
+private fun FocusedCancel(onCancel: () -> Unit, key: Any) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(key) { focus.requestFocus() }
+    CancelButton(onCancel, focus)
 }
 
 @Composable

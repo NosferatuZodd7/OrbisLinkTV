@@ -75,11 +75,20 @@ class ReceiveTransferViewModel(
 
     fun start() {
         viewModelScope.launch {
-            val opened = withContext(io) { runCatching { sessionFactory() }.getOrNull() } ?: run {
+            val opened = withContext(io) {
+                runCatching { sessionFactory() }.getOrNull()?.also {
+                    session = it
+                    if (cleared) it.close() // the screen was left while the window opened: never leave it announcing
+                }
+            } ?: run {
                 _state.value = ReceiveState.Done(ReceiveState.Outcome.Failed)
                 return@launch
             }
-            session = opened
+            if (cancelled) {
+                opened.close()
+                _state.value = ReceiveState.Done(ReceiveState.Outcome.Declined)
+                return@launch
+            }
             _state.value = ReceiveState.Waiting(opened.addresses, opened.port, opened.tvName, opened.deadlineMillis)
             val result = withContext(io) { runCatching { opened.awaitAndRun(this@ReceiveTransferViewModel, store) }.getOrNull() }
             _state.value = ReceiveState.Done(outcomeOf(result))
@@ -142,7 +151,10 @@ class ReceiveTransferViewModel(
         saveQueue.offer(false)
     }
 
+    @Volatile private var cleared = false
+
     override fun onCleared() {
+        cleared = true
         session?.close()
     }
 
