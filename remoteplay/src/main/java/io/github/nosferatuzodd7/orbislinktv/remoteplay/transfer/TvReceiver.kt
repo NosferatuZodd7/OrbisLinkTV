@@ -55,6 +55,8 @@ class TvReceiver internal constructor(
         fun existing(hostId: String, accountId: String): Existing?
         /** Stores it; false means the save failed (`storage_failed`). */
         fun save(console: RegisteredConsole): Boolean
+        /** After a successful [save]: the account the PC named, for the TV's account list. Best-effort. */
+        fun accountSaved(accountId: String, accountName: String) {}
     }
 
     enum class Result { SAVED, DECLINED, ABORTED, PEER_ABORTED, ABORT_MALFORMED, PROTOCOL_CLOSED }
@@ -167,7 +169,9 @@ class TvReceiver internal constructor(
                     rpKey = payload.rpKey, rpKeyType = payload.rpKeyType, passcode = payload.passcode,
                 ),
             )
-            return if (saved) result(output, kTv, th, declined = false) else abort(output, TransferFrame.ABORT_STORAGE_FAILED)
+            if (!saved) return abort(output, TransferFrame.ABORT_STORAGE_FAILED)
+            runCatching { store.accountSaved(payload.accountId, payload.accountName) }
+            return result(output, kTv, th, declined = false)
         } finally {
             TransferCrypto.zero(z, prk, kPc, kTv, sas8, conf8, plaintext, payload?.registKey, payload?.rpKey)
         }

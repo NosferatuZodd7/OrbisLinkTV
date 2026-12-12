@@ -166,8 +166,11 @@ fun OrbisLinkTvApp() {
                 composable(TopLevel.Consoles.route) {
                     val context = LocalContext.current.applicationContext
                     // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
+                    val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) }
+                    // Back from Receive from PC (or any screen above): the registrations may have changed.
+                    LaunchedEffect(Unit) { consoles.loadRegistrations() }
                     ConsolesRoute(
-                        viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) },
+                        consoles,
                         onConnect = { console ->
                             RemotePlaySession.target = console
                             navController.navigate(SESSION_ROUTE)
@@ -198,7 +201,7 @@ fun OrbisLinkTvApp() {
                         viewModel {
                             ReceiveTransferViewModel(
                                 sessionFactory = { RegistrationReceiver.openWindow(TvNameStore.create(context).load()) },
-                                store = RegistrationReceiver.store(credentialStore(context)),
+                                store = RegistrationReceiver.store(credentialStore(context), psnAccountStore(context)),
                             )
                         },
                         onDone = { navController.popBackStack() },

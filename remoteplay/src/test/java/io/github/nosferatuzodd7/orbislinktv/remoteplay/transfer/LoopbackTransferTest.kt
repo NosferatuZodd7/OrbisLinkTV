@@ -29,6 +29,8 @@ class LoopbackTransferTest {
         var saved: RegisteredConsole? = null
         override fun existing(hostId: String, accountId: String): TvReceiver.Existing? = null
         override fun save(console: RegisteredConsole): Boolean { saved = console; return true }
+        var account: Pair<String, String>? = null
+        override fun accountSaved(accountId: String, accountName: String) { account = accountId to accountName }
     }
 
     @Test
@@ -75,6 +77,8 @@ class LoopbackTransferTest {
         assertEquals(TvReceiver.Result.SAVED, result)
         assertNotNull(store.saved)
         assertEquals("AABBCCDDEEFF", store.saved!!.hostId)
+        // The account goes to the TV's list too, so Settings shows it (regression: it was only in the credential store).
+        assertEquals(store.saved!!.accountId, store.account!!.first)
         server.close()
     }
 

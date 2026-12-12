@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.FakeUpdates
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.offer
 import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
@@ -42,7 +43,9 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class OrbisLinkTvAppTest {
     // Before the rule below: the activity, and the repository with it, is created when the rule starts.
-    init { remotePlayRepositoryFactory = { FakeRemotePlayRepository() } }
+    private val repository = FakeRemotePlayRepository()
+
+    init { remotePlayRepositoryFactory = { repository } }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
@@ -165,6 +168,11 @@ class OrbisLinkTvAppTest {
                 rule.waitForIdle()
             }
         }
+        ok(id)
+    }
+
+    // Presses OK on the focused button [id] through the window, as the remote does.
+    private fun ok(@StringRes id: Int) {
         assertEquals(string(id), focusedText())
         // A TV driven by a remote is not in touch mode. Only then does Android give focus back to the ComposeView when
         // the focused button goes away, and Compose hands it to a tab. Robolectric starts in touch mode.
@@ -201,6 +209,29 @@ class OrbisLinkTvAppTest {
         pressButton(R.string.settings_accounts)
         pressButton(R.string.accounts_add)
         assertStaysOn(R.string.accounts_name_label)
+    }
+
+    // Regression (seen on a TV): a registration received from a PC was saved, but Consoles kept asking to register,
+    // because its list of registrations was read once, at start.
+    @Test
+    fun consolesShowARegistrationSavedWhileAwayAsRegistered() {
+        assertConsolesEmptyShown()
+        repository.discovered = Result.success(listOf(Ps5))
+        pressButton(R.string.consoles_search_again)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isEmpty())
+
+        // From the console list: up to the button row, then right to Receive.
+        repeat(3) { if (focusedText() != string(R.string.consoles_search_again)) press(Key.DirectionUp) }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        ok(R.string.receive_from_pc)
+        repository.registered += Ps5.id // what Receive from PC saves in the credential store
+        // Leave as the user does once the window ends: Cancel, or Done on the last step.
+        back()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.receive_done)).fetchSemanticsNodes().isNotEmpty() }
+        ok(R.string.receive_done)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

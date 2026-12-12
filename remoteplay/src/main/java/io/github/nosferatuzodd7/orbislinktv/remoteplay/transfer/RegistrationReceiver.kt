@@ -2,6 +2,8 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.transfer
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.RegisteredConsole
 import java.io.Closeable
 import java.io.IOException
@@ -37,8 +39,11 @@ object RegistrationReceiver {
         return Session(window, receiver, System.currentTimeMillis() + TransferWindow.WINDOW_MILLIS, tvName)
     }
 
-    /** Wraps a [CredentialStore] as the receiver's storage (§8.4): save, and the existing entry for the step-2 line. */
-    fun store(credentials: CredentialStore): TvReceiver.Store = object : TvReceiver.Store {
+    /**
+     * Wraps a [CredentialStore] as the receiver's storage (§8.4): save, and the existing entry for the step-2 line.
+     * The account also goes to [accounts], so it shows in Settings and in the registration form.
+     */
+    fun store(credentials: CredentialStore, accounts: PsnAccountStore? = null): TvReceiver.Store = object : TvReceiver.Store {
         override fun existing(hostId: String, accountId: String): TvReceiver.Existing? =
             runCatching { credentials.forHost(hostId).firstOrNull { it.accountId == accountId } }.getOrNull()
                 ?.let { TvReceiver.Existing(it.nickname, it.isPs5) }
@@ -49,6 +54,13 @@ object RegistrationReceiver {
             } catch (_: IOException) {
                 false // storage_failed (§4.3)
             }
+
+        // A name the user gave the account on this TV wins over the PC's.
+        override fun accountSaved(accountId: String, accountName: String) {
+            val store = accounts ?: return
+            val name = store.all().firstOrNull { it.accountId == accountId }?.displayName ?: accountName.ifEmpty { null }
+            store.save(PsnAccount(accountId, name))
+        }
     }
 
     class Session internal constructor(
