@@ -2,15 +2,30 @@
 
 # OrbisLink TV
 
-PS5 Remote Play for Android TV, built on the [chiaki-ng](https://github.com/streetpea/chiaki-ng) core library.
-Companion of [OrbisLink](https://github.com/NosferatuZodd7/OrbisLink) (desktop).
+Remote Play for PS4 and PS5 on Android TV, built on the [chiaki-ng](https://github.com/streetpea/chiaki-ng) core
+library. It is the TV member of the NOVA ecosystem: the companion of [OrbisLink](https://github.com/NosferatuZodd7/OrbisLink)
+(desktop), with a client for the Bridge of the [NOVA Runtime](https://github.com/NosferatuZodd7/NOVA-HEN), the
+services payload for a console that is already in homebrew state ([NOVA-SDK](https://github.com/NosferatuZodd7/NOVA-SDK)
+holds the protocol).
 
-> Status: early development (Sprint 1). Nothing here is ready for use yet.
+> Status: in development, version 0.1.0, no release published yet. Everything below is built and covered by automated
+> tests (JVM, Robolectric and host native tests). **Nothing has run on a TV, a controller or a console yet.**
+
+## What is in it
+
+| Module | What it does |
+|---|---|
+| `:app` | The TV interface: Consoles, Settings and About tabs, driven by the D-pad, the TV remote or a gamepad. Stream settings before a session, and a full-screen stream with an overlay (resolution, fps, bitrate, packet loss, latency), mute, rest mode and disconnect. English, with a pt-PT translation. |
+| `:remoteplay` | Remote Play through chiaki-ng: finds PS4 and PS5 consoles on the local network (or by address), registers the TV with the console's PIN and the PSN Account ID, wakes a console from rest mode, and streams (H.264; HEVC on a PS5 when the TV can decode it) with sound, controllers (DualShock 4, DualSense, generic gamepads) and rumble. Registration keys are kept encrypted under an Android Keystore key. |
+| `:updater` | Updates from this repository's GitHub Releases, Stable or Beta channel, chosen in Settings. Nothing is downloaded or installed until you press the button; the APK is installed only if its hash, size, package, signing certificate and version all check out, and Android always asks for the final confirmation. On only in release builds. |
+| `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events, and the NOVA console provider. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge; **not used by the app yet**. |
+
+Local network only: Remote Play over the internet (PSN) is not supported.
 
 ## Requirements
 
-- Any reasonably recent Android TV / Google TV device: Android 9 (API 28) or newer.
-- A PlayStation 5 on the same local network.
+- Any reasonably recent Android TV / Google TV device: Android 9 (API 28) or newer, ARM (32- or 64-bit) or x86_64.
+- A PS4 or PS5 on the same local network, with Remote Play enabled.
 
 ## Building
 
@@ -20,12 +35,15 @@ cd OrbisLinkTV
 ./gradlew assembleDebug
 ```
 
-Needs JDK 17+ and the Android SDK (`local.properties` with `sdk.dir`, or `ANDROID_HOME`).
+Needs JDK 17 or newer (CI uses 21), the Android SDK (`local.properties` with `sdk.dir`, or `ANDROID_HOME`) with
+NDK 28.2.13676358 and CMake 3.22.1, and `protoc` with Python's `protobuf` module (chiaki-ng's nanopb generator).
+`.github/workflows/ci.yml` has the exact steps.
 
 ## Documentation
 
-`docs/` holds the audit, the architecture, the decision records (`docs/decisions/`) and the progress log.
-Start with `docs/agent-progress.md`.
+`docs/` holds the audit, the architecture, the decision records (`docs/decisions/`), the test plan, the release
+process ([docs/release-process.md](docs/release-process.md)), how the apps fit together
+([docs/ECOSYSTEM.md](docs/ECOSYSTEM.md)) and the progress log. Start with `docs/agent-progress.md`.
 
 ## License
 
@@ -39,5 +57,5 @@ This program is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
 
 ## Trademarks
 
-"PlayStation", "PS5", "DualSense" and "Remote Play" are trademarks of Sony Interactive
+"PlayStation", "PS4", "PS5", "DualShock", "DualSense" and "Remote Play" are trademarks of Sony Interactive
 Entertainment. OrbisLink TV is not affiliated with or endorsed by Sony.
