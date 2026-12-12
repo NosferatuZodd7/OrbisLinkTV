@@ -186,7 +186,13 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
         Button(onClick = viewModel::toggleChannel, modifier = Modifier.focusRequester(channelFocus)) {
             Text(stringResource(R.string.updates_channel, channel))
         }
-        Button(onClick = viewModel::check) { Text(stringResource(R.string.updates_check)) }
+        // The install button goes away once pressed: focus moves to Check instead of falling to the tab row.
+        val checkFocus = remember { FocusRequester() }
+        val installing = state.status.let {
+            it == UpdateStatus.Downloading || it == UpdateStatus.Verifying || it == UpdateStatus.WaitingForUser || it is UpdateStatus.Failed
+        }
+        LaunchedEffect(installing) { if (installing) checkFocus.requestFocus() }
+        Button(onClick = viewModel::check, modifier = Modifier.focusRequester(checkFocus)) { Text(stringResource(R.string.updates_check)) }
         when (val status = state.status) {
             UpdateStatus.Idle -> Unit
             UpdateStatus.Checking -> Text(stringResource(R.string.updates_checking))

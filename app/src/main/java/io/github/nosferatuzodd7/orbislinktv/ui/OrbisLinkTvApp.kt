@@ -84,6 +84,13 @@ private const val TV_NAME_ROUTE = "settings/tv-name"
 private const val RECEIVE_ROUTE = "consoles/receive"
 private const val PAYLOADS_ROUTE = "consoles/payloads"
 
+/**
+ * Whether focusing the tab at [tabRoute] leaves [currentRoute]. Not for the tab the screen belongs to: when a
+ * screen's focused control goes away (a button replaced by "Downloading…"), focus falls to that tab, and opening it
+ * would close the screen and cancel its work. Back still leaves the screen.
+ */
+internal fun tabFocusNavigates(currentRoute: String?, tabRoute: String): Boolean = topLevelOf(currentRoute).route != tabRoute
+
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE -> TopLevel.About
     CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
@@ -110,7 +117,7 @@ fun OrbisLinkTvApp() {
     LaunchedEffect(route) { if (route !in subRoutes) tabFocus[selected.ordinal].requestFocus() }
 
     fun open(destination: TopLevel) {
-        if (navController.currentDestination?.route == destination.route) return
+        if (!tabFocusNavigates(navController.currentDestination?.route, destination.route)) return
         navController.navigate(destination.route) {
             popUpTo(navController.graph.startDestinationId)
             launchSingleTop = true

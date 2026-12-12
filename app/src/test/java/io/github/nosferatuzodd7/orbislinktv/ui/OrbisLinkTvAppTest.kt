@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -24,6 +25,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.FakeUpdates
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.offer
+import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
+import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,6 +148,74 @@ class OrbisLinkTvAppTest {
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
         rule.waitUntil(5_000) {
             rule.onAllNodesWithText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun focusedText() =
+        rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
+
+    // Moves focus with the D-pad to the button, as the user does, and presses OK through the window.
+    private fun pressButton(@StringRes id: Int) {
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        for (key in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) {
+            repeat(6) {
+                if (focusedText() == string(id)) return@repeat
+                press(key)
+                rule.waitForIdle()
+            }
+        }
+        assertEquals(string(id), focusedText())
+        // A TV driven by a remote is not in touch mode. Only then does Android give focus back to the ComposeView when
+        // the focused button goes away, and Compose hands it to a tab. Robolectric starts in touch mode.
+        rule.runOnUiThread {
+            val decor = rule.activity.window.decorView
+            val attachInfo = android.view.View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+            attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+            assertFalse("touch mode", decor.isInTouchMode)
+        }
+        gamepad(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitForIdle()
+    }
+
+    // Regression (seen on a TV): the sub-screen showed for a moment and closed, because focus fell to its own tab
+    // and focusing a tab opened it.
+    private fun assertStaysOn(@StringRes id: Int) {
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        rule.onNodeWithText(string(id)).assertIsDisplayed()
+        val tabs = listOf(R.string.nav_consoles, R.string.nav_settings, R.string.nav_about).map(::string)
+        assertFalse("focus is on the tab ${focusedText()}", focusedText() in tabs)
+    }
+
+    @Test
+    fun receiveFromPcStaysOpen() {
+        assertConsolesEmptyShown()
+        pressButton(R.string.receive_from_pc)
+        assertStaysOn(R.string.receive_cancel)
+    }
+
+    @Test
+    fun addingAPsnAccountStaysOnTheForm() {
+        press(Key.DirectionRight)
+        pressButton(R.string.settings_accounts)
+        pressButton(R.string.accounts_add)
+        assertStaysOn(R.string.accounts_name_label)
+    }
+
+    @Test
+    fun installingAnUpdateStaysOnUpdates() {
+        val updates = FakeUpdates().apply { offer = offer("v0.2.0") }
+        updatesFactory = { updates }
+        try {
+            press(Key.DirectionRight)
+            pressButton(R.string.settings_updates)
+            pressButton(R.string.updates_check)
+            pressButton(R.string.updates_install)
+            assertStaysOn(R.string.updates_check)
+            assertEquals(1, updates.installed.size)
+        } finally {
+            updatesFactory = ::AndroidUpdates
         }
     }
 
