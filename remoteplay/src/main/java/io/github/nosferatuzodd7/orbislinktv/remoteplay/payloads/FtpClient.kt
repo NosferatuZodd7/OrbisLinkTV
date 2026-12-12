@@ -18,7 +18,8 @@ data class FtpEntry(
 )
 
 /** The server refused, or the transfer failed. [final] means asking again will not change the answer (no such file, access denied). */
-class FtpException(message: String, val final: Boolean = false) : IOException(message)
+/** [missing]: the folder does not exist on the console (CWD said 550), as opposed to not answering. */
+class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false) : IOException(message)
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
 interface PayloadTransport {
@@ -52,6 +53,8 @@ class FtpClient(private val config: Config) : PayloadTransport {
 
     override fun list(dir: String): List<FtpEntry> = session { s ->
         val base = PayloadPaths.normalize(dir)
+        // The PS4 servers list their current folder when asked for one that does not exist, so ask first.
+        if (s.command("CWD $base", expect = null).startsWith("550")) throw FtpException("no such folder: $base", final = true, missing = true)
         val machine = s.featureMlsd()
         val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base")
         val entries = if (machine) parseMachineListing(raw, base) else parseListing(raw, base)

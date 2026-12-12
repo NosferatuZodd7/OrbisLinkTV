@@ -32,8 +32,16 @@ data class PayloadItem(
     val onBoot: Boolean,
 )
 
-/** [items] across every readable folder of the console's kind; [unreachableFolders] are folder ids whose listing failed. */
-data class Catalog(val items: List<PayloadItem>, val unreachableFolders: List<String>)
+/**
+ * [items] across every readable folder of the console's kind; [unreachableFolders] are folder ids whose listing failed,
+ * [searchedFolders] the paths looked in, and [missingFolders] those of them that do not exist on the console.
+ */
+data class Catalog(
+    val items: List<PayloadItem>,
+    val unreachableFolders: List<String>,
+    val searchedFolders: List<String> = emptyList(),
+    val missingFolders: List<String> = emptyList(),
+)
 
 /**
  * Lists the payloads already on a console (catalog decision 5(a): nothing is downloaded, no outside source). For each
@@ -45,11 +53,12 @@ object PayloadCatalog {
     fun load(kind: Kind, transport: PayloadTransport, maxConfigBytes: Int = 1 shl 20): Catalog {
         val items = mutableListOf<PayloadItem>()
         val unreachable = mutableListOf<String>()
+        val missing = mutableListOf<String>()
         for (folder in PayloadLayout.folders(kind)) {
             val top = try {
                 transport.list(folder.path)
             } catch (e: FtpException) {
-                unreachable.add(folder.id)
+                if (e.missing) missing.add(folder.path) else unreachable.add(folder.id)
                 continue
             }
             // PLDMGR keeps each payload in its own sub-folder, a level down; everything else is flat.
@@ -100,7 +109,7 @@ object PayloadCatalog {
                 )
             }
         }
-        return Catalog(items.sortedBy { it.name.lowercase() }, unreachable)
+        return Catalog(items.sortedBy { it.name.lowercase() }, unreachable, PayloadLayout.folders(kind).map { it.path }, missing)
     }
 
     private const val MARKER_SUFFIX = ".auto_start"

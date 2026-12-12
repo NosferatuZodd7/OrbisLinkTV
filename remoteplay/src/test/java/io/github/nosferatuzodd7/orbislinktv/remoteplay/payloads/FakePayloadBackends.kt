@@ -19,7 +19,7 @@ class FakeTransport : PayloadTransport {
 
     override fun list(dir: String): List<FtpEntry> {
         if (dir in unreachable) throw FtpException("not answering", final = false)
-        return dirs[dir] ?: throw FtpException("no such folder", final = true)
+        return dirs[dir] ?: throw FtpException("no such folder", final = true, missing = true)
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray {

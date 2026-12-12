@@ -32,6 +32,8 @@
     <string name="payloads_loading">A ler os payloads da consola…</string>
     <string name="payloads_error">A consola não respondeu. Verifique se está ligada, com o servidor FTP a correr, na mesma rede.</string>
     <string name="payloads_empty">Não foram encontrados payloads na consola.</string>
+    <string name="payloads_searched">Procurei em: %1$s</string>
+    <string name="payloads_folder_missing">%1$s (não existe)</string>
     <string name="payloads_retry">Tentar de novo</string>
     <string name="payloads_back">Voltar</string>
     <string name="payloads_unreachable">Algumas pastas não responderam: %1$s</string>
@@ -171,6 +173,11 @@
     <string name="stream_rest_title">Pôr a consola em repouso?</string>
     <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>
     <string name="stream_rest_cancel">Cancelar</string>
+    <string name="stream_picture">Posição da imagem</string>
+    <string name="stream_picture_hint">Usa as setas do comando da TV para mover a imagem até encaixar no ecrã. Carrega em OK ou Voltar quando terminares.</string>
+    <string name="stream_picture_values">Horizontal %1$s, vertical %2$s</string>
+    <string name="stream_picture_done">Concluir</string>
+    <string name="stream_picture_reset">Repor imagem</string>
     <string name="stream_rest_failed">Não foi possível pedir à consola para entrar em repouso. A sessão continua.</string>
     <string name="stat_unavailable">indisponível</string>
     <string name="stat_resolution">Resolução: %1$s</string>

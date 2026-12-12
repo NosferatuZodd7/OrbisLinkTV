@@ -19,7 +19,7 @@ class PayloadsEngineTest {
     fun buildsThePs4CatalogWithBootStateAndMarksUnreadableFolders() {
         val t = FakeTransport()
         t.dir("/data/GoldHEN/payloads", entry("/data/GoldHEN/payloads", "goldhen.bin", size = 500))
-        // /data/payloads is not defined -> its listing fails -> reported unreachable, not a crash.
+        // /data/payloads is not defined -> reported as missing (not as not answering), not a crash.
         t.dir(
             "/data/GoldHEN/plugins",
             entry("/data/GoldHEN/plugins", "game_patch.prx"),
@@ -31,7 +31,9 @@ class PayloadsEngineTest {
         )
 
         val catalog = PayloadCatalog.load(Kind.PS4, t)
-        assertTrue(catalog.unreachableFolders.contains("payload-library"))
+        assertTrue(catalog.missingFolders.contains("/data/payloads"))
+        assertTrue(catalog.unreachableFolders.isEmpty())
+        assertEquals(listOf("/data/GoldHEN/payloads", "/data/payloads", "/data/GoldHEN/plugins"), catalog.searchedFolders)
 
         val goldhen = catalog.items.first { it.name == "goldhen.bin" }
         assertTrue(goldhen.critical)

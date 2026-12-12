@@ -6,6 +6,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,7 +143,9 @@ fun OrbisLinkTvApp() {
     Surface(Modifier.fillMaxSize().then(shoulderTabs), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
         // The stream is full screen: no tabs, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
-        Column(if (fullScreen) Modifier else Modifier.padding(OverscanPadding), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
+        // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
+        Column(Modifier.padding(if (fullScreen) PaddingValues(0.dp) else OverscanPadding), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
             // focusRestorer: coming back up from a screen lands on the selected tab, not the nearest one.
             if (!fullScreen) TabRow(selectedTabIndex = selected.ordinal, modifier = Modifier.focusRestorer()) {
                 TopLevel.entries.forEach { destination ->

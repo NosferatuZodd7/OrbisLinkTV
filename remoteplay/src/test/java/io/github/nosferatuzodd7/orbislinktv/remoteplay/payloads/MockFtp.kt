@@ -14,7 +14,8 @@ import kotlin.concurrent.thread
  * login, PASV, LIST/MLSD, SIZE, RETR, STOR, DELE). Mirrors the mock console's `FtpSession` closely enough to exercise
  * [FtpClient]. Test-only; never used in the app.
  */
-class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false) {
+// ps4Style: like the PS4 servers, LIST of a folder that does not exist lists the current folder ("/") instead of failing.
+class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, private val ps4Style: Boolean = false) {
     data class Node(
         val name: String,
         val isDir: Boolean = false,
@@ -76,8 +77,9 @@ class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false) {
                     val p = dataListener.localPort
                     send("227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
                 }
+                "CWD" -> if (listings.containsKey(norm(arg))) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {
-                    val nodes = listings[norm(arg)]
+                    val nodes = listings[norm(arg)] ?: if (ps4Style) listings["/"] else null
                     if (nodes == null) { send("550 No such folder"); dataListener?.close(); dataListener = null }
                     else {
                         send("150 Here it comes")

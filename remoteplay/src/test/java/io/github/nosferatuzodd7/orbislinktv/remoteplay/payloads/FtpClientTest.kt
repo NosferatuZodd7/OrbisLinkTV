@@ -41,6 +41,17 @@ class FtpClientTest {
         assertFalse(entries.any { it.name == "link.elf" }) // symlink dropped
     }
 
+    // Regression (seen on a PS4): a folder that does not exist listed the server's current folder instead, so the menu
+    // said "no payloads" without saying where it had looked.
+    @Test
+    fun aFolderThatDoesNotExistIsReportedMissingOnAPs4StyleServer() {
+        val s = MockFtp(mlsd = false, ps4Style = true).also { server = it; it.start() }
+        s.dir("/", listOf(MockFtp.Node("data", isDir = true)))
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 4_000))
+        val e = assertThrows(FtpException::class.java) { c.list("/data/payloads") }
+        assertTrue(e.missing)
+    }
+
     @Test
     fun listsAFolderOverMlsdWhenOffered() {
         val c = client(mlsd = true)

@@ -24,6 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +53,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
+import io.github.nosferatuzodd7.orbislinktv.session.PictureOffset
 import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
@@ -173,11 +181,19 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val pads by controllers.controllers.collectAsState()
     val muted by coordinator.muted.collectAsState()
     var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val pictureStore = remember { StreamSettingsStore.create(context.applicationContext) }
+    var picture by remember { mutableStateOf(pictureStore.loadPicture()) }
+    var adjusting by remember { mutableStateOf(false) }
+    fun endAdjust() {
+        adjusting = false
+        pictureStore.savePicture(picture)
+    }
 
     LaunchedEffect(state.isOver) { if (state.isOver) onEnded() }
-    // Only while the menu is closed does input go to the console; opening it releases everything.
-    DisposableEffect(menu) {
-        val input = if (menu) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
+    // Only while the menu (or the picture adjustment) is closed does input go to the console; opening it releases everything.
+    DisposableEffect(menu || adjusting) {
+        val input = if (menu || adjusting) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
         onDispose {
             if (StreamInput.active === input) StreamInput.active = null
@@ -186,11 +202,15 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     }
     // Leaving the screen any other way ends the session: it never runs on unseen.
     DisposableEffect(Unit) { onDispose { if (!coordinator.state.value.isOver) coordinator.stop() } }
-    BackHandler { menu = !menu }
+    BackHandler { if (adjusting) endAdjust() else menu = !menu }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
-            modifier = Modifier.fillMaxSize().testTag(STREAM_SURFACE_TAG),
+            // Moved by the user's picture position; a layout offset, so the SurfaceView's own surface moves with it.
+            modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                layout(p.width, p.height) { p.place(p.width * picture.x / 1000, p.height * picture.y / 1000) }
+            }.testTag(STREAM_SURFACE_TAG),
             factory = { context ->
                 SurfaceView(context).apply {
                     keepScreenOn = true
@@ -222,10 +242,15 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 onCancel = { coordinator.cancelLoginPin() },
             )
         }
+        if (adjusting) {
+            PictureAdjust(picture, onMove = { dx, dy -> picture = picture.moved(dx, dy) }, onDone = ::endAdjust)
+        }
         if (menu) {
             StreamMenu(
                 stats, pads, muted, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
                 onToggleMute = { coordinator.setMuted(!muted) },
+                onAdjustPicture = { menu = false; adjusting = true },
+                onResetPicture = { picture = PictureOffset(); pictureStore.savePicture(picture) }.takeIf { picture != PictureOffset() },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
             )
@@ -249,6 +274,8 @@ private fun StreamMenu(
     onResume: () -> Unit,
     onDisconnect: () -> Unit,
     onToggleMute: () -> Unit,
+    onAdjustPicture: () -> Unit,
+    onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
 ) {
     val resumeFocus = remember { FocusRequester() }
@@ -298,7 +325,47 @@ private fun StreamMenu(
                     }
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                Button(onClick = onAdjustPicture) { Text(stringResource(R.string.stream_picture)) }
+                onResetPicture?.let { Button(onClick = it) { Text(stringResource(R.string.stream_picture_reset)) } }
+            }
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/**
+ * Moving the picture with the D-pad, over the live stream: each press moves it by [PictureOffset.STEP] thousandths.
+ * OK or Back ends it. Controllers do not reach the console meanwhile.
+ */
+@Composable
+private fun PictureAdjust(picture: PictureOffset, onMove: (Int, Int) -> Unit, onDone: () -> Unit) {
+    val doneFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { doneFocus.requestFocus() }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            val step = PictureOffset.STEP
+            val move = when (event.key) {
+                Key.DirectionLeft -> -step to 0
+                Key.DirectionRight -> step to 0
+                Key.DirectionUp -> 0 to -step
+                Key.DirectionDown -> 0 to step
+                else -> return@onPreviewKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) onMove(move.first, move.second)
+            true
+        }.testTag(PICTURE_ADJUST_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.width(420.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.medium)
+                .padding(Spacing.Large),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+        ) {
+            Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.stream_picture_hint))
+            Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
+            Button(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.stream_picture_done)) }
         }
     }
 }
@@ -400,4 +467,5 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"
 const val REST_CONFIRM_TAG = "rest_confirm"
+const val PICTURE_ADJUST_TAG = "picture_adjust"
 const val LOGIN_PIN_TAG = "login_pin"

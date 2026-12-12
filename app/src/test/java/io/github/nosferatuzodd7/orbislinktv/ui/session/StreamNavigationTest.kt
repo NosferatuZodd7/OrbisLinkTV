@@ -6,6 +6,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
@@ -182,6 +184,72 @@ class StreamNavigationTest {
         waitForTag(STREAM_SURFACE_TAG, present = false)
         assertTrue(backend.sessions.single().closed)
         rule.onNode(isFocused()).assert(hasText(string(R.string.session_start)))
+    }
+
+    // Where the SurfaceView's holder view really is: the SurfaceView puts the video by it. Semantics bounds are clipped
+    // to the window and missed the bug, so this reads the view.
+    private fun surfaceView(): SurfaceView {
+        fun find(v: View): SurfaceView? = v as? SurfaceView ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        var found: SurfaceView? = null
+        rule.runOnUiThread { found = find(rule.activity.window.decorView) }
+        return found!!
+    }
+
+    private fun surfaceLeft(): Int {
+        val at = IntArray(2)
+        rule.runOnUiThread { surfaceView().getLocationInWindow(at) }
+        return at[0]
+    }
+
+    // Regression (seen on TVs, PS4 and PS5 alike): the stream sat at the overscan margins' offset at full size.
+    @Test
+    fun theStreamFillsTheWindowFromItsCorner() {
+        openStream()
+        rule.waitForIdle()
+        val at = IntArray(2)
+        val window = IntArray(2)
+        rule.runOnUiThread {
+            surfaceView().getLocationInWindow(at)
+            window[0] = rule.activity.window.decorView.width
+            window[1] = surfaceView().width
+        }
+        assertEquals(listOf(0, 0), at.toList())
+        assertEquals(window[0], window[1])
+    }
+
+    // The picture position (for a stream shown off the TV's frame): the arrows move the picture, it is kept, and Reset
+    // puts it back. The stream itself starts at the window's left edge.
+    @Test
+    fun picturePositionMovesTheStreamAndIsKept() {
+        rule.activity.getSharedPreferences("stream_settings", 0).edit().clear().commit()
+        openStream()
+        assertEquals(0, surfaceLeft())
+        val width = rule.onNodeWithTag(STREAM_SURFACE_TAG).fetchSemanticsNode().size.width
+
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture))
+        press(Key.DirectionCenter)
+        waitForTag(PICTURE_ADJUST_TAG)
+        repeat(4) { press(Key.DirectionRight) } // 4 × 0.5 % of the width
+        rule.waitForIdle()
+        assertEquals(width * 20 / 1000, surfaceLeft())
+        assertTrue(backend.sessions.single().input.none { it.buttons != 0 }) // the arrows never reach the console
+        press(Key.DirectionCenter)
+        waitForTag(PICTURE_ADJUST_TAG, present = false)
+        assertEquals(20, rule.activity.getSharedPreferences("stream_settings", 0).getInt("picture_x", 0))
+
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_reset))
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertEquals(0, surfaceLeft())
     }
 
     @Test

@@ -33,13 +33,32 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
         }
     }
 
+    fun loadPicture() = PictureOffset(prefs.getInt(PICTURE_X, 0), prefs.getInt(PICTURE_Y, 0)).moved(0, 0)
+
+    fun savePicture(picture: PictureOffset) = prefs.edit { putInt(PICTURE_X, picture.x); putInt(PICTURE_Y, picture.y) }
+
     companion object {
+        private const val PICTURE_X = "picture_x"
+        private const val PICTURE_Y = "picture_y"
         private const val RESOLUTION = "resolution"
         private const val FPS = "fps"
         private const val BITRATE = "bitrate_kbps"
         private const val CODEC = "codec"
 
         fun create(context: Context) = StreamSettingsStore(context.getSharedPreferences("stream_settings", Context.MODE_PRIVATE))
+    }
+}
+
+/**
+ * Where the stream sits on the screen, in thousandths of its width and height; (0, 0) is where Android puts it. For a
+ * TV or projector whose picture is shifted against its frame. Kept within [MAX] each way.
+ */
+data class PictureOffset(val x: Int = 0, val y: Int = 0) {
+    fun moved(dx: Int, dy: Int) = PictureOffset((x + dx).coerceIn(-MAX, MAX), (y + dy).coerceIn(-MAX, MAX))
+
+    companion object {
+        const val MAX = 150
+        const val STEP = 5
     }
 }
 

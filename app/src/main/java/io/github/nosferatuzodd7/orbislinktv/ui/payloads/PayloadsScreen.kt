@@ -111,6 +111,11 @@ private fun ReadyList(
     }
     if (state.items.isEmpty()) {
         Text(stringResource(R.string.payloads_empty))
+        if (state.searchedFolders.isNotEmpty()) {
+            val missing = state.missingFolders.toSet()
+            val folders = state.searchedFolders.map { if (it in missing) stringResource(R.string.payloads_folder_missing, it) else it }
+            Text(stringResource(R.string.payloads_searched, folders.joinToString(", ")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Button(onClick = onDone, modifier = Modifier.focusRequester(firstAction)) { Text(stringResource(R.string.payloads_back)) }
         return
     }

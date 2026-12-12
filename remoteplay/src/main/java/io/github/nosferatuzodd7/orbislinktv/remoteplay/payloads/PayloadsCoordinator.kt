@@ -11,7 +11,12 @@ import kotlinx.coroutines.withContext
 /** What the payload screen is showing. */
 sealed interface PayloadsState {
     object Loading : PayloadsState
-    data class Ready(val items: List<PayloadItem>, val unreachableFolders: List<String>) : PayloadsState
+    data class Ready(
+        val items: List<PayloadItem>,
+        val unreachableFolders: List<String>,
+        val searchedFolders: List<String> = emptyList(),
+        val missingFolders: List<String> = emptyList(),
+    ) : PayloadsState
 
     /** The whole scan failed (the console could not be reached at all). */
     object Error : PayloadsState
@@ -60,7 +65,7 @@ class PayloadsCoordinator(
         _state.value = PayloadsState.Loading
         _state.value = try {
             val catalog = withContext(blocking) { engine.loadCatalog() }
-            PayloadsState.Ready(catalog.items, catalog.unreachableFolders)
+            PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders)
         } catch (e: Exception) {
             PayloadsState.Error
         }

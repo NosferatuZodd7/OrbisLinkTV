@@ -244,7 +244,7 @@ class OrbisLinkTvAppTest {
             pressButton(R.string.updates_check)
             pressButton(R.string.updates_install)
             assertStaysOn(R.string.updates_check)
-            assertEquals(1, updates.installed.size)
+            rule.waitUntil(5_000) { updates.installed.size == 1 } // the download and install run off the main thread
         } finally {
             updatesFactory = ::AndroidUpdates
         }
