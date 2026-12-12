@@ -69,7 +69,7 @@ internal object TransferCrypto {
         val x = BigInteger(1, sec1.copyOfRange(1, 33))
         val y = BigInteger(1, sec1.copyOfRange(33, 65))
         if (x >= P || y >= P) return null
-        val lhs = y.modPow(BigInteger.TWO, P)
+        val lhs = y.modPow(BigInteger.valueOf(2), P)
         val rhs = (x.modPow(THREE, P) - THREE * x + B).mod(P)
         if (lhs != rhs) return null
         return runCatching {
