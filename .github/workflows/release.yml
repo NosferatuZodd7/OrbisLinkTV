@@ -100,6 +100,9 @@ jobs:
             third-party/nanopb third-party/curl third-party/jerasure third-party/gf-complete
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Plugin downloads sometimes fail on the runner: up to 3 tries. The wrapper checksum check above still runs.
+      - name: Resolve the build's plugins (3 tries)
+        run: for i in 1 2 3; do ./gradlew --console=plain help && exit 0; sleep $((i * 20)); done; exit 1
 
       - name: Install the native toolchain
         run: |
