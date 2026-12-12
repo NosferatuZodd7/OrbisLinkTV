@@ -7,6 +7,8 @@ import androidx.annotation.VisibleForTesting
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AndroidInputDevices
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
@@ -30,6 +32,18 @@ internal var inputDevicesFactory: (Context) -> InputDeviceSource = { AndroidInpu
 
 /** The only place the running app gets its Remote Play implementation from. */
 fun remotePlayRepository(context: Context): RemotePlayRepository = remotePlayRepositoryFactory(context)
+
+/** The saved PSN accounts store; swappable for tests. */
+@VisibleForTesting
+internal var psnAccountStoreFactory: (Context) -> PsnAccountStore = { PsnAccountStore.create(it.applicationContext) }
+
+fun psnAccountStore(context: Context): PsnAccountStore = psnAccountStoreFactory(context)
+
+/** The registration credential store, for the PC-transfer receiver; swappable for tests. Instances share a process-wide lock. */
+@VisibleForTesting
+internal var credentialStoreFactory: (Context) -> CredentialStore = { CredentialStore.create(it.applicationContext) }
+
+fun credentialStore(context: Context): CredentialStore = credentialStoreFactory(context)
 
 /**
  * Process-wide session pieces: one [SessionCoordinator] (one session at a time) and one [ControllerManager].

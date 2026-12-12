@@ -73,6 +73,8 @@ interface ConsolesEvents {
     fun closeConsole() {}
     fun register(pin: String, accountId: String) {}
     fun wake() {}
+    fun askForget() {}
+    fun cancelForget() {}
     fun forget() {}
     fun loadRegistrations() {}
     fun askForgetAll() {}
@@ -82,14 +84,19 @@ interface ConsolesEvents {
 }
 
 @Composable
-fun ConsolesRoute(viewModel: ConsolesViewModel, modifier: Modifier = Modifier, onConnect: (Console) -> Unit = {}) {
+fun ConsolesRoute(
+    viewModel: ConsolesViewModel,
+    modifier: Modifier = Modifier,
+    onConnect: (Console) -> Unit = {},
+    onReceiveFromPc: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onConnect) {
         object : ConsolesEvents by viewModel {
             override fun connect(console: Console) = onConnect(console)
         }
     }
-    ConsolesScreen(state, events, modifier)
+    ConsolesScreen(state, events, modifier, onReceiveFromPc)
 }
 
 /**
@@ -98,12 +105,14 @@ fun ConsolesRoute(viewModel: ConsolesViewModel, modifier: Modifier = Modifier, o
  * while the screen lives.
  */
 @Composable
-fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Modifier = Modifier) {
+fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Modifier = Modifier, onReceiveFromPc: () -> Unit = {}) {
     val searchFocus = remember { FocusRequester() }
     val addFocus = remember { FocusRequester() }
     val firstConsoleFocus = remember { FocusRequester() }
     val fieldFocus = remember { FocusRequester() }
     val consoleFocus = remember { FocusRequester() }
+    // Tracks the current registration step's primary control, so a step change restores focus into the form.
+    val consoleFormFocus = remember { FocusRequester() }
     val returnFocus = remember { FocusRequester() }
     val cancelForgetAllFocus = remember { FocusRequester() }
     val form = state.addForm
@@ -148,7 +157,18 @@ fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Mod
         state.consoles.isNotEmpty() -> firstConsoleFocus
         else -> searchFocus
     }
-    val pageKey = listOf(state.confirmingForgetAll, selected?.consoleId, selected?.consoleId in state.registeredIds, returnToId)
+    // Restore fallback used when a focused node is removed. On an unregistered console a registration step change
+    // removes the focused control; aim the fallback into the form (consoleFormFocus) so focus stays there instead of
+    // jumping to the recommended "receive from PC" button (consoleFocus), which persists across steps.
+    val restoreFallback =
+        if (selectedConsole != null && !state.isRegistered(selectedConsole.id)) consoleFormFocus else entry
+    val pageKey = listOf(
+        state.confirmingForgetAll,
+        selected?.consoleId,
+        selected?.consoleId?.let { state.isRegistered(it) },
+        selected?.confirmingForget,
+        returnToId,
+    )
     var composedBefore by remember { mutableStateOf(false) }
     LaunchedEffect(pageKey) {
         // Not on the first composition: coming back to the tab must leave the focus on the tabs.
@@ -156,15 +176,18 @@ fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Mod
         composedBefore = true
     }
 
-    Column(modifier.fillMaxSize().focusRestorer(entry).focusGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+    Column(modifier.fillMaxSize().focusRestorer(restoreFallback).focusGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         state.storeError?.let { StoreBanner(it, state.confirmingForgetAll, cancelForgetAllFocus, events) }
         if (selectedConsole != null) {
             ConsolePage(
                 console = selectedConsole,
                 selected = selected,
-                isRegistered = selectedConsole.id in state.registeredIds,
+                isRegistered = state.isRegistered(selectedConsole.id),
+                savedAccounts = state.savedAccounts,
                 primaryFocus = consoleFocus,
+                formFocus = consoleFormFocus,
                 events = events,
+                onReceiveFromPc = onReceiveFromPc,
             )
             return@Column
         }
@@ -179,6 +202,7 @@ fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Mod
                 },
                 modifier = Modifier.focusRequester(addFocus),
             ) { Text(stringResource(R.string.consoles_add_by_address)) }
+            Button(onClick = onReceiveFromPc) { Text(stringResource(R.string.receive_from_pc)) }
         }
         when {
             form != null -> AddConsoleFormContent(
@@ -197,7 +221,7 @@ fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Mod
                     itemsIndexed(state.consoles, key = { _, console -> console.id }) { index, console ->
                         ConsoleRow(
                             console,
-                            isRegistered = console.id in state.registeredIds,
+                            isRegistered = state.isRegistered(console.id),
                             onClick = { events.openConsole(console.id) },
                             modifier = Modifier
                                 .then(if (index == 0) Modifier.focusRequester(firstConsoleFocus) else Modifier)

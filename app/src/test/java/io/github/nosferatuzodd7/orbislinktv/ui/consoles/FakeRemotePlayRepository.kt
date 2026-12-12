@@ -56,7 +56,8 @@ class FakeRemotePlayRepository(
     }
 
     override suspend fun forgetConsole(consoleId: String): Result<Unit> {
-        registered -= consoleId
+        // Like ChiakiRemotePlayRepository: host IDs are matched without case.
+        registered.removeAll { it.equals(consoleId, ignoreCase = true) }
         return Result.success(Unit)
     }
 

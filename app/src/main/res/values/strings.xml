@@ -25,8 +25,49 @@
     <string name="console_registered">Registered</string>
     <string name="console_registered_info">This TV is registered on this console.</string>
     <string name="console_wake">Wake</string>
-    <string name="console_forget">Forget</string>
+    <string name="console_forget">Forget on this TV</string>
+    <string name="console_forget_explain">Forgetting only removes the copy stored on this TV. To revoke access, remove the device from the console\'s Remote Play device list. If this registration also came from the PC, revoking it on the console cuts off both the PC and the TV.</string>
     <string name="console_wake_sent">Wake-up sent. The console can take a few seconds to start.</string>
+
+    <!-- Receive a registration from a PC (orbislink-transfer/1) -->
+    <string name="receive_from_pc">Receive registration from PC</string>
+    <string name="receive_recommended">Receive from PC (recommended)</string>
+    <string name="receive_opening">Opening…</string>
+    <string name="receive_waiting_title">Waiting for your PC</string>
+    <string name="receive_waiting_body">On the PC, open OrbisLink and send the registration to this TV. If the TV does not appear, type its address:</string>
+    <string name="receive_waiting_tv_name">This TV: %1$s</string>
+    <string name="receive_waiting_countdown">Time left: %1$d s</string>
+    <string name="receive_address">%1$s:%2$d</string>
+    <string name="receive_sas_title">Type this code on the PC</string>
+    <string name="receive_sas_from">From %1$s</string>
+    <string name="receive_code_title">%1$s wants to send a registration. Type the confirmation code the PC shows.</string>
+    <string name="receive_code_warning">Confirm only if you have just typed this code on your PC and the PC is waiting.</string>
+    <string name="receive_code_hint">The PC shows it after \"Confirm on\".</string>
+    <string name="receive_code_wrong">Wrong code. %1$d tries left.</string>
+    <string name="receive_continue">Continue</string>
+    <string name="receive_cancel">Cancel</string>
+    <string name="receive_save_question">Save the registration of %1$s (%2$s) sent by %3$s?</string>
+    <string name="receive_replaces">Replaces the existing registration of %1$s (%2$s)</string>
+    <string name="receive_save">Save</string>
+    <string name="receive_done_saved">Registration saved on this TV.</string>
+    <string name="receive_done_declined">The registration was not saved.</string>
+    <string name="receive_done_timed_out">Time ran out: no PC connected.</string>
+    <string name="receive_done_failed">The transfer could not be completed. Open the window on the TV again and resend from the PC.</string>
+    <string name="receive_done">Done</string>
+
+    <!-- TV name for the PC transfer -->
+    <string name="settings_tv_name">TV name for PC transfer</string>
+    <string name="tv_name_title">TV name</string>
+    <string name="tv_name_help">The PC shows this name when it sends a registration. It travels in clear on the network, so keep it neutral. It cannot contain digits.</string>
+    <string name="tv_name_label">TV name (no digits)</string>
+    <string name="tv_name_invalid">The name cannot contain digits and must have at least one visible character.</string>
+    <string name="tv_name_save">Save</string>
+    <string name="register_account_new">New account</string>
+    <string name="register_account_other">Other format</string>
+    <string name="register_account_decimal_hint">Enter the account ID as the decimal number.</string>
+    <string name="register_account_other_hint">Enter the account ID in hexadecimal (0x…) or base64.</string>
+    <string name="keypad_ok">OK</string>
+    <string name="keypad_backspace">Backspace</string>
     <string name="register_pin_steps_ps5">To register this TV, open Settings → System → Remote Play → Link Device on the console and type the 8-digit PIN it shows. The PIN is valid for a few minutes.</string>
     <string name="register_pin_steps_ps4">To register this TV, open Settings → Remote Play Connection Settings → Add Device on the console and type the 8-digit PIN it shows. The PIN is valid for a few minutes.</string>
     <string name="register_account_help">The PSN account ID is a number, not the user name: type it in decimal. It must belong to the account signed in on the console.</string>
@@ -36,6 +77,7 @@
     <string name="register_in_progress">Registering…</string>
     <string name="error_invalid_pin">The PIN is the 8 digits the console shows.</string>
     <string name="error_invalid_account_id">This is not a PSN account ID. Type the decimal number.</string>
+    <string name="error_account_id_openpsid">That looks like an OpenPSID (the console\'s own identifier, 32 hexadecimal digits), not an account ID. The account ID is 16 hexadecimal digits — OrbisLink on the PC calls it the PSID.</string>
     <string name="error_wrong_pin">The console rejected the PIN. Ask for a new one on the console (it is only valid for a few minutes) and type it again.</string>
     <string name="error_account_not_recognised">The console did not recognise the account ID. It must belong to the PSN account signed in on the console when the PIN was requested (each user has their own), not the user name.</string>
     <string name="error_console_in_use">The console\'s Remote Play is in use by another device. Close that session and try again.</string>
@@ -107,6 +149,23 @@
     <string name="stat_packet_loss">Packet loss: %1$s</string>
     <string name="stat_rtt">Round trip at connection: %1$s</string>
     <string name="stat_latency_unavailable">Live latency is not measured by the Remote Play library.</string>
+
+    <!-- PSN accounts -->
+    <string name="settings_accounts">PSN accounts</string>
+    <string name="accounts_title">PSN accounts (Account ID / PSID)</string>
+    <string name="accounts_help">The Account ID is the 64-bit number of your PSN account. OrbisLink on the PC calls it the PSID when it shows it in hexadecimal (16 digits); it is the same number. It is not the user name, nor the console\'s OpenPSID (32 digits).</string>
+    <string name="accounts_add">Add account</string>
+    <string name="accounts_empty">No saved accounts yet.</string>
+    <string name="accounts_edit">Edit</string>
+    <string name="accounts_delete">Delete</string>
+    <string name="accounts_name_label">Display name (optional)</string>
+    <string name="accounts_editing_id">Account ID: %1$s</string>
+    <string name="accounts_save">Save</string>
+    <string name="accounts_delete_question">Delete this saved account? This only removes it from this list; it does not affect any registration.</string>
+    <string name="accounts_error_unreadable">The saved accounts cannot be read, for example after the secure storage was reset.</string>
+    <string name="accounts_error_unavailable">The secure storage is not available right now. Try again.</string>
+    <string name="accounts_clear">Delete saved accounts</string>
+    <string name="accounts_clear_question">Delete all saved accounts? This clears the list on this TV; it does not affect any registration.</string>
 
     <!-- Controllers -->
     <string name="settings_controllers">Controllers</string>

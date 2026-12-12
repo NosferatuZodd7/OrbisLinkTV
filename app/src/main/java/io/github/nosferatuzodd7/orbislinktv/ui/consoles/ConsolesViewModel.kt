@@ -9,6 +9,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +39,8 @@ data class SelectedConsole(
     val isBusy: Boolean = false,
     val error: ConsolesError? = null,
     val wakeSent: Boolean = false,
+    /** "Esquecer nesta TV" was pressed: the confirmation (Cancelar focused) is showing. */
+    val confirmingForget: Boolean = false,
 )
 
 /** The add-by-address form; null in [ConsolesUiState] when it is closed. The text being typed stays in the field. */
@@ -53,13 +57,18 @@ data class ConsolesUiState(
     val isSearching: Boolean = false,
     val searchError: ConsolesError? = null,
     val addForm: AddConsoleForm? = null,
-    /** [Console.id]s this TV is registered on. */
+    /** [Console.id]s this TV is registered on, in whatever case the store and discovery give them (see [isRegistered]). */
     val registeredIds: Set<String> = emptySet(),
+    /** The PSN accounts the user saved, offered in the registration form. */
+    val savedAccounts: List<PsnAccount> = emptyList(),
     /** [ConsolesError.StoreUnreadable] or [ConsolesError.StoreUnavailable]. */
     val storeError: ConsolesError? = null,
     val confirmingForgetAll: Boolean = false,
     val selected: SelectedConsole? = null,
 )
+
+/** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
+internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = registeredIds.any { it.equals(consoleId, ignoreCase = true) }
 
 /**
  * Discovers consoles once when created and again on [searchAgain]; no polling.
@@ -69,6 +78,8 @@ class ConsolesViewModel(
     private val repository: RemotePlayRepository,
     // Discovery may block on the network or in native code; keep it off the main thread whatever the implementation does.
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    // The saved PSN accounts, for the registration form. Null in tests that do not exercise accounts.
+    private val accounts: PsnAccountStore? = null,
 ) : ViewModel(), ConsolesEvents {
     private val _state = MutableStateFlow(ConsolesUiState())
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
@@ -79,6 +90,16 @@ class ConsolesViewModel(
     init {
         searchAgain()
         loadRegistrations()
+        loadAccounts()
+    }
+
+    /** Reads the saved accounts; a store failure leaves the list empty, so a fresh account can still be entered. */
+    private fun loadAccounts() {
+        val store = accounts ?: return
+        viewModelScope.launch {
+            val list = runCatching { withContext(ioDispatcher) { store.all() } }.getOrNull() ?: return@launch
+            _state.update { it.copy(savedAccounts = list) }
+        }
     }
 
     /** Reads the registrations again: the retry for [ConsolesError.StoreUnavailable]. */
@@ -94,7 +115,10 @@ class ConsolesViewModel(
         }
     }
 
-    override fun openConsole(consoleId: String) = _state.update { it.copy(selected = SelectedConsole(consoleId)) }
+    override fun openConsole(consoleId: String) {
+        _state.update { it.copy(selected = SelectedConsole(consoleId)) }
+        loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
+    }
 
     override fun closeConsole() = _state.update { it.copy(selected = null) }
 
@@ -110,9 +134,28 @@ class ConsolesViewModel(
             else -> null
         }
         if (error != null) return _state.update { it.copy(selected = it.selected?.copy(error = error, wakeSent = false)) }
-        runOnSelected(console, call = { repository.registerConsole(console, pin, accountId) }) { s, registration ->
+        runOnSelected(
+            console,
+            call = { repository.registerConsole(console, pin, accountId) },
+            // A newly entered account is saved for next time (the base64 the registration stored); step 3 adds the name.
+            onSuccessIo = { registration -> saveAccount(registration.accountId) },
+        ) { s, registration ->
             s.copy(registeredIds = s.registeredIds + registration.consoleId)
         }
+    }
+
+    // Best-effort: the keys are already in the credential store, so a convenience-account save that fails must not
+    // turn a successful registration into an error. Keeps a name a PC import may have set. Refreshes the list.
+    private suspend fun saveAccount(accountIdBase64: String) {
+        val store = accounts ?: return
+        val list = runCatching {
+            withContext(ioDispatcher) {
+                val name = store.all().firstOrNull { it.accountId == accountIdBase64 }?.displayName
+                store.save(PsnAccount(accountIdBase64, name))
+                store.all()
+            }
+        }.getOrNull() ?: return
+        _state.update { it.copy(savedAccounts = list) }
     }
 
     override fun wake() {
@@ -122,10 +165,16 @@ class ConsolesViewModel(
         }
     }
 
+    override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false)) }
+
+    override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
+
     override fun forget() {
         val console = selectedConsole() ?: return
+        if (_state.value.selected?.confirmingForget != true) return // only from the confirmation
+        _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
         runOnSelected(console, call = { repository.forgetConsole(console.id) }) { s, _ ->
-            s.copy(registeredIds = s.registeredIds - console.id)
+            s.copy(registeredIds = s.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet())
         }
     }
 
@@ -153,15 +202,20 @@ class ConsolesViewModel(
         return _state.value.consoles.firstOrNull { it.id == selected.consoleId }
     }
 
-    /** Runs [call] for the open console, then [onSuccess]; failures go to the store banner or to the console's error. */
+    /**
+     * Runs [call] for the open console, [onSuccessIo] (off the main thread) and then [onSuccess]; failures go to the
+     * store banner or to the console's error.
+     */
     private fun <T> runOnSelected(
         console: Console,
         call: suspend () -> Result<T>,
+        onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
         _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
+            result.getOrNull()?.let { onSuccessIo?.invoke(it) }
             _state.update { s ->
                 val done = s.copy(selected = s.selected?.copy(isBusy = false))
                 result.fold(
@@ -172,7 +226,7 @@ class ConsolesViewModel(
                             storeError != null -> done.copy(storeError = storeError)
                             // Our list was stale: show the registration form again.
                             e is RegistrationException.NotRegistered -> done.copy(
-                                registeredIds = done.registeredIds - console.id,
+                                registeredIds = done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
                                 selected = done.selected?.copy(error = ConsolesError.NotRegistered),
                             )
                             else -> done.copy(selected = done.selected?.copy(error = e.registrationError()))
