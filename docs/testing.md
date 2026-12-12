@@ -261,6 +261,26 @@ versioned in `docs/` and filled in per release, in the manner of `OR/README.md:5
 
 ---
 
+### 2.8 Test APK from CI (sideload with adb)
+
+Each CI run on a push uploads the artifact `orbislinktv-test-apk` (Actions → the run → Artifacts; kept 7 days):
+`OrbisLinkTV-test.apk` and its `.sha256`. It is the debug build, a separate app (`io.github.nosferatuzodd7.orbislinktv.test`,
+"OrbisLink TV (teste)"), signed with a key made for that run and deleted at its end, never the debug key; the job checks
+the signer before uploading. It never updates itself and no release replaces it. Nothing in it is verified on hardware.
+
+On the TV: Settings → Device Preferences → About → press "Build" seven times; then Developer options → USB debugging
+**on** and, where offered, Network debugging **on** (on Android 11+ TVs: Wireless debugging). On the PC
+(Android platform-tools):
+
+```
+sha256sum -c OrbisLinkTV-test.apk.sha256      # PowerShell: Get-FileHash OrbisLinkTV-test.apk
+adb connect <TV address>:5555                  # accept the prompt on the TV; Wireless debugging shows its own port
+adb install -r OrbisLinkTV-test.apk
+adb disconnect
+```
+
+Turn network debugging off again when done: while it is on, anyone on the LAN whose key the TV accepted can control it.
+
 ## 3. Updater — case matrix
 
 Context: `UpdateRepository` + `ApkInstaller` (`docs/architecture.md` §4). **Level** column: J = JVM

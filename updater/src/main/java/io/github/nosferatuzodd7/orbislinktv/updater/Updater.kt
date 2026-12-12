@@ -17,6 +17,8 @@ interface ApkInspector {
 class Updater(
     private val repository: String,
     private val enabled: Boolean,
+    /** The release certificate SHA-256s an update must be signed with: the repository's, built into the app. */
+    private val releaseCertSha256: Set<String>,
     private val inspector: ApkInspector,
     private val workDir: File,
     private val downloader: Downloader = Downloader(),
@@ -54,6 +56,7 @@ class Updater(
             downloadedSize = downloaded.size,
             apk = inspector.archive(downloaded.file),
             installed = inspector.installed(),
+            releaseCertSha256 = releaseCertSha256,
         )
         if (refusal != null) {
             downloaded.file.delete()

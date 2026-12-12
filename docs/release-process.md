@@ -12,11 +12,11 @@ published until the repository variable `ORBISLINKTV_PUBLISH_RELEASES` is `true`
 | Beta | `beta` | `vX.Y.Z-dev.N` (N = CI run number) | automatically on each push to `beta`, once publishing is on (step 7) |
 
 The app checks the channel chosen in Settings, downloads the APK into its private storage and installs it only if
-the SHA-256, size, package name, signing certificate (the same as the installed app's) and `versionCode` all check out
+the SHA-256, size, package name, signing certificate (the repository's `.github/release-cert-sha256.txt`, which the installed app must also have) and `versionCode` all check out
 (fail-closed, ADR-0003 §3). Android always shows its own "Install" confirmation: there is no silent install.
 
-**Every APK must be signed with the same release key.** An APK signed with any other key (the debug-signed
-`apk/OrbisLinkTV-test.apk`, for one) cannot be updated by the app: install the first release from GitHub Releases
+**Every APK must be signed with the same release key.** An APK signed with any other key (a test APK from CI, for
+one: it is also a separate app, `….orbislinktv.test`) cannot be updated by the app: install the first release from GitHub Releases
 once, and from then on the app updates itself.
 
 ## One-time setup (user)

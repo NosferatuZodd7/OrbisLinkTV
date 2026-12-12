@@ -142,7 +142,7 @@
     <string name="update_failure_manifest_mismatch">The downloaded APK does not match the release\'s update description.</string>
     <string name="update_failure_unreadable_apk">Android could not read the downloaded APK.</string>
     <string name="update_failure_package">The downloaded APK is a different app.</string>
-    <string name="update_failure_certificate">The downloaded APK is not signed with this app\'s key.</string>
+    <string name="update_failure_certificate">The downloaded APK is not signed with the OrbisLink TV release key. It was not installed.</string>
     <string name="update_failure_version">The downloaded APK\'s version does not match the release.</string>
     <string name="update_failure_not_newer">The downloaded APK is not newer than the installed app.</string>
     <string name="controllers_title">Controllers</string>
