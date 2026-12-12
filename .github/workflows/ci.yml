@@ -73,7 +73,8 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)/apksigner
           want=$(keytool -J-Duser.language=en -list -v -keystore "$ORBISLINKTV_TEST_KEYSTORE_FILE" \
             -storepass:env ORBISLINKTV_TEST_KEYSTORE_PASSWORD -alias test | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
-          got=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # Every signer line ("Signer #1 …" or "V2 Signer: …", by apksigner version) must name this one certificate.
+          got=$("$apksigner" verify --print-certs "$apk" | sed -n -E 's/.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' | sort -u)
           rm -f "$ORBISLINKTV_TEST_KEYSTORE_FILE"
           if [ -z "$want" ] || [ "$got" != "$want" ]; then
             echo "::error::The test APK is not signed with this run's test key. Nothing is uploaded."
