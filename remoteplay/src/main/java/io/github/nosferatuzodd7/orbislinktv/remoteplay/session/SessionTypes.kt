@@ -64,7 +64,7 @@ enum class SessionError(val retryable: Boolean) {
     ConsoleCrashed(false),
     VersionMismatch(false),
 
-    /** The console asks for its sign-in passcode; not supported yet. */
+    /** The console asks for its sign-in passcode and no (correct) one is available: the user was asked and gave up. */
     LoginPinRequired(false),
 
     /** Nothing answered on the session ports (console off, asleep, or another network). */
@@ -116,6 +116,9 @@ sealed interface SessionState {
 
     data class Stopping(val console: Console) : SessionState
 
+    /** The console asked for its sign-in passcode and none (or a wrong one) was stored: the user types it (§login-pin). */
+    data class AwaitingLoginPin(val console: Console, val retry: Boolean) : SessionState
+
     data class Disconnected(val console: Console, val reason: EndReason) : SessionState
 
     data class Failed(val console: Console, val error: SessionError) : SessionState
@@ -154,7 +157,8 @@ interface SessionEvents {
 
     fun onRumble(left: Int, right: Int)
 
-    fun onLoginPinRequested()
+    /** The console wants its sign-in passcode; [incorrect] when a passcode just sent was rejected. */
+    fun onLoginPinRequested(incorrect: Boolean)
 
     fun onContentBlocked(blocked: Boolean)
 
@@ -174,6 +178,12 @@ interface BackendSession {
 
     /** Asks the console to enter rest mode; false when it could not be asked. */
     fun gotoBed(): Boolean
+
+    /** The console's stored login passcode to try first, or null when none is stored; a fresh array the caller wipes. */
+    fun storedPasscode(): CharArray?
+
+    /** Answers chiaki's login-PIN request with [pin] (ASCII digits); [remember] also persists it. The backend wipes its copies. */
+    fun submitLoginPin(pin: CharArray, remember: Boolean)
 
     fun close()
 }

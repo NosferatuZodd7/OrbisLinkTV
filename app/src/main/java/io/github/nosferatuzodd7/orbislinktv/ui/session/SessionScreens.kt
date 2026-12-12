@@ -49,6 +49,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
@@ -214,6 +215,13 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             else -> Unit
         }
         if (stats?.contentBlocked == true) Status(stringResource(R.string.session_content_blocked))
+        (state as? SessionState.AwaitingLoginPin)?.let {
+            LoginPinPrompt(
+                retry = it.retry,
+                onSubmit = { pin, remember -> coordinator.submitLoginPin(pin, remember) },
+                onCancel = { coordinator.cancelLoginPin() },
+            )
+        }
         if (menu) {
             StreamMenu(
                 stats, pads, muted, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
@@ -319,6 +327,45 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
     }
 }
 
+/**
+ * The console asked for its 4-digit sign-in passcode and none stored (or the stored one) worked: the user types it on
+ * the keypad. The digits are masked; the stored passcode is never shown. "Remember" is off by default and only then is
+ * the typed passcode saved. [onSubmit] gets a fresh char array the coordinator wipes.
+ */
+@Composable
+private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray, Boolean) -> Unit, onCancel: () -> Unit) {
+    var digits by remember { mutableStateOf("") }
+    var rememberPin by remember { mutableStateOf(false) } // off by default: the passcode is kept only if the user opts in
+    val firstKey = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstKey.requestFocus() }
+    BackHandler(onBack = onCancel)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(OverscanPadding), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.testTag(LOGIN_PIN_TAG),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(if (retry) R.string.session_login_pin_retry else R.string.session_login_pin_body),
+                color = if (retry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            NumericKeypad(
+                value = digits,
+                onValueChange = { digits = it },
+                onConfirm = { if (digits.length == 4) { onSubmit(digits.toCharArray(), rememberPin); digits = "" } },
+                maxLength = 4,
+                firstKeyFocus = firstKey,
+                mask = true,
+            )
+            Button(onClick = { rememberPin = !rememberPin }) {
+                Text(stringResource(if (rememberPin) R.string.session_login_pin_remember_on else R.string.session_login_pin_remember_off))
+            }
+            Button(onClick = onCancel) { Text(stringResource(R.string.stream_disconnect)) }
+        }
+    }
+}
+
 /** Every connected gamepad and what this app can really do with it. */
 @Composable
 fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
@@ -353,3 +400,4 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"
 const val REST_CONFIRM_TAG = "rest_confirm"
+const val LOGIN_PIN_TAG = "login_pin"

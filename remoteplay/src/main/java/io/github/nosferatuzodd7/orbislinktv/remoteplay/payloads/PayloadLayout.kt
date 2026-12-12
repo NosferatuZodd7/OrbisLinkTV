@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
+
+/**
+ * Where the homebrew enablers keep their payloads and plugins on the console, which loader port takes a file, and how
+ * each folder marks the ones that start by themselves. A straight port of OrbisLink's `payload_layout` (C++): the TV
+ * reuses the PC's rules and tables so a console behaves the same from either. Pure; no I/O. Catalog decision 5(a): the
+ * TV only lists what is already on the console, downloads nothing.
+ */
+object PayloadLayout {
+    enum class Kind { PS4, PS5 }
+
+    /** How a folder marks the files that start by themselves. */
+    enum class AutoStart {
+        NONE,
+        MARKER, // "<name>.auto_start" next to the file (etaHEN)
+        LIST, // listed in a text file (the PS5 autoloader's autoload.txt)
+        INI, // "[default]" of GoldHEN's plugins.ini
+    }
+
+    data class Folder(
+        val id: String,
+        val path: String,
+        /** The files it is about, lower case with the dot (".elf"). */
+        val extensions: List<String>,
+        val autoStart: AutoStart = AutoStart.NONE,
+        /** The text file that decides it (LIST, INI). */
+        val configPath: String = "",
+        /** A file in it the jailbreak itself depends on. */
+        val criticalFile: String = "",
+        /** The files sit one level down, a folder each (PLDMGR). */
+        val nested: Boolean = false,
+    )
+
+    fun folders(kind: Kind): List<Folder> = when (kind) {
+        Kind.PS4 -> listOf(
+            Folder("goldhen-payloads", "/data/GoldHEN/payloads", listOf(".bin"), AutoStart.NONE, criticalFile = "goldhen.bin"),
+            Folder("payload-library", "/data/payloads", listOf(".bin", ".elf")),
+            Folder("goldhen-plugins", "/data/GoldHEN/plugins", listOf(".prx"), AutoStart.INI, "/data/GoldHEN/plugins.ini"),
+        )
+        Kind.PS5 -> listOf(
+            Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
+            Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
+            Folder("autoloader", "/data/ps5_autoloader", listOf(".elf", ".bin", ".lua", ".js", ".jar"), AutoStart.LIST, "/data/ps5_autoloader/autoload.txt"),
+            Folder("pldmgr", "/data/pldmgr/payloads", listOf(".elf", ".bin"), AutoStart.LIST, "/data/pldmgr/autoload.txt", nested = true),
+        )
+    }
+
+    /** The loader that takes a file like this one now: PS4 GoldHEN BinLoader (9090); PS5 ELF 9021, .bin 9020, .lua 9026, .jar 9025, .js 50000. */
+    fun loaderPort(kind: Kind, fileName: String): Int {
+        if (kind == Kind.PS4) return 9090
+        return when (lowerExtension(fileName)) {
+            ".bin" -> 9020
+            ".lua" -> 9026
+            ".jar" -> 9025
+            ".js" -> 50000
+            else -> 9021
+        }
+    }
+
+    /** Whether the console can be sent this file to run now. */
+    fun sendable(kind: Kind, fileName: String): Boolean {
+        val ext = lowerExtension(fileName)
+        return if (kind == Kind.PS4) ext == ".bin" || ext == ".elf"
+        else ext == ".elf" || ext == ".bin" || ext == ".self" || ext == ".lua" || ext == ".js" || ext == ".jar"
+    }
+
+    fun lowerExtension(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        if (dot <= 0) return ""
+        return fileName.substring(dot).lowercase()
+    }
+
+    private val PAYLOAD_EXTENSIONS = listOf(".elf", ".bin", ".self", ".prx", ".sprx", ".lua", ".jar", ".js", ".so")
+    // A version at the end after "-", "_", " " or ".": "-2.5b", "_v1.10", " 1.0" — a "v" or a dot in it, so "_30_fps" stays.
+    private val VERSION = Regex("""^(.+?)[-_ .](v\d+(\.\d+)*[a-z]*\d*(\.\d+)*|\d+(\.\d+)+[a-z]*\d*(\.\d+)*)$""")
+
+    /** A payload's name whatever its version and type: "kstuff-lite_v1.10.elf" -> "kstuff-lite", "GoldHEN_v2.4b18.bin" -> "goldhen". */
+    fun payloadKey(fileName: String): String {
+        val key = stripExtensions(fileName.lowercase())
+        return VERSION.matchEntire(key)?.groupValues?.get(1) ?: key
+    }
+
+    /** The version read off a file name, or "" when it has none: "GoldHEN_v2.4b18.bin" -> "v2.4b18", "ps4debug.bin" -> "". */
+    fun payloadVersion(fileName: String): String {
+        val key = stripExtensions(fileName.lowercase())
+        return VERSION.matchEntire(key)?.groupValues?.get(2) ?: ""
+    }
+
+    private fun stripExtensions(nameLower: String): String {
+        var key = nameLower
+        var again = true
+        while (again) {
+            again = false
+            for (e in PAYLOAD_EXTENSIONS) if (key.length > e.length && key.endsWith(e)) {
+                key = key.substring(0, key.length - e.length)
+                again = true
+            }
+        }
+        return key
+    }
+
+    /** What is known of a payload people keep on a console (found by [payloadKey]); the English text is from the authors' own pages. */
+    data class KnownPayload(val keys: String, val text: String, val source: String)
+
+    /** The entry for this file, or null. The whole name must match a key: "kstuff-lite" is not "kstuff". */
+    fun knownPayload(fileName: String): KnownPayload? {
+        val key = payloadKey(fileName)
+        if (key.isEmpty()) return null
+        return KNOWN.firstOrNull { entry -> entry.keys.split('|').any { it == key } }
+    }
+
+    // ── autoload.txt (PS5 autoloader) ───────────────────────────────────────────
+
+    /** The file names it starts, in order (comments and "!<ms>" waits dropped). */
+    fun autoloadEntries(text: String): List<String> =
+        splitLines(text).lines.filter { !isComment(it) && !isDelay(it) }.map { it.trim() }
+
+    fun autoloadListed(text: String, name: String): Boolean = autoloadEntries(text).contains(name)
+
+    /** Adds the name at the end, or takes it out together with the "!<ms>" wait right before it. */
+    fun autoloadSet(text: String, name: String, listed: Boolean): String {
+        val lines = splitLines(text)
+        if (listed) {
+            if (autoloadListed(text, name)) return text
+            val items = lines.lines.toMutableList()
+            while (items.isNotEmpty() && items.last().trim().isEmpty()) items.removeAt(items.size - 1)
+            items.add(name)
+            return joinLines(items, lines.crlf)
+        }
+        val kept = mutableListOf<String>()
+        for (line in lines.lines) {
+            if (!isComment(line) && !isDelay(line) && line.trim() == name) {
+                if (kept.isNotEmpty() && isDelay(kept.last())) kept.removeAt(kept.size - 1)
+                continue
+            }
+            kept.add(line)
+        }
+        return if (kept.size == lines.lines.size) text else joinLines(kept, lines.crlf)
+    }
+
+    // ── plugins.ini (GoldHEN) ────────────────────────────────────────────────────
+
+    /** Whether the plugin at [path] loads for every game ("[default]"). */
+    fun pluginEnabled(ini: String, path: String): Boolean {
+        var section = ""
+        for (line in splitLines(ini).lines) {
+            val header = sectionHeader(line)
+            if (header != null) { section = header; continue }
+            val plugin = parsePluginLine(line)
+            if (section == "default" && plugin != null && plugin.first == path) {
+                val v = plugin.second
+                return v.isEmpty() || v == "true" || v == "1"
+            }
+        }
+        return false
+    }
+
+    /** Turns the plugin on or off in "[default]" (made when missing); other sections are left as they are. */
+    fun pluginSet(ini: String, path: String, enabled: Boolean): String {
+        val lines = splitLines(ini).lines.toMutableList()
+        val crlf = splitLines(ini).crlf
+        val wanted = path + if (enabled) "=true" else "=false"
+        var section = ""
+        var defaultStart = -1
+        var defaultEnd = -1 // one past its last non-blank line
+        for (i in lines.indices) {
+            val header = sectionHeader(lines[i])
+            if (header != null) {
+                section = header
+                if (header == "default") { defaultStart = i + 1; defaultEnd = i + 1 }
+                continue
+            }
+            if (section != "default") continue
+            if (lines[i].trim().isNotEmpty()) defaultEnd = i + 1
+            val plugin = parsePluginLine(lines[i])
+            if (plugin != null && plugin.first == path) {
+                if (lines[i].trim() == wanted) return ini
+                lines[i] = wanted
+                return joinLines(lines, crlf)
+            }
+        }
+        if (!enabled) return ini
+        if (defaultStart < 0) {
+            val head = mutableListOf("[default]", wanted)
+            if (lines.isNotEmpty()) head.add("")
+            lines.addAll(0, head)
+        } else {
+            lines.add(defaultEnd, wanted)
+        }
+        return joinLines(lines, crlf)
+    }
+
+    // ── text helpers (ported from payload_layout.cpp) ────────────────────────────
+
+    private class Lines(val lines: List<String>, val crlf: Boolean)
+
+    private fun splitLines(text: String): Lines {
+        val crlf = text.contains("\r\n")
+        val out = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = text.indexOf('\n', start)
+            if (end == -1) end = text.length
+            var line = text.substring(start, end)
+            if (line.isNotEmpty() && line.last() == '\r') line = line.dropLast(1)
+            out.add(line)
+            start = end + 1
+        }
+        return Lines(out, crlf)
+    }
+
+    private fun joinLines(lines: List<String>, crlf: Boolean): String {
+        val eol = if (crlf) "\r\n" else "\n"
+        return buildString { for (line in lines) { append(line); append(eol) } }
+    }
+
+    private fun isDelay(line: String): Boolean {
+        val t = line.trim()
+        return t.length >= 2 && t[0] == '!' && t.drop(1).all { it.isDigit() }
+    }
+
+    private fun isComment(line: String): Boolean {
+        val t = line.trim()
+        return t.isEmpty() || t[0] == '#' || t[0] == ';'
+    }
+
+    /** A plugins.ini line: path and its value ("" when the line has none, which older GoldHEN reads as on). */
+    private fun parsePluginLine(line: String): Pair<String, String>? {
+        val t = line.trim()
+        if (t.isEmpty() || t[0] == ';' || t[0] == '#' || t[0] == '[') return null
+        val eq = t.lastIndexOf('=')
+        return if (eq == -1) t to "" else {
+            val p = t.substring(0, eq).trim()
+            if (p.isEmpty()) null else p to t.substring(eq + 1).trim().lowercase()
+        }
+    }
+
+    private fun sectionHeader(line: String): String? {
+        val t = line.trim()
+        if (t.length < 2 || t.first() != '[' || t.last() != ']') return null
+        return t.substring(1, t.length - 1).trim()
+    }
+
+    // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a
+    // source is the project's page, never a download address. Ported verbatim from payload_layout.cpp (Dec 2026).
+    private val KNOWN = listOf(
+        KnownPayload("afr", "Redirects a game's files to /data/, for mods (Application File Redirector).", ""),
+        KnownPayload("button_swap", "Swaps the X and O buttons, as on consoles of Asian regions.", ""),
+        KnownPayload("force_1080p_display", "Tells games the console is connected to a 1080p display.", ""),
+        KnownPayload("force_30_fps", "Makes any game run at 30 FPS.", ""),
+        KnownPayload("fliprate_remover", "Removes the frame-rate limit of games that set it with sceVideoOutSetFlipRate.", ""),
+        KnownPayload("frame_logger", "Logs frame-time statistics.", ""),
+        KnownPayload("gamepad_helper", "Dead zones, touchpad button, button mapping and vibration strength of your own.", ""),
+        KnownPayload("game_patch", "Applies GoldHEN's game patches (/data/GoldHEN/patches) before a game starts.", ""),
+        KnownPayload("no_share_watermark", "Removes the watermark, and the video and screenshot blocks, of games.", ""),
+        KnownPayload("goldhen", "GoldHEN itself: the PS4's homebrew enabler, loaded again at every boot.", ""),
+        KnownPayload("ps4debug", "A debugger for PS4 cheat and trainer tools (PS4 Cheater, Reaper…).", ""),
+        KnownPayload("ftp|ftp-server|ftps4|ftpsrv", "An FTP server on the console, to reach its files from a PC.", ""),
+        KnownPayload("app2usb", "Moves installed games to a USB drive, linked back so they still start.", ""),
+        KnownPayload("app-dumper|app_dumper|dumper|ps5-app-dumper", "Copies installed games out of the console (to a USB drive).", ""),
+        KnownPayload("backup|db-backup", "Backs up the console's system databases to a USB drive.", ""),
+        KnownPayload("restore|db-restore", "Puts back the system databases a backup payload saved.", ""),
+        KnownPayload("disable-updates|disable_updates|block-updates", "Stops the console from downloading system updates.", ""),
+        KnownPayload("enable-updates|enable_updates", "Lets the console download system updates again.", ""),
+        KnownPayload("history-blocker|history_blocker", "Stops the web browser from keeping its history.", ""),
+        KnownPayload("kernel-dumper|kernel_dumper", "Copies the console's kernel to a USB drive.", ""),
+        KnownPayload("module-dumper|module_dumper", "Copies the system's modules to a USB drive.", ""),
+        KnownPayload("fan-threshold|fan_threshold|fan threshold|fan-control", "Sets the temperature at which the fan speeds up.", ""),
+        KnownPayload("todex", "Makes the console report itself as a test kit (DEX).", ""),
+        KnownPayload("mira", "Mira: an older homebrew enabler, with plugins of its own.", ""),
+        KnownPayload("hen|vtx-hen", "HEN: an older homebrew enabler.", ""),
+        KnownPayload("disable-aslr|disable_aslr", "Turns off address space randomisation, for debugging.", ""),
+        KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
+        KnownPayload("etahen", "etaHEN: the PS5's homebrew enabler (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
+        KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),
+        KnownPayload("shadowmountplus|shadowmount", "Mounts game images, and puts homebrew app folders on the home screen.", ""),
+        KnownPayload("ps5debug", "A debugger for PS5 cheat tools.", ""),
+        KnownPayload("klogsrv|klog", "Sends the kernel's log over the network.", "https://github.com/ps5-payload-dev/klogsrv"),
+        KnownPayload("byepervisor", "Lifts the hypervisor's protections, on the early firmwares it works on.", ""),
+        KnownPayload(
+            "titan-core|titan core|titan_core",
+            "Starts installed PS5 fake packages on firmware up to 13.60, with kstuff-lite and ShadowMountPlus inside: " +
+                "load it alone, not with them or Kraken Mount. Experimental.",
+            "https://github.com/devchmod/TITAN-CORE",
+        ),
+        KnownPayload("gdbsrv", "A GDB debugging server on the console.", ""),
+        KnownPayload("offact", "Activates a PSN account on the console offline.", ""),
+        KnownPayload(
+            "ps5debug-ng|ps5debug_ng",
+            "ps5debug-NG: a debugger for PS5 cheat tools that works with ps5debug's clients (port 744). Its authors list " +
+                "firmware 3.00 to 13.60.",
+            "https://github.com/Pharaoh2k/ps5debug-NG",
+        ),
+        KnownPayload(
+            "onionhen",
+            "OnionHEN: a PS5 homebrew enabler with a Toolbox in the settings (payloads, plugins, cheats). Load your own " +
+                "kstuff first; afterwards it takes payloads on port 9020.",
+            "https://github.com/aydencharles/onionHEN",
+        ),
+        KnownPayload(
+            "hyperhen",
+            "HyperHEN: a PS5 homebrew enabler built on OnionHEN. It runs only on the exact firmwares its page lists and " +
+                "refuses the others; afterwards it takes payloads on port 9020.",
+            "https://github.com/Michele-M-Media/HYPERHEN",
+        ),
+        KnownPayload(
+            "relapse|relapse-exploit",
+            "Relapse: the PS5 exploit for firmware 7.00 to 13.60. It runs from the console's web browser, not from a PC, " +
+                "and leaves the ELF loader on port 9021. It can take several tries and may hang the console.",
+            "https://github.com/ntfargo/Relapse-Exploit",
+        ),
+    )
+}

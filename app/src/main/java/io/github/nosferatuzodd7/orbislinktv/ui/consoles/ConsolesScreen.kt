@@ -89,6 +89,7 @@ fun ConsolesRoute(
     modifier: Modifier = Modifier,
     onConnect: (Console) -> Unit = {},
     onReceiveFromPc: () -> Unit = {},
+    onOpenPayloads: (Console) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onConnect) {
@@ -96,7 +97,7 @@ fun ConsolesRoute(
             override fun connect(console: Console) = onConnect(console)
         }
     }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc)
+    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads)
 }
 
 /**
@@ -105,7 +106,13 @@ fun ConsolesRoute(
  * while the screen lives.
  */
 @Composable
-fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Modifier = Modifier, onReceiveFromPc: () -> Unit = {}) {
+fun ConsolesScreen(
+    state: ConsolesUiState,
+    events: ConsolesEvents,
+    modifier: Modifier = Modifier,
+    onReceiveFromPc: () -> Unit = {},
+    onOpenPayloads: (Console) -> Unit = {},
+) {
     val searchFocus = remember { FocusRequester() }
     val addFocus = remember { FocusRequester() }
     val firstConsoleFocus = remember { FocusRequester() }
@@ -188,6 +195,7 @@ fun ConsolesScreen(state: ConsolesUiState, events: ConsolesEvents, modifier: Mod
                 formFocus = consoleFormFocus,
                 events = events,
                 onReceiveFromPc = onReceiveFromPc,
+                onOpenPayloads = onOpenPayloads,
             )
             return@Column
         }

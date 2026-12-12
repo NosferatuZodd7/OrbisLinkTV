@@ -26,6 +26,34 @@
     <string name="console_forget_explain">Esquecer só remove a cópia guardada nesta TV. Para revogar o acesso, remova o dispositivo da lista de dispositivos de Reprodução Remota da consola. Se este registo também veio do PC, revogá-lo na consola corta tanto o PC como a TV.</string>
     <string name="console_wake_sent">Pedido para acordar enviado. A consola pode demorar alguns segundos a arrancar.</string>
 
+    <!-- Menu de payloads: os payloads que já estão na consola (orbislink-transfer) -->
+    <string name="console_payloads">Payloads</string>
+    <string name="payloads_title">Payloads em %1$s</string>
+    <string name="payloads_loading">A ler os payloads da consola…</string>
+    <string name="payloads_error">A consola não respondeu. Verifique se está ligada, com o servidor FTP a correr, na mesma rede.</string>
+    <string name="payloads_empty">Não foram encontrados payloads na consola.</string>
+    <string name="payloads_retry">Tentar de novo</string>
+    <string name="payloads_back">Voltar</string>
+    <string name="payloads_unreachable">Algumas pastas não responderam: %1$s</string>
+    <string name="payloads_no_description">Sem descrição.</string>
+    <string name="payloads_critical">O próprio jailbreak depende deste ficheiro. Alterá-lo ou executá-lo pode impedir o homebrew de funcionar.</string>
+    <string name="payloads_version">Versão %1$s</string>
+    <string name="payloads_run">Executar</string>
+    <string name="payloads_boot_on">Arrancar no boot</string>
+    <string name="payloads_boot_off">Deixar de arrancar no boot</string>
+    <string name="payloads_confirm">Confirmar</string>
+    <string name="payloads_cancel">Cancelar</string>
+    <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela.</string>
+    <string name="payloads_confirm_boot_on">Fazer %1$s arrancar sempre que a consola liga?</string>
+    <string name="payloads_confirm_boot_off">Deixar de arrancar %1$s quando a consola liga?</string>
+    <string name="payloads_sent">%1$s enviado para a consola.</string>
+    <string name="payloads_not_supported">%1$s não é suportado nesta consola: a porta do loader não respondeu.</string>
+    <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>
+    <string name="payloads_boot_changed_on">%1$s vai passar a arrancar no boot.</string>
+    <string name="payloads_boot_changed_off">%1$s deixou de arrancar no boot.</string>
+    <string name="payloads_boot_not_supported">Esta pasta não permite arrancar um payload no boot.</string>
+    <string name="payloads_boot_failed">Não foi possível alterar o arranque de %1$s.</string>
+
     <!-- Receber um registo do PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receber registo do PC</string>
     <string name="receive_recommended">Receber do PC (recomendado)</string>
@@ -124,7 +152,12 @@
     <string name="session_error_not_registered">Esta TV não está registada nessa consola. Registe-a primeiro.</string>
     <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tente novamente ou registe a consola outra vez.</string>
     <string name="session_error_refused">A consola recusou a sessão. Se continuar a acontecer, registe esta TV na consola outra vez.</string>
-    <string name="session_error_login_pin">A consola pede o código de acesso da conta. Ainda não é suportado: desative o código na consola para ligar.</string>
+    <string name="session_error_login_pin">O código de acesso não foi aceite. Inicie a sessão de novo para tentar outra vez.</string>
+    <string name="session_login_pin_title">Código de acesso</string>
+    <string name="session_login_pin_body">Escreva o código de acesso de 4 dígitos do Remote Play desta consola.</string>
+    <string name="session_login_pin_retry">O código não foi aceite. Escreva outra vez o código de 4 dígitos da consola.</string>
+    <string name="session_login_pin_remember_on">Memorizar nesta TV: ligado</string>
+    <string name="session_login_pin_remember_off">Memorizar nesta TV: desligado</string>
     <string name="session_error_unreachable">A consola não respondeu. Está ligada, acordada e na mesma rede?</string>
     <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tente novamente.</string>
     <string name="session_error_lost">A ligação à consola perdeu-se.</string>

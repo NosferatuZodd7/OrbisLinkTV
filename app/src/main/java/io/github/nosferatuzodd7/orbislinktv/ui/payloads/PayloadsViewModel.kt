@@ -1,0 +1,75 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.payloads
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSender
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadTransport
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsCoordinator
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsEngine
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.TcpLoaderSender
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The payload menu for one console. Builds a [PayloadsEngine] over the console's FTP server (GoldHEN 2121 on a PS4,
+ * etaHEN 1337 on a PS5) and loader ports, and exposes the [PayloadsCoordinator]'s state. The transport/loader can be
+ * swapped in a preview; the running app uses the real socket clients. Nothing reaches the console until [confirm].
+ */
+class PayloadsViewModel(
+    private val console: Console,
+    transport: PayloadTransport = FtpClient(
+        FtpClient.Config(host = console.address, port = if (console.isPs5) 1337 else 2121),
+    ),
+    loader: LoaderSender = TcpLoaderSender(),
+) : ViewModel() {
+    private val coordinator = PayloadsCoordinator(
+        PayloadsEngine(
+            kind = if (console.isPs5) PayloadLayout.Kind.PS5 else PayloadLayout.Kind.PS4,
+            host = console.address,
+            transport = transport,
+            loader = loader,
+        ),
+    )
+
+    val state: StateFlow<PayloadsState> = coordinator.state
+    val pending: StateFlow<PendingAction?> = coordinator.pending
+
+    private val _message = MutableStateFlow<PayloadOutcome?>(null)
+
+    /** The result of the last confirmed action, for a one-off line; cleared when a new action starts. */
+    val message: StateFlow<PayloadOutcome?> = _message.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        _message.value = null
+        viewModelScope.launch { coordinator.refresh() }
+    }
+
+    fun askExecute(item: PayloadItem) {
+        _message.value = null
+        coordinator.askExecute(item)
+    }
+
+    fun askBoot(item: PayloadItem, on: Boolean) {
+        _message.value = null
+        coordinator.askBoot(item, on)
+    }
+
+    fun cancel() = coordinator.cancel()
+
+    fun confirm() {
+        viewModelScope.launch { _message.value = coordinator.confirm() }
+    }
+}

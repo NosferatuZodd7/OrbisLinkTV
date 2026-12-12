@@ -68,6 +68,14 @@ class CredentialStore(file: File, key: () -> SecretKey) {
         write(read().filterNot { it.hostId == console.hostId && it.accountId == console.accountId } + console)
     }
 
+    /** Sets (or clears, with null) the stored login passcode for a console+account, keeping its registration. No-op when it is gone. */
+    fun setPasscode(hostId: String, accountId: String, passcode: String?) = synchronized(LOCK) {
+        val all = read()
+        val c = all.firstOrNull { it.hostId == hostId && it.accountId == accountId } ?: return@synchronized
+        write(all.filterNot { it === c } +
+            RegisteredConsole(c.hostId, c.nickname, c.accountId, c.isPs5, c.target, c.registKey, c.rpKey, c.rpKeyType, passcode))
+    }
+
     /** Forgets that account's registration on the console; with no account, every registration on it. */
     fun forget(hostId: String, accountId: String? = null) = synchronized(LOCK) {
         write(read().filterNot { it.hostId == hostId && (accountId == null || it.accountId == accountId) })

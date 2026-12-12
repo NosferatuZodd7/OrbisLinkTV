@@ -49,6 +49,7 @@ internal fun ConsolePage(
     formFocus: FocusRequester,
     events: ConsolesEvents,
     onReceiveFromPc: () -> Unit = {},
+    onOpenPayloads: (Console) -> Unit = {},
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -65,7 +66,7 @@ internal fun ConsolePage(
             }
         }
         if (isRegistered) {
-            RegisteredActions(console, selected, primaryFocus, events)
+            RegisteredActions(console, selected, primaryFocus, events, onOpenPayloads)
         } else {
             // Receiving from the PC is the easy path, so it is the focused, recommended action; the PIN form sits below.
             // The screen restores focus into the form (formFocus) when a step change removes the focused node, which
@@ -84,7 +85,13 @@ internal fun ConsolePage(
 
 /** Connect (focused), Wake in standby, and "Esquecer nesta TV", which first asks to confirm with Cancelar focused. */
 @Composable
-private fun RegisteredActions(console: Console, selected: SelectedConsole, primaryFocus: FocusRequester, events: ConsolesEvents) {
+private fun RegisteredActions(
+    console: Console,
+    selected: SelectedConsole,
+    primaryFocus: FocusRequester,
+    events: ConsolesEvents,
+    onOpenPayloads: (Console) -> Unit = {},
+) {
     if (selected.confirmingForget) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Text(stringResource(R.string.console_forget_explain))
@@ -103,6 +110,7 @@ private fun RegisteredActions(console: Console, selected: SelectedConsole, prima
             if (console.state == ConsoleState.Standby) {
                 Button(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
             }
+            Button(onClick = { onOpenPayloads(console) }) { Text(stringResource(R.string.console_payloads)) }
             Button(onClick = events::askForget) { Text(stringResource(R.string.console_forget)) }
         }
     }

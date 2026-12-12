@@ -267,6 +267,22 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionClose(J
 	free_session(s);
 }
 
+// Answers a login-PIN request (CHIAKI_EVENT_LOGIN_PIN_REQUEST) with the digits in `pin`. chiaki copies them, so our
+// stack buffer is wiped before returning; the PIN never touches a log. The Kotlin side wipes its own byte array.
+JNIEXPORT void JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetLoginPin(JNIEnv *env, jobject thiz, jlong ptr,
+	jbyteArray pin)
+{
+	(void)thiz;
+	const jsize len = (*env)->GetArrayLength(env, pin);
+	if(len < 1 || len > 16) // a login PIN is 4 ASCII digits; anything else is a caller bug, not sent
+		return;
+	uint8_t buf[16];
+	(*env)->GetByteArrayRegion(env, pin, 0, len, (jbyte *)buf);
+	chiaki_session_set_login_pin(&session_of(ptr)->session, buf, (size_t)len);
+	oltv_wipe(buf, sizeof(buf));
+}
+
 JNIEXPORT void JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetSurface(JNIEnv *env, jobject thiz, jlong ptr,
 	jobject surface)

@@ -161,6 +161,30 @@ class CredentialStoreTest {
             RegisteredConsole("aabbccddeeff", "n", "AAAAAAAAAAE=", true, 1000100, ByteArray(16), ByteArray(16), 0, "12a4")
         }
     }
+
+    @Test
+    fun setPasscodeUpdatesOnlyThatConsoleAndKeepsItsKeys() {
+        val s = store()
+        s.save(console(hostId = "aabbccddeeff", account = "AAAAAAAAAAE=", seed = 1))
+        s.save(console(hostId = "112233445566", account = "AAAAAAAAAAI=", seed = 2))
+        s.setPasscode("aabbccddeeff", "AAAAAAAAAAE=", "0472")
+        val all = store().all()
+        val updated = all.single { it.hostId == "aabbccddeeff" }
+        assertEquals("0472", updated.passcode)
+        assertArrayEquals(console(seed = 1).registKey, updated.registKey) // the registration survives the passcode write
+        assertEquals(null, all.single { it.hostId == "112233445566" }.passcode) // the other console is untouched
+        s.setPasscode("aabbccddeeff", "AAAAAAAAAAE=", null) // and it can be cleared
+        assertEquals(null, store().all().single { it.hostId == "aabbccddeeff" }.passcode)
+    }
+
+    @Test
+    fun setPasscodeOnAMissingConsoleIsANoOp() {
+        val s = store()
+        s.save(console())
+        s.setPasscode("000000000000", "nope", "1234")
+        assertEquals(1, store().all().size)
+        assertEquals(null, store().all().single().passcode)
+    }
 }
 
 // Shared golden vector (used by PsnAccountStoreTest too): fixed 256-bit AES key and a credentials blob encrypted
