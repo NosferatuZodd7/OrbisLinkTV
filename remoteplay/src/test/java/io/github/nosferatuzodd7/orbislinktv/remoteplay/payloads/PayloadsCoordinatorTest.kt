@@ -42,6 +42,16 @@ class PayloadsCoordinatorTest {
         assertTrue((state as PayloadsState.Ready).items.any { it.name == "etahen.elf" })
     }
 
+    // Regression (seen on a PS4 with its FTP server off): every folder failed and the menu said "no payloads".
+    @Test
+    fun noFolderAnsweringIsAnErrorNotAnEmptyList() = runTest {
+        val t = FakeTransport()
+        PayloadLayout.folders(Kind.PS5).forEach { t.unreachable += it.path }
+        val (c, _) = coordinator(t, loaderOk = true)
+        c.refresh()
+        assertEquals(PayloadsState.Error, c.state.value)
+    }
+
     @Test
     fun cancellingAConfirmationSendsNothing() = runTest {
         val t = transportWithOnePs5Payload()

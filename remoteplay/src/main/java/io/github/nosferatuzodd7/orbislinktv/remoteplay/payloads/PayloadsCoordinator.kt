@@ -65,7 +65,9 @@ class PayloadsCoordinator(
         _state.value = PayloadsState.Loading
         _state.value = try {
             val catalog = withContext(blocking) { engine.loadCatalog() }
-            PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders)
+            // No folder answered: the console's FTP server is off or out of reach, not "no payloads".
+            if (catalog.searchedFolders.isNotEmpty() && catalog.unreachableFolders.size == catalog.searchedFolders.size) PayloadsState.Error
+            else PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders)
         } catch (e: Exception) {
             PayloadsState.Error
         }
