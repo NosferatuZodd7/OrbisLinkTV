@@ -78,10 +78,14 @@ fun PayloadsScreen(
         }
 
         when (state) {
-            is PayloadsState.Loading -> Text(stringResource(R.string.payloads_loading))
+            // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
+            is PayloadsState.Loading -> {
+                Text(stringResource(R.string.payloads_loading))
+                FocusedButton(onDone, stringResource(R.string.payloads_back), state)
+            }
             is PayloadsState.Error -> {
                 Text(stringResource(R.string.payloads_error), color = MaterialTheme.colorScheme.error)
-                Button(onClick = onRefresh) { Text(stringResource(R.string.payloads_retry)) }
+                FocusedButton(onRefresh, stringResource(R.string.payloads_retry), state)
             }
             is PayloadsState.Ready -> ReadyList(state, onExecute, onBoot, onDone)
         }
@@ -193,4 +197,11 @@ private fun PayloadOutcome.text(): String = when (this) {
 private fun PayloadOutcome.color() = when (this) {
     is PayloadOutcome.Executed, is PayloadOutcome.BootChanged -> MaterialTheme.colorScheme.onSurface
     else -> MaterialTheme.colorScheme.error
+}
+
+@Composable
+private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(key) { focus.requestFocus() }
+    Button(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
 }
