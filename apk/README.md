@@ -9,6 +9,6 @@
 | Signed with | an Android **debug** key (certificate SHA-256 `f86df2f4b37add8a7375e45bf0f41e63dadcbd4986d602f1aeb5ba02f2d9f2f0`) |
 | ABIs | armeabi-v7a, arm64-v8a, x86_64 |
 
-- There is no release key yet. A test APK signed with another debug key does not install over this one: uninstall first (registrations are lost).
+- It is not signed with the release key, so the app never updates it. A test APK signed with another debug key does not install over this one: uninstall first (registrations are lost).
 - Nothing in it has been verified on a TV or a PS4/PS5 yet (see `docs/agent-progress.md`).
 - Source code: this repository, same commit. License: AGPL-3.0-or-later (`LICENSE`).

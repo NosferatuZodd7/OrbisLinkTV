@@ -1,7 +1,9 @@
 name: Release
 
-# Beta: every push to `beta` publishes a pre-release vX.Y.Z-dev.N (N = this workflow's run number).
+# Beta: every push to `beta` builds vX.Y.Z-dev.N (N = this workflow's run number).
 # Stable: run it by hand on `main`; the `stable` Environment asks the maintainer to approve (docs/release-process.md).
+# Nothing is published until the repository variable ORBISLINKTV_PUBLISH_RELEASES is `true`: until then a run builds,
+# signs and checks the APK against .github/release-cert-sha256.txt, and keeps nothing.
 on:
   push:
     branches: [beta]
@@ -15,30 +17,87 @@ permissions:
   contents: read
 
 jobs:
+  # No key, no Environment. A job that names a missing Environment makes GitHub create it unprotected, so the release
+  # starts only if the maintainer created it, and `stable` only if it asks for a reviewer.
+  preflight:
+    name: Release settings
+    if: github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      environment: ${{ steps.check.outputs.environment }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: Check the Environment
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
+          PUBLISH: ${{ vars.ORBISLINKTV_PUBLISH_RELEASES == 'true' }}
+        run: |
+          stop() { echo "::error::$1"; printf '### Release stopped\n\n%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          if ! settings=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" 2>&1); then
+            stop "The Environment '$ENVIRONMENT' does not exist or cannot be read ($(tr -s '\n' ' ' <<<"$settings" | cut -c1-200)). Create it as in docs/release-process.md. Nothing was built, signed or published."
+          fi
+          if [ "$ENVIRONMENT" = stable ] && ! jq -e 'any(.protection_rules[]?; .type == "required_reviewers")' <<<"$settings" > /dev/null; then
+            stop "The Environment 'stable' has no required reviewer. Add yourself as in docs/release-process.md. Nothing was built, signed or published."
+          fi
+          if jq -e '.deployment_branch_policy == null' <<<"$settings" > /dev/null; then
+            echo "::warning::The Environment '$ENVIRONMENT' accepts every branch; docs/release-process.md limits it to one."
+          fi
+          [ "$PUBLISH" = true ] || echo "::notice::ORBISLINKTV_PUBLISH_RELEASES is not true: this run builds, signs and checks the APK and publishes nothing."
+          { echo "environment=$ENVIRONMENT"; echo "publish=$PUBLISH"; } >> "$GITHUB_OUTPUT"
+
   # Holds the release key and a read-only token.
   build:
     name: Signed APK
-    if: github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/main'
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
+    environment: ${{ needs.preflight.outputs.environment }}
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
+      # First, before any checkout: a release without its key stops here, with nothing built.
+      - name: Check the signing secrets
+        env:
+          ENVIRONMENT: ${{ needs.preflight.outputs.environment }}
+          HAS_KEYSTORE: ${{ secrets.ORBISLINKTV_KEYSTORE_BASE64 != '' }}
+          HAS_PASSWORD: ${{ secrets.ORBISLINKTV_KEYSTORE_PASSWORD != '' }}
+        run: |
+          missing=""
+          [ "$HAS_KEYSTORE" = true ] || missing="$missing ORBISLINKTV_KEYSTORE_BASE64"
+          [ "$HAS_PASSWORD" = true ] || missing="$missing ORBISLINKTV_KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then
+            message="Missing release signing secrets in the Environment '$ENVIRONMENT':$missing. Add them as in docs/release-process.md. Nothing was built, signed or published."
+            echo "::error::$message"
+            printf '### Release stopped\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Before the long build: the secrets decode to a PKCS12 keystore whose `orbislinktv` key has the committed certificate.
+      - name: Check the release key
+        env:
+          ORBISLINKTV_KEYSTORE_BASE64: ${{ secrets.ORBISLINKTV_KEYSTORE_BASE64 }}
+          ORBISLINKTV_KEYSTORE_PASSWORD: ${{ secrets.ORBISLINKTV_KEYSTORE_PASSWORD }}
+        run: bash scripts/check-release-key.sh .github/release-cert-sha256.txt
 
       - name: Fetch the submodules the build needs
         run: |
           git submodule update --init --depth 1
           git -C third-party/chiaki-ng submodule update --init --depth 1 \
             third-party/nanopb third-party/curl third-party/jerasure third-party/gf-complete
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
@@ -62,10 +121,9 @@ jobs:
           ORBISLINKTV_KEYSTORE_BASE64: ${{ secrets.ORBISLINKTV_KEYSTORE_BASE64 }}
           ORBISLINKTV_KEYSTORE_PASSWORD: ${{ secrets.ORBISLINKTV_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$ORBISLINKTV_KEYSTORE_BASE64" || { echo "::error::The release key is not set (docs/release-process.md, one-time setup)"; exit 1; }
           umask 077
-          printf '%s' "$ORBISLINKTV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          printf '%s' "$ORBISLINKTV_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/release.jks"
           ORBISLINKTV_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew --console=plain --no-configuration-cache \
             -PreleaseTag="$TAG" testDebugUnitTest assembleRelease
 
@@ -75,16 +133,38 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: python3 scripts/release-manifest.py app/build/outputs/apk/release/app-release.apk "$TAG" .github/release-cert-sha256.txt dist
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # A dry run keeps nothing: an artifact of a public repository is a download anyone signed in can take.
+      - if: needs.preflight.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: dist/
           if-no-files-found: error
+          retention-days: 1
+
+      - name: Dry run summary
+        if: needs.preflight.outputs.publish != 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          {
+            echo "### Dry run: nothing published"
+            echo
+            echo "$TAG was built, signed with the release key and checked against .github/release-cert-sha256.txt:"
+            echo
+            echo '```'
+            cat dist/*.sha256
+            jq -r '"signingCertSha256: " + (.signingCertSha256 | join(", "))' dist/update-manifest.json
+            echo '```'
+            echo
+            echo "The APK is not kept. Releases are published once the repository variable ORBISLINKTV_PUBLISH_RELEASES is true."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Holds the write token and no key.
   publish:
     name: Publish
-    needs: build
+    needs: [preflight, build]
+    if: needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
