@@ -48,14 +48,14 @@ class PayloadsEngine(
 
     /** Fetches the file over FTP and sends it to its loader port. */
     fun execute(item: PayloadItem): ExecuteResult {
-        if (!item.sendable) return ExecuteResult.Failed(RunFailure.NOT_SUPPORTED)
+        val port = item.port ?: return ExecuteResult.Failed(RunFailure.NOT_SUPPORTED)
         val bytes = try {
             transport.fetch(item.path, maxExecuteBytes)
         } catch (e: FtpException) {
             return ExecuteResult.Failed(RunFailure.FETCH)
         }
         // A loader port that does not answer is "not supported on this payload/activator", not a silent failure.
-        return if (loader.send(host, item.port, bytes).sent) ExecuteResult.Sent
+        return if (loader.send(host, port, bytes).sent) ExecuteResult.Sent
         else ExecuteResult.Failed(RunFailure.NOT_SUPPORTED)
     }
 

@@ -233,6 +233,18 @@ Baselines versioned in the repo; `verify` in the CI per PR; `record` only by exp
 Capture at 1920×1080 with and without focus on each main element. The stream screen is captured with a
 placeholder in place of the video. **Do not add the dependency now** — decision in §8.
 
+**What the repository does today (no Roborazzi, no baseline comparison):** `ScreenshotTest` renders screens with
+Robolectric's native graphics and writes PNGs to `docs/screenshots/`. It is opt-in, so CI skips it and never downloads
+the 165 MB native runtime. Run it locally with the jar of `org.robolectric:nativeruntime-dist-compat:1.0.20` (check its
+SHA-1 against Maven Central's `.sha1`):
+
+```
+./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' \
+  -PscreenshotRuntime=<path to the jar> -PscreenshotDir=<repo>/docs/screenshots
+```
+
+The PNGs come from the JVM, not from a TV: they show layout and text, not how a TV panel or its overscan renders them.
+
 ### 2.6 Instrumented on an Android TV emulator (CI)
 
 - Targets: API 31 and API 34, **android-tv** image (or google-tv). Availability of **x86_64** TV images

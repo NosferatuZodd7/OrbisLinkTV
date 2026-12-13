@@ -43,6 +43,11 @@ check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBIS
 val releaseCertSha256 = rootProject.file(".github/release-cert-sha256.txt").readLines()
     .map { it.substringBefore('#').trim().replace(":", "").lowercase() }.filter { it.isNotEmpty() }
 check(releaseCertSha256.isNotEmpty() && releaseCertSha256.all { Regex("[0-9a-f]{64}").matches(it) }) { "bad .github/release-cert-sha256.txt" }
+// Screenshots (docs/testing.md): local runs only, with -PscreenshotRuntime=<the jar of
+// org.robolectric:nativeruntime-dist-compat:1.0.20> -PscreenshotDir=<repo>/docs/screenshots. CI sets neither, so there
+// ScreenshotTest is skipped and every other test keeps Robolectric's legacy graphics.
+val screenshotRuntime = providers.gradleProperty("screenshotRuntime").orNull
+val screenshotDir = providers.gradleProperty("screenshotDir").orNull
 // CI test builds: signed with a key made for that one run and deleted with it, never the debug key (docs/testing.md).
 val testKeystore = providers.environmentVariable("ORBISLINKTV_TEST_KEYSTORE_FILE").orNull
 
@@ -113,6 +118,10 @@ android {
 
     // Robolectric needs the merged resources and assets.
     testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions.unitTests.all { test ->
+        // Native graphics cannot even start without the runtime jar, so the test is not run at all unless asked for.
+        if (screenshotDir == null) test.exclude("**/ScreenshotTest*") else test.systemProperty("orbislinktv.screenshots", screenshotDir)
+    }
 }
 
 dependencies {
@@ -134,7 +143,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric) {
         // shortcut: the 165 MB native runtime (Maven Central rate-limits it per IP) only serves GraphicsMode/SQLiteMode
-        // NATIVE, which these tests do not use; drop this exclusion when Roborazzi screenshots (NATIVE graphics) are added.
+        // NATIVE, which only the opt-in ScreenshotTest uses (it gets the jar from -PscreenshotRuntime, below).
         exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
     }
+    if (screenshotRuntime != null) testImplementation(files(screenshotRuntime))
 }

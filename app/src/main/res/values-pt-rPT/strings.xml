@@ -30,7 +30,10 @@
     <string name="console_payloads">Payloads</string>
     <string name="payloads_title">Payloads em %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
-    <string name="payloads_error">A consola não respondeu. Verifique se está ligada, com o servidor FTP a correr, na mesma rede.</string>
+    <string name="payloads_error">A consola não respondeu. Verifique se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN), na mesma rede.</string>
+    <string name="payloads_activator">Regras do loader: %1$s</string>
+    <string name="payloads_activator_unknown">Não há pasta do nexHEN, GoldHEN ou etaHEN: só são usadas as portas de loader habituais.</string>
+    <string name="payloads_no_loader">Nenhum loader do ativador desta consola aceita este ficheiro.</string>
     <string name="payloads_empty">Não foram encontrados payloads na consola.</string>
     <string name="payloads_searched">Procurei em: %1$s</string>
     <string name="payloads_folder_missing">%1$s (não existe)</string>
@@ -49,7 +52,7 @@
     <string name="payloads_confirm_boot_on">Fazer %1$s arrancar sempre que a consola liga?</string>
     <string name="payloads_confirm_boot_off">Deixar de arrancar %1$s quando a consola liga?</string>
     <string name="payloads_sent">%1$s enviado para a consola.</string>
-    <string name="payloads_not_supported">%1$s não é suportado nesta consola: a porta do loader não respondeu.</string>
+    <string name="payloads_not_supported">%1$s não foi enviado: nada responde na porta %2$d da consola. Verifique se o loader do ativador está ligado.</string>
     <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>
     <string name="payloads_boot_changed_on">%1$s vai passar a arrancar no boot.</string>
     <string name="payloads_boot_changed_off">%1$s deixou de arrancar no boot.</string>

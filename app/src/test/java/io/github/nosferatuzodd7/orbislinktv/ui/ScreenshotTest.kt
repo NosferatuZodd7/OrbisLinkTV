@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * PNGs of screens for docs/screenshots, rendered by Robolectric's native graphics on the JVM (no TV, no emulator).
+ * Opt-in: the build leaves it out unless it gets -PscreenshotDir and -PscreenshotRuntime (app/build.gradle.kts), so CI
+ * never runs it. Each test is one screen in one state; the file name says which.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val dir: String = checkNotNull(System.getProperty("orbislinktv.screenshots")) { "run with -PscreenshotDir" }
+
+    private fun shoot(name: String, content: @Composable () -> Unit) {
+        rule.setContent {
+            OrbisLinkTvTheme {
+                Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.padding(OverscanPadding)) { content() }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun item(name: String, folder: String, port: Int?, description: String = "") = PayloadItem(
+        name = name, path = "$folder/$name", folderId = "nexhen-payloads", size = 1, version = "", description = description,
+        source = "", port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+    )
+
+    @Composable
+    private fun Payloads(state: PayloadsState, message: PayloadOutcome? = null) = PayloadsScreen(
+        consoleName = "PS5", state = state, pending = null, message = message,
+        onExecute = {}, onBoot = { _, _ -> }, onConfirm = {}, onCancel = {}, onRefresh = {}, onDone = {},
+    )
+
+    // nexHEN on a PS5: the ELF goes to 9021, a .bin has no loader (9090 is nexHEN's package server there).
+    @Test
+    fun payloadsNexhenPs5() = shoot("payloads-nexhen-ps5") {
+        Payloads(
+            PayloadsState.Ready(
+                listOf(
+                    item("kstuff.elf", "/data/nexHEN/payloads", 9021, "Kernel patches that let fake packages (fPKG) run."),
+                    item("payload.bin", "/data/nexHEN/payloads", null),
+                ),
+                unreachableFolders = emptyList(),
+                activator = Activator.NEXHEN,
+            ),
+        )
+    }
+
+    // A run whose loader port did not answer: the message names the port.
+    @Test
+    fun payloadsPortDidNotAnswer() = shoot("payloads-port-did-not-answer") {
+        Payloads(
+            PayloadsState.Ready(listOf(item("kstuff.elf", "/data/nexHEN/payloads", 9021)), emptyList(), activator = Activator.NEXHEN),
+            PayloadOutcome.ExecuteNotSupported("kstuff.elf", 9021),
+        )
+    }
+
+    // No activator folder at all, nothing found: where the menu looked, and which folders do not exist.
+    @Test
+    fun payloadsNoFolders() = shoot("payloads-no-folders") {
+        val searched = PayloadLayout.folders(PayloadLayout.Kind.PS5).map { it.path }
+        Payloads(PayloadsState.Ready(emptyList(), emptyList(), searched, searched))
+    }
+
+    @Test
+    fun payloadsConsoleDidNotAnswer() = shoot("payloads-console-did-not-answer") { Payloads(PayloadsState.Error) }
+}

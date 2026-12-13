@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
 import org.junit.Assert.assertEquals
@@ -16,26 +17,68 @@ class PayloadLayoutTest {
     @Test
     fun knowsWhereEachConsoleKeepsItsPayloads() {
         val ps4 = PayloadLayout.folders(Kind.PS4)
-        assertEquals(3, ps4.size)
-        assertEquals("goldhen.bin", ps4[0].criticalFile)
-        assertEquals(AutoStart.INI, ps4[2].autoStart)
+        assertEquals(4, ps4.size)
+        assertEquals("/data/nexHEN/payloads", ps4[0].path)
+        assertEquals("goldhen.bin", ps4[1].criticalFile)
+        assertEquals(AutoStart.INI, ps4[3].autoStart)
         val ps5 = PayloadLayout.folders(Kind.PS5)
-        assertEquals("/data/etaHEN/payloads", ps5[0].path)
-        assertEquals(AutoStart.MARKER, ps5[0].autoStart)
-        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[2].configPath)
-        assertEquals(4, ps5.size)
-        assertTrue(ps5[3].nested)
-        assertEquals("/data/pldmgr/autoload.txt", ps5[3].configPath)
+        assertEquals("/data/nexHEN/payloads", ps5[0].path)
+        assertEquals(AutoStart.NONE, ps5[0].autoStart) // nexHEN's own payloads.ini is never edited
+        assertEquals("/data/etaHEN/payloads", ps5[1].path)
+        assertEquals(AutoStart.MARKER, ps5[1].autoStart)
+        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[3].configPath)
+        assertEquals(5, ps5.size)
+        assertTrue(ps5[4].nested)
+        assertEquals("/data/pldmgr/autoload.txt", ps5[4].configPath)
 
-        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, "goldhen.bin"))
-        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, "kstuff.ELF"))
-        assertEquals(9020, PayloadLayout.loaderPort(Kind.PS5, "etaHEN.bin"))
-        assertEquals(9026, PayloadLayout.loaderPort(Kind.PS5, "loader.lua"))
-        assertEquals(9025, PayloadLayout.loaderPort(Kind.PS5, "app.jar"))
-        assertEquals(50000, PayloadLayout.loaderPort(Kind.PS5, "app.js"))
-        assertTrue(PayloadLayout.sendable(Kind.PS5, "ftpsrv.elf"))
-        assertFalse(PayloadLayout.sendable(Kind.PS4, "game_patch.prx"))
-        assertFalse(PayloadLayout.sendable(Kind.PS5, "config.ini"))
+        val eta = Activator.ETAHEN
+        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "goldhen.bin"))
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, eta, "kstuff.ELF"))
+        assertEquals(9020, PayloadLayout.loaderPort(Kind.PS5, eta, "etaHEN.bin"))
+        assertEquals(9026, PayloadLayout.loaderPort(Kind.PS5, eta, "loader.lua"))
+        assertEquals(9025, PayloadLayout.loaderPort(Kind.PS5, eta, "app.jar"))
+        assertEquals(50000, PayloadLayout.loaderPort(Kind.PS5, eta, "app.js"))
+        assertNull(PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "game_patch.prx"))
+        assertNull(PayloadLayout.loaderPort(Kind.PS5, eta, "config.ini"))
+    }
+
+    // nexHEN (README, docs/configuration.md): ELF loader 9021 on both consoles; BIN loader 9090 on the PS4 only, and on
+    // a PS5 9090 is its package server. An ELF must never go to 9090 there.
+    @Test
+    fun nexhenSendsElfToItsElfLoaderAndBinOnlyToThePs4BinLoader() {
+        val nex = Activator.NEXHEN
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS4, nex, "kstuff.elf"))
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, nex, "ftpsrv.ELF"))
+        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, nex, "ps4debug.bin"))
+        assertNull(PayloadLayout.loaderPort(Kind.PS5, nex, "payload.bin"))
+        for (kind in Kind.entries) {
+            for (file in listOf("a.elf", "b.bin", "c.self", "d.lua", "e.jar", "f.js", "g.prx")) {
+                val port = PayloadLayout.loaderPort(kind, nex, file)
+                assertFalse("$kind $file", PayloadLayout.lowerExtension(file) == ".elf" && port == 9090)
+                if (kind == Kind.PS5) assertNotEquals("$file must not reach the PS5 package server", 9090, port)
+            }
+        }
+        assertNull(PayloadLayout.loaderPort(Kind.PS5, nex, "loader.lua")) // nexHEN has no Lua/JAR/JS loader
+    }
+
+    // A .bin goes to 9090 only for an activator known to take it there; a PS4 with no known activator sends only ELF.
+    @Test
+    fun binTo9090OnlyWhenTheDetectedActivatorTakesIt() {
+        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "x.bin"))
+        assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "x.elf")) // GoldHEN's BinLoader takes ELF
+        assertNull(PayloadLayout.loaderPort(Kind.PS4, Activator.UNKNOWN, "x.bin"))
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS4, Activator.UNKNOWN, "x.elf"))
+        for (a in Activator.entries) assertNotEquals(9090, PayloadLayout.loaderPort(Kind.PS5, a, "x.bin"))
+    }
+
+    @Test
+    fun theActivatorIsReadOffTheFoldersThatExist() {
+        assertEquals(Activator.NEXHEN, PayloadLayout.activator(Kind.PS4, setOf("nexhen-payloads", "goldhen-payloads")))
+        assertEquals(Activator.NEXHEN, PayloadLayout.activator(Kind.PS5, setOf("etahen-payloads", "nexhen-payloads")))
+        assertEquals(Activator.GOLDHEN, PayloadLayout.activator(Kind.PS4, setOf("goldhen-plugins")))
+        assertEquals(Activator.ETAHEN, PayloadLayout.activator(Kind.PS5, setOf("etahen-plugins", "autoloader")))
+        assertEquals(Activator.UNKNOWN, PayloadLayout.activator(Kind.PS4, setOf("payload-library")))
+        assertEquals(Activator.UNKNOWN, PayloadLayout.activator(Kind.PS5, emptySet()))
     }
 
     @Test

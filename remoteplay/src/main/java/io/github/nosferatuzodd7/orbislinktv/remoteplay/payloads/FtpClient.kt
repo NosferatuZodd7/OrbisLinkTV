@@ -36,6 +36,37 @@ interface PayloadTransport {
 }
 
 /**
+ * The first of [candidates] whose server answers, kept from then on: a PS5's FTP server is on 1337 under etaHEN and on
+ * 2121 under nexHEN. Only a server that does not answer moves on to the next; a final answer (no such folder) comes
+ * from a live server, which is then the one used.
+ */
+class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : PayloadTransport {
+    @Volatile private var chosen: PayloadTransport? = null
+
+    private fun <T> run(op: (PayloadTransport) -> T): T {
+        chosen?.let { return op(it) }
+        var last: FtpException? = null
+        for (candidate in candidates) {
+            try {
+                return op(candidate).also { chosen = candidate }
+            } catch (e: FtpException) {
+                if (e.final) throw e.also { chosen = candidate }
+                last = e
+            }
+        }
+        throw last ?: FtpException("no FTP server")
+    }
+
+    override fun list(dir: String) = run { it.list(dir) }
+
+    override fun fetch(path: String, maxBytes: Int) = run { it.fetch(path, maxBytes) }
+
+    override fun store(path: String, bytes: ByteArray) = run { it.store(path, bytes) }
+
+    override fun delete(path: String) = run { it.delete(path) }
+}
+
+/**
  * A small FTP client for the HEN servers (GoldHEN 2121, etaHEN on the PS5): anonymous login, passive mode, and only
  * LIST/MLSD, SIZE, RETR and STOR/DELE of small files, inside the fixed payload folders. A subset ported from
  * OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes

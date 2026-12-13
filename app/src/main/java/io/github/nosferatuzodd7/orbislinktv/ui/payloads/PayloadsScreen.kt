@@ -23,6 +23,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
@@ -103,6 +105,11 @@ private fun ReadyList(
     // Open with focus on the first row's first action, or on Back when the list is empty.
     LaunchedEffect(state.items.isEmpty()) { firstAction.requestFocus() }
 
+    Text(
+        if (state.activator == Activator.UNKNOWN) stringResource(R.string.payloads_activator_unknown)
+        else stringResource(R.string.payloads_activator, state.activator.label),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     if (state.unreachableFolders.isNotEmpty()) {
         Text(
             stringResource(R.string.payloads_unreachable, state.unreachableFolders.joinToString(", ")),
@@ -144,6 +151,9 @@ private fun PayloadRow(
             overflow = TextOverflow.Ellipsis,
         )
         if (item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
+        if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
+            Text(stringResource(R.string.payloads_no_loader), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             var firstAssigned = false
             if (item.sendable) {
@@ -190,7 +200,8 @@ private fun ConfirmBlock(pending: PendingAction, onConfirm: () -> Unit, onCancel
 @Composable
 private fun PayloadOutcome.text(): String = when (this) {
     is PayloadOutcome.Executed -> stringResource(R.string.payloads_sent, name)
-    is PayloadOutcome.ExecuteNotSupported -> stringResource(R.string.payloads_not_supported, name)
+    is PayloadOutcome.ExecuteNotSupported ->
+        port?.let { stringResource(R.string.payloads_not_supported, name, it) } ?: stringResource(R.string.payloads_no_loader)
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
     is PayloadOutcome.BootChanged ->
         if (on) stringResource(R.string.payloads_boot_changed_on, name) else stringResource(R.string.payloads_boot_changed_off, name)
@@ -210,3 +221,6 @@ private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
     LaunchedEffect(key) { focus.requestFocus() }
     Button(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
 }
+
+// The files some loader could run, so a missing Run button on one of them gets a reason.
+private val LOADER_FILES = setOf(".elf", ".bin", ".self", ".lua", ".jar", ".js")

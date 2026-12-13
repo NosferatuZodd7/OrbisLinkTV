@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,7 +34,11 @@ class PayloadsEngineTest {
         val catalog = PayloadCatalog.load(Kind.PS4, t)
         assertTrue(catalog.missingFolders.contains("/data/payloads"))
         assertTrue(catalog.unreachableFolders.isEmpty())
-        assertEquals(listOf("/data/GoldHEN/payloads", "/data/payloads", "/data/GoldHEN/plugins"), catalog.searchedFolders)
+        assertEquals(
+            listOf("/data/nexHEN/payloads", "/data/GoldHEN/payloads", "/data/payloads", "/data/GoldHEN/plugins"),
+            catalog.searchedFolders,
+        )
+        assertEquals(PayloadLayout.Activator.GOLDHEN, catalog.activator)
 
         val goldhen = catalog.items.first { it.name == "goldhen.bin" }
         assertTrue(goldhen.critical)
@@ -76,12 +81,59 @@ class PayloadsEngineTest {
         assertTrue(websrv.onBoot)
     }
 
+    // A PS4 with nexHEN and a GoldHEN folder left from before: nexHEN's rules apply to every folder's files.
+    @Test
+    fun aNexhenConsoleRoutesEveryFolderByNexhenRules() {
+        val t = FakeTransport()
+        t.dir(
+            "/data/nexHEN/payloads",
+            entry("/data/nexHEN/payloads", "kstuff.elf"),
+            entry("/data/nexHEN/payloads", "ps4debug.bin"),
+            entry("/data/nexHEN/payloads", "payloads.ini"), // its own config: not listed
+        )
+        t.dir("/data/GoldHEN/payloads", entry("/data/GoldHEN/payloads", "goldhen.bin"))
+        t.dir("/data/payloads", entry("/data/payloads", "old.elf"))
+        val catalog = PayloadCatalog.load(Kind.PS4, t)
+        assertEquals(PayloadLayout.Activator.NEXHEN, catalog.activator)
+        assertEquals(9021, catalog.items.first { it.name == "kstuff.elf" }.port)
+        assertEquals(9090, catalog.items.first { it.name == "ps4debug.bin" }.port)
+        assertEquals(9021, catalog.items.first { it.name == "old.elf" }.port) // not GoldHEN's 9090
+        assertEquals(9090, catalog.items.first { it.name == "goldhen.bin" }.port) // nexHEN's PS4 BIN loader
+        assertFalse(catalog.items.any { it.name == "payloads.ini" })
+        assertTrue("/data/GoldHEN/plugins" in catalog.missingFolders)
+
+        // The same on a PS5: a .bin is listed but has no loader (9090 is nexHEN's package server there).
+        val t5 = FakeTransport()
+        t5.dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf"), entry("/data/nexHEN/payloads", "b.bin"))
+        val ps5 = PayloadCatalog.load(Kind.PS5, t5)
+        assertEquals(PayloadLayout.Activator.NEXHEN, ps5.activator)
+        assertEquals(9021, ps5.items.first { it.name == "a.elf" }.port)
+        assertEquals(null, ps5.items.first { it.name == "b.bin" }.port)
+        assertFalse(ps5.items.first { it.name == "b.bin" }.sendable)
+    }
+
+    // A PS5's FTP server is on 1337 (etaHEN) or 2121 (nexHEN): the first that answers is used and kept.
+    @Test
+    fun theFirstFtpServerThatAnswersIsUsedAndKept() {
+        val silent = FakeTransport().apply { unreachable += "/data/nexHEN/payloads" }
+        val live = FakeTransport().apply { dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf")) }
+        val both = FirstAnsweringTransport(listOf(silent, live))
+        assertEquals(listOf("a.elf"), both.list("/data/nexHEN/payloads").map { it.name })
+        // Kept: a later "no such folder" from the live server is its answer, not a reason to try the silent one.
+        val missing = assertThrows(FtpException::class.java) { both.list("/data/etaHEN/payloads") }
+        assertTrue(missing.missing)
+        // A server that answers "no such folder" is live too: it is chosen at once.
+        val first = FirstAnsweringTransport(listOf(FakeTransport(), live))
+        assertTrue(assertThrows(FtpException::class.java) { first.list("/nope") }.missing)
+        assertTrue(assertThrows(FtpException::class.java) { first.list("/data/nexHEN/payloads") }.missing)
+    }
+
     private fun engine(t: FakeTransport, loaderOk: Boolean) =
         PayloadsEngine(Kind.PS5, host, t, FakeLoader(loaderOk))
 
-    private fun item(name: String, path: String, port: Int = 9021, sendable: Boolean = true) = PayloadItem(
+    private fun item(name: String, path: String, port: Int? = 9021) = PayloadItem(
         name = name, path = path, folderId = "autoloader", size = 10, version = "", description = "", source = "",
-        sendable = sendable, port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+        port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
     )
 
     @Test
@@ -106,7 +158,7 @@ class PayloadsEngineTest {
     @Test
     fun executeRefusesANonSendableFileWithoutFetching() {
         val t = FakeTransport()
-        val result = engine(t, loaderOk = true).execute(item("cfg.ini", "/cfg.ini", sendable = false))
+        val result = engine(t, loaderOk = true).execute(item("cfg.ini", "/cfg.ini", port = null))
         assertEquals(ExecuteResult.Failed(RunFailure.NOT_SUPPORTED), result)
         assertTrue(t.fetched.isEmpty())
     }
@@ -143,7 +195,7 @@ class PayloadsEngineTest {
     fun setBootIniEditsPluginsIniEvenWhenItDoesNotYetExist() {
         val t = FakeTransport() // no plugins.ini on the console yet
         val e = engine(t, loaderOk = true)
-        val plugin = item("afr.prx", "/data/GoldHEN/plugins/afr.prx", sendable = false)
+        val plugin = item("afr.prx", "/data/GoldHEN/plugins/afr.prx", port = null)
             .copy(bootMechanism = AutoStart.INI, configPath = "/data/GoldHEN/plugins.ini")
         assertEquals(BootResult.Changed(true), e.setBoot(plugin, on = true))
         assertEquals("[default]\n/data/GoldHEN/plugins/afr.prx=true\n", String(t.stored["/data/GoldHEN/plugins.ini"]!!))

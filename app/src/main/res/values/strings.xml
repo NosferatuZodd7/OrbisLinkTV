@@ -33,7 +33,10 @@
     <string name="console_payloads">Payloads</string>
     <string name="payloads_title">Payloads on %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
-    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running, on the same network.</string>
+    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN), on the same network.</string>
+    <string name="payloads_activator">Loader rules: %1$s</string>
+    <string name="payloads_activator_unknown">No nexHEN, GoldHEN or etaHEN folder found: only the common loader ports are used.</string>
+    <string name="payloads_no_loader">No loader of this console\'s activator takes this file.</string>
     <string name="payloads_empty">No payloads were found on the console.</string>
     <string name="payloads_searched">Looked in: %1$s</string>
     <string name="payloads_folder_missing">%1$s (does not exist)</string>
@@ -52,7 +55,7 @@
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
-    <string name="payloads_not_supported">%1$s is not supported on this console: the loader port did not answer.</string>
+    <string name="payloads_not_supported">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>

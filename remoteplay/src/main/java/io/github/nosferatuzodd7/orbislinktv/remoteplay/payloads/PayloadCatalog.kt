@@ -18,10 +18,8 @@ data class PayloadItem(
     val description: String,
     /** The project's page, or "". */
     val source: String,
-    /** Can be sent to a loader port to run now. */
-    val sendable: Boolean,
-    /** The loader port a run would go to. */
-    val port: Int,
+    /** The loader port a run goes to, or null when no loader of the console's activator takes this file. */
+    val port: Int?,
     /** A file the jailbreak itself depends on: warn hard before touching it. */
     val critical: Boolean,
     /** How this folder makes a file start at boot (NONE = it cannot). */
@@ -30,17 +28,22 @@ data class PayloadItem(
     val configPath: String,
     /** Whether it starts at boot now. */
     val onBoot: Boolean,
-)
+) {
+    /** Can be sent to a loader port to run now. */
+    val sendable: Boolean get() = port != null
+}
 
 /**
  * [items] across every readable folder of the console's kind; [unreachableFolders] are folder ids whose listing failed,
- * [searchedFolders] the paths looked in, and [missingFolders] those of them that do not exist on the console.
+ * [searchedFolders] the paths looked in, [missingFolders] those of them that do not exist on the console, and
+ * [activator] the enabler whose loader rules set each item's port.
  */
 data class Catalog(
     val items: List<PayloadItem>,
     val unreachableFolders: List<String>,
     val searchedFolders: List<String> = emptyList(),
     val missingFolders: List<String> = emptyList(),
+    val activator: PayloadLayout.Activator = PayloadLayout.Activator.UNKNOWN,
 )
 
 /**
@@ -54,13 +57,17 @@ object PayloadCatalog {
         val items = mutableListOf<PayloadItem>()
         val unreachable = mutableListOf<String>()
         val missing = mutableListOf<String>()
-        for (folder in PayloadLayout.folders(kind)) {
-            val top = try {
-                transport.list(folder.path)
+        // Every folder is listed first: which of them exist decides the activator, and so each file's loader port.
+        val listed = PayloadLayout.folders(kind).mapNotNull { folder ->
+            try {
+                folder to transport.list(folder.path)
             } catch (e: FtpException) {
                 if (e.missing) missing.add(folder.path) else unreachable.add(folder.id)
-                continue
+                null
             }
+        }
+        val activator = PayloadLayout.activator(kind, listed.map { it.first.id }.toSet())
+        for ((folder, top) in listed) {
             // PLDMGR keeps each payload in its own sub-folder, a level down; everything else is flat.
             val files = if (folder.nested) {
                 top.filter { it.isDirectory }.flatMap { sub ->
@@ -99,8 +106,7 @@ object PayloadCatalog {
                         version = PayloadLayout.payloadVersion(entry.name),
                         description = known?.text ?: "",
                         source = known?.source ?: "",
-                        sendable = PayloadLayout.sendable(kind, entry.name),
-                        port = PayloadLayout.loaderPort(kind, entry.name),
+                        port = PayloadLayout.loaderPort(kind, activator, entry.name),
                         critical = folder.criticalFile.isNotEmpty() && entry.name == folder.criticalFile,
                         bootMechanism = folder.autoStart,
                         configPath = folder.configPath,
@@ -109,7 +115,7 @@ object PayloadCatalog {
                 )
             }
         }
-        return Catalog(items.sortedBy { it.name.lowercase() }, unreachable, PayloadLayout.folders(kind).map { it.path }, missing)
+        return Catalog(items.sortedBy { it.name.lowercase() }, unreachable, PayloadLayout.folders(kind).map { it.path }, missing, activator)
     }
 
     private const val MARKER_SUFFIX = ".auto_start"

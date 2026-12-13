@@ -16,6 +16,7 @@ sealed interface PayloadsState {
         val unreachableFolders: List<String>,
         val searchedFolders: List<String> = emptyList(),
         val missingFolders: List<String> = emptyList(),
+        val activator: PayloadLayout.Activator = PayloadLayout.Activator.UNKNOWN,
     ) : PayloadsState
 
     /** The whole scan failed (the console could not be reached at all). */
@@ -35,7 +36,8 @@ sealed interface PayloadOutcome {
     val name: String
 
     data class Executed(override val name: String) : PayloadOutcome
-    data class ExecuteNotSupported(override val name: String) : PayloadOutcome
+    /** Nothing answered on [port]; null when no loader of the console's activator takes the file. */
+    data class ExecuteNotSupported(override val name: String, val port: Int?) : PayloadOutcome
     data class ExecuteFailed(override val name: String) : PayloadOutcome
     data class BootChanged(override val name: String, val on: Boolean) : PayloadOutcome
     data class BootNotSupported(override val name: String) : PayloadOutcome
@@ -67,7 +69,7 @@ class PayloadsCoordinator(
             val catalog = withContext(blocking) { engine.loadCatalog() }
             // No folder answered: the console's FTP server is off or out of reach, not "no payloads".
             if (catalog.searchedFolders.isNotEmpty() && catalog.unreachableFolders.size == catalog.searchedFolders.size) PayloadsState.Error
-            else PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders)
+            else PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders, catalog.activator)
         } catch (e: Exception) {
             PayloadsState.Error
         }
@@ -98,7 +100,7 @@ class PayloadsCoordinator(
             is PendingAction.Execute -> when (val result = withContext(blocking) { engine.execute(action.item) }) {
                 is ExecuteResult.Sent -> PayloadOutcome.Executed(action.item.name)
                 is ExecuteResult.Failed -> when (result.why) {
-                    RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(action.item.name)
+                    RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(action.item.name, action.item.port)
                     RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(action.item.name)
                 }
             }

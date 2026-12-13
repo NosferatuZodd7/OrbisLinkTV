@@ -78,6 +78,16 @@ Verification level of everything here: **Automated tests passed** (JVM, Robolect
 - [x] Mute in the stream menu: audio is still decoded but not played; the choice stays for reconnects and later sessions in the same app run. Tests: 1 coordinator test, 1 Robolectric test.
 - [x] Updates in Settings (`:updater` wired into `:app`): channel Stable/Beta (persisted, Stable by default), Check for updates, then up to date / version found / downloading / verifying / Android's install permission / waiting for Android's confirmation / failed, with one plain sentence per `Failure`. Nothing downloads or installs unless the user presses the button; no background checks. `BuildConfig.UPDATER_ENABLED` is true only for a release build that has both `-PreleaseTag` and the release keystore; other builds show one line and no buttons. Tests: 5 ViewModel tests with a fake updater, 1 Robolectric D-pad test. Never run against a real GitHub release or installer.
 
+### Autonomous pass (2026-12-13)
+Verification level of everything here: **build verified / host tests only**. Nothing ran on a TV or console.
+- [x] Payloads and nexHEN: `/data/nexHEN/payloads` is listed on both consoles beside the GoldHEN/etaHEN folders. The
+  activator is read off the folders that exist (nexHEN wins over a leftover GoldHEN/etaHEN folder) and sets each
+  file's loader port: nexHEN sends `.elf` to 9021 and `.bin` to 9090 on a PS4 only (on a PS5, 9090 is its package
+  server: never used); GoldHEN keeps 9090 for `.bin`/`.elf`; a PS4 with no known activator sends only ELF (9021). On a
+  PS5 the FTP server is tried on 1337 (etaHEN), then 2121 (nexHEN). The menu shows which rules apply, why a file has
+  no Run, and the port that did not answer. Tests: routing rules, activator detection, catalog, FTP fallback.
+  Screenshots in `docs/screenshots/payloads-*.png` (Robolectric, opt-in `ScreenshotTest`, see `docs/testing.md` §2.5).
+
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution
 - [ ] Back from the full license puts focus on the About tab, not on the "Full license" button (minor)

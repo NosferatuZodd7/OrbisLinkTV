@@ -89,7 +89,8 @@ class PayloadsCoordinatorTest {
         c.refresh()
         val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
         c.askExecute(item)
-        assertEquals(PayloadOutcome.ExecuteNotSupported("etahen.elf"), c.confirm())
+        // The message names the port that did not answer, so the user knows which loader to start.
+        assertEquals(PayloadOutcome.ExecuteNotSupported("etahen.elf", 9021), c.confirm())
     }
 
     @Test
@@ -112,7 +113,7 @@ class PayloadsCoordinatorTest {
         val (c, _) = coordinator(t, loaderOk = true)
         val noBoot = PayloadItem(
             name = "x.elf", path = "/x.elf", folderId = "f", size = 1, version = "", description = "", source = "",
-            sendable = true, port = 9021, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+            port = 9021, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
         )
         c.askBoot(noBoot, on = true)
         assertEquals(PayloadOutcome.BootNotSupported("x.elf"), c.confirm())
