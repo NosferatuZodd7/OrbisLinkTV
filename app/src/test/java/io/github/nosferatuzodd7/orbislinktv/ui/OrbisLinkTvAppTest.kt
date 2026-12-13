@@ -9,7 +9,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.assertTextEquals
@@ -145,6 +147,33 @@ class OrbisLinkTvAppTest {
         rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
         back()
         assertFocused(R.string.nav_about)
+    }
+
+    private fun aboutScroll() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        .fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    // Regression (seen on a TV): back up from the foot of About, focus stopped on Check for updates with the logo, title
+    // and tags above it still scrolled out of view.
+    @Test
+    fun aboutScrolledToTheFootAndBackShowsTheWholeHero() {
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertFocused(R.string.updates_check)
+        repeat(15) { press(Key.DirectionDown) }
+        rule.waitForIdle()
+        assertTrue(aboutScroll() > 0f)
+        rule.onNodeWithText(string(R.string.about_tagline)).assertIsNotDisplayed()
+
+        // Up to the hero's buttons (the one under the last card), as on the TV.
+        val buttons = listOf(R.string.updates_check, R.string.about_full_license, R.string.about_notices).map(::string)
+        repeat(20) { if (focusedText() !in buttons) press(Key.DirectionUp) }
+        assertTrue("focus: ${focusedText()}", focusedText() in buttons)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(0f, aboutScroll())
+        rule.onNodeWithText(string(R.string.about_tagline)).assertIsDisplayed()
+        rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
     }
 
     @Test

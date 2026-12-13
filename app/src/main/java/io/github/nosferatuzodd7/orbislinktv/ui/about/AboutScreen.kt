@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private val Pill = RoundedCornerShape(percent = 50)
 
@@ -108,16 +110,23 @@ fun AboutScreen(
             }
         }
     }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Column(
             modifier
                 .fillMaxSize()
                 .onFocusChanged { hasFocus = it.hasFocus }
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(top = 28.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            Hero(version, updates, onCheckForUpdates, onOpenLicense, onOpenNotices)
+            // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
+            // it out of view: focus anywhere in the hero shows the page from the top.
+            Hero(
+                version, updates, onCheckForUpdates, onOpenLicense, onOpenNotices,
+                Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
+            )
             EngravedRule()
             MadeBy()
             Credits()
@@ -134,10 +143,11 @@ private fun Hero(
     onCheck: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenNotices: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
         Image(
             painterResource(R.drawable.orbislinktv_logo),
             contentDescription = null,
