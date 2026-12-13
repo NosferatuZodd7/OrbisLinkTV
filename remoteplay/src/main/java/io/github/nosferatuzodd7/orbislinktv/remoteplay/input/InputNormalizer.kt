@@ -137,5 +137,12 @@ class InputNormalizer(
         fun isGamepadSource(source: Int) =
             source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
                 source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+
+        /**
+         * Whether a device listed as a gamepad source is a controller. Seen on a Mi Box: its remote ("Consumer Control")
+         * and "virtual-search" claim a gamepad source from their key maps; they have no stick and no face buttons.
+         */
+        fun isController(sources: Int, hasStick: Boolean, hasFaceButtons: Boolean) =
+            isGamepadSource(sources) && (hasStick || hasFaceButtons)
     }
 }

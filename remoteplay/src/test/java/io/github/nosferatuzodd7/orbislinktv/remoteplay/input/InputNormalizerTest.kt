@@ -156,6 +156,15 @@ class InputNormalizerTest {
     }
 
     @Test
+    fun aRemoteThatClaimsAGamepadSourceIsNoController() {
+        assertTrue(InputNormalizer.isController(GAMEPAD, hasStick = true, hasFaceButtons = true))
+        assertTrue(InputNormalizer.isController(GAMEPAD, hasStick = false, hasFaceButtons = true)) // a pad without sticks
+        assertTrue(InputNormalizer.isController(InputDevice.SOURCE_JOYSTICK, hasStick = true, hasFaceButtons = false))
+        assertFalse(InputNormalizer.isController(GAMEPAD or REMOTE, hasStick = false, hasFaceButtons = false))
+        assertFalse(InputNormalizer.isController(REMOTE, hasStick = true, hasFaceButtons = true))
+    }
+
+    @Test
     fun mergingTwoControllers() {
         val a = ControllerState(buttons = ControllerState.CROSS, l2 = 10, leftX = 100)
         val b = ControllerState(buttons = ControllerState.MOON, l2 = 200, leftX = -3000)

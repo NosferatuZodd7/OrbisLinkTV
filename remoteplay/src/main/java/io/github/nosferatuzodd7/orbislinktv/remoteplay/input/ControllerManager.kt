@@ -196,10 +196,13 @@ class AndroidInputDevices(context: Context) : InputDeviceSource {
 
     override fun gamepad(id: Int): GamepadInfo? {
         val device = inputManager.getInputDevice(id) ?: return null
-        if (device.isVirtual || !InputNormalizer.isGamepadSource(device.sources)) return null
+        if (device.isVirtual) return null
         val axes = device.motionRanges
             .filter { InputNormalizer.isGamepadSource(it.source) }
             .associate { it.axis to AxisRange(it.min, it.max) }
+        val hasStick = MotionEvent.AXIS_X in axes && MotionEvent.AXIS_Y in axes
+        val hasFaceButtons = device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B).all { it }
+        if (!InputNormalizer.isController(device.sources, hasStick, hasFaceButtons)) return null
         return GamepadInfo(
             id, device.name, ControllerProfile.detect(device.vendorId, device.productId), axes, vibrators(device).isNotEmpty(),
             descriptor = device.descriptor,
