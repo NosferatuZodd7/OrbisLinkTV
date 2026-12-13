@@ -111,9 +111,12 @@ private class NativeSession(
 
     override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }
 
-    override fun submitLoginPin(pin: CharArray, remember: Boolean) = synchronized(lock) {
+    override fun rememberPasscode(pin: CharArray) = synchronized(lock) {
+        if (!closed) onRemember(pin)
+    }
+
+    override fun submitLoginPin(pin: CharArray) = synchronized(lock) {
         if (closed) return@synchronized
-        if (remember) onRemember(pin)
         val bytes = ByteArray(pin.size) { pin[it].code.toByte() } // ASCII digits
         try {
             ChiakiNative.sessionSetLoginPin(ptr, bytes)

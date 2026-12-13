@@ -31,13 +31,19 @@ class FakeSession(val events: SessionEvents) : BackendSession {
 
     /** The passcode this console has stored (null = none); the coordinator reads it to answer a login-PIN request. */
     var storedPin: String? = null
-    /** Each answer the coordinator sent: the digits and whether it asked to remember them. */
-    val submittedPins = mutableListOf<Pair<String, Boolean>>()
+    /** Each answer the coordinator sent to the console. */
+    val submittedPins = mutableListOf<String>()
+    /** Each passcode the coordinator asked to save. */
+    val remembered = mutableListOf<String>()
 
     override fun storedPasscode(): CharArray? = storedPin?.toCharArray()
 
-    override fun submitLoginPin(pin: CharArray, remember: Boolean) {
-        submittedPins += String(pin) to remember
+    override fun submitLoginPin(pin: CharArray) {
+        submittedPins += String(pin)
+    }
+
+    override fun rememberPasscode(pin: CharArray) {
+        remembered += String(pin)
     }
 
     override fun setMuted(muted: Boolean) {
@@ -234,11 +240,12 @@ class SessionCoordinatorTest {
         backend.last.storedPin = "4821"
         backend.last.events.onLoginPinRequested(incorrect = false)
         runCurrent()
-        assertEquals(listOf("4821" to false), backend.last.submittedPins) // stored PIN sent, not remembered again
+        assertEquals(listOf("4821"), backend.last.submittedPins)
         assertEquals(SessionState.Connecting(TestConsole), c.state.value) // still connecting, user not asked
         backend.last.events.onConnected()
         runCurrent()
         assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        assertTrue(backend.last.remembered.isEmpty()) // the stored PIN is not saved again
     }
 
     @Test
@@ -254,8 +261,11 @@ class SessionCoordinatorTest {
 
         c.submitLoginPin("1357".toCharArray(), remember = false)
         runCurrent()
-        assertEquals(listOf("1357" to false), backend.last.submittedPins)
+        assertEquals(listOf("1357"), backend.last.submittedPins)
         assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+        backend.last.events.onConnected()
+        runCurrent()
+        assertTrue(backend.last.remembered.isEmpty()) // not asked to remember: never saved
     }
 
     @Test
@@ -267,21 +277,22 @@ class SessionCoordinatorTest {
         backend.last.storedPin = "0000"
         backend.last.events.onLoginPinRequested(incorrect = false)
         runCurrent()
-        assertEquals(listOf("0000" to false), backend.last.submittedPins)
+        assertEquals(listOf("0000"), backend.last.submittedPins)
 
         // The console rejects the stored passcode: the user is asked once.
         backend.last.events.onLoginPinRequested(incorrect = true)
         runCurrent()
         assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = true), c.state.value)
-        c.submitLoginPin("1234".toCharArray(), remember = false)
+        c.submitLoginPin("1234".toCharArray(), remember = true)
         runCurrent()
-        assertEquals(listOf("0000" to false, "1234" to false), backend.last.submittedPins)
+        assertEquals(listOf("0000", "1234"), backend.last.submittedPins)
 
         // That one is rejected too: the session fails rather than loop.
         backend.last.events.onLoginPinRequested(incorrect = true)
         runCurrent()
         assertEquals(SessionState.Failed(TestConsole, SessionError.LoginPinRequired), c.state.value)
         assertTrue(backend.last.closed)
+        assertTrue(backend.last.remembered.isEmpty()) // a refused passcode is never saved, even when asked to
     }
 
     @Test
@@ -292,10 +303,30 @@ class SessionCoordinatorTest {
         runCurrent()
         backend.last.events.onLoginPinRequested(incorrect = false)
         runCurrent()
-        // The auto stored-passcode path never remembers, and a user answer only remembers when asked to.
+        // The auto stored-passcode path never remembers, and a user answer only remembers when asked to, and only
+        // once the console has accepted it (CONNECTED): a wrong passcode never replaces a stored one.
         c.submitLoginPin("2468".toCharArray(), remember = true)
         runCurrent()
-        assertEquals(listOf("2468" to true), backend.last.submittedPins)
+        assertEquals(listOf("2468"), backend.last.submittedPins)
+        assertTrue(backend.last.remembered.isEmpty())
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(listOf("2468"), backend.last.remembered)
+    }
+
+    @Test
+    fun aPasscodeToRememberIsDroppedWhenTheSessionEndsBeforeTheConsoleAcceptsIt() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        c.submitLoginPin("2468".toCharArray(), remember = true)
+        runCurrent()
+        c.stop()
+        runCurrent()
+        assertTrue(backend.last.remembered.isEmpty())
     }
 
     @Test

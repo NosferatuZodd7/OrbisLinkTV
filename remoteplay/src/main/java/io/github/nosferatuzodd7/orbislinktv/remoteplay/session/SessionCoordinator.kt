@@ -89,6 +89,9 @@ class SessionCoordinator(
     private enum class PinAttempt { None, Stored, User }
     private var pinAttempt = PinAttempt.None
 
+    /** A typed passcode the user asked to remember, held until the console accepts it (CONNECTED), then saved. */
+    private var pinToRemember: CharArray? = null
+
     init {
         scope.launch { for (event in events) handle(event) }
     }
@@ -216,12 +219,13 @@ class SessionCoordinator(
      */
     private suspend fun onLoginPin(incorrect: Boolean) {
         val console = request?.console ?: return
+        if (incorrect) forgetPinToRemember() // the console refused it: never saved
         if (incorrect && pinAttempt == PinAttempt.User) return fail(SessionError.LoginPinRequired)
         val stored = if (!incorrect && pinAttempt == PinAttempt.None) synchronized(lock) { session?.storedPasscode() } else null
         timer?.cancel()
         if (stored != null) {
             pinAttempt = PinAttempt.Stored
-            synchronized(lock) { session?.submitLoginPin(stored, remember = false) }
+            synchronized(lock) { session?.submitLoginPin(stored) }
             stored.fill('\u0000')
             armConnectTimer(generation)
         } else {
@@ -235,7 +239,9 @@ class SessionCoordinator(
             return event.pin.fill('\u0000') // stale or unexpected: drop it, never keep the user's digits around
         }
         pinAttempt = PinAttempt.User
-        synchronized(lock) { session?.submitLoginPin(event.pin, event.remember) }
+        forgetPinToRemember()
+        if (event.remember) pinToRemember = event.pin.copyOf()
+        synchronized(lock) { session?.submitLoginPin(event.pin) }
         event.pin.fill('\u0000')
         _state.value = SessionState.Connecting(console)
         armConnectTimer(generation)
@@ -246,6 +252,9 @@ class SessionCoordinator(
         if (_state.value !is SessionState.Connecting && _state.value !is SessionState.Reconnecting) return
         timer?.cancel()
         attempt = 0
+        // CONNECTED comes only after the console accepted the login: a passcode the user asked to remember is saved now.
+        pinToRemember?.let { pin -> synchronized(lock) { session?.rememberPasscode(pin) } }
+        forgetPinToRemember()
         _state.value = SessionState.Streaming(console)
         startWatchdog(generation)
     }
@@ -304,6 +313,7 @@ class SessionCoordinator(
 
     /** Stops timers and the native session; bounded by [SessionTimeouts.stopMs] (a hung join is abandoned, not waited). */
     private suspend fun releaseSession() {
+        forgetPinToRemember()
         timer?.cancel()
         watchdog?.cancel()
         _stats.value = null
@@ -312,6 +322,11 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
+    }
+
+    private fun forgetPinToRemember() {
+        pinToRemember?.fill('\u0000')
+        pinToRemember = null
     }
 
     internal fun backoffMs(attempt: Int): Long {

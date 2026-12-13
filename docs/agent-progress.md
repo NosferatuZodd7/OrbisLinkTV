@@ -87,6 +87,10 @@ Verification level of everything here: **build verified / host tests only**. Not
   PS5 the FTP server is tried on 1337 (etaHEN), then 2121 (nexHEN). The menu shows which rules apply, why a file has
   no Run, and the port that did not answer. Tests: routing rules, activator detection, catalog, FTP fallback.
   Screenshots in `docs/screenshots/payloads-*.png` (Robolectric, opt-in `ScreenshotTest`, see `docs/testing.md` §2.5).
+- [x] Session login PIN (finishing `b519243`): a typed passcode the user asked to remember is saved only once the
+  console accepts it (CONNECTED); a refused one, or one typed in a session that ends first, is wiped and never saved.
+  Tests: coordinator (save after accept, refused never saved, dropped on stop) and a Robolectric test of the prompt
+  (opens on "1", digits masked, remember off by default, digits sent, saved only after CONNECTED). The UI did not change.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

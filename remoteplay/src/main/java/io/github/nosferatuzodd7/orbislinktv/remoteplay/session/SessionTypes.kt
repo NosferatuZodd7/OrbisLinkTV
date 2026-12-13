@@ -182,8 +182,11 @@ interface BackendSession {
     /** The console's stored login passcode to try first, or null when none is stored; a fresh array the caller wipes. */
     fun storedPasscode(): CharArray?
 
-    /** Answers chiaki's login-PIN request with [pin] (ASCII digits); [remember] also persists it. The backend wipes its copies. */
-    fun submitLoginPin(pin: CharArray, remember: Boolean)
+    /** Answers chiaki's login-PIN request with [pin] (ASCII digits). The backend wipes its own copies. */
+    fun submitLoginPin(pin: CharArray)
+
+    /** Saves [pin] as this console's passcode; called only once the console accepted it. The caller wipes [pin]. */
+    fun rememberPasscode(pin: CharArray)
 
     fun close()
 }

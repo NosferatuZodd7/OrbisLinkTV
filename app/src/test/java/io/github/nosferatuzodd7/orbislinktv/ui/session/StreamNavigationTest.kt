@@ -75,7 +75,16 @@ private class FakeSession(val events: SessionEvents) : BackendSession {
 
     override fun storedPasscode(): CharArray? = null
 
-    override fun submitLoginPin(pin: CharArray, remember: Boolean) = Unit
+    val submittedPins = CopyOnWriteArrayList<String>()
+    val remembered = CopyOnWriteArrayList<String>()
+
+    override fun submitLoginPin(pin: CharArray) {
+        submittedPins += String(pin)
+    }
+
+    override fun rememberPasscode(pin: CharArray) {
+        remembered += String(pin)
+    }
 
     override fun close() {
         closed = true
@@ -146,6 +155,13 @@ class StreamNavigationTest {
 
     /** Console list → registered console → Connect → pre-session → Start → stream, connected. */
     private fun openStream() {
+        openStreamConnecting()
+        backend.sessions.last().events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+    }
+
+    /** As [openStream], but the console has not answered yet (still CONNECTING). */
+    private fun openStreamConnecting() {
         waitForText(Ps5.name)
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
@@ -157,8 +173,41 @@ class StreamNavigationTest {
         press(Key.DirectionCenter)
         waitForTag(STREAM_SURFACE_TAG)
         rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
-        backend.sessions.last().events.onConnected()
+    }
+
+    // The console asks for its sign-in passcode: the keypad opens on "1", the digits are masked, "remember" starts off,
+    // and a passcode the user asked to remember is saved only once the console has accepted it.
+    @Test
+    fun loginPinPromptSendsTheMaskedDigitsAndRemembersOnlyAfterTheConsoleAcceptsThem() {
+        openStreamConnecting()
+        val session = backend.sessions.single()
+        session.events.onLoginPinRequested(incorrect = false)
+        waitForTag(LOGIN_PIN_TAG)
+        rule.onNode(isFocused()).assertTextEquals("1")
+        rule.onAllNodesWithText(string(R.string.session_login_pin_remember_off)).fetchSemanticsNodes().single()
+
+        repeat(4) { press(Key.DirectionCenter) } // 1111
+        rule.onAllNodesWithText("••••").fetchSemanticsNodes().single()
+        assertTrue(rule.onAllNodesWithText("1111", substring = true).fetchSemanticsNodes().isEmpty()) // never in clear
+
+        // Down past the keypad to "Remember", turn it on, then back up to OK.
+        repeat(4) { press(Key.DirectionDown) }
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.session_login_pin_remember_off))
+        press(Key.DirectionCenter)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.session_login_pin_remember_on))
+        press(Key.DirectionUp)
+        repeat(2) { press(Key.DirectionRight) }
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.keypad_ok))
+        press(Key.DirectionCenter)
+
+        rule.waitUntil(5_000) { session.submittedPins.isNotEmpty() }
+        assertEquals(listOf("1111"), session.submittedPins.toList())
+        waitForTag(LOGIN_PIN_TAG, present = false)
+        assertTrue(session.remembered.isEmpty()) // not yet: the console has not accepted it
+        session.events.onConnected()
         rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        rule.waitUntil(5_000) { session.remembered.isNotEmpty() }
+        assertEquals(listOf("1111"), session.remembered.toList())
     }
 
     @Test
