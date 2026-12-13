@@ -131,16 +131,19 @@ class TvReceiver internal constructor(
                 ?: return abort(output, TransferFrame.ABORT_DECRYPTION_FAILED)
             payload = TransferPayload.parse(plaintext) ?: return abort(output, TransferFrame.ABORT_INVALID_PAYLOAD)
 
-            // While the dialog is open the peer must stay silent until TV_RESULT; any inbound data or EOF means it
-            // gave up, so dismiss the dialog and store nothing (§6.1 step 7). peerGone also guards the save below.
-            val peerGone = java.util.concurrent.atomic.AtomicBoolean(false)
-            if (watchPeer) startPeerWatch(input, peerGone, ui)
+            // While the dialog is open the peer must stay silent until TV_RESULT (§4.2). The watcher records how it
+            // ended the dialog: an ABORT or a disconnect (answer nothing), or a stray frame (`protocol`). Checked after
+            // every answer, before anything is sealed or stored (§6.1 step 7).
+            val peerEnd = java.util.concurrent.atomic.AtomicReference<Result?>(null)
+            if (watchPeer) startPeerWatch(input, peerEnd, ui)
 
             // Dialog step 1: the confirmation code, at most three wrong tries (§5.6, §6.1). A peer abort or a user
-            // cancel makes the ask return null here (the watcher/UI interrupt it) -> declined, nothing stored.
+            // cancel makes the ask return null here (the watcher/UI interrupt it); nothing is stored.
             var triesLeft = 3
             while (true) {
-                val typed = ui.confirmationCode(triesLeft) ?: return result(output, kTv, th, declined = true)
+                val typed = ui.confirmationCode(triesLeft)
+                peerEnd.get()?.let { return endedByPeer(output, it) }
+                if (typed == null) return result(output, kTv, th, declined = true)
                 when (TransferCodes.check(typed, conf, TransferCodes.CONF_DIGITS)) {
                     TransferCodes.Verdict.MATCH -> break
                     TransferCodes.Verdict.MALFORMED -> {} // not counted; ask again
@@ -159,8 +162,9 @@ class TvReceiver internal constructor(
                 pcName = pcName,
                 replacesNickname = existing?.let { TransferName.sanitize(it.nickname).ifEmpty { if (it.isPs5) "PS5" else "PS4" } },
             )
-            if (!ui.saveDecision(info)) return result(output, kTv, th, declined = true)
-            if (peerGone.get()) return Result.PEER_ABORTED // the peer left while step 2 was open: store nothing
+            val save = ui.saveDecision(info)
+            peerEnd.get()?.let { return endedByPeer(output, it) } // the peer left while step 2 was open: store nothing
+            if (!save) return result(output, kTv, th, declined = true)
 
             val saved = store.save(
                 RegisteredConsole(
@@ -189,21 +193,27 @@ class TvReceiver internal constructor(
         return if (reason == TransferFrame.ABORT_PROTOCOL) Result.PROTOCOL_CLOSED else Result.ABORTED
     }
 
+    // An ABORT or a disconnect gets no answer (§4.3); a stray frame is a `protocol` failure (§4.2 step 3).
+    private fun endedByPeer(output: OutputStream, how: Result): Result =
+        if (how == Result.PROTOCOL_CLOSED) abort(output, TransferFrame.ABORT_PROTOCOL) else how
+
     /**
-     * A daemon reader for the span of the dialog: the peer is meant to wait silently for TV_RESULT, so any byte
-     * (an ABORT) or EOF means it disconnected; flag it and ask the Ui to dismiss the open step. A read deadline
-     * (§6.3) just ends the watch — the dialog enforces its own timeout.
+     * A daemon reader for the span of the dialog: the peer is meant to wait silently for TV_RESULT. EOF or an ABORT
+     * (type 0x7F, whatever its length) means it gave up; any other type is a frame while nothing is expected. Either
+     * way it records [peerEnd] and asks the Ui to dismiss the open step. A read deadline (§6.3) just ends the watch:
+     * the dialog enforces its own timeout.
      */
-    private fun startPeerWatch(input: InputStream, peerGone: java.util.concurrent.atomic.AtomicBoolean, ui: Ui) {
+    private fun startPeerWatch(input: InputStream, peerEnd: java.util.concurrent.atomic.AtomicReference<Result?>, ui: Ui) {
         Thread {
-            try {
-                if (input.read() == -1) { /* EOF */ }
+            val first = try {
+                input.read()
             } catch (_: java.net.SocketTimeoutException) {
                 return@Thread // the phase deadline, not a disconnect
             } catch (_: java.io.IOException) {
-                // the socket was closed (by us on teardown, or the peer): treat as gone
+                -1 // the socket was closed (by us on teardown, or the peer): treat as gone
             }
-            peerGone.set(true)
+            val how = if (first == -1 || first == TransferFrame.ABORT) Result.PEER_ABORTED else Result.PROTOCOL_CLOSED
+            peerEnd.compareAndSet(null, how)
             ui.dialogInterrupted()
         }.apply { isDaemon = true; name = "oltr-peer-watch"; start() }
     }

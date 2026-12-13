@@ -233,7 +233,9 @@ internal class TransferPayload private constructor(
             if (i + 4 > s.length) fail()
             var v = 0
             repeat(4) {
-                val d = s[i++].digitToIntOrNull(16) ?: fail()
+                val c = s[i++]
+                // ASCII hex only: digitToIntOrNull also takes other scripts' digits (JSON allows 0-9 a-f A-F).
+                val d = if (c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F') c.digitToInt(16) else fail()
                 v = (v shl 4) or d
             }
             return v

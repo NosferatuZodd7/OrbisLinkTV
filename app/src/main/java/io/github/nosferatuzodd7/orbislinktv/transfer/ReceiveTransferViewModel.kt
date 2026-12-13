@@ -73,7 +73,12 @@ class ReceiveTransferViewModel(
         data object Cancel : CodeOp
     }
 
+    private var started = false
+
+    /** Opens the window once per view model: a recreated screen calls this again and must not open a second one. */
     fun start() {
+        if (started) return
+        started = true
         viewModelScope.launch {
             val opened = withContext(io) {
                 runCatching { sessionFactory() }.getOrNull()?.also {
@@ -91,7 +96,8 @@ class ReceiveTransferViewModel(
             }
             _state.value = ReceiveState.Waiting(opened.addresses, opened.port, opened.tvName, opened.deadlineMillis)
             val result = withContext(io) { runCatching { opened.awaitAndRun(this@ReceiveTransferViewModel, store) }.getOrNull() }
-            _state.value = ReceiveState.Done(outcomeOf(result))
+            // Cancelar while waiting closes the window, which reads as "no PC came": say declined, not "time ran out".
+            _state.value = ReceiveState.Done(if (result == null && cancelled) ReceiveState.Outcome.Declined else outcomeOf(result))
         }
     }
 
@@ -146,7 +152,8 @@ class ReceiveTransferViewModel(
     fun cancel() {
         cancelled = true
         val inDialog = _state.value is ReceiveState.EnterCode || _state.value is ReceiveState.Confirm
-        if (!inDialog) session?.cancel() // sends ABORT cancelled and closes the accepted socket
+        // Sends ABORT cancelled and closes the accepted socket: socket I/O, so off the main thread.
+        if (!inDialog) session?.let { s -> viewModelScope.launch(io) { s.cancel() } }
         codeQueue.offer(CodeOp.Cancel) // wake an ask already blocked on the queue
         saveQueue.offer(false)
     }

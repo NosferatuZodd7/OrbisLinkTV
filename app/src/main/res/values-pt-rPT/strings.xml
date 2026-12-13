@@ -76,7 +76,9 @@
     <string name="receive_code_wrong">Código errado. Restam %1$d tentativas.</string>
     <string name="receive_continue">Continuar</string>
     <string name="receive_cancel">Cancelar</string>
-    <string name="receive_save_question">Guardar o registo de %1$s (%2$s) enviado por %3$s?</string>
+    <string name="receive_save_question">Guardar este registo?</string>
+    <string name="receive_save_console">Consola: %1$s</string>
+    <string name="receive_save_account">Conta: %1$s</string>
     <string name="receive_shared_warning">Esta TV vai usar o mesmo registo do PC, não um novo. Remover esse dispositivo na consola corta tanto o PC como esta TV.</string>
     <string name="receive_replaces">Substitui o registo existente de %1$s (%2$s)</string>
     <string name="receive_save">Guardar</string>

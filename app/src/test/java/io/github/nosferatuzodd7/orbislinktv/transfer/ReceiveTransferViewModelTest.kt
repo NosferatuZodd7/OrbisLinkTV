@@ -3,6 +3,11 @@ package io.github.nosferatuzodd7.orbislinktv.transfer
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.RegisteredConsole
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.transfer.TvReceiver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +50,24 @@ class ReceiveTransferViewModelTest {
         }
         fail("state never became EnterCode($triesLeft,$lastWrong), was ${vm.state.value}")
         error("unreachable")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun startOpensTheWindowOncePerViewModel() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            var opened = 0
+            val vm = ReceiveTransferViewModel(
+                sessionFactory = { opened++; error("no window in this test") }, store = NoStore, io = Dispatchers.Unconfined,
+            )
+            vm.start()
+            vm.start() // a recreated screen runs its LaunchedEffect again
+            assertEquals(1, opened)
+            assertEquals(ReceiveState.Done(ReceiveState.Outcome.Failed), vm.state.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

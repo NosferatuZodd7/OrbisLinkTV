@@ -108,10 +108,12 @@ internal class TransferWindow(private val tvNameBytes: ByteArray) : Closeable {
         runCatching { listener.close() }
     }
 
+    // The interface list can throw (SocketException) or be null: that round then has no addresses, never a crash
+    // in the announcer thread.
     private fun lanInterfaces(): List<NetworkInterface> =
-        NetworkInterface.getNetworkInterfaces().asSequence().filter {
+        runCatching { NetworkInterface.getNetworkInterfaces()?.toList() }.getOrNull().orEmpty().filter {
             runCatching { it.isUp && !it.isLoopback && !it.isPointToPoint }.getOrDefault(false)
-        }.toList()
+        }
 
     companion object {
         const val ANNOUNCE_PORT = 7720

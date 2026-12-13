@@ -107,6 +107,12 @@ Verification level of everything here: **build verified / host tests only**. Not
   `docs/screenshots/receive-save-step-shared-warning.png`. Audit: vectors byte-identical to NOVA-SDK 127d6fb, SAS from
   HKDF over the ECDH secret, the TV only sends TV_COMMIT/TV_REVEAL/TV_RESULT/ABORT, a passcode is only stored when the
   PC sent one, and the registration goes to the Keystore-encrypted `CredentialStore`.
+- [x] Transfer receiver review fixes (no protocol or crypto change): a peer ABORT or disconnect with the dialog open
+  gets no answer at all (no TV_RESULT), and a stray frame then is a `protocol` failure (ABORT 0x03); Cancelar's ABORT
+  write runs off the main thread; the interface list failing no longer crashes the announcer; the window opens once per
+  screen even if the screen is recreated; Cancelar while waiting says "not saved", not "time ran out"; step 2 shows
+  console, account and PC each on its own clipped line (§7); `\u` escapes take ASCII hex digits only. Tests: loopback
+  dialog tests (abort, disconnect, stray frame: what the TV writes), start-once. Screenshot refreshed.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

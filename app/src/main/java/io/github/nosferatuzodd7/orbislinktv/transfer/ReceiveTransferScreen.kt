@@ -113,12 +113,11 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
 private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
-    Text(
-        stringResource(R.string.receive_save_question, iso(state.consoleLabel), iso(state.accountName), iso(state.pcName)),
-        style = MaterialTheme.typography.titleMedium,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-    )
+    // §7: each name on its own line, clipped and isolated, never wrapped into a sentence.
+    Text(stringResource(R.string.receive_save_question), style = MaterialTheme.typography.titleMedium)
+    OneLine(stringResource(R.string.receive_save_console, iso(state.consoleLabel)))
+    OneLine(stringResource(R.string.receive_save_account, iso(state.accountName)))
+    OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
     state.replacesNickname?.let { OneLine(stringResource(R.string.receive_replaces, iso(it), iso(state.accountName))) }
     // REGISTRATION_TRANSFER.md §10.3: the registration is shared, so revoking it on the console cuts both devices.
     Text(stringResource(R.string.receive_shared_warning))
