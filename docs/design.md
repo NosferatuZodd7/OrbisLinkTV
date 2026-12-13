@@ -41,7 +41,8 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   (`orbislinktv_logo.png`); the wordmark is OrbisLink's art, cream on Graphite, so a light theme (phase 5) will need it
   tinted or on a dark plate.
 - Logo ("aurora", 2026-12-13): a gradient disc with the four controller shapes and a "TV" tab. The launcher icon is the
-  disc filling the adaptive canvas (the launcher's mask shows its gradient), the monochrome layer is the white symbol,
+  whole disc just over the launcher's 72 dp mask, on the navy background (redrawn larger symbols, also 2026-12-13,
+  no longer fit a disc filling the canvas), the monochrome layer is the white symbol,
   and the banner is the disc beside "OrbisLink TV" in Figtree Bold, all generated from the 2048 px source. The side
   rail's 40 dp logo (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle:
   the whole disc left them too small to read at 720p and at the Small interface size.
