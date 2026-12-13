@@ -523,6 +523,10 @@ section is *Device verified* or *PS5 verified*.
 | Settings | `StreamSettingsStoreTest` | every field persisted; unknown values fall back to defaults |
 | Native | `libchiakijni.so` exports only `Java_*` (checked with `llvm-nm`); `chiaki-unit` and the native host tests are unchanged | host |
 
+Experimental features are tested with their switch on in the JVM tests (for example `OrbisLinkTvAppTest` sets
+`transferEnabled`), and `GamepadConsoleTest` checks a default build offers none of them. To try "Receive registration
+from PC" in an app, build debug with `-PexperimentalTransfer=true`; release builds never have it.
+
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
 strength on a real pad, the keycodes a given TV's kernel reports for a DualSense, and the whole session against a
 console. The decoders were only compiled.

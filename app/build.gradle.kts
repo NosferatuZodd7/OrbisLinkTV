@@ -39,6 +39,11 @@ val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE")
 // A tagged build is a release: it is signed with the release key or not built at all.
 check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
+// Receiving a registration from a PC (orbislink-transfer/1) is experimental: off unless a debug build is made with
+// -PexperimentalTransfer=true. A release build never has it, and a tagged build refuses the flag.
+val experimentalTransfer = providers.gradleProperty("experimentalTransfer").orNull.toBoolean()
+check(releaseTag == null || !experimentalTransfer) { "-PexperimentalTransfer is for local debug builds only, never a release" }
+
 // The release certificate the updater accepts (ADR-0003 §3): the file the Release workflow checks against.
 val releaseCertSha256 = rootProject.file(".github/release-cert-sha256.txt").readLines()
     .map { it.substringBefore('#').trim().replace(":", "").lowercase() }.filter { it.isNotEmpty() }
@@ -71,6 +76,7 @@ android {
         buildConfigField("String", "UPDATER_REPOSITORY", "\"NosferatuZodd7/OrbisLinkTV\"")
         buildConfigField("boolean", "UPDATER_ENABLED", "false")
         buildConfigField("String", "RELEASE_CERT_SHA256", "\"${releaseCertSha256.joinToString(",")}\"")
+        buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
         ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
@@ -103,6 +109,7 @@ android {
             // Never the debug key: without the release key this builds app-release-unsigned.apk, which installs nowhere.
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
+            buildConfigField("boolean", "TRANSFER_ENABLED", "false")
         }
     }
 

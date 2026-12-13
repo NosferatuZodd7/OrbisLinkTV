@@ -24,12 +24,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.transferEnabled
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.FakeUpdates
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.offer
 import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +47,14 @@ class OrbisLinkTvAppTest {
     // Before the rule below: the activity, and the repository with it, is created when the rule starts.
     private val repository = FakeRemotePlayRepository()
 
-    init { remotePlayRepositoryFactory = { repository } }
+    init {
+        remotePlayRepositoryFactory = { repository }
+        transferEnabled = true // the receive tests below; TransferOffByDefaultTest covers the default
+    }
+
+    @After fun tearDown() {
+        transferEnabled = BuildConfig.TRANSFER_ENABLED
+    }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 

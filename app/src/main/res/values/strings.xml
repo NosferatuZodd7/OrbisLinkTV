@@ -80,6 +80,7 @@
     <string name="receive_continue">Continue</string>
     <string name="receive_cancel">Cancel</string>
     <string name="receive_save_question">Save the registration of %1$s (%2$s) sent by %3$s?</string>
+    <string name="receive_shared_warning">This TV will use the same registration as the PC, not a new one. Removing that device on the console cuts off both the PC and this TV.</string>
     <string name="receive_replaces">Replaces the existing registration of %1$s (%2$s)</string>
     <string name="receive_save">Save</string>
     <string name="receive_done_saved">Registration saved on this TV.</string>

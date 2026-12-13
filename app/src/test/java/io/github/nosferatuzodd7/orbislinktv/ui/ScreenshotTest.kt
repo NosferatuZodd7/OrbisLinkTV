@@ -20,6 +20,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Ac
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveState
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
@@ -102,4 +104,10 @@ class ScreenshotTest {
 
     @Test
     fun payloadsConsoleDidNotAnswer() = shoot("payloads-console-did-not-answer") { Payloads(PayloadsState.Error) }
+
+    // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
+    @Test
+    fun receiveSaveStepSharedWarning() = shoot("receive-save-step-shared-warning") {
+        ReceiveTransferScreen(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"), {}, {}, {}, {})
+    }
 }

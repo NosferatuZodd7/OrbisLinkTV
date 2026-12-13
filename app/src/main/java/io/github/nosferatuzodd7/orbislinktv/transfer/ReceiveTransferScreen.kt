@@ -120,6 +120,8 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
         overflow = TextOverflow.Ellipsis,
     )
     state.replacesNickname?.let { OneLine(stringResource(R.string.receive_replaces, iso(it), iso(state.accountName))) }
+    // REGISTRATION_TRANSFER.md §10.3: the registration is shared, so revoking it on the console cuts both devices.
+    Text(stringResource(R.string.receive_shared_warning))
     Text(state.sas, style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)

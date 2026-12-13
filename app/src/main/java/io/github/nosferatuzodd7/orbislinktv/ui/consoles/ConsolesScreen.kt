@@ -88,7 +88,7 @@ fun ConsolesRoute(
     viewModel: ConsolesViewModel,
     modifier: Modifier = Modifier,
     onConnect: (Console) -> Unit = {},
-    onReceiveFromPc: () -> Unit = {},
+    onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
@@ -110,7 +110,7 @@ fun ConsolesScreen(
     state: ConsolesUiState,
     events: ConsolesEvents,
     modifier: Modifier = Modifier,
-    onReceiveFromPc: () -> Unit = {},
+    onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
 ) {
     val searchFocus = remember { FocusRequester() }
@@ -158,6 +158,8 @@ fun ConsolesScreen(
     // focused neighbour was just removed (the restorer redirects it), so each user-driven change below aims at it.
     val entry = when {
         state.confirmingForgetAll -> cancelForgetAllFocus
+        // Without the "receive from PC" button, an unregistered console's page opens on its registration form.
+        selectedConsole != null && onReceiveFromPc == null && !state.isRegistered(selectedConsole.id) -> consoleFormFocus
         selectedConsole != null -> consoleFocus
         form != null -> fieldFocus
         returnToId != null && state.consoles.any { it.id == returnToId } -> returnFocus
@@ -210,7 +212,7 @@ fun ConsolesScreen(
                 },
                 modifier = Modifier.focusRequester(addFocus),
             ) { Text(stringResource(R.string.consoles_add_by_address)) }
-            Button(onClick = onReceiveFromPc) { Text(stringResource(R.string.receive_from_pc)) }
+            if (onReceiveFromPc != null) Button(onClick = onReceiveFromPc) { Text(stringResource(R.string.receive_from_pc)) }
         }
         when {
             form != null -> AddConsoleFormContent(

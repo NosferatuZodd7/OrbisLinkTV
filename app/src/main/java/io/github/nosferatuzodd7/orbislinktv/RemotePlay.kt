@@ -39,6 +39,16 @@ internal var psnAccountStoreFactory: (Context) -> PsnAccountStore = { PsnAccount
 
 fun psnAccountStore(context: Context): PsnAccountStore = psnAccountStoreFactory(context)
 
+/**
+ * Whether "Receive registration from PC" (orbislink-transfer/1) is offered at all. Off unless a debug build sets
+ * -PexperimentalTransfer=true (BuildConfig.TRANSFER_ENABLED, always false in release builds); JVM tests turn it on to
+ * test those screens. The app never changes it.
+ */
+@VisibleForTesting
+internal var transferEnabled: Boolean = BuildConfig.TRANSFER_ENABLED
+
+fun transferOffered(): Boolean = transferEnabled
+
 /** The registration credential store, for the PC-transfer receiver; swappable for tests. Instances share a process-wide lock. */
 @VisibleForTesting
 internal var credentialStoreFactory: (Context) -> CredentialStore = { CredentialStore.create(it.applicationContext) }

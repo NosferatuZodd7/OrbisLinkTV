@@ -20,13 +20,15 @@ fun SettingsScreen(
     onOpenControllers: () -> Unit = {},
     onOpenUpdates: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    onOpenTvName: () -> Unit = {},
+    onOpenTvName: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxSize()) {
         ListItem(selected = false, onClick = onOpenAccounts, headlineContent = { Text(stringResource(R.string.settings_accounts)) })
         ListItem(selected = false, onClick = onOpenControllers, headlineContent = { Text(stringResource(R.string.settings_controllers)) })
         ListItem(selected = false, onClick = onOpenUpdates, headlineContent = { Text(stringResource(R.string.settings_updates)) })
-        ListItem(selected = false, onClick = onOpenTvName, headlineContent = { Text(stringResource(R.string.settings_tv_name)) })
+        if (onOpenTvName != null) {
+            ListItem(selected = false, onClick = onOpenTvName, headlineContent = { Text(stringResource(R.string.settings_tv_name)) })
+        }
     }
 }
 

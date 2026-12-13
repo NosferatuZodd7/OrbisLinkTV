@@ -52,6 +52,7 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferRoute
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferViewModel
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameScreen
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameStore
+import io.github.nosferatuzodd7.orbislinktv.transferOffered
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
@@ -111,6 +112,9 @@ private val subRoutes =
 @Composable
 fun OrbisLinkTvApp() {
     val navController = rememberNavController()
+    // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
+    // Read directly (not remembered) so R8 can see it is always false in a release build and drop the receiver.
+    val transfer = transferOffered()
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val selected = topLevelOf(route)
     val tabFocus = remember { TopLevel.entries.map { FocusRequester() } }
@@ -179,7 +183,7 @@ fun OrbisLinkTvApp() {
                             RemotePlaySession.target = console
                             navController.navigate(SESSION_ROUTE)
                         },
-                        onReceiveFromPc = { navController.navigate(RECEIVE_ROUTE) },
+                        onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
                         onOpenPayloads = { console ->
                             RemotePlaySession.target = console
                             navController.navigate(PAYLOADS_ROUTE)
@@ -199,7 +203,7 @@ fun OrbisLinkTvApp() {
                         )
                     }
                 }
-                composable(RECEIVE_ROUTE) {
+                if (transfer) composable(RECEIVE_ROUTE) {
                     val context = LocalContext.current.applicationContext
                     ReceiveTransferRoute(
                         viewModel {
@@ -252,10 +256,10 @@ fun OrbisLinkTvApp() {
                         onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                         onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
                         onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
-                        onOpenTvName = { navController.navigate(TV_NAME_ROUTE) },
+                        onOpenTvName = if (transfer) ({ navController.navigate(TV_NAME_ROUTE) }) else null,
                     )
                 }
-                composable(TV_NAME_ROUTE) {
+                if (transfer) composable(TV_NAME_ROUTE) {
                     val context = LocalContext.current.applicationContext
                     TvNameScreen(remember { TvNameStore.create(context) }, onDone = { navController.popBackStack() })
                 }

@@ -98,6 +98,15 @@ Verification level of everything here: **build verified / host tests only**. Not
   is "Bridge full", retryable with its `Retry-After`, and maps to `unreachable`, as does SESSION_EXPIRED (PROVIDER.md
   §6.4). `crypto-v1.json` is byte-identical at 127d6fb. The interop job pin moves to 127d6fb and gains session-expiry,
   self-revoke and 503 tests against the mock Bridge (run locally against a mock built from 127d6fb: 5/5).
+- [x] Registration transfer PC → TV (orbislink-transfer/1): gated, not changed. It is now experimental and off by
+  default: only a debug build made with `-PexperimentalTransfer=true` shows "Receive registration from PC", the
+  recommended button on an unregistered console, the "TV name for PC transfer" setting and their routes; a release
+  build is always off and a tagged build refuses the flag. Without it an unregistered console opens on the registration
+  form. In the release APK R8 removes the receiver: its dex holds none of the receiver's protocol strings (checked with
+  `strings` on the unsigned release build). Step 2 (save) now says the registration is shared with the PC (REGISTRATION_TRANSFER.md §10.3); screenshot
+  `docs/screenshots/receive-save-step-shared-warning.png`. Audit: vectors byte-identical to NOVA-SDK 127d6fb, SAS from
+  HKDF over the ECDH secret, the TV only sends TV_COMMIT/TV_REVEAL/TV_RESULT/ABORT, a passcode is only stored when the
+  PC sent one, and the registration goes to the Keystore-encrypted `CredentialStore`.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

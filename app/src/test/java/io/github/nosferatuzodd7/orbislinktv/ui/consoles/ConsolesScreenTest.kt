@@ -46,14 +46,14 @@ class ConsolesScreenTest {
 
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun show(repository: FakeRemotePlayRepository) {
+    private fun show(repository: FakeRemotePlayRepository, receive: Boolean = true) {
         val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined)
         val tab = FocusRequester()
         rule.setContent {
             OrbisLinkTvTheme {
                 Column {
                     Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
-                    ConsolesRoute(viewModel)
+                    ConsolesRoute(viewModel, onReceiveFromPc = if (receive) ({}) else null)
                 }
             }
             LaunchedEffect(Unit) { tab.requestFocus() }
@@ -102,6 +102,16 @@ class ConsolesScreenTest {
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionLeft)
         assertFocused(R.string.consoles_search_again)
+    }
+
+    @Test
+    fun withoutTheExperimentalTransferTheActionsRowHasNoReceiveButton() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))), receive = false)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        press(Key.DirectionUp)
+        assertFocused(R.string.consoles_add_by_address) // the rightmost action now
+        assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

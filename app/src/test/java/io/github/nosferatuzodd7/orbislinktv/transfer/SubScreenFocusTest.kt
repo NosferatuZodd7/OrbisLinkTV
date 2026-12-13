@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +67,13 @@ class SubScreenFocusTest {
     @Test
     fun showingTheCodeFocusesCancel() {
         receive(ReceiveState.ShowSas("969544", "Desk PC"))
+        assertFocused(R.string.receive_cancel)
+    }
+
+    @Test
+    fun theSaveStepWarnsTheRegistrationIsSharedAndFocusesCancel() {
+        receive(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"))
+        rule.onNodeWithText(rule.activity.getString(R.string.receive_shared_warning)).assertIsDisplayed()
         assertFocused(R.string.receive_cancel)
     }
 

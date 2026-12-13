@@ -13,11 +13,14 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,10 +55,24 @@ class GamepadConsoleTest {
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
-        // On an unregistered console the recommended "receive from PC" button is the focused primary action.
-        rule.onNode(isFocused()).assert(hasText(string(R.string.receive_recommended)))
+        // On an unregistered console the registration form is the focused primary action (the experimental "receive
+        // from PC" button is off by default).
+        rule.onNode(isFocused()).assert(hasText(string(R.string.register_account_new)))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
+    }
+
+    // Receiving a registration from a PC is experimental: a default build offers it nowhere.
+    @Test
+    fun theExperimentalTransferIsNotOfferedByDefault() {
+        assertFalse("this test build must not set -PexperimentalTransfer", BuildConfig.TRANSFER_ENABLED)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
+
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.nav_settings))
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.settings_accounts)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText(string(R.string.settings_tv_name)).fetchSemanticsNodes().isEmpty())
     }
 }

@@ -48,7 +48,7 @@ internal fun ConsolePage(
     primaryFocus: FocusRequester,
     formFocus: FocusRequester,
     events: ConsolesEvents,
-    onReceiveFromPc: () -> Unit = {},
+    onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
@@ -68,14 +68,17 @@ internal fun ConsolePage(
         if (isRegistered) {
             RegisteredActions(console, selected, primaryFocus, events, onOpenPayloads)
         } else {
-            // Receiving from the PC is the easy path, so it is the focused, recommended action; the PIN form sits below.
-            // The screen restores focus into the form (formFocus) when a step change removes the focused node, which
-            // also makes the form the landing spot on open; a one-shot request puts the opening focus on the
-            // recommended button instead. It is keyed on the console so a later step change does not pull focus back.
+            // When offered (experimental, off by default), receiving from the PC is the easy path, so it is the focused,
+            // recommended action; the PIN form sits below. The screen restores focus into the form (formFocus) when a
+            // step change removes the focused node, which also makes the form the landing spot on open; a one-shot
+            // request puts the opening focus on the recommended button instead. It is keyed on the console so a later
+            // step change does not pull focus back.
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                LaunchedEffect(selected.consoleId) { primaryFocus.requestFocus() }
-                Button(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
-                    Text(stringResource(R.string.receive_recommended))
+                if (onReceiveFromPc != null) {
+                    LaunchedEffect(selected.consoleId) { primaryFocus.requestFocus() }
+                    Button(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
+                        Text(stringResource(R.string.receive_recommended))
+                    }
                 }
                 RegistrationFlow(console, selected, savedAccounts, formFocus, events)
             }

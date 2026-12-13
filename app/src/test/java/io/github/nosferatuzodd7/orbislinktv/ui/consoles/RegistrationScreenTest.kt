@@ -61,14 +61,14 @@ class RegistrationScreenTest {
         return PsnAccountStore(tmp.root.resolve("accounts.bin")) { key }.apply { accounts.forEach(::save) }
     }
 
-    private fun show(accounts: PsnAccountStore? = null) {
+    private fun show(accounts: PsnAccountStore? = null, receive: Boolean = false) {
         val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined, accounts)
         val tab = FocusRequester()
         rule.setContent {
             OrbisLinkTvTheme {
                 Column {
                     Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
-                    ConsolesRoute(viewModel)
+                    ConsolesRoute(viewModel, onReceiveFromPc = if (receive) ({}) else null)
                 }
             }
             LaunchedEffect(Unit) { tab.requestFocus() }
@@ -93,12 +93,8 @@ class RegistrationScreenTest {
         press(Key.DirectionCenter)
     }
 
-    /** Open an unregistered console, then step past the focused "receive from PC" button to the registration form below. */
-    private fun openForRegistration(index: Int) {
-        open(index)
-        assertFocused(R.string.receive_recommended)
-        press(Key.DirectionDown)
-    }
+    /** Open an unregistered console: with the experimental transfer off (the default) its page opens on the form. */
+    private fun openForRegistration(index: Int) = open(index)
 
     /** Confirm the keypad from its "1" key (where focus lands when a step opens): move to OK and press it.
      *  No climbing up first — above the keypad sit the account buttons, so Up would leave the grid. */
@@ -107,6 +103,15 @@ class RegistrationScreenTest {
         repeat(2) { press(Key.DirectionRight) }
         rule.onNode(isFocused()).assertTextEquals(string(R.string.keypad_ok))
         press(Key.DirectionCenter)
+    }
+
+    @Test
+    fun withTheExperimentalTransferTheRecommendedReceiveButtonIsFocusedFirstAndTheFormIsBelow() {
+        show(receive = true)
+        open(0)
+        assertFocused(R.string.receive_recommended)
+        press(Key.DirectionDown)
+        assertFocused(R.string.register_account_new)
     }
 
     @Test
