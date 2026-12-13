@@ -35,7 +35,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.FakeUpdates
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.offer
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
+import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import org.junit.After
 import org.junit.Rule
@@ -333,6 +335,8 @@ class OrbisLinkTvAppTest {
         updatesFactory = { FakeUpdates() }
         try {
             val prefs = rule.activity.getSharedPreferences("updates", 0)
+            // Saved, not the build's default: a -dev.N release build starts on Beta (UpdateChannelStoreTest covers both).
+            UpdateChannelStore.create(rule.activity).save(Channel.STABLE)
             press(Key.DirectionDown)
             pressButton(R.string.settings_updates)
             val beta = string(R.string.updates_channel, string(R.string.updates_channel_beta))

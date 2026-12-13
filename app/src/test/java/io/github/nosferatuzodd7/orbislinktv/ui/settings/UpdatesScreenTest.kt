@@ -16,7 +16,9 @@ import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
+import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -24,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Settings → Updates with the D-pad, a check, and Back (Robolectric; fake updater, no network). */
@@ -36,6 +39,8 @@ class UpdatesScreenTest {
     init {
         remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(emptyList())) }
         updatesFactory = { updates }
+        // Saved, not the build's default: a -dev.N release build starts on Beta (UpdateChannelStoreTest covers both).
+        UpdateChannelStore.create(RuntimeEnvironment.getApplication()).save(Channel.STABLE)
     }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()

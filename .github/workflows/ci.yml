@@ -86,6 +86,19 @@ jobs:
           # Not uploaded: a test build never becomes an artifact others can download (docs/testing.md §2.8).
           sha256sum "$apk"
 
+      # The Release job runs the unit tests with its -dev.N tag, which changes the version (and with it defaults such as
+      # the update channel). Run them that way here too, with a throwaway key, so such a failure is caught before beta.
+      - name: Unit tests as a -dev.N pre-release
+        run: |
+          pw=$(openssl rand -hex 24)
+          echo "::add-mask::$pw"
+          trap 'rm -f "$RUNNER_TEMP/prerelease.p12"' EXIT
+          keytool -genkeypair -keystore "$RUNNER_TEMP/prerelease.p12" -storetype PKCS12 -storepass "$pw" -alias orbislinktv \
+            -keyalg RSA -keysize 3072 -validity 1 -dname "CN=OrbisLink TV CI pre-release test" 2>/dev/null
+          env -u ORBISLINKTV_TEST_KEYSTORE_FILE -u ORBISLINKTV_TEST_KEYSTORE_PASSWORD \
+            ORBISLINKTV_KEYSTORE_FILE="$RUNNER_TEMP/prerelease.p12" ORBISLINKTV_KEYSTORE_PASSWORD="$pw" \
+            ./gradlew --console=plain --no-configuration-cache -PreleaseTag=v0.0.1-dev.1 -PtransferInPrerelease=true testDebugUnitTest
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
