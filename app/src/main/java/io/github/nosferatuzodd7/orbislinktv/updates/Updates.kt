@@ -59,9 +59,10 @@ class AndroidUpdates(context: Context) : Updates {
 /** Replaced in tests. */
 var updatesFactory: (Context) -> Updates = ::AndroidUpdates
 
-/** The chosen channel; Stable until the user picks Beta. */
-class UpdateChannelStore(private val prefs: SharedPreferences) {
-    fun load(): Channel = prefs.getString(KEY, null)?.let { name -> Channel.entries.firstOrNull { it.name == name } } ?: Channel.STABLE
+/** The chosen channel; until the user picks one, Beta on a -dev.N pre-release (installed from the beta channel), else Stable. */
+class UpdateChannelStore(private val prefs: SharedPreferences, private val versionName: String = BuildConfig.VERSION_NAME) {
+    fun load(): Channel = prefs.getString(KEY, null)?.let { name -> Channel.entries.firstOrNull { it.name == name } }
+        ?: if ("-dev." in versionName) Channel.BETA else Channel.STABLE
 
     fun save(channel: Channel) = prefs.edit { putString(KEY, channel.name) }
 

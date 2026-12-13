@@ -327,6 +327,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                             version = BuildConfig.VERSION_NAME,
                             updates = state,
                             onCheckForUpdates = viewModel::check,
+                            onToggleChannel = viewModel::toggleChannel,
                             onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
                             onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
                             onBackToMenu = { tabFocus[TopLevel.About.ordinal].requestFocus() },

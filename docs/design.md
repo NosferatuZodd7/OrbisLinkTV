@@ -32,7 +32,8 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   the dashed "Add by IP address" card, and a key hint at the foot. The grid's columns are at least 200 dp: 3 at Large
   and Medium, 4 at Small, on a 720p, 1080p or 4K TV; more cards scroll. Screenshots: `docs/screenshots/consoles-*`.
 - About: the PC app's About page without its links. A hero (the app logo with a halo, eyebrow, name, one line on
-  what the app does, version/channel/licence tags, Check for updates as the solid button, Full license and Third-party
+  what the app does, version/channel/licence tags (the channel tag switches Stable/Beta like Settings > Updates, reached
+  with Up from the buttons), Check for updates as the solid button, Full license and Third-party
   notices, the check's answer under them), an engraved rule, the "Made by" panel (the NosferatuZodd7 wordmark × Claude
   in words: no Anthropic logo), the credit cards (3 a row at Small, 2 otherwise) and the legal text at the foot. The
   cards and the foot take the focus only so the D-pad scrolls to them; nothing opens. Back goes to the side menu. The

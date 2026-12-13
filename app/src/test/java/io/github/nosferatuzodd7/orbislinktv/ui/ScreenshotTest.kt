@@ -111,7 +111,8 @@ class ScreenshotTest {
 
     /**
      * About in the whole app, at each interface size: about-<size>-<resolution>.png at the top with the focus on its
-     * first button, about-credits-<size>-<resolution>.png scrolled to the first credit card, and the foot of the page.
+     * first button, about-channel-medium-<resolution>.png with it on the channel tag, about-credits-<size>-<resolution>.png
+     * scrolled to the first credit card, and the foot of the page.
      */
     @OptIn(ExperimentalTestApi::class)
     private fun about(resolution: String) {
@@ -124,6 +125,10 @@ class ScreenshotTest {
             size = each
             save("about-${each.name.lowercase()}-$resolution")
         }
+        size = UiSize.Medium
+        press(Key.DirectionUp) // the channel tag, a toggle, with its focus border
+        save("about-channel-medium-$resolution")
+        press(Key.DirectionDown)
         for (each in UiSize.entries) {
             size = each
             press(Key.DirectionUp) // back to the buttons; then down to the first card, which scrolls it into view

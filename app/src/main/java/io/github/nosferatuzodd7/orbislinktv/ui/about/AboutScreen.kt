@@ -91,6 +91,7 @@ fun AboutScreen(
     onOpenNotices: () -> Unit,
     onBackToMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleChannel: () -> Unit = {},
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     // Back from anywhere on the page goes to the side menu, as Left does from its first column.
@@ -124,7 +125,7 @@ fun AboutScreen(
             // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
             // it out of view: focus anywhere in the hero shows the page from the top.
             Hero(
-                version, updates, onCheckForUpdates, onOpenLicense, onOpenNotices,
+                version, updates, onCheckForUpdates, onToggleChannel, onOpenLicense, onOpenNotices,
                 Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
             )
             EngravedRule()
@@ -141,6 +142,7 @@ private fun Hero(
     version: String,
     updates: UpdatesUiState,
     onCheck: () -> Unit,
+    onToggleChannel: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenNotices: () -> Unit,
     modifier: Modifier = Modifier,
@@ -164,17 +166,30 @@ private fun Hero(
             Eyebrow(stringResource(R.string.nav_about))
             Text(stringResource(R.string.app_name), style = type.headlineMedium, color = colors.ink)
             Text(stringResource(R.string.about_tagline), style = type.bodyMedium, color = colors.textMuted)
+            // A debug or locally built APK has no updater: its buttons still answer, with why.
+            var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 Tag("v$version", colors.accent, mono = true)
-                if (updates.channel == Channel.BETA) {
-                    Tag(stringResource(R.string.about_channel_beta), colors.warn)
-                } else {
-                    Tag(stringResource(R.string.about_channel_stable), colors.textMuted)
+                // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
+                Surface(
+                    onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
+                    shape = ClickableSurfaceDefaults.shape(Pill),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        pressedContainerColor = Color.Transparent,
+                    ),
+                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass), shape = Pill)),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                ) {
+                    if (updates.channel == Channel.BETA) {
+                        Tag(stringResource(R.string.about_channel_beta), colors.warn)
+                    } else {
+                        Tag(stringResource(R.string.about_channel_stable), colors.textMuted)
+                    }
                 }
                 Tag("AGPL-3.0-or-later", colors.textMuted, mono = true)
             }
-            // A debug or locally built APK has no updater: the button still answers, with why.
-            var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
             FlowRow(
                 Modifier.padding(top = Spacing.Small),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),

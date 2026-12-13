@@ -64,7 +64,7 @@ class OrbisLinkTvAppTest {
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun string(@StringRes id: Int) = rule.activity.getString(id)
+    private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
 
@@ -321,6 +321,39 @@ class OrbisLinkTvAppTest {
             pressButton(R.string.updates_install)
             assertStaysOn(R.string.updates_check)
             rule.waitUntil(5_000) { updates.installed.size == 1 } // the download and install run off the main thread
+        } finally {
+            updatesFactory = ::AndroidUpdates
+        }
+    }
+
+    // OK through the window, as the remote sends it, on the channel button in Settings > Updates and on the channel tag in
+    // About: both switch the same saved channel.
+    @Test
+    fun channelSwitchesInUpdatesAndInAboutAndIsKept() {
+        updatesFactory = { FakeUpdates() }
+        try {
+            val prefs = rule.activity.getSharedPreferences("updates", 0)
+            press(Key.DirectionDown)
+            pressButton(R.string.settings_updates)
+            val beta = string(R.string.updates_channel, string(R.string.updates_channel_beta))
+            rule.waitUntil(5_000) { focusedText() == string(R.string.updates_channel, string(R.string.updates_channel_stable)) }
+            gamepad(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitUntil(5_000) { focusedText() == beta }
+            assertEquals("BETA", prefs.getString("channel", null))
+
+            back()
+            assertFocused(R.string.nav_settings)
+            press(Key.DirectionDown)
+            press(Key.DirectionRight)
+            assertFocused(R.string.updates_check)
+            press(Key.DirectionUp)
+            assertFocused(R.string.about_channel_beta)
+            gamepad(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitUntil(5_000) { focusedText() == string(R.string.about_channel_stable) }
+            assertEquals("STABLE", prefs.getString("channel", null))
+            // Back still goes to the side menu from there.
+            back()
+            assertFocused(R.string.nav_about)
         } finally {
             updatesFactory = ::AndroidUpdates
         }
