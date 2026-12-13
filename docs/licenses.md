@@ -249,7 +249,7 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 - **Oboe is not used.** Audio goes to AAudio, a platform NDK library (`libaaudio.so`), so §2.2's Oboe rows do not apply
   to the APK. No new Maven or native dependency was added; `kotlinx-coroutines-test` (Apache-2.0) is test-only.
 - Branding ("aurora" logo, 2026-12-13): `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-*/banner.png`,
-  `drawable-nodpi/orbislinktv_logo.png` (About) and `docs/branding/orbislinktv-logo-512.png` come from the logo supplied
+  `drawable-nodpi/orbislinktv_logo.png` (About), `drawable-nodpi/orbislinktv_rail_logo.png` (side rail, a crop) and `docs/branding/orbislinktv-logo-512.png` come from the logo supplied
   by the maintainer: a gradient disc with the four controller shapes (square, triangle, cross, circle) drawn for the
   project and a "TV" tab. It is not the PlayStation logo, and the earlier orb with that logo is gone from the app and the
   docs. Sony uses those shapes as a trademark too, and §5 recommendation 2 advises against them as branding; the

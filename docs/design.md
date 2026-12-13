@@ -22,7 +22,8 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   (`UiSize`), on top of the system's text size, which is applied once. Large is the approved mockup. The overscan
   margins do not scale. In every size no text is under 14 sp on screen and focus targets stay at least 48 dp.
 - Motion follows the system's animation scale, so "Remove animations" turns it off.
-- Side rail (phase 2): the three sections as Lucide icons (ISC, `ui/theme/Icons.kt`), with L1·R1 at its foot. While
+- Side rail (phase 2): the app's logo at the top (not focusable), the three sections as Lucide icons (ISC,
+  `ui/theme/Icons.kt`), with L1·R1 at its foot. While
   it has the focus it opens over the screen, opaque, with the sections' names. Up and Down move between sections and
   open them, as the tabs did; Right enters the screen at its first control, or where it was left; Left from a screen
   lands on the open section, never on another one.
@@ -40,7 +41,10 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   tinted or on a dark plate.
 - Logo ("aurora", 2026-12-13): a gradient disc with the four controller shapes and a "TV" tab. The launcher icon is the
   disc filling the adaptive canvas (the launcher's mask shows its gradient), the monochrome layer is the white symbol,
-  and the banner is the disc beside "OrbisLink TV" in Figtree Bold, all generated from the 2048 px source.
+  and the banner is the disc beside "OrbisLink TV" in Figtree Bold, all generated from the 2048 px source. The side
+  rail's 40 dp logo (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle:
+  the whole disc left them too small to read at 720p and at the Small interface size.
+  Screenshots: `docs/screenshots/consoles-*`.
   Screenshots: `docs/screenshots/about-*`.
 
 ## Visual identity

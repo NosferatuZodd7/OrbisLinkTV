@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,14 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -49,6 +48,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -368,13 +368,15 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
         horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
+        // The About logo cropped round its symbols: whole, they were too small to read at 40 dp.
+        Image(
+            painterResource(R.drawable.orbislinktv_rail_logo),
+            contentDescription = "OrbisLink TV",
             Modifier
                 .padding(start = if (expanded) 8.dp else 0.dp, bottom = 14.dp)
                 .size(40.dp)
-                .background(Brush.radialGradient(listOf(Color(0xFFF3E2C2), colors.brass, Color(0xFF8B6E45))), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Text("O", color = Color(0xFF1E1608), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)) }
+                .clip(CircleShape),
+        )
         TopLevel.entries.forEach { destination ->
             val label = stringResource(destination.label)
             val isSelected = destination == selected

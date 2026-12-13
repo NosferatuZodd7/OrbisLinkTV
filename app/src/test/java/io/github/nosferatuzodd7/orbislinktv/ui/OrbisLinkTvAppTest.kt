@@ -10,10 +10,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -85,6 +88,10 @@ class OrbisLinkTvAppTest {
     fun dpadMovesBetweenScreensAndBackReturnsHome() {
         assertFocused(R.string.nav_consoles)
         assertConsolesEmptyShown()
+        // The logo above the sections is shown and never takes the focus.
+        rule.onNodeWithContentDescription("OrbisLink TV").assertIsDisplayed().assert(isNotFocusable())
+        press(Key.DirectionUp)
+        assertFocused(R.string.nav_consoles)
 
         press(Key.DirectionDown)
         assertFocused(R.string.nav_settings)
