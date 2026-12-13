@@ -248,7 +248,9 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
   `android/app/src/main/java/com/metallic/chiaki/stream/StreamInput.kt` (Android keycodes → DS4 buttons); no code was copied.
 - **Oboe is not used.** Audio goes to AAudio, a platform NDK library (`libaaudio.so`), so §2.2's Oboe rows do not apply
   to the APK. No new Maven or native dependency was added; `kotlinx-coroutines-test` (Apache-2.0) is test-only.
-- Branding: `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-xhdpi/banner.png` and
-  `docs/branding/orbislinktv-logo-512.png` come from the project logo supplied by the maintainer. **The logo contains the
-  PlayStation symbol, a Sony trademark**; this contradicts §5 recommendation 2 and `docs/design.md` ("no Sony artwork").
-  It is installed as requested and needs a maintainer decision before any public release.
+- Branding ("aurora" logo, 2026-12-13): `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-*/banner.png`,
+  `drawable-nodpi/orbislinktv_logo.png` (About) and `docs/branding/orbislinktv-logo-512.png` come from the logo supplied
+  by the maintainer: a gradient disc with the four controller shapes (square, triangle, cross, circle) drawn for the
+  project and a "TV" tab. It is not the PlayStation logo, and the earlier orb with that logo is gone from the app and the
+  docs. Sony uses those shapes as a trademark too, and §5 recommendation 2 advises against them as branding; the
+  maintainer chose them, so confirm before distribution (the same note as the ecosystem's `docs/ECOSYSTEM.md`).
