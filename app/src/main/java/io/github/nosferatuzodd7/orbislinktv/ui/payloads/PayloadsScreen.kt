@@ -18,7 +18,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -29,6 +28,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 @Composable
@@ -123,7 +123,7 @@ private fun ReadyList(
             val folders = state.searchedFolders.map { if (it in missing) stringResource(R.string.payloads_folder_missing, it) else it }
             Text(stringResource(R.string.payloads_searched, folders.joinToString(", ")), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Button(onClick = onDone, modifier = Modifier.focusRequester(firstAction)) { Text(stringResource(R.string.payloads_back)) }
+        OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(firstAction)) { Text(stringResource(R.string.payloads_back)) }
         return
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
@@ -158,14 +158,14 @@ private fun PayloadRow(
             var firstAssigned = false
             if (item.sendable) {
                 firstAssigned = true
-                Button(
+                OrbisButton(
                     onClick = { onExecute(item) },
                     modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
                 ) { Text(stringResource(R.string.payloads_run)) }
             }
             if (item.bootMechanism != AutoStart.NONE) {
                 val label = if (item.onBoot) R.string.payloads_boot_off else R.string.payloads_boot_on
-                Button(
+                OrbisButton(
                     onClick = { onBoot(item, !item.onBoot) },
                     modifier = if (firstActionFocus != null && !firstAssigned) Modifier.focusRequester(firstActionFocus) else Modifier,
                 ) { Text(stringResource(label)) }
@@ -189,10 +189,10 @@ private fun ConfirmBlock(pending: PendingAction, onConfirm: () -> Unit, onCancel
         Text(question)
         if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
+            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))
             }
-            Button(onClick = onConfirm) { Text(stringResource(R.string.payloads_confirm)) }
+            OrbisButton(onClick = onConfirm) { Text(stringResource(R.string.payloads_confirm)) }
         }
     }
 }
@@ -219,7 +219,7 @@ private fun PayloadOutcome.color() = when (this) {
 private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(key) { focus.requestFocus() }
-    Button(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
+    OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
 }
 
 // The files some loader could run, so a missing Run button on one of them gets a reason.

@@ -4,15 +4,34 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
+## Graphite redesign (approved 2026-12-13)
+
+The owner approved a redesign in the visual family of OrbisLink on the PC ("Graphite"). Where it disagrees with the
+older sections below, it wins. Phases: 1 base, 2 Consoles screen and side rail (the card is one focus target that opens
+the console page), then Remote Play and Payloads buttons on the card, 3 the other screens, 4 the stream HUD,
+5 personalisation (themes, colours, backgrounds).
+
+- Colours: `ui/theme/Theme.kt` (`Graphite`). Champagne (brass) marks what is focused or chosen; the cold blue (accent)
+  what is active or technical; green, amber and red only a state. One solid button per screen, for its main action.
+- Glass without live blur: soft gradient light behind the panes (`ambientBackground`), panes at their opacity.
+- Type: Figtree for everything, JetBrains Mono for addresses and other technical values, both bundled (SIL OFL 1.1;
+  their licences are in About → Third-party notices). Sizes at 960×540 dp: hero 48, title 36, section 28, card title
+  24, body 20, small 16, caption 14 sp.
+- Focus: the target grows about 6%, with a 3 dp champagne edge and a soft glow. Every focus target is at least 56 dp tall.
+- Interface size (Settings): Small, Medium (default) and Large scale every dp and sp together by 0.86, 0.92 and 1.0
+  (`UiSize`), on top of the system's text size, which is applied once. Large is the approved mockup. The overscan
+  margins do not scale. In every size no text is under 14 sp on screen and focus targets stay at least 48 dp.
+- Motion follows the system's animation scale, so "Remove animations" turns it off.
+
 ## Visual identity
 
 - Premium, cinematic, PS5-like feel; reference 1920×1080 (960×540 dp at xhdpi), 16:9, overscan-safe margins.
 - Dark theme (default): deep navy gradients, subtle translucent "glass" panels, electric blue for focus and the
   active tab, rounded corners, smooth and quick transitions. Light theme with exactly the same structure and hierarchy.
   Theme chosen in Settings, persisted.
-- Typography: the platform's sans-serif (no bundled fonts for now: no extra license work); sizes legible at 3 m.
+- Typography: superseded by the Graphite redesign above (bundled Figtree and JetBrains Mono).
 - Focus: always visible; blue glow/outline plus a subtle scale-up; never lost when the screen changes.
-- Avoid: mobile patterns, side menus, recommendation cards, game suggestions, promotional content, touch/mouse paths.
+- Avoid: mobile patterns, recommendation cards, game suggestions, promotional content, touch/mouse paths.
 - **No Sony artwork** (ADR-0002 §4): no PS5/DualSense renders or Sony logos. Use a generic, original console-and-
   controller illustration (vector), and generic button glyphs (cross, circle, square, triangle shapes drawn by us).
   "PS4"/"PS5" as text to name the console type is fine.

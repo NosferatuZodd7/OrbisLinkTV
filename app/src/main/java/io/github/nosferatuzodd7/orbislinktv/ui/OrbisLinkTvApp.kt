@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -31,7 +32,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Tab
@@ -66,7 +66,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,6 +81,7 @@ private enum class TopLevel(val route: String, @param:StringRes val label: Int) 
 }
 
 private const val LICENSE_ROUTE = "about/license"
+private const val NOTICES_ROUTE = "about/notices"
 private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
@@ -95,14 +99,14 @@ private const val PAYLOADS_ROUTE = "consoles/payloads"
 internal fun tabFocusNavigates(currentRoute: String?, tabRoute: String): Boolean = topLevelOf(currentRoute).route != tabRoute
 
 private fun topLevelOf(route: String?) = when (route) {
-    LICENSE_ROUTE -> TopLevel.About
+    LICENSE_ROUTE, NOTICES_ROUTE -> TopLevel.About
     CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
 
 /**
  * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
@@ -110,7 +114,7 @@ private val subRoutes =
  * from Consoles, goes to the system, which leaves the app.
  */
 @Composable
-fun OrbisLinkTvApp() {
+fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> Unit = {}) {
     val navController = rememberNavController()
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
     // Read directly (not remembered) so R8 can see it is always false in a release build and drop the receiver.
@@ -144,12 +148,15 @@ fun OrbisLinkTvApp() {
         true
     }
 
-    Surface(Modifier.fillMaxSize().then(shoulderTabs), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
+    Surface(
+        Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors).then(shoulderTabs),
+        colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
+    ) {
         // The stream is full screen: no tabs, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
-        Column(Modifier.padding(if (fullScreen) PaddingValues(0.dp) else OverscanPadding), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        Column(Modifier.padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding()), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
             // focusRestorer: coming back up from a screen lands on the selected tab, not the nearest one.
             if (!fullScreen) TabRow(selectedTabIndex = selected.ordinal, modifier = Modifier.focusRestorer()) {
                 TopLevel.entries.forEach { destination ->
@@ -253,6 +260,8 @@ fun OrbisLinkTvApp() {
                 }
                 composable(TopLevel.Settings.route) {
                     SettingsScreen(
+                        uiSize = uiSize,
+                        onUiSizeChange = onUiSizeChange,
                         onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                         onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
                         onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
@@ -271,16 +280,25 @@ fun OrbisLinkTvApp() {
                     )
                 }
                 composable(TopLevel.About.route) {
-                    AboutScreen(version = BuildConfig.VERSION_NAME, onOpenLicense = { navController.navigate(LICENSE_ROUTE) })
+                    AboutScreen(
+                        version = BuildConfig.VERSION_NAME,
+                        onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
+                        onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
+                    )
                 }
-                composable(LICENSE_ROUTE) {
-                    val assets = LocalContext.current.assets
-                    val text by produceState<String?>(null) {
-                        value = withContext(Dispatchers.IO) { assets.open("LICENSE").bufferedReader().use { it.readText() } }
-                    }
-                    LicenseScreen(text)
-                }
+                composable(LICENSE_ROUTE) { AssetText("LICENSE") }
+                composable(NOTICES_ROUTE) { AssetText("NOTICES") }
             }
         }
     }
+}
+
+/** A licence text from the APK's assets (app/build.gradle.kts copies them in), on the license screen. */
+@Composable
+private fun AssetText(name: String) {
+    val assets = LocalContext.current.assets
+    val text by produceState<String?>(null, name) {
+        value = withContext(Dispatchers.IO) { assets.open(name).bufferedReader().use { it.readText() } }
+    }
+    LicenseScreen(text)
 }

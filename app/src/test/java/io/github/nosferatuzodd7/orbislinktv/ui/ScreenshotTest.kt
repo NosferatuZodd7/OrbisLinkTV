@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
@@ -24,7 +24,9 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveState
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,8 +51,8 @@ class ScreenshotTest {
     private fun shoot(name: String, content: @Composable () -> Unit) {
         rule.setContent {
             OrbisLinkTvTheme {
-                Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
-                    Box(Modifier.padding(OverscanPadding)) { content() }
+                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    Box(Modifier.padding(overscanPadding())) { content() }
                 }
             }
         }

@@ -51,7 +51,6 @@ import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -60,6 +59,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
@@ -202,17 +202,17 @@ fun ConsolesScreen(
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = events::searchAgain, modifier = Modifier.focusRequester(searchFocus)) {
+            OrbisButton(onClick = events::searchAgain, modifier = Modifier.focusRequester(searchFocus)) {
                 Text(stringResource(R.string.consoles_search_again))
             }
-            Button(
+            OrbisButton(
                 onClick = {
                     focusFieldWhenOpen = true
                     events.openAddForm()
                 },
                 modifier = Modifier.focusRequester(addFocus),
             ) { Text(stringResource(R.string.consoles_add_by_address)) }
-            if (onReceiveFromPc != null) Button(onClick = onReceiveFromPc) { Text(stringResource(R.string.receive_from_pc)) }
+            if (onReceiveFromPc != null) OrbisButton(onClick = onReceiveFromPc) { Text(stringResource(R.string.receive_from_pc)) }
         }
         when {
             form != null -> AddConsoleFormContent(
@@ -255,14 +255,14 @@ private fun StoreBanner(error: ConsolesError, confirming: Boolean, cancelFocus: 
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             when {
                 confirming -> {
-                    Button(onClick = events::cancelForgetAll, modifier = Modifier.focusRequester(cancelFocus)) {
+                    OrbisButton(onClick = events::cancelForgetAll, modifier = Modifier.focusRequester(cancelFocus)) {
                         Text(stringResource(R.string.consoles_add_cancel))
                     }
-                    Button(onClick = events::forgetAll) { Text(stringResource(R.string.store_forget_all_confirm)) }
+                    OrbisButton(onClick = events::forgetAll) { Text(stringResource(R.string.store_forget_all_confirm)) }
                 }
                 error == ConsolesError.StoreUnreadable ->
-                    Button(onClick = events::askForgetAll) { Text(stringResource(R.string.store_forget_all)) }
-                else -> Button(onClick = events::loadRegistrations) { Text(stringResource(R.string.store_retry)) }
+                    OrbisButton(onClick = events::askForgetAll) { Text(stringResource(R.string.store_forget_all)) }
+                else -> OrbisButton(onClick = events::loadRegistrations) { Text(stringResource(R.string.store_retry)) }
             }
         }
     }
@@ -338,8 +338,8 @@ private fun AddConsoleFormContent(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             // Stays enabled while adding: a disabled button would drop the focus; the view model ignores a second submit.
-            Button(onClick = submit, modifier = Modifier.focusRequester(confirmFocus)) { Text(stringResource(R.string.consoles_add_confirm)) }
-            Button(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
+            OrbisButton(onClick = submit, modifier = Modifier.focusRequester(confirmFocus)) { Text(stringResource(R.string.consoles_add_confirm)) }
+            OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
         when {
             form.isAdding -> Text(stringResource(R.string.consoles_adding, form.address))

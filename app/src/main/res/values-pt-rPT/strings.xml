@@ -90,6 +90,10 @@
 
     <!-- Nome da TV para a transferência do PC -->
     <string name="settings_tv_name">Nome da TV para transferência do PC</string>
+    <string name="settings_ui_size">Tamanho da interface</string>
+    <string name="ui_size_small">Pequeno</string>
+    <string name="ui_size_medium">Médio</string>
+    <string name="ui_size_large">Grande</string>
     <string name="tv_name_title">Nome da TV</string>
     <string name="tv_name_help">O PC mostra este nome quando envia um registo. Circula sem cifra na rede, por isso mantenha-o neutro. Não pode conter algarismos.</string>
     <string name="tv_name_label">Nome da TV (sem algarismos)</string>
@@ -134,6 +138,7 @@
     <string name="about_source">Código-fonte: %1$s</string>
     <string name="about_trademarks">PlayStation, PS5, DualSense e Remote Play são marcas da Sony Interactive Entertainment. O OrbisLink TV não tem qualquer afiliação com a Sony Interactive Entertainment nem é aprovado por ela.</string>
     <string name="about_full_license">Licença completa</string>
+    <string name="about_notices">Avisos de terceiros</string>
 
     <string name="license_loading">A carregar…</string>
 

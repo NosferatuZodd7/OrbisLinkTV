@@ -6,15 +6,26 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.ui.OrbisLinkTvApp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSizeStore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+        setContent {
+            val store = remember { UiSizeStore.create(applicationContext) }
+            var uiSize by remember { mutableStateOf(store.load()) }
+            OrbisLinkTvTheme(uiSize) {
+                OrbisLinkTvApp(uiSize = uiSize, onUiSizeChange = { uiSize = it; store.save(it) })
+            }
+        }
     }
 
     override fun onStart() {

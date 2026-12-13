@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -30,6 +29,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -112,10 +112,10 @@ private fun Banner(error: PsnAccountsError, retryFocus: FocusRequester, onRetry:
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         ErrorText(stringResource(message))
-        Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text(stringResource(R.string.store_retry)) }
+        OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text(stringResource(R.string.store_retry)) }
         // Only an unreadable store can be reset; an unavailable one may recover on retry.
         if (error == PsnAccountsError.Unreadable) {
-            Button(onClick = onAskClear) { Text(stringResource(R.string.accounts_clear)) }
+            OrbisButton(onClick = onAskClear) { Text(stringResource(R.string.accounts_clear)) }
         }
     }
 }
@@ -125,8 +125,8 @@ private fun ConfirmReset(cancelFocus: FocusRequester, onCancel: () -> Unit, onCl
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(stringResource(R.string.accounts_clear_question))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            Button(onClick = onClear) { Text(stringResource(R.string.accounts_clear)) }
+            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            OrbisButton(onClick = onClear) { Text(stringResource(R.string.accounts_clear)) }
         }
     }
 }
@@ -141,7 +141,7 @@ private fun AccountList(
     onAskForgetPasscode: (SavedPasscode) -> Unit,
 ) {
     val accounts = state.accounts
-    Button(onClick = onAdd, modifier = Modifier.focusRequester(addFocus)) { Text(stringResource(R.string.accounts_add)) }
+    OrbisButton(onClick = onAdd, modifier = Modifier.focusRequester(addFocus)) { Text(stringResource(R.string.accounts_add)) }
     state.passcodeResult?.let {
         val message = when (it) {
             PasscodeResult.Forgotten -> R.string.accounts_passcode_forgotten
@@ -154,8 +154,8 @@ private fun AccountList(
         items(accounts, key = { it.accountId }) { account ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 Text(accountLabel(account), Modifier.semantics { contentDescription = accountLabel(account) })
-                Button(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
-                Button(onClick = { onAskDelete(account.accountId) }) { Text(stringResource(R.string.accounts_delete)) }
+                OrbisButton(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
+                OrbisButton(onClick = { onAskDelete(account.accountId) }) { Text(stringResource(R.string.accounts_delete)) }
             }
         }
         // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.
@@ -166,7 +166,7 @@ private fun AccountList(
             val account = accountLabel(accounts.firstOrNull { it.accountId == saved.accountId } ?: PsnAccount(saved.accountId))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 Text(stringResource(R.string.accounts_passcode_for, saved.consoleName, account))
-                Button(onClick = { onAskForgetPasscode(saved) }) { Text(stringResource(R.string.accounts_passcode_forget)) }
+                OrbisButton(onClick = { onAskForgetPasscode(saved) }) { Text(stringResource(R.string.accounts_passcode_forget)) }
             }
         }
     }
@@ -177,8 +177,8 @@ private fun ForgetPasscodeConfirm(cancelFocus: FocusRequester, onCancel: () -> U
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(stringResource(R.string.accounts_passcode_forget_question))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            Button(onClick = onForget) { Text(stringResource(R.string.accounts_passcode_forget)) }
+            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            OrbisButton(onClick = onForget) { Text(stringResource(R.string.accounts_passcode_forget)) }
         }
     }
 }
@@ -223,8 +223,8 @@ private fun AccountFormView(
         }
         form.accountError?.let { ErrorText(stringResource(it.messageRes())) }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = submit) { Text(stringResource(R.string.accounts_save)) }
-            Button(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
+            OrbisButton(onClick = submit) { Text(stringResource(R.string.accounts_save)) }
+            OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
     }
 }
@@ -234,8 +234,8 @@ private fun DeleteConfirm(cancelFocus: FocusRequester, onCancel: () -> Unit, onD
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(stringResource(R.string.accounts_delete_question))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            Button(onClick = onDelete) { Text(stringResource(R.string.accounts_delete)) }
+            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            OrbisButton(onClick = onDelete) { Text(stringResource(R.string.accounts_delete)) }
         }
     }
 }

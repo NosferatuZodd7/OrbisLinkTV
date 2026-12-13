@@ -17,9 +17,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import kotlinx.coroutines.delay
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
@@ -64,7 +64,7 @@ internal fun ReceiveTransferScreen(
                 val doneFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { doneFocus.requestFocus() }
                 Message(stringResource(state.outcome.messageRes()))
-                Button(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.receive_done)) }
+                OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.receive_done)) }
             }
         }
     }
@@ -105,7 +105,7 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     )
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        Button(onClick = { onSubmitCode(code.value) }) { Text(stringResource(R.string.receive_continue)) }
+        OrbisButton(onClick = { onSubmitCode(code.value) }) { Text(stringResource(R.string.receive_continue)) }
     }
 }
 
@@ -124,7 +124,7 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
     Text(state.sas, style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        Button(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
+        OrbisButton(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
     }
 }
 
@@ -137,7 +137,7 @@ private fun FocusedCancel(onCancel: () -> Unit, key: Any) {
 
 @Composable
 private fun CancelButton(onCancel: () -> Unit, focus: FocusRequester) {
-    Button(onClick = onCancel, modifier = Modifier.focusRequester(focus)) { Text(stringResource(R.string.receive_cancel)) }
+    OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(focus)) { Text(stringResource(R.string.receive_cancel)) }
 }
 
 /** A single clipped line, so an over-long name from the peer cannot push the controls off-screen (§10.2). */

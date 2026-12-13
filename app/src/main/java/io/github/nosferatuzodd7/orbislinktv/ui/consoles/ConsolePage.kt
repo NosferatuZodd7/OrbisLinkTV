@@ -17,7 +17,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -27,6 +26,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 private enum class RegStep { Account, Pin }
@@ -76,7 +76,7 @@ internal fun ConsolePage(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 if (onReceiveFromPc != null) {
                     LaunchedEffect(selected.consoleId) { primaryFocus.requestFocus() }
-                    Button(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
+                    OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
                         Text(stringResource(R.string.receive_recommended))
                     }
                 }
@@ -99,22 +99,22 @@ private fun RegisteredActions(
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Text(stringResource(R.string.console_forget_explain))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Button(onClick = events::cancelForget, modifier = Modifier.focusRequester(primaryFocus)) {
+                OrbisButton(onClick = events::cancelForget, modifier = Modifier.focusRequester(primaryFocus)) {
                     Text(stringResource(R.string.consoles_add_cancel))
                 }
-                Button(onClick = events::forget) { Text(stringResource(R.string.console_forget)) }
+                OrbisButton(onClick = events::forget) { Text(stringResource(R.string.console_forget)) }
             }
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus)) {
+            OrbisButton(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus)) {
                 Text(stringResource(R.string.console_connect))
             }
             if (console.state == ConsoleState.Standby) {
-                Button(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
+                OrbisButton(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
             }
-            Button(onClick = { onOpenPayloads(console) }) { Text(stringResource(R.string.console_payloads)) }
-            Button(onClick = events::askForget) { Text(stringResource(R.string.console_forget)) }
+            OrbisButton(onClick = { onOpenPayloads(console) }) { Text(stringResource(R.string.console_payloads)) }
+            OrbisButton(onClick = events::askForget) { Text(stringResource(R.string.console_forget)) }
         }
     }
 }
@@ -186,19 +186,19 @@ private fun AccountStep(
         Text(stringResource(R.string.register_account_help))
         // The first control the page opens on: a lone saved account, else the first, else "Nova conta".
         savedAccounts.forEachIndexed { i, account ->
-            Button(
+            OrbisButton(
                 onClick = { onUse(account.accountId) },
                 enabled = !isBusy,
                 modifier = if (i == 0) Modifier.focusRequester(primaryFocus) else Modifier,
             ) { Text(accountLabel(account)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(
+            OrbisButton(
                 onClick = onNewAccount,
                 enabled = !isBusy,
                 modifier = if (savedAccounts.isEmpty()) Modifier.focusRequester(primaryFocus) else Modifier,
             ) { Text(stringResource(R.string.register_account_new)) }
-            Button(onClick = onOtherFormat, enabled = !isBusy) { Text(stringResource(R.string.register_account_other)) }
+            OrbisButton(onClick = onOtherFormat, enabled = !isBusy) { Text(stringResource(R.string.register_account_other)) }
         }
         when (entry) {
             AccountEntry.Decimal -> {

@@ -3,20 +3,26 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The root LICENSE stays the only copy in the repo; the About screen reads this build-time copy from assets.
+// The root LICENSE and the third-party licences stay the only copies in the repo; the About screen reads these
+// build-time copies from assets: LICENSE, and NOTICES (each bundled font's licence, one after another).
 // Not a Copy task: the Variant API needs the output as a DirectoryProperty.
 abstract class CopyLicenseAsset : DefaultTask() {
     @get:InputFile abstract val license: RegularFileProperty
+    @get:InputFiles abstract val notices: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun copy() {
         license.get().asFile.copyTo(outputDir.file("LICENSE").get().asFile, overwrite = true)
+        outputDir.file("NOTICES").get().asFile.writeText(
+            notices.files.sortedBy { it.name }.joinToString("\n\n") { "${it.nameWithoutExtension}\n\n${it.readText().trim()}" } + "\n",
+        )
     }
 }
 
 val copyLicenseAsset = tasks.register<CopyLicenseAsset>("copyLicenseAsset") {
     license = rootProject.layout.projectDirectory.file("LICENSE")
+    notices.from(rootProject.fileTree("third-party/fonts") { include("*.txt") })
 }
 
 androidComponents.onVariants { variant ->

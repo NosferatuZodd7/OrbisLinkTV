@@ -25,10 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 /**
@@ -108,7 +108,7 @@ private fun Key(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
 ) {
-    Button(
+    OrbisButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier

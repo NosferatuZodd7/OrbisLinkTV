@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -58,7 +57,8 @@ import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OverscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 @StringRes
@@ -147,22 +147,22 @@ fun PreSessionScreen(
             else -> Unit
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = onStart, modifier = Modifier.focusRequester(startFocus)) { Text(stringResource(R.string.session_start)) }
-            Button(onClick = onOpenControllers) { Text(stringResource(R.string.controllers_title)) }
+            OrbisButton(onClick = onStart, modifier = Modifier.focusRequester(startFocus)) { Text(stringResource(R.string.session_start)) }
+            OrbisButton(onClick = onOpenControllers) { Text(stringResource(R.string.controllers_title)) }
         }
         Text(stringResource(R.string.session_settings), style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Button(onClick = { onChange(SettingSteps.resolution(settings)) }) {
+            OrbisButton(onClick = { onChange(SettingSteps.resolution(settings)) }) {
                 Text(stringResource(R.string.setting_resolution, settings.resolution.label()))
             }
-            Button(onClick = { onChange(SettingSteps.fps(settings)) }) { Text(stringResource(R.string.setting_fps, settings.fps)) }
-            Button(onClick = { onChange(SettingSteps.bitrate(settings)) }) {
+            OrbisButton(onClick = { onChange(SettingSteps.fps(settings)) }) { Text(stringResource(R.string.setting_fps, settings.fps)) }
+            OrbisButton(onClick = { onChange(SettingSteps.bitrate(settings)) }) {
                 Text(
                     settings.bitrateKbps?.let { stringResource(R.string.setting_bitrate_mbps, it / 1000) }
                         ?: stringResource(R.string.setting_bitrate_auto, settings.effectiveBitrateKbps / 1000),
                 )
             }
-            Button(onClick = { onChange(SettingSteps.codec(settings, hevcAllowed)) }) {
+            OrbisButton(onClick = { onChange(SettingSteps.codec(settings, hevcAllowed)) }) {
                 Text(stringResource(R.string.setting_codec, if (settings.codec == VideoCodec.H265) "HEVC" else "H.264"))
             }
         }
@@ -294,7 +294,7 @@ private fun StreamMenu(
     // Coming back from the confirmation (this runs each time the menu reappears) focus lands on Rest mode again.
     LaunchedEffect(Unit) { if (restAsked) (if (onRest != null) restFocus else resumeFocus).requestFocus() }
     val unavailable = stringResource(R.string.stat_unavailable)
-    Box(Modifier.fillMaxSize().padding(OverscanPadding), contentAlignment = Alignment.TopEnd) {
+    Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.TopEnd) {
         Column(
             Modifier.width(360.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.medium)
                 .padding(Spacing.Large).testTag(STREAM_MENU_TAG),
@@ -312,22 +312,22 @@ private fun StreamMenu(
                 else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Button(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
-                Button(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
+                OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
+                OrbisButton(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Button(onClick = onToggleMute) {
+                OrbisButton(onClick = onToggleMute) {
                     Text(stringResource(if (muted) R.string.stream_unmute else R.string.stream_mute))
                 }
                 if (onRest != null) {
-                    Button(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus)) {
+                    OrbisButton(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus)) {
                         Text(stringResource(R.string.stream_rest))
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Button(onClick = onAdjustPicture) { Text(stringResource(R.string.stream_picture)) }
-                onResetPicture?.let { Button(onClick = it) { Text(stringResource(R.string.stream_picture_reset)) } }
+                OrbisButton(onClick = onAdjustPicture) { Text(stringResource(R.string.stream_picture)) }
+                onResetPicture?.let { OrbisButton(onClick = it) { Text(stringResource(R.string.stream_picture_reset)) } }
             }
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), color = MaterialTheme.colorScheme.error)
         }
@@ -365,7 +365,7 @@ private fun PictureAdjust(picture: PictureOffset, onMove: (Int, Int) -> Unit, on
             Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.stream_picture_hint))
             Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
-            Button(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.stream_picture_done)) }
+            OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.stream_picture_done)) }
         }
     }
 }
@@ -376,7 +376,7 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     BackHandler(onBack = onCancel)
-    Box(Modifier.fillMaxSize().padding(OverscanPadding), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(520.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
                 .padding(Spacing.Large).testTag(REST_CONFIRM_TAG),
@@ -385,10 +385,10 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
             Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.stream_rest_body))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
+                OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))
                 }
-                Button(onClick = onConfirm) { Text(stringResource(R.string.stream_rest)) }
+                OrbisButton(onClick = onConfirm) { Text(stringResource(R.string.stream_rest)) }
             }
         }
     }
@@ -405,7 +405,7 @@ private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCanc
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstKey.requestFocus() }
     BackHandler(onBack = onCancel)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(OverscanPadding), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
             Modifier.testTag(LOGIN_PIN_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
@@ -424,7 +424,7 @@ private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCanc
                 firstKeyFocus = firstKey,
                 mask = true,
             )
-            Button(onClick = onCancel) { Text(stringResource(R.string.stream_disconnect)) }
+            OrbisButton(onClick = onCancel) { Text(stringResource(R.string.stream_disconnect)) }
         }
     }
 }
@@ -439,7 +439,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
         if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
         pads.forEachIndexed { index, pad ->
             // A button only so the D-pad can reach and scroll to each entry; it does nothing.
-            Button(onClick = {}, modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier) {
+            OrbisButton(onClick = {}, modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}")
                     Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = MaterialTheme.typography.bodySmall)
@@ -451,7 +451,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
             }
         }
         Text(stringResource(R.string.controllers_menu_hint), style = MaterialTheme.typography.bodySmall)
-        Button(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.controllers_done)) }
+        OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.controllers_done)) }
     }
     // Focus is never left nowhere: the first controller, or Done when there is none.
     LaunchedEffect(pads.isNotEmpty()) { (if (pads.isNotEmpty()) firstFocus else doneFocus).requestFocus() }

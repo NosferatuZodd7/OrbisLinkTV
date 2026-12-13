@@ -18,10 +18,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloaded
@@ -183,7 +183,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
         val channelFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { channelFocus.requestFocus() }
         val channel = stringResource(if (state.channel == Channel.STABLE) R.string.updates_channel_stable else R.string.updates_channel_beta)
-        Button(onClick = viewModel::toggleChannel, modifier = Modifier.focusRequester(channelFocus)) {
+        OrbisButton(onClick = viewModel::toggleChannel, modifier = Modifier.focusRequester(channelFocus)) {
             Text(stringResource(R.string.updates_channel, channel))
         }
         // The install button goes away once pressed: focus moves to Check instead of falling to the tab row.
@@ -192,24 +192,24 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
             it == UpdateStatus.Downloading || it == UpdateStatus.Verifying || it == UpdateStatus.WaitingForUser || it is UpdateStatus.Failed
         }
         LaunchedEffect(installing) { if (installing) checkFocus.requestFocus() }
-        Button(onClick = viewModel::check, modifier = Modifier.focusRequester(checkFocus)) { Text(stringResource(R.string.updates_check)) }
+        OrbisButton(onClick = viewModel::check, modifier = Modifier.focusRequester(checkFocus)) { Text(stringResource(R.string.updates_check)) }
         when (val status = state.status) {
             UpdateStatus.Idle -> Unit
             UpdateStatus.Checking -> Text(stringResource(R.string.updates_checking))
             UpdateStatus.UpToDate -> Text(stringResource(R.string.updates_up_to_date))
             is UpdateStatus.Found -> {
                 Text(stringResource(R.string.updates_found, status.version))
-                Button(onClick = viewModel::install) { Text(stringResource(R.string.updates_install)) }
+                OrbisButton(onClick = viewModel::install) { Text(stringResource(R.string.updates_install)) }
             }
             UpdateStatus.Downloading -> Text(stringResource(R.string.updates_downloading))
             UpdateStatus.Verifying -> Text(stringResource(R.string.updates_verifying))
             UpdateStatus.NeedsPermission -> {
                 Text(stringResource(R.string.updates_needs_permission))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                    Button(onClick = { context.startActivity(updates.unknownSourcesSettings()) }) {
+                    OrbisButton(onClick = { context.startActivity(updates.unknownSourcesSettings()) }) {
                         Text(stringResource(R.string.updates_open_settings))
                     }
-                    Button(onClick = viewModel::install) { Text(stringResource(R.string.updates_install_now)) }
+                    OrbisButton(onClick = viewModel::install) { Text(stringResource(R.string.updates_install_now)) }
                 }
             }
             UpdateStatus.WaitingForUser -> Text(stringResource(R.string.updates_waiting))
