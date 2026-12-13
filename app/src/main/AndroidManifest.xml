@@ -7,7 +7,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <!-- Remote Play credentials must never leave the device (security-review SEC-02).
-         Below API 31 allowBackup=false already disables every backup, hence no fullBackupContent. -->
+         Below API 31 allowBackup=false already disables every backup, hence no fullBackupContent.
+         Cleartext is false except in a build with the experimental NOVA page (app/build.gradle.kts): Bridge v1 is ws://. -->
     <application
         tools:ignore="DataExtractionRules"
         android:allowBackup="false"
@@ -16,6 +17,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="${novaCleartext}"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity

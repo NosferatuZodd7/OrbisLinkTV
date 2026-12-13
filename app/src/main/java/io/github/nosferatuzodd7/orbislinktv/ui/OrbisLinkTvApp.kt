@@ -80,6 +80,12 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferViewModel
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameScreen
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameStore
 import io.github.nosferatuzodd7.orbislinktv.transferOffered
+import io.github.nosferatuzodd7.orbislinktv.novaOffered
+import io.github.nosferatuzodd7.orbislinktv.novaStore
+import io.github.nosferatuzodd7.orbislinktv.novaTransport
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.about.credits
 import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
@@ -126,6 +132,7 @@ private const val ACCOUNTS_ROUTE = "settings/accounts"
 private const val TV_NAME_ROUTE = "settings/tv-name"
 private const val RECEIVE_ROUTE = "consoles/receive"
 private const val PAYLOADS_ROUTE = "consoles/payloads"
+private const val NOVA_ROUTE = "consoles/nova"
 
 /**
  * Whether focusing the tab at [tabRoute] leaves [currentRoute]. Not for the tab the screen belongs to: when a
@@ -142,7 +149,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
 
 /**
  * App shell: the side rail plus the screen of the selected section. Focusing a rail item opens it (TV convention).
@@ -160,6 +167,8 @@ fun OrbisLinkTvApp(
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
     // Read directly (not remembered) so R8 can see it is false in a release build without the receiver and drop it.
     val transfer = transferOffered()
+    // Likewise the experimental NOVA page: without it no button or route reaches the NOVA client.
+    val nova = novaOffered()
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val selected = topLevelOf(route)
     val tabFocus = remember { TopLevel.entries.map { FocusRequester() } }
@@ -256,7 +265,28 @@ fun OrbisLinkTvApp(
                                 RemotePlaySession.target = console
                                 navController.navigate(PAYLOADS_ROUTE)
                             },
+                            onOpenNova = if (nova) { console ->
+                                RemotePlaySession.target = console
+                                navController.navigate(NOVA_ROUTE)
+                            } else null,
                         )
+                    }
+                    if (nova) composable(NOVA_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        val console = RemotePlaySession.target
+                        if (console == null) {
+                            // shortcut: the target console is not kept across process death; the user picks it again.
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            NovaRoute(
+                                viewModel {
+                                    val store = novaStore(context, console)
+                                    NovaViewModel(NovaClient(novaTransport(console), store, clientName = "OrbisLink TV"), store)
+                                },
+                                consoleName = console.name,
+                                onDone = { navController.popBackStack() },
+                            )
+                        }
                     }
                     composable(PAYLOADS_ROUTE) {
                         val console = RemotePlaySession.target

@@ -125,12 +125,19 @@ class EncryptedCredentialStore(private val file: File, private val key: () -> Se
 
         /**
          * The app's store: a file excluded from backups, under a Keystore key that never leaves the device. Deletes
-         * any credential left by an earlier plaintext build on first use.
+         * any credential left by an earlier plaintext build on first use. [console], when set, keeps one credential per
+         * console (its letters and digits name the file); every file is encrypted under the same Keystore key.
          */
-        fun create(context: Context): NovaCredentialStore {
+        fun create(context: Context, console: String? = null): NovaCredentialStore {
             val app = context.applicationContext
             app.deleteSharedPreferences(LEGACY_PREFS)
-            return EncryptedCredentialStore(File(app.noBackupFilesDir, "nova_credential.bin")) { keystoreKey() }
+            return EncryptedCredentialStore(File(app.noBackupFilesDir, fileName(console))) { keystoreKey() }
+        }
+
+        // The console id comes from the network: only its ASCII letters and digits reach the file name.
+        internal fun fileName(console: String?): String {
+            val id = console?.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }?.take(64).orEmpty()
+            return if (id.isEmpty()) "nova_credential.bin" else "nova_credential_$id.bin"
         }
 
         // Under LOCK (callers hold it): two first uses must not both generate, the second would replace the first.

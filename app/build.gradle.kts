@@ -72,7 +72,8 @@ check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBIS
 
 // Receiving a registration from a PC (orbislink-transfer/1) is experimental until it has been tested on a real TV and
 // console and an independent review has no open points. The debug build type reads -PexperimentalTransfer=true, which a
-// tagged build refuses outright; the release build type only -PtransferInPrerelease=true, below.
+// tagged build refuses outright; the release build type only -PtransferInPrerelease=true, below. The experimental NOVA
+// status page (read-only) is switched by the same two properties: one owner switch for the -dev.N experiments.
 val experimentalTransfer = providers.gradleProperty("experimentalTransfer").orNull.toBoolean()
 check(releaseTag == null || !experimentalTransfer) { "-PexperimentalTransfer is for local debug builds only, never a release" }
 // The owner's decision: a -dev.N pre-release (the beta channel) may carry the receiver, still experimental, so it can
@@ -139,6 +140,8 @@ android {
             versionNameSuffix = "-test"
             signingConfigs.findByName("ciTest")?.let { signingConfig = it }
             buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
+            buildConfigField("boolean", "NOVA_ENABLED", experimentalTransfer.toString())
+            manifestPlaceholders["novaCleartext"] = experimentalTransfer.toString()
         }
         release {
             isMinifyEnabled = true
@@ -149,6 +152,10 @@ android {
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
             // Only a -dev.N pre-release built with -PtransferInPrerelease=true (checked above); never a stable release.
             buildConfigField("boolean", "TRANSFER_ENABLED", transferInPrerelease.toString())
+            // The NOVA status page rides the same switch: experimental, -dev.N only, never in a stable release.
+            buildConfigField("boolean", "NOVA_ENABLED", transferInPrerelease.toString())
+            // NOVA Bridge v1 is ws:// with no TLS (PROTOCOL.md §1); only a build with the NOVA page allows cleartext.
+            manifestPlaceholders["novaCleartext"] = transferInPrerelease.toString()
         }
     }
 
@@ -173,6 +180,7 @@ android {
 dependencies {
     implementation(project(":remoteplay"))
     implementation(project(":updater"))
+    implementation(project(":nova"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)

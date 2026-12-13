@@ -77,6 +77,44 @@
     <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>
     <string name="payloads_boot_changed_on">%1$s vai passar a arrancar no boot.</string>
     <string name="payloads_boot_changed_off">%1$s deixou de arrancar no boot.</string>
+
+    <!-- NOVA (experimental, só em versões -dev.N): o estado e os eventos da consola pela NOVA Bridge, só leitura -->
+    <string name="console_nova">NOVA</string>
+    <string name="nova_title">NOVA em %1$s</string>
+    <string name="nova_experimental">Experimental</string>
+    <string name="nova_state_disconnected">Sem ligação</string>
+    <string name="nova_state_connecting">A ligar…</string>
+    <string name="nova_state_connected">Ligado, sem sessão</string>
+    <string name="nova_state_pairing">A emparelhar</string>
+    <string name="nova_state_logging_in">A iniciar sessão…</string>
+    <string name="nova_state_ready">Ligado, com sessão</string>
+    <string name="nova_state_failed">Sem ligação (falhou)</string>
+    <string name="nova_connecting">A ligar ao NOVA na consola (porta 7710)…</string>
+    <string name="nova_pair_help">Esta TV ainda não está emparelhada com o NOVA desta consola. Emparelhar faz a consola mostrar um código de 6 dígitos no ecrã e na saída do loader; depois escreva-o aqui. Emparelhe só numa rede de confiança: o NOVA v1 não cifra o tráfego.</string>
+    <string name="nova_pair">Emparelhar</string>
+    <string name="nova_code_help">Escreva o código de 6 dígitos que a consola mostra.</string>
+    <string name="nova_status_title">Estado</string>
+    <string name="nova_health">Saúde</string>
+    <string name="nova_health_ok">OK</string>
+    <string name="nova_health_degraded">Degradada</string>
+    <string name="nova_health_failing">Com falhas</string>
+    <string name="nova_firmware">Firmware</string>
+    <string name="nova_platform">Plataforma</string>
+    <string name="nova_bridge">NOVA Bridge</string>
+    <string name="nova_provider">Runtime</string>
+    <string name="nova_uptime">Bridge ligada há</string>
+    <string name="nova_uptime_value">%1$d h %2$d min</string>
+    <string name="nova_connections">Clientes ligados</string>
+    <string name="nova_unknown">Indisponível</string>
+    <string name="nova_refresh">Atualizar</string>
+    <string name="nova_events_title">Últimos eventos</string>
+    <string name="nova_events_empty">Ainda sem eventos. Aparecem aqui à medida que a consola os envia.</string>
+    <string name="nova_error_wrong_code">Esse não é o código que a consola mostra. Escreva-o de novo.</string>
+    <string name="nova_error_expired">O código expirou. Emparelhe de novo para ter outro.</string>
+    <string name="nova_error_unpaired">A consola já não aceita esta TV. Emparelhe de novo.</string>
+    <string name="nova_error_version">Esta versão do NOVA não é suportada por esta app.</string>
+    <string name="nova_error_unreachable">O NOVA na consola não respondeu. Confirme que está a correr com o acesso pela rede local ligado, na mesma rede.</string>
+    <string name="nova_error_other">O NOVA respondeu com um erro. Tente de novo.</string>
     <string name="payloads_boot_not_supported">Esta pasta não permite arrancar um payload no boot.</string>
     <string name="payloads_boot_failed">Não foi possível alterar o arranque de %1$s.</string>
 
@@ -195,6 +233,7 @@
     <string name="credit_androidx">Ecrãs, navegação e estado</string>
     <string name="credit_kotlin">A linguagem e as corrotinas</string>
     <string name="credit_fonts">Tipos de letra</string>
+    <string name="credit_okhttp">A ligação à NOVA Bridge (experimental)</string>
     <string name="credit_lucide">Ícones</string>
     <string name="credit_orbislink">A app irmã no PC: o filtro do registo e o logótipo NosferatuZodd7, © os autores do OrbisLink</string>
 

@@ -56,6 +56,7 @@ class CreditsTest {
             version("AndroidX Activity · Navigation · Lifecycle"),
         )
         assertEquals("${pinned("kotlin")} · ${pinned("kotlinx-coroutines")}", version("Kotlin · kotlinx.coroutines"))
+        assertEquals(pinned("okhttp"), version("OkHttp · Okio").substringBefore(" · "))
     }
 
     @Test

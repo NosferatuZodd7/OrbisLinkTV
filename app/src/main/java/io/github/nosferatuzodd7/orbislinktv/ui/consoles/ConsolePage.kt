@@ -25,6 +25,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -50,6 +51,7 @@ internal fun ConsolePage(
     events: ConsolesEvents,
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
+    onOpenNova: ((Console) -> Unit)? = null,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -66,7 +68,7 @@ internal fun ConsolePage(
             }
         }
         if (isRegistered) {
-            RegisteredActions(console, selected, primaryFocus, events, onOpenPayloads)
+            RegisteredActions(console, selected, primaryFocus, events, onOpenPayloads, onOpenNova)
         } else {
             // When offered (experimental, off by default), receiving from the PC is the easy path, so it is the focused,
             // recommended action; the PIN form sits below. The screen restores focus into the form (formFocus) when a
@@ -87,7 +89,10 @@ internal fun ConsolePage(
     }
 }
 
-/** Connect (focused), Wake in standby, and "Esquecer nesta TV", which first asks to confirm with Cancelar focused. */
+/**
+ * Connect (focused), Wake in standby, Payloads, NOVA (experimental, only when offered) and "Esquecer nesta TV", which
+ * first asks to confirm with Cancelar focused. Back from Payloads or NOVA puts the focus back on its button.
+ */
 @Composable
 private fun RegisteredActions(
     console: Console,
@@ -95,7 +100,9 @@ private fun RegisteredActions(
     primaryFocus: FocusRequester,
     events: ConsolesEvents,
     onOpenPayloads: (Console) -> Unit = {},
+    onOpenNova: ((Console) -> Unit)? = null,
 ) {
+    val openers = rememberOpeners(2)
     if (selected.confirmingForget) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Text(stringResource(R.string.console_forget_explain))
@@ -114,7 +121,14 @@ private fun RegisteredActions(
             if (console.state == ConsoleState.Standby) {
                 OrbisButton(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
             }
-            OrbisButton(onClick = { onOpenPayloads(console) }) { Text(stringResource(R.string.console_payloads)) }
+            OrbisButton(onClick = openers.open(0) { onOpenPayloads(console) }, modifier = Modifier.focusRequester(openers.requester(0))) {
+                Text(stringResource(R.string.console_payloads))
+            }
+            if (onOpenNova != null) {
+                OrbisButton(onClick = openers.open(1) { onOpenNova(console) }, modifier = Modifier.focusRequester(openers.requester(1))) {
+                    Text(stringResource(R.string.console_nova))
+                }
+            }
             OrbisButton(onClick = events::askForget) { Text(stringResource(R.string.console_forget)) }
         }
     }

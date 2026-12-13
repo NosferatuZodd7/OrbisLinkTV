@@ -1,0 +1,62 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.nova
+
+import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
+import org.json.JSONObject
+
+/** A made-up test secret (64 lowercase hex), never a real one. */
+val TEST_SECRET = "0123456789abcdef".repeat(4)
+
+/**
+ * A NOVA Bridge in memory: on connect it sends the hello, and it answers each request with [route] (by default the
+ * happy path), from inside [send], so the client's calls complete at once. [deliver] pushes an event or a close.
+ */
+class FakeNovaTransport(var route: (method: String, id: String) -> String? = ::happyPath) : NovaTransport {
+    private var listener: NovaTransport.Listener? = null
+    val methods = mutableListOf<String>()
+
+    override fun connect(listener: NovaTransport.Listener) {
+        this.listener = listener
+        listener.onOpen()
+        listener.onMessage(event("hello", "e-hello", """{"server_nonce":"0f0e0d0c0b0a09080706050403020100","bridge_version":"1.2.3","protocol_versions":["1.0"],"provider":"nova"}"""))
+    }
+
+    override fun send(text: String): Boolean {
+        val req = JSONObject(text)
+        val method = req.getString("method")
+        methods += method
+        route(method, req.getString("id"))?.let { listener!!.onMessage(it) }
+        return true
+    }
+
+    override fun close() {}
+
+    fun deliver(text: String) = listener!!.onMessage(text)
+    fun drop() = listener!!.onClosed(1006, "gone")
+}
+
+class FakeNovaStore(var credential: DeviceCredential? = null) : NovaCredentialStore {
+    override fun load() = credential
+    override fun save(credential: DeviceCredential) { this.credential = credential }
+    override fun clear() { credential = null }
+}
+
+fun event(name: String, id: String, payload: String = "{}") =
+    """{"protocol":"nova.bridge","version":"1.0","type":"event","event":"$name","event_id":"$id","schema":"1.0","ts":"2026-12-13T10:15:42.000Z","seq":2,"source":"nova","payload":$payload}"""
+
+fun success(id: String, result: String) = """{"protocol":"nova.bridge","version":"1.0","id":"$id","status":"success","result":$result}"""
+
+fun error(id: String, code: String) =
+    """{"protocol":"nova.bridge","version":"1.0","id":"$id","status":"error","error":{"code":"$code","message":"x","retryable":false}}"""
+
+fun happyPath(method: String, id: String): String = when (method) {
+    "auth.pair.begin" -> success(id, """{"pairing_id":"p-1","expires_in_ms":120000}""")
+    "auth.pair.complete" -> success(id, """{"device_id":"dev-1","device_secret":"$TEST_SECRET","granted_scopes":["READ_SYSTEM"]}""")
+    "auth.login" -> success(id, """{"session_expires_in_ms":3600000,"granted_scopes":["READ_SYSTEM"],"capabilities":[]}""")
+    "events.subscribe" -> success(id, """{"subscribed":["*"]}""")
+    "system.getInfo" -> success(id, """{"bridge_version":"1.2.3","protocol_version":"1.0","platform":"ps4","firmware":"11.00","provider":{"id":"nova","name":"NOVA","version":"0.1.1"}}""")
+    "system.getStatus" -> success(id, """{"uptime_ms":5400000,"connections":2,"lan_enabled":true}""")
+    "system.getHealth" -> success(id, """{"status":"degraded","checks":[]}""")
+    else -> error(id, "METHOD_NOT_FOUND")
+}

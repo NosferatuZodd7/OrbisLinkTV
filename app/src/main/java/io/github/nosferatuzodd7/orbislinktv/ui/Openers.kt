@@ -28,7 +28,9 @@ class Openers internal constructor(count: Int, private val last: MutableIntState
         val index = last.intValue.takeIf { it >= 0 } ?: return
         last.intValue = -1 // once: coming back to the tab later from the side menu leaves the focus on the menu
         withFrameNanos {} // the controls are placed a frame after the screen is composed
-        focus[index].requestFocus()
+        // A focusRestorer round the screen (Consoles) turns a request from outside it into its own fallback; the
+        // second request, made from inside, lands.
+        repeat(2) { focus[index].requestFocus() }
     }
 }
 

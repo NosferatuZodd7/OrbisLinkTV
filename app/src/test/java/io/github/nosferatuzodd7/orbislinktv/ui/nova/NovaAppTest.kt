@@ -1,0 +1,130 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.nova
+
+import android.content.pm.ApplicationInfo
+import android.view.KeyEvent
+import android.view.ViewGroup
+import androidx.annotation.StringRes
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.MainActivity
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.novaEnabled
+import io.github.nosferatuzodd7.orbislinktv.novaStoreFactory
+import io.github.nosferatuzodd7.orbislinktv.novaTransportFactory
+import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private typealias AppRule = AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
+
+private fun AppRule.string(@StringRes id: Int) = activity.getString(id)
+
+private fun AppRule.focusedText() =
+    onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
+
+private fun AppRule.press(key: Key) = onNode(isFocused()).performKeyInput { pressKey(key) }
+
+/** From the rail into the grid, onto the registered console, and open its page (Connect takes the focus). */
+private fun AppRule.openConsolePage() {
+    waitUntil(5_000) { onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
+    waitUntil(5_000) { onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isNotEmpty() }
+    press(Key.DirectionRight)
+    press(Key.DirectionCenter)
+    waitUntil(5_000) { focusedText() == string(R.string.console_connect) }
+}
+
+/** The NOVA page is experimental: a default build offers it nowhere and keeps cleartext traffic off. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NovaOffByDefaultTest {
+    init {
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun aDefaultBuildHasNoNovaButtonAndNoCleartext() {
+        assertFalse("this test build must not set -PexperimentalTransfer", BuildConfig.NOVA_ENABLED)
+        assertEquals(0, rule.activity.applicationInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
+        rule.openConsolePage()
+        assertTrue(rule.onAllNodesWithText(rule.string(R.string.console_payloads)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText(rule.string(R.string.console_nova)).fetchSemanticsNodes().isEmpty())
+    }
+}
+
+/** With the NOVA page on: reached from the console page with the D-pad, and Back puts the focus back on NOVA. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NovaAppTest {
+    private val defaultTransport = novaTransportFactory
+    private val defaultStore = novaStoreFactory
+    private val transport = FakeNovaTransport()
+
+    // Before the rule below: the activity is created when the rule starts.
+    init {
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        novaEnabled = true
+        novaTransportFactory = { transport }
+        novaStoreFactory = { _, _ -> FakeNovaStore() }
+    }
+
+    @After fun tearDown() {
+        novaEnabled = BuildConfig.NOVA_ENABLED
+        novaTransportFactory = defaultTransport
+        novaStoreFactory = defaultStore
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // OK through the window, as the remote sends it (see OrbisLinkTvAppTest.ok).
+    private fun ok() = rule.runOnUiThread {
+        val decor = rule.activity.window.decorView
+        val attachInfo = android.view.View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+        rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).requestFocus()
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test
+    fun novaOpensFromTheConsolePageAndBackReturnsToItsButton() {
+        rule.openConsolePage()
+        // Connect → Payloads → NOVA (a Ready PS5 has no Wake).
+        rule.press(Key.DirectionRight)
+        rule.press(Key.DirectionRight)
+        assertEquals(rule.string(R.string.console_nova), rule.focusedText())
+        ok()
+
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
+        assertTrue(rule.onAllNodesWithText(rule.string(R.string.nova_experimental)).fetchSemanticsNodes().isNotEmpty())
+        rule.mainClock.advanceTimeBy(2_000) // it stays open: the focus did not fall to the Consoles tab
+        rule.waitForIdle()
+        assertEquals(rule.string(R.string.nova_pair), rule.focusedText())
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }
+        assertTrue("auth.pair.begin" !in transport.methods) // nothing was paired: read-only until the user asks
+    }
+}

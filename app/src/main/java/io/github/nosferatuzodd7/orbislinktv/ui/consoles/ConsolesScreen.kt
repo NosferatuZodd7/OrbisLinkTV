@@ -121,6 +121,7 @@ fun ConsolesRoute(
     onConnect: (Console) -> Unit = {},
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
+    onOpenNova: ((Console) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onConnect) {
@@ -128,7 +129,7 @@ fun ConsolesRoute(
             override fun connect(console: Console) = onConnect(console)
         }
     }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads)
+    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova)
 }
 
 /**
@@ -143,6 +144,7 @@ fun ConsolesScreen(
     modifier: Modifier = Modifier,
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
+    onOpenNova: ((Console) -> Unit)? = null,
 ) {
     val searchFocus = remember { FocusRequester() }
     val addFocus = remember { FocusRequester() }
@@ -241,6 +243,7 @@ fun ConsolesScreen(
                 events = events,
                 onReceiveFromPc = onReceiveFromPc,
                 onOpenPayloads = onOpenPayloads,
+                onOpenNova = onOpenNova,
             )
             return@Column
         }

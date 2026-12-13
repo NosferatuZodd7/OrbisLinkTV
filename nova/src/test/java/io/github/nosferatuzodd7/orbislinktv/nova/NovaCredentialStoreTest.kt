@@ -69,6 +69,14 @@ class NovaCredentialStoreTest {
     }
 
     @Test
+    fun oneFilePerConsoleNamedOnlyByItsLettersAndDigits() {
+        assertEquals("nova_credential.bin", EncryptedCredentialStore.fileName(null))
+        assertEquals("nova_credential_A1B2C3.bin", EncryptedCredentialStore.fileName("A1B2C3"))
+        assertEquals("nova_credential_etcpasswd.bin", EncryptedCredentialStore.fileName("../etc/passwd"))
+        assertEquals("nova_credential.bin", EncryptedCredentialStore.fileName("/../"))
+    }
+
+    @Test
     fun toStringRedactsTheSecret() {
         assertFalse(valid.toString().contains(valid.deviceSecret))
         assertTrue(valid.toString().contains("<redacted>"))

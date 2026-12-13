@@ -4,6 +4,10 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.VisibleForTesting
+import io.github.nosferatuzodd7.orbislinktv.nova.EncryptedCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
+import io.github.nosferatuzodd7.orbislinktv.nova.OkHttpTransport
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
@@ -51,6 +55,33 @@ fun psnAccountStore(context: Context): PsnAccountStore = psnAccountStoreFactory(
 internal var transferEnabled: Boolean = BuildConfig.TRANSFER_ENABLED
 
 fun transferOffered(): Boolean = transferEnabled
+
+/**
+ * Whether the experimental NOVA page (the console's status and events through the NOVA Bridge, read-only) is offered:
+ * BuildConfig.NOVA_ENABLED, set by the same two properties as [transferEnabled], so only a debug build or a
+ * vX.Y.Z-dev.N pre-release can carry it, never a stable release. JVM tests turn it on. The app never changes it.
+ */
+@VisibleForTesting
+internal var novaEnabled: Boolean = BuildConfig.NOVA_ENABLED
+
+fun novaOffered(): Boolean = novaEnabled
+
+/** The NOVA Bridge connection to a console (PROTOCOL.md §1: ws://, port 7710); swappable for tests. */
+@VisibleForTesting
+internal var novaTransportFactory: (Console) -> NovaTransport = { console ->
+    val host = if (':' in console.address) "[${console.address}]" else console.address
+    OkHttpTransport("ws://$host:7710/nova/v1")
+}
+
+fun novaTransport(console: Console): NovaTransport = novaTransportFactory(console)
+
+/** The NOVA device credential of a console: Keystore-encrypted, never backed up. Swappable for tests. */
+@VisibleForTesting
+internal var novaStoreFactory: (Context, Console) -> NovaCredentialStore = { context, console ->
+    EncryptedCredentialStore.create(context, console.id)
+}
+
+fun novaStore(context: Context, console: Console): NovaCredentialStore = novaStoreFactory(context, console)
 
 /** The registration credential store, for the PC-transfer receiver; swappable for tests. Instances share a process-wide lock. */
 @VisibleForTesting

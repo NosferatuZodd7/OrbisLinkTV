@@ -77,6 +77,44 @@
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
+
+    <!-- NOVA (experimental, -dev.N builds only): the console's status and events through the NOVA Bridge, read-only -->
+    <string name="console_nova">NOVA</string>
+    <string name="nova_title">NOVA on %1$s</string>
+    <string name="nova_experimental">Experimental</string>
+    <string name="nova_state_disconnected">Not connected</string>
+    <string name="nova_state_connecting">Connecting…</string>
+    <string name="nova_state_connected">Connected, not logged in</string>
+    <string name="nova_state_pairing">Pairing</string>
+    <string name="nova_state_logging_in">Logging in…</string>
+    <string name="nova_state_ready">Connected and logged in</string>
+    <string name="nova_state_failed">Not connected (failed)</string>
+    <string name="nova_connecting">Connecting to NOVA on the console (port 7710)…</string>
+    <string name="nova_pair_help">This TV is not paired with NOVA on this console yet. Pair makes the console show a 6-digit code on its screen and in the loader\'s output; then type it here. Pair only on a network you trust: NOVA v1 does not encrypt its traffic.</string>
+    <string name="nova_pair">Pair</string>
+    <string name="nova_code_help">Type the 6-digit code the console shows.</string>
+    <string name="nova_status_title">Status</string>
+    <string name="nova_health">Health</string>
+    <string name="nova_health_ok">OK</string>
+    <string name="nova_health_degraded">Degraded</string>
+    <string name="nova_health_failing">Failing</string>
+    <string name="nova_firmware">Firmware</string>
+    <string name="nova_platform">Platform</string>
+    <string name="nova_bridge">NOVA Bridge</string>
+    <string name="nova_provider">Runtime</string>
+    <string name="nova_uptime">Bridge uptime</string>
+    <string name="nova_uptime_value">%1$d h %2$d min</string>
+    <string name="nova_connections">Clients connected</string>
+    <string name="nova_unknown">Not available</string>
+    <string name="nova_refresh">Refresh</string>
+    <string name="nova_events_title">Latest events</string>
+    <string name="nova_events_empty">No events yet. They show here as the console sends them.</string>
+    <string name="nova_error_wrong_code">That is not the code the console shows. Type it again.</string>
+    <string name="nova_error_expired">The code expired. Pair again for a new one.</string>
+    <string name="nova_error_unpaired">The console no longer accepts this TV. Pair again.</string>
+    <string name="nova_error_version">This NOVA version is not supported by this app.</string>
+    <string name="nova_error_unreachable">NOVA on the console did not answer. Make sure it is running with LAN access on, on the same network.</string>
+    <string name="nova_error_other">NOVA answered with an error. Try again.</string>
     <string name="payloads_boot_not_supported">This folder cannot start a payload at boot.</string>
     <string name="payloads_boot_failed">Could not change the boot setting for %1$s.</string>
 
@@ -195,6 +233,7 @@
     <string name="credit_androidx">Screens, navigation and state</string>
     <string name="credit_kotlin">The language and its coroutines</string>
     <string name="credit_fonts">Typefaces</string>
+    <string name="credit_okhttp">The NOVA Bridge connection (experimental)</string>
     <string name="credit_lucide">Icons</string>
     <string name="credit_orbislink">The sister app on the PC: the log filter and the NosferatuZodd7 wordmark, © the OrbisLink authors</string>
 

@@ -58,6 +58,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEventLine
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -352,6 +358,24 @@ class ScreenshotTest {
             GamepadInfo(3, "DualSense Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), sticks, hasRumble = false, guessGeneric = true),
         )
         ControllersScreen(pads, mapOf(3 to ButtonLayout.Generic), onDone = {})
+    }
+
+    // NOVA (experimental, -dev.N only), logged in: what the Bridge reports and the latest events, focus on Refresh.
+    @Test
+    fun novaStatus() = shoot("nova-status") {
+        val status = NovaStatus("11.00", "ps4", "1.2.3", "NOVA 0.1.1", "ok", 5_400_000, 2)
+        val events = listOf(
+            NovaEventLine("10:16:05", "system.health_changed", ""),
+            NovaEventLine("10:15:42", "game.started", "TEST00001"),
+            NovaEventLine("10:12:10", "device.connected", ""),
+        )
+        NovaScreen("Living room PS4", NovaUiState(NovaStep.Ready, status = status, events = events), NovaState.Ready(emptySet(), emptyList()), {}, {}, {}, {}, {})
+    }
+
+    // NOVA pairing: the 6-digit code the console shows, typed on the keypad.
+    @Test
+    fun novaPairCode() = shoot("nova-pair-code") {
+        NovaScreen("Living room PS4", NovaUiState(NovaStep.EnterCode), NovaState.Pairing(awaitingCode = true), {}, {}, {}, {}, {})
     }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.

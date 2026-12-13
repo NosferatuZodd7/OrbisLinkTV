@@ -536,6 +536,14 @@ from PC" in an app, build debug with `-PexperimentalTransfer=true`. A release bu
 pre-release built with `-PtransferInPrerelease=true` (the Release workflow passes it when the repository variable
 `ORBISLINKTV_TRANSFER_IN_DEV` is `true`); the build refuses that flag with a stable tag or none. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
 
+The NOVA page (a registered console's page > NOVA: pairing with the code the console shows, then the Bridge's info,
+status and health and the latest events, read-only) rides the same two switches (`BuildConfig.NOVA_ENABLED`). Only a
+build that has it allows cleartext traffic (NOVA Bridge v1 is `ws://`, no TLS); its credential is kept per console in
+the Keystore-encrypted, never backed up `EncryptedCredentialStore`. Tests: `NovaScreenTest` (pairing, wrong and expired
+code, a dropped pairing, status and events, a lost connection, with the real client over an in-memory Bridge),
+`NovaAppTest` (opened from the console page, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
+no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
+
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
 strength on a real pad, which layout (Android or generic) a given TV's system gives a DualSense and whether the guess and the calibration read it right, and the whole session against a
 console. The decoders were only compiled.
