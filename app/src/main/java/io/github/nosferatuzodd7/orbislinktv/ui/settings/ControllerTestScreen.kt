@@ -85,7 +85,7 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
 
     val done = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().testTag(CONTROLLER_TEST_TAG), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.controller_test_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.controller_test_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.controller_test_hint), style = MaterialTheme.typography.bodySmall)
         val key = reading
         if (key == null) {

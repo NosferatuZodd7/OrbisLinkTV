@@ -91,7 +91,7 @@ fun PsnAccountsScreen(
     LaunchedEffect(mode) { entry.requestFocus() }
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.accounts_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
         when {
             state.confirmingReset -> ConfirmReset(entry, onCancelClear, onClear)

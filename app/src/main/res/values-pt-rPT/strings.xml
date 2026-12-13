@@ -83,7 +83,7 @@
     <!-- Receber um registo do PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receber registo do PC</string>
     <string name="receive_recommended">Receber do PC (recomendado)</string>
-    <string name="receive_experimental">EXPERIMENTAL · AINDA NÃO TESTADO COM UMA TV E CONSOLA REAIS</string>
+    <string name="receive_experimental">Experimental: ainda não testado com uma TV e uma consola reais</string>
     <string name="receive_opening">A abrir…</string>
     <string name="receive_waiting_title">À espera do PC</string>
     <string name="receive_waiting_body">No PC, abra o OrbisLink e envie o registo para esta TV. Se a TV não aparecer, escreva o endereço dela:</string>
@@ -116,6 +116,21 @@
     <string name="ui_size_small">Pequeno</string>
     <string name="ui_size_medium">Médio</string>
     <string name="ui_size_large">Grande</string>
+    <string name="settings_appearance">Aparência</string>
+    <string name="appearance_accent">Cor</string>
+    <string name="appearance_background">Fundo</string>
+    <string name="appearance_intensity">Intensidade do fundo</string>
+    <string name="accent_aurora">Aurora</string>
+    <string name="accent_orbis">Orbis</string>
+    <string name="accent_nova">NOVA</string>
+    <string name="accent_sdk">SDK</string>
+    <string name="accent_mono">Mono</string>
+    <string name="background_aurora">Aurora</string>
+    <string name="background_gradient">Gradiente</string>
+    <string name="background_solid">Liso</string>
+    <string name="intensity_low">Baixa</string>
+    <string name="intensity_medium">Média</string>
+    <string name="intensity_high">Alta</string>
     <string name="tv_name_title">Nome da TV</string>
     <string name="tv_name_help">O PC mostra este nome quando envia um registo. Circula sem cifra na rede, por isso mantenha-o neutro. Não pode conter algarismos.</string>
     <string name="tv_name_label">Nome da TV (sem algarismos)</string>
@@ -167,7 +182,6 @@
     <string name="about_made_by">Feito por</string>
     <string name="about_creator_role">Criador · design e direção</string>
     <string name="about_claude_role">Código, escrito em conjunto com IA</string>
-    <string name="about_credits">Créditos</string>
     <string name="about_credits_title">Com agradecimentos a</string>
     <string name="credit_chiaki">Remote Play: o núcleo da transmissão</string>
     <string name="credit_openssl">A cifra, dentro do chiaki-ng</string>

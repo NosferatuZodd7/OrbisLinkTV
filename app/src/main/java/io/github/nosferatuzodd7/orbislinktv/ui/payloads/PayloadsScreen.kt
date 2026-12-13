@@ -54,13 +54,14 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 
 @Composable
 fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () -> Unit) {
@@ -110,7 +111,7 @@ fun PayloadsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
             message?.let { Text(it.text(), color = it.color()) }
 
             if (pending != null) {
@@ -175,8 +176,8 @@ private fun ReadyList(
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(firstAction)) { Text(stringResource(R.string.payloads_back)) }
         return
     }
-    // As About's credits: three a row at the smallest interface size, two otherwise.
-    val columns = if (OrbisTheme.uiSize == UiSize.Small) 3 else 2
+    // Each card spans 4 of the 12 columns: three a row at every interface size.
+    val columns = 3
     val first = state.items.first().path
     // Room above and below for a focused card's growth.
     LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
@@ -198,38 +199,25 @@ private fun ReadyList(
     }
 }
 
-/** The folder's path on the console, small and brass like About's section eyebrows. */
+/** The folder's path on the console, as a quiet heading over its cards. */
 @Composable
 private fun FolderHeading(folderId: String) {
     val path = (PayloadLayout.folders(PayloadLayout.Kind.PS5) + PayloadLayout.folders(PayloadLayout.Kind.PS4))
         .firstOrNull { it.id == folderId }?.path ?: folderId
-    Text(path, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily, letterSpacing = 1.sp), color = OrbisTheme.colors.brass)
+    Text(path, Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily), color = OrbisTheme.colors.textMuted)
 }
 
-/** A payload as a glass card, like About's credit cards: name, two lines of description and what it can do. */
+/**
+ * A payload as a card: name, two lines of description and what it can do. One that starts at boot keeps a soft accent
+ * edge and glow, so it stands out at a glance; the focus ring goes on top of it.
+ */
 @Composable
 private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    val shape = MaterialTheme.shapes.medium
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 56.dp),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent,
-            pressedContainerColor = Color.Transparent,
-            contentColor = colors.text,
-            focusedContentColor = colors.text,
-            pressedContentColor = colors.text,
-        ),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-    ) {
-        Column(Modifier.fillMaxSize().glass(colors, shape).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Text(heading(item), style = type.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight), highlight = item.onBoot) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(heading(item), style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 item.description.ifEmpty { stringResource(R.string.payloads_no_description) },
                 style = type.bodySmall,
@@ -238,7 +226,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
                 overflow = TextOverflow.Ellipsis,
             )
             val tags = listOfNotNull(
-                item.port?.let { "${stringResource(R.string.payloads_run)} · $it" },
+                item.port?.let { "${stringResource(R.string.payloads_run)} $it" },
                 when {
                     item.bootMechanism == AutoStart.NONE -> null
                     item.onBoot -> stringResource(R.string.payloads_on_boot)
@@ -246,11 +234,16 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
                 },
             )
             if (tags.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
                 Text(
                     tags.joinToString("  ·  "),
-                    Modifier.padding(top = 4.dp),
-                    style = type.labelMedium.copy(fontFamily = MonoFamily, fontWeight = FontWeight.Normal),
-                    color = if (item.critical) colors.warn else colors.accent,
+                    Modifier.padding(top = 6.dp),
+                    style = type.labelMedium,
+                    color = when {
+                        item.critical -> colors.warn
+                        item.onBoot -> colors.accent
+                        else -> colors.textMuted
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -273,18 +266,17 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
     val type = MaterialTheme.typography
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(item) { firstFocus.requestFocus() }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 600.dp)
-                .background(colors.panel, MaterialTheme.shapes.large)
-                .border(1.dp, colors.brass.copy(alpha = 0.45f), MaterialTheme.shapes.large)
-                .padding(Spacing.Large)
+            Modifier.widthIn(max = 560.dp)
+                .panel(colors, MaterialTheme.shapes.large, raised = true)
+                .padding(Spacing.XLarge)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .testTag(PAYLOAD_DIALOG_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(heading(item), style = type.titleMedium, color = colors.ink)
+            Text(heading(item), style = type.headlineSmall, color = colors.text)
             Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, style = type.bodyMedium, color = colors.textMuted)
             if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
             if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {

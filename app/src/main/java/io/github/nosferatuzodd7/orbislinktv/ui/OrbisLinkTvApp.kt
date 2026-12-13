@@ -95,10 +95,13 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
@@ -147,7 +150,12 @@ private val subRoutes =
  * returns to Consoles and, from Consoles, goes to the system, which leaves the app.
  */
 @Composable
-fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> Unit = {}) {
+fun OrbisLinkTvApp(
+    uiSize: UiSize = UiSize.Medium,
+    onUiSizeChange: (UiSize) -> Unit = {},
+    appearance: Appearance = Appearance(),
+    onAppearanceChange: (Appearance) -> Unit = {},
+) {
     val navController = rememberNavController()
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
     // Read directly (not remembered) so R8 can see it is false in a release build without the receiver and drop it.
@@ -207,7 +215,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
     }
 
     Surface(
-        Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors).then(shoulderTabs),
+        Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance).then(shoulderTabs),
         colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
     ) {
         // The stream is full screen: no rail, no overscan margins (the console's picture is already TV-safe).
@@ -218,7 +226,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(start = if (fullScreen) 0.dp else RailWidth + Spacing.Large)
+                    .padding(start = if (fullScreen) 0.dp else RailWidth + Spacing.XLarge)
                     .onFocusChanged { screenHasFocus = it.hasFocus }
                     .focusRequester(screenFocus)
                     .focusRestorer()
@@ -323,6 +331,8 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                             onOpenControllerTest = { navController.navigate(CONTROLLER_TEST_ROUTE) },
                             uiSize = uiSize,
                             onUiSizeChange = onUiSizeChange,
+                            appearance = appearance,
+                            onAppearanceChange = onAppearanceChange,
                             onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                             onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
                             onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
@@ -370,7 +380,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
     }
 }
 
-private val RailWidth = 76.dp
+private val RailWidth = 56.dp
 
 /**
  * The sections, as icons; while the rail has the focus it widens over the screen and shows their names. Entering it
@@ -383,23 +393,23 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
     Column(
         Modifier
             .fillMaxHeight()
-            .width(if (expanded) RailWidth * 3 else RailWidth)
+            .width(if (expanded) RailWidth * 3.6f else RailWidth)
             .onFocusChanged { expanded = it.hasFocus }
-            // Open, it covers the screen's edge: opaque, so the names never mix with the text behind.
-            .glass(colors, MaterialTheme.shapes.large, opacity = if (expanded) 1f else colors.panelOpacity)
+            // Opaque, so open over the screen's edge the names never mix with the text behind.
+            .panel(colors, MaterialTheme.shapes.large, raised = expanded)
             .focusRestorer()
             .focusGroup()
-            .padding(10.dp, 18.dp),
+            .padding(4.dp, 12.dp),
         horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // The About logo cropped round its symbols: whole, they were too small to read at 40 dp.
+        // The About logo cropped round its symbols: whole, they were too small to read at this size.
         Image(
             painterResource(R.drawable.orbislinktv_rail_logo),
             contentDescription = "OrbisLink TV",
             Modifier
-                .padding(start = if (expanded) 8.dp else 0.dp, bottom = 14.dp)
-                .size(40.dp)
+                .padding(start = if (expanded) 8.dp else 0.dp, bottom = 12.dp)
+                .size(32.dp)
                 .clip(CircleShape),
         )
         TopLevel.entries.forEach { destination ->
@@ -408,8 +418,8 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
             Surface(
                 onClick = { open(destination) },
                 modifier = Modifier
-                    .height(56.dp)
-                    .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(56.dp))
+                    .height(FocusTargetHeight)
+                    .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(FocusTargetHeight))
                     .focusRequester(itemFocus[destination.ordinal])
                     .onFocusChanged { if (it.isFocused) open(destination) }
                     .focusProperties {
@@ -419,33 +429,31 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
                     },
                 shape = ClickableSurfaceDefaults.shape(CircleShape),
                 colors = ClickableSurfaceDefaults.colors(
-                    containerColor = if (isSelected) colors.brass.copy(alpha = 0.16f) else Color.Transparent,
-                    contentColor = if (isSelected) colors.brass else colors.textMuted,
-                    focusedContainerColor = colors.primaryFill,
-                    focusedContentColor = colors.primaryText,
+                    containerColor = if (isSelected) colors.accent.copy(alpha = 0.16f) else Color.Transparent,
+                    contentColor = if (isSelected) colors.accent else colors.textMuted,
+                    focusedContainerColor = colors.accent.copy(alpha = 0.22f),
+                    focusedContentColor = colors.text,
                 ),
-                border = ClickableSurfaceDefaults.border(
-                    border = if (isSelected) Border(BorderStroke(1.dp, colors.brass.copy(alpha = 0.35f))) else Border.None,
-                    focusedBorder = Border.None,
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent))),
+                glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Folded, the icon is all there is: it carries the name for TalkBack.
-                    Icon(destination.icon, contentDescription = if (expanded) null else label, Modifier.size(24.dp))
+                    Icon(destination.icon, contentDescription = if (expanded) null else label, Modifier.size(22.dp))
                     if (expanded) Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 }
             }
         }
         Spacer(Modifier.weight(1f))
         Text(
-            "L1·R1",
+            "L1 R1",
             Modifier.align(Alignment.CenterHorizontally),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFamily),
+            style = MaterialTheme.typography.labelSmall,
             color = colors.textMuted,
         )
     }
@@ -469,7 +477,7 @@ private fun CalibrationBanner(controllers: ControllerManager, padLayouts: PadLay
         text,
         modifier
             .padding(bottom = Spacing.Large)
-            .glass(OrbisTheme.colors, MaterialTheme.shapes.large, opacity = 1f)
+            .panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium)
             .testTag(CALIBRATION_BANNER_TAG),
         style = MaterialTheme.typography.titleSmall,

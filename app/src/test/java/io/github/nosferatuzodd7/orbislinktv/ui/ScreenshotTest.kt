@@ -36,6 +36,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveState
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Accent
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
@@ -79,7 +82,7 @@ class ScreenshotTest {
     private fun shoot(name: String, content: @Composable () -> Unit) {
         rule.setContent {
             OrbisLinkTvTheme {
-                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
                     Box(Modifier.padding(overscanPadding())) { content() }
                 }
             }
@@ -105,7 +108,8 @@ class ScreenshotTest {
         remotePlayRepositoryFactory = { repository }
         try {
             var size by mutableStateOf(UiSize.Medium)
-            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            var look by mutableStateOf(Appearance())
+            rule.setContent { OrbisLinkTvTheme(size, look) { OrbisLinkTvApp(uiSize = size, appearance = look) } }
             rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[0].name).fetchSemanticsNodes().isNotEmpty() }
             // From the rail onto the first card; a key press also leaves touch mode, as a remote does, so the focus shows.
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
@@ -114,6 +118,12 @@ class ScreenshotTest {
                 save("consoles-${each.name.lowercase()}-$resolution")
             }
             size = UiSize.Medium
+            // Two other looks from Settings > Appearance: another accent on the diagonal wash, and one on plain night.
+            look = Appearance(Accent.Nova, Backdrop.Gradient)
+            save("consoles-nova-gradient-medium-$resolution")
+            look = Appearance(Accent.Orbis, Backdrop.Solid)
+            save("consoles-orbis-solid-medium-$resolution")
+            look = Appearance()
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } // back onto the rail, which opens
             save("consoles-rail-medium-$resolution")
         } finally {
@@ -191,7 +201,7 @@ class ScreenshotTest {
         rule.setContent {
             OrbisLinkTvTheme(size) {
                 Surface(
-                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2C3E50), Color(0xFF6B4F3A)))),
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1F3B57), Color(0xFF3E5E4A)))),
                     colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
                 ) {
                     if (pin) LoginPinPrompt(retry = false, onSubmit = {}, onCancel = {})
@@ -209,6 +219,27 @@ class ScreenshotTest {
             save("login-pin-${each.name.lowercase()}-$resolution")
         }
     }
+
+    /**
+     * Settings scrolled to Appearance, in the whole app, with the focus on the Orbis accent next to the chosen Aurora:
+     * settings-appearance-medium-<resolution>.png.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun appearance(resolution: String) {
+        rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+        val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+        val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        listOf(Key.DirectionDown, Key.DirectionRight).forEach(press)
+        // Down lands on the accent nearest the column it comes from, not always the first one.
+        val accents = setOf("Aurora", "Orbis", "NOVA", "SDK", "Mono")
+        repeat(12) { if (focused() !in accents) press(Key.DirectionDown) }
+        repeat(4) { if (focused() != "Aurora") press(Key.DirectionLeft) }
+        press(Key.DirectionRight)
+        save("settings-appearance-medium-$resolution")
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun appearance1080p() = appearance("1080p")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
     fun stream720p() = stream("720p")

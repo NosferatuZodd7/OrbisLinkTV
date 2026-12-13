@@ -82,11 +82,13 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -264,9 +266,8 @@ fun ConsolesScreen(
             state.searchError != null -> Message(state.searchError.message(address = ""), isError = true)
             else -> Message(stringResource(R.string.consoles_empty))
         }
-        // Adaptive: as many columns of at least CardMinWidth as fit, so a smaller interface size shows more cards.
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(CardMinWidth),
+            columns = GridCells.Fixed(CardColumns),
             modifier = Modifier.weight(1f),
             // Room above and below for a focused card's growth: the grid clips only along its scroll axis.
             contentPadding = PaddingValues(vertical = 12.dp),
@@ -290,16 +291,16 @@ fun ConsolesScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val muted = OrbisTheme.colors.textMuted
             if (state.consoles.isNotEmpty()) {
-                Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(16.dp), tint = muted)
+                Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(14.dp), tint = muted)
                 Text(stringResource(R.string.consoles_footer), style = MaterialTheme.typography.labelSmall, color = muted)
             }
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.consoles_keys), style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFamily), color = muted)
+            Text(stringResource(R.string.consoles_keys), style = MaterialTheme.typography.labelSmall, color = muted)
         }
     }
 }
 
-/** Eyebrow, title and a one-line summary; the actions sit at its right, or under it when they do not fit beside. */
+/** Title and a one-line summary; the actions sit at its right, or under it when they do not fit beside. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConsolesHeader(state: ConsolesUiState, searchFocus: FocusRequester, onSearch: () -> Unit, onReceiveFromPc: (() -> Unit)?) {
@@ -309,15 +310,10 @@ private fun ConsolesHeader(state: ConsolesUiState, searchFocus: FocusRequester, 
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-        itemVerticalAlignment = Alignment.Bottom,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.padding(end = Spacing.Medium)) {
-            Text(
-                stringResource(R.string.app_name).uppercase(Locale.ROOT),
-                style = type.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
-                color = colors.brass,
-            )
-            Text(stringResource(R.string.consoles_title), style = type.headlineMedium, color = colors.ink)
+            Text(stringResource(R.string.consoles_title), style = type.headlineMedium, color = colors.text)
             if (state.consoles.isNotEmpty()) {
                 val ready = state.consoles.count { it.state == ConsoleState.Ready }
                 val registered = state.consoles.count { state.isRegistered(it.id) }
@@ -326,13 +322,13 @@ private fun ConsolesHeader(state: ConsolesUiState, searchFocus: FocusRequester, 
                         pluralStringResource(R.plurals.consoles_count, state.consoles.size, state.consoles.size),
                         pluralStringResource(R.plurals.consoles_ready_count, ready, ready),
                         pluralStringResource(R.plurals.consoles_registered_count, registered, registered),
-                    ).joinToString(" · "),
+                    ).joinToString(", "),
                     style = type.bodySmall,
                     color = colors.textMuted,
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             OrbisButton(onClick = onSearch, modifier = Modifier.focusRequester(searchFocus)) {
                 HeaderAction(OrbisIcons.Refresh, stringResource(R.string.consoles_search_again))
             }
@@ -345,9 +341,9 @@ private fun ConsolesHeader(state: ConsolesUiState, searchFocus: FocusRequester, 
 
 @Composable
 private fun HeaderAction(icon: ImageVector, label: String) {
-    Icon(icon, contentDescription = null, Modifier.size(20.dp))
-    Spacer(Modifier.width(10.dp))
-    Text(label, style = MaterialTheme.typography.labelMedium)
+    Icon(icon, contentDescription = null, Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(label)
 }
 
 /** Store failures: unreadable offers to forget every registration, after a confirmation; unavailable offers retry only. */
@@ -372,62 +368,39 @@ private fun StoreBanner(error: ConsolesError, confirming: Boolean, cancelFocus: 
 }
 
 /** One focus target: the console's kind, state, name, address and whether this TV is registered on it. OK opens its page. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConsoleCard(console: Console, isRegistered: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    val shape = MaterialTheme.shapes.medium
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(CardHeight),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = cardColors(),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-    ) {
-        Column(Modifier.fillMaxSize().glass(colors, shape).padding(20.dp)) {
-            // A long state ("Desconhecido") goes under the kind when the card is narrow, instead of squeezing it.
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (console.isPs5) "PS5" else "PS4",
-                    Modifier.padding(end = Spacing.Small),
-                    style = type.headlineSmall.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
-                    color = colors.ink,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(console.state.dotColor(colors), CircleShape))
-                    Spacer(Modifier.width(7.dp))
-                    Text(stringResource(console.state.labelRes()), style = type.labelSmall, color = colors.textMuted)
-                }
+    OrbisCard(onClick = onClick, modifier = modifier.height(CardHeight)) {
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (console.isPs5) "PS5" else "PS4", Modifier.weight(1f), style = type.headlineSmall, color = colors.text)
+                Box(Modifier.size(8.dp).background(console.state.dotColor(colors), CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(console.state.labelRes()), style = type.labelSmall, color = colors.textMuted, maxLines = 1)
             }
-            Text(console.name, Modifier.padding(top = 4.dp), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Text(console.name, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(console.address, style = AddressStyle, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
-            RegistrationChip(isRegistered)
+            Spacer(Modifier.height(8.dp))
+            RegistrationMark(isRegistered)
         }
     }
 }
 
+/** Plain text, no pill: whether this TV is registered on the console; the accent says it is. */
 @Composable
-private fun RegistrationChip(isRegistered: Boolean) {
+private fun RegistrationMark(isRegistered: Boolean) {
     val colors = OrbisTheme.colors
     val tint = if (isRegistered) colors.accent else colors.textMuted
-    Row(
-        Modifier
-            .heightIn(min = 28.dp)
-            .background(if (isRegistered) colors.accent.copy(alpha = 0.12f) else Color.Transparent, Pill)
-            .border(1.dp, if (isRegistered) colors.accent.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.14f), Pill)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isRegistered) Icon(OrbisIcons.Link, contentDescription = null, Modifier.size(16.dp), tint = tint)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (isRegistered) Icon(OrbisIcons.Link, contentDescription = null, Modifier.size(14.dp), tint = tint)
         Text(
             stringResource(if (isRegistered) R.string.console_registered else R.string.console_unregistered),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = tint,
+            maxLines = 1,
         )
     }
 }
@@ -444,34 +417,28 @@ private fun AddCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .drawBehind {
                 if (!focused) drawRoundRect(
-                    Color.White.copy(alpha = 0.22f),
-                    cornerRadius = CornerRadius(20.dp.toPx()),
-                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                    colors.line,
+                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
                 )
             },
         shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.panel.copy(alpha = 0.14f),
-            focusedContainerColor = colors.panel.copy(alpha = colors.panelOpacity),
-            contentColor = colors.text,
+            containerColor = Color.Transparent,
+            focusedContainerColor = colors.panelAlt,
+            contentColor = colors.textMuted,
             focusedContentColor = colors.text,
         ),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent))),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
         Column(
-            Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .background(colors.panel.copy(alpha = 0.7f), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(OrbisIcons.Plus, contentDescription = null, Modifier.size(24.dp)) }
+            Icon(OrbisIcons.Plus, contentDescription = null, Modifier.size(22.dp))
             Text(stringResource(R.string.consoles_add_by_address), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
             Text(
                 stringResource(R.string.consoles_add_hint),
@@ -483,28 +450,17 @@ private fun AddCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun cardColors() = ClickableSurfaceDefaults.colors(
-    containerColor = Color.Transparent,
-    focusedContainerColor = Color.Transparent,
-    pressedContainerColor = Color.Transparent,
-    contentColor = OrbisTheme.colors.text,
-    focusedContentColor = OrbisTheme.colors.text,
-    pressedContentColor = OrbisTheme.colors.text,
-)
-
 private fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
     ConsoleState.Ready -> c.ok
     ConsoleState.Standby -> c.warn
     ConsoleState.Unknown -> c.textMuted
 }
 
-// Fits the add card's three lines at every interface size; the cards' buttons (next phase) will need more.
-private val CardHeight = 220.dp
-// 3 columns at Large and Medium, 4 at Small on a 1080p or 4K TV (docs/design.md).
-private val CardMinWidth = 200.dp
-private val Pill = RoundedCornerShape(50)
-private val AddressStyle = TextStyle(fontFamily = MonoFamily, fontSize = 18.sp)
+// Fits the add card's three lines at every interface size.
+private val CardHeight = 132.dp
+// Each card spans 3 of the 12 columns: 4 a row at every interface size (docs/design.md).
+private const val CardColumns = 4
+private val AddressStyle = TextStyle(fontFamily = MonoFamily, fontSize = 13.sp)
 
 internal fun ConsoleState.labelRes() = when (this) {
     ConsoleState.Ready -> R.string.console_ready
@@ -611,7 +567,7 @@ private val TextFieldWidth = 360.dp
 internal fun Message(text: String, isError: Boolean = false) {
     Text(
         text,
-        style = MaterialTheme.typography.headlineSmall,
+        style = MaterialTheme.typography.titleMedium,
         color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
     )
 }

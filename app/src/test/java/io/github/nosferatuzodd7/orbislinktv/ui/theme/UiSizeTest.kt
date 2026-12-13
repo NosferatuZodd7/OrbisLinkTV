@@ -55,15 +55,29 @@ class UiSizeTest {
     }
 
     @Test
-    fun noTextUnder14spAndFocusTargetsAtLeast48dpOnScreen() {
+    fun noTextUnder12spAndFocusTargetsAtLeast40dpOnScreen() {
         UiSize.entries.forEach { size ->
             val t = typography(size)
             listOf(t.labelSmall, t.bodySmall, t.labelMedium, t.bodyMedium).forEach {
                 assertTrue("$size ${it.fontSize}", it.fontSize.value * size.factor >= MIN_TEXT_SP - 1e-3f)
             }
-            assertTrue("$size", FocusTargetHeight.value * size.factor >= 48f)
+            assertTrue("$size", FocusTargetHeight.value * size.factor >= 40f)
         }
-        assertEquals(14f, typography(UiSize.Large).labelSmall.fontSize.value, 0f) // the mockup's caption, unchanged
+        assertEquals(12f, typography(UiSize.Large).labelSmall.fontSize.value, 0f) // the plan's smallest style, unchanged at Large
+        // Medium, the default, is smaller than Large: body text and targets shrink with it.
+        assertTrue(typography(UiSize.Medium).bodyMedium.fontSize.value * UiSize.Medium.factor < typography(UiSize.Large).bodyMedium.fontSize.value)
+    }
+
+    @Test
+    fun compactTargetsAre40dpOnScreenAtEverySize() {
+        var size by mutableStateOf(UiSize.Medium)
+        var height = 0f
+        rule.setContent { OrbisLinkTvTheme(size) { height = CompactTargetHeight.value } }
+        UiSize.entries.forEach {
+            size = it
+            rule.waitForIdle()
+            assertTrue("$it $height", height * it.factor >= 40f - 1e-3f)
+        }
     }
 
     @Test

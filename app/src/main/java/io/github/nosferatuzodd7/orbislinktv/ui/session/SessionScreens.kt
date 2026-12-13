@@ -6,6 +6,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -69,10 +71,11 @@ import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
@@ -312,14 +315,15 @@ internal fun StreamMenu(
     val type = MaterialTheme.typography
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     // Compact (seen too big on a 1080p TV): one small line per number, short buttons; every action and the focus order stay.
-    @Composable fun Stat(text: String) = Text(text, style = type.bodySmall, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    @Composable fun Stat(text: String) = Text(text, style = type.labelMedium.copy(fontWeight = FontWeight.Normal), color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.TopEnd) {
         Column(
-            Modifier.width(440.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.medium)
-                .padding(Spacing.Medium).testTag(STREAM_MENU_TAG),
+            Modifier.width(360.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large)
+                .border(1.dp, OrbisTheme.colors.line, MaterialTheme.shapes.large)
+                .padding(Spacing.Large).testTag(STREAM_MENU_TAG),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(stringResource(R.string.stream_menu_title), Modifier.padding(bottom = 4.dp), style = type.titleSmall)
+            Text(stringResource(R.string.stream_menu_title), Modifier.padding(bottom = 6.dp), style = type.titleMedium)
             Stat(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
             Stat(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
             Stat(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
@@ -332,7 +336,7 @@ internal fun StreamMenu(
             Text(stringResource(R.string.stat_latency_unavailable), style = type.labelSmall, color = dim)
             Column(Modifier.padding(top = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                    OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus), compact = true) { Text(stringResource(R.string.stream_resume)) }
+                    OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus), primary = true, compact = true) { Text(stringResource(R.string.stream_resume)) }
                     OrbisButton(onClick = onDisconnect, compact = true) { Text(stringResource(R.string.stream_disconnect)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -379,8 +383,9 @@ private fun PictureAdjust(picture: PictureOffset, onMove: (Int, Int) -> Unit, on
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(420.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.medium)
-                .padding(Spacing.Large),
+            Modifier.width(380.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large)
+                .border(1.dp, OrbisTheme.colors.line, MaterialTheme.shapes.large)
+                .padding(Spacing.XLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
             Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
@@ -399,11 +404,11 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(520.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
-                .padding(Spacing.Large).testTag(REST_CONFIRM_TAG),
+            Modifier.width(460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
+                .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.stream_rest_body))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
@@ -426,13 +431,13 @@ internal fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCan
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstKey.requestFocus() }
     BackHandler(onBack = onCancel)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(overscanPadding()), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(OrbisTheme.colors.background.copy(alpha = 0.88f)).padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.testTag(LOGIN_PIN_TAG),
+            Modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).padding(Spacing.XLarge).testTag(LOGIN_PIN_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall)
             Text(
                 stringResource(if (retry) R.string.session_login_pin_retry else R.string.session_login_pin_body),
                 color = if (retry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -462,44 +467,27 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        Text(stringResource(R.string.controllers_title), style = type.headlineSmall)
+        Text(stringResource(R.string.controllers_title), style = type.headlineMedium)
         if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
         pads.forEachIndexed { index, pad ->
             val shape = MaterialTheme.shapes.medium
             // A card, not a pill button: seven lines of text do not fit a pill's round ends. Focusable only so the
             // D-pad can reach and scroll to each entry; it opens nothing.
-            Surface(
-                onClick = {},
-                modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth(),
-                shape = ClickableSurfaceDefaults.shape(shape),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    pressedContainerColor = Color.Transparent,
-                    contentColor = colors.text,
-                    focusedContentColor = colors.text,
-                    pressedContentColor = colors.text,
-                ),
-                border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
-                glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().glass(colors, shape).padding(horizontal = 24.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+            // A card: seven lines of text. Focusable only so the D-pad can reach and scroll to each entry; it opens nothing.
+            OrbisCard(onClick = {}, modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth(RowWidth)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val buttons = layouts[pad.id] ?: ButtonLayout.Android
-                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.ink)
-                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelMedium.copy(fontFamily = MonoFamily), color = colors.accent)
-                    Text(stringResource(R.string.capability_sent_as_ds4), Modifier.padding(top = 6.dp), style = type.bodyMedium)
-                    Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())), style = type.bodyMedium)
-                    Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)), style = type.bodyMedium)
-                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.axisLayout(buttons).hasAnalogTriggers)), style = type.bodyMedium)
-                    Text(stringResource(R.string.capability_unverified), style = type.bodySmall, color = colors.textMuted)
+                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.text)
+                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelSmall.copy(fontFamily = MonoFamily), color = colors.textMuted)
+                    Text(stringResource(R.string.capability_sent_as_ds4), Modifier.padding(top = 6.dp), style = type.bodySmall)
+                    Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())), style = type.bodySmall)
+                    Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)), style = type.bodySmall)
+                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.axisLayout(buttons).hasAnalogTriggers)), style = type.bodySmall)
+                    Text(stringResource(R.string.capability_unverified), style = type.labelSmall, color = colors.textMuted)
                 }
             }
         }
-        Text(stringResource(R.string.controllers_menu_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.controllers_menu_hint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.controllers_done)) }
     }
     // Focus is never left nowhere: the first controller, or Done when there is none.
@@ -508,6 +496,9 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
 
 @Composable
 private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else R.string.no)
+
+// 8 of the 12 columns, as Settings' rows.
+private const val RowWidth = 8f / 12f
 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"

@@ -174,7 +174,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.headlineMedium)
         if (!state.enabled) {
             // Nothing to press: a debug or locally built release cannot be updated by the official releases.
             Text(stringResource(R.string.updates_disabled))

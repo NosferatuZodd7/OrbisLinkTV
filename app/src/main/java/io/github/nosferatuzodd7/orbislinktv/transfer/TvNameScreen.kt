@@ -33,7 +33,7 @@ fun TvNameScreen(store: TvNameStore, onDone: () -> Unit) {
         if (store.save(text.text.toString())) onDone() else invalid = true
     }
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.tv_name_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.tv_name_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.tv_name_help))
         Text(stringResource(R.string.tv_name_label))
         RemoteTextField(

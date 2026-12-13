@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -30,68 +31,92 @@ import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 import io.github.nosferatuzodd7.orbislinktv.R
 
-// Graphite (docs/design.md): the visual family of OrbisLink on the PC. Champagne (brass) marks what is focused or
-// chosen, the cold blue (accent) what is active or technical; green, amber and red only say a state.
-// Screens read colours through MaterialTheme.colorScheme or OrbisTheme.colors, and every size in dp or sp, which the
-// interface size (UiSize) scales in this one place.
+// Night aurora (docs/design.md): blue-black darks, quiet opaque surfaces, and one vivid two-stop accent the viewer
+// picks (Settings > Appearance). The accent marks where the focus is and what is chosen; green, amber and red only say
+// a state. Screens read colours through MaterialTheme.colorScheme or OrbisTheme.colors, and every size in dp or sp,
+// which the interface size (UiSize) scales in this one place.
 
 @Immutable
 data class OrbisColors(
+    /** Night: the app's background. */
     val background: Color,
-    val backgroundDeep: Color,
+    /** Cards and panels. */
     val panel: Color,
+    /** A raised or focused surface, dialogs. */
     val panelAlt: Color,
-    /** How much of the room shows through a pane: 1 is opaque. */
-    val panelOpacity: Float,
+    /** Hairline borders and dividers. */
+    val line: Color,
     val text: Color,
-    val ink: Color,
     val textMuted: Color,
+    /** Focus ring, selected tab, the primary button. */
     val accent: Color,
+    /** The accent gradient's second stop. */
+    val accent2: Color,
     val textOnAccent: Color,
-    val brass: Color,
     val ok: Color,
     val warn: Color,
     val error: Color,
-    val primaryFill: Color,
-    val primaryText: Color,
 )
 
-val Graphite = OrbisColors(
-    background = Color(0xFF141416),
-    backgroundDeep = Color(0xFF0B0B0D),
-    panel = Color(0xFF28282C),
-    panelAlt = Color(0xFF323237),
-    panelOpacity = 0.58f,
-    text = Color(0xFFF4F1EA),
-    ink = Color(0xFFFAF8F4),
-    textMuted = Color(0xFFA9A49C),
-    accent = Color(0xFF9EBCD8),
-    textOnAccent = Color(0xFF10151A),
-    brass = Color(0xFFD8C3A0),
-    ok = Color(0xFF8CC7A1),
-    warn = Color(0xFFE2B66E),
-    error = Color(0xFFE58A80),
-    primaryFill = Color(0xFFF4F1EA),
-    primaryText = Color(0xFF16161A),
+/** The accent presets, named after the ecosystem's logos: [start] → [end]. */
+enum class Accent(val start: Color, val end: Color) {
+    Aurora(Color(0xFFE5408F), Color(0xFF7B3FE4)), // OrbisLink TV
+    Orbis(Color(0xFF5B7CFF), Color(0xFF2FB5F5)), // OrbisLink PC
+    Nova(Color(0xFF18C6B3), Color(0xFF2F6BFF)),
+    Sdk(Color(0xFFF5A524), Color(0xFFF0445A)),
+    Mono(Color(0xFFDADDF0), Color(0xFF8E94B8)),
+}
+
+/** What is drawn behind every screen: soft accent glows, one diagonal wash, or night only. */
+enum class Backdrop { Aurora, Gradient, Solid }
+
+/** How strong the backdrop's colour is: a multiplier on its alpha. */
+enum class Intensity(val alpha: Float) { Low(0.55f), Medium(1f), High(1.45f) }
+
+/** The viewer's look, from Settings > Appearance; [AppearanceStore] keeps it. */
+@Immutable
+data class Appearance(val accent: Accent = Accent.Aurora, val backdrop: Backdrop = Backdrop.Aurora, val intensity: Intensity = Intensity.Medium)
+
+private val Night = Color(0xFF0B0D17)
+
+fun orbisColors(accent: Accent) = OrbisColors(
+    background = Night,
+    panel = Color(0xFF151829),
+    panelAlt = Color(0xFF1E2236),
+    line = Color(0xFF2A2F48),
+    text = Color(0xFFECEEFF),
+    textMuted = Color(0xFF8E94B8),
+    accent = accent.start,
+    accent2 = accent.end,
+    // White on the deep accents, night on the light ones (NOVA's teal, SDK's amber, Mono): AA either way.
+    textOnAccent = if (accent.start.luminance() > 0.35f) Night else Color.White,
+    ok = Color(0xFF3DD68C),
+    warn = Color(0xFFF5B83D),
+    error = Color(0xFFFF5D6C),
 )
+
+/** The default look, for previews and tests. */
+val NightAurora = orbisColors(Accent.Aurora)
 
 /**
  * The interface size chosen in Settings. Every dp and sp scales by [factor], so the whole layout shrinks or grows
- * together; the overscan margins do not ([overscanPadding]). Large is the approved mockup's size. Small keeps every
- * focus target of 56 dp at least 48 dp on screen, and no text goes under [MIN_TEXT_SP] in any size.
+ * together; the overscan margins do not ([overscanPadding]). Small keeps every focus target at least 40 dp on screen
+ * ([FocusTargetHeight]), and no text goes under [MIN_TEXT_SP] in any size.
  */
-enum class UiSize(val factor: Float) { Small(0.86f), Medium(0.92f), Large(1f) }
+enum class UiSize(val factor: Float) { Small(0.85f), Medium(0.92f), Large(1f) }
 
-/** The smallest text on screen, in sp after scaling. */
-const val MIN_TEXT_SP = 14f
+/** The smallest text on screen, in sp after scaling: about 24 px on a 1080p TV, legible from the sofa. */
+const val MIN_TEXT_SP = 12f
 
-private val LocalOrbisColors = staticCompositionLocalOf { Graphite }
+private val LocalOrbisColors = staticCompositionLocalOf { NightAurora }
+private val LocalAppearance = staticCompositionLocalOf { Appearance() }
 private val LocalUiSize = staticCompositionLocalOf { UiSize.Medium }
 // The density before the interface size: a theme inside another one scales from this, not twice.
 private val LocalUnscaledDensity = staticCompositionLocalOf<Density?> { null }
 
 object OrbisTheme {
     val colors: OrbisColors @Composable @ReadOnlyComposable get() = LocalOrbisColors.current
+    val appearance: Appearance @Composable @ReadOnlyComposable get() = LocalAppearance.current
     val uiSize: UiSize @Composable @ReadOnlyComposable get() = LocalUiSize.current
 }
 
@@ -102,62 +127,70 @@ private val Figtree = FontFamily(
     Font(R.font.figtree_bold, FontWeight.Bold),
 )
 
-/** For what is copied or compared: addresses, ports, sizes, versions. */
+/** Only for what is copied or compared: addresses, ports, versions. */
 val MonoFamily = FontFamily(Font(R.font.jetbrains_mono_regular, FontWeight.Normal), Font(R.font.jetbrains_mono_medium, FontWeight.Medium))
 
-/** The type scale at the mockup's size (960×540 dp); a style under [MIN_TEXT_SP] after [size] stops there. */
+/**
+ * One family, a calm scale (at Large, on the 960×540 dp canvas): display 28, headline 22, title 17, body 15, label 13,
+ * small 12. A style under [MIN_TEXT_SP] after [size] stops there.
+ */
 internal fun typography(size: UiSize): Typography {
-    fun style(sp: Float, weight: FontWeight): TextStyle {
+    fun style(sp: Float, weight: FontWeight, leading: Float = 1.3f): TextStyle {
         val fontSize = maxOf(sp, MIN_TEXT_SP / size.factor)
-        return TextStyle(fontFamily = Figtree, fontWeight = weight, fontSize = fontSize.sp, lineHeight = (fontSize * 1.25f).sp)
+        return TextStyle(fontFamily = Figtree, fontWeight = weight, fontSize = fontSize.sp, lineHeight = (fontSize * leading).sp)
     }
     return Typography(
-        displayLarge = style(48f, FontWeight.Bold),
-        displayMedium = style(48f, FontWeight.Bold),
-        displaySmall = style(36f, FontWeight.Bold),
-        headlineLarge = style(36f, FontWeight.Bold),
-        headlineMedium = style(36f, FontWeight.Bold),
-        headlineSmall = style(28f, FontWeight.SemiBold),
-        titleLarge = style(24f, FontWeight.SemiBold),
-        titleMedium = style(24f, FontWeight.SemiBold),
-        titleSmall = style(20f, FontWeight.SemiBold),
-        bodyLarge = style(20f, FontWeight.Normal),
-        bodyMedium = style(20f, FontWeight.Normal),
-        bodySmall = style(16f, FontWeight.Normal),
-        labelLarge = style(20f, FontWeight.SemiBold),
-        labelMedium = style(16f, FontWeight.SemiBold),
-        labelSmall = style(14f, FontWeight.Medium),
+        displayLarge = style(28f, FontWeight.SemiBold, 1.2f),
+        displayMedium = style(28f, FontWeight.SemiBold, 1.2f),
+        displaySmall = style(28f, FontWeight.SemiBold, 1.2f),
+        headlineLarge = style(22f, FontWeight.SemiBold, 1.2f),
+        headlineMedium = style(22f, FontWeight.SemiBold, 1.2f),
+        headlineSmall = style(19f, FontWeight.SemiBold, 1.25f),
+        titleLarge = style(17f, FontWeight.SemiBold),
+        titleMedium = style(17f, FontWeight.SemiBold),
+        titleSmall = style(15f, FontWeight.SemiBold),
+        bodyLarge = style(15f, FontWeight.Normal, 1.4f),
+        bodyMedium = style(15f, FontWeight.Normal, 1.4f),
+        bodySmall = style(13f, FontWeight.Normal, 1.4f),
+        labelLarge = style(14f, FontWeight.Medium),
+        labelMedium = style(13f, FontWeight.Medium),
+        labelSmall = style(12f, FontWeight.Normal),
     )
 }
 
+/** Radius follows hierarchy: buttons 12, cards and rows 14, panels and dialogs 22; chips and tabs are pills. */
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp), // cards
-    large = RoundedCornerShape(28.dp), // panels
-    extraLarge = RoundedCornerShape(40.dp),
+    small = RoundedCornerShape(12.dp), // buttons, fields
+    medium = RoundedCornerShape(14.dp), // cards, rows
+    large = RoundedCornerShape(22.dp), // panels, dialogs, the rail
+    extraLarge = RoundedCornerShape(28.dp),
 )
+
+val PillShape = RoundedCornerShape(percent = 50)
 
 private fun colorScheme(c: OrbisColors) = darkColorScheme(
     primary = c.accent,
     onPrimary = c.textOnAccent,
-    secondary = c.brass,
+    secondary = c.accent2,
     background = c.background,
     onBackground = c.text,
     surface = c.panel,
     onSurface = c.text,
     surfaceVariant = c.panelAlt,
     onSurfaceVariant = c.textMuted,
-    inverseSurface = c.primaryFill,
-    inverseOnSurface = c.primaryText,
-    border = c.brass, // the focus outline
+    inverseSurface = c.panelAlt,
+    inverseOnSurface = c.text,
+    border = c.accent, // the focus ring
+    borderVariant = c.line,
     error = c.error,
 )
 
 object Spacing {
     val Small = 8.dp
-    val Medium = 16.dp
-    val Large = 24.dp
+    val Medium = 12.dp
+    val Large = 16.dp
+    val XLarge = 24.dp
 }
 
 /**
@@ -171,41 +204,58 @@ fun overscanPadding(): PaddingValues {
     return PaddingValues(horizontal = 48.dp / factor, vertical = 27.dp / factor)
 }
 
-val FocusBorderWidth = 3.dp
+val FocusBorderWidth = 2.dp
 
 /**
- * The room behind the glass: dim, with a warm light at the top right and a cold one at the bottom left. Drawn as soft
- * gradients, so it needs no image and no live blur.
+ * The one bold thing: the viewer's accent behind everything, as soft gradients over night (no image, no live blur).
+ * Aurora is two large glows and a faint third; Gradient one diagonal wash; Solid night only.
  */
-fun Modifier.ambientBackground(c: OrbisColors) = drawBehind {
-    drawRect(Brush.linearGradient(listOf(c.background, c.backgroundDeep), Offset.Zero, Offset(size.width * 0.4f, size.height)))
-    light(Color(0x8C5A3C28), 0.50f, 0.60f, 0.45f)
-    light(Color(0x6BC9965A), 0.78f, 0.18f, 0.42f)
-    light(Color(0x386E8CAF), 0.20f, 0.85f, 0.36f)
-    light(Color(0x4DB47846), 0.92f, 0.80f, 0.28f)
+fun Modifier.ambientBackground(c: OrbisColors, appearance: Appearance) = drawBehind {
+    drawRect(c.background)
+    val k = appearance.intensity.alpha
+    when (appearance.backdrop) {
+        Backdrop.Aurora -> {
+            // Bright and small rather than faint and wide: a faint magenta over night reads as maroon.
+            glow(c.accent, 0.36f * k, 0.95f, -0.08f, 0.48f)
+            glow(c.accent2, 0.34f * k, 0.08f, 1.08f, 0.55f)
+            glow(c.accent2, 0.12f * k, 0.62f, 0.55f, 0.36f)
+        }
+        Backdrop.Gradient -> drawRect(
+            Brush.linearGradient(
+                0f to c.accent.copy(alpha = (0.22f * k).coerceAtMost(1f)),
+                0.4f to c.accent2.copy(alpha = (0.10f * k).coerceAtMost(1f)),
+                0.85f to Color.Transparent,
+                start = Offset(size.width, 0f),
+                end = Offset(0f, size.height),
+            ),
+        )
+        Backdrop.Solid -> Unit
+    }
 }
 
-private fun DrawScope.light(color: Color, x: Float, y: Float, radius: Float) = drawRect(
-    Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.width * radius),
-)
+private fun DrawScope.glow(color: Color, alpha: Float, x: Float, y: Float, radius: Float) {
+    val tone = color.copy(alpha = alpha.coerceAtMost(1f))
+    drawRect(Brush.radialGradient(listOf(tone, tone.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.width * radius))
+}
 
-/** The app's theme at the interface size [size] (Medium unless the viewer chose another). */
-/** Glass plate: the panel at [opacity], a light from the top and a fine bright edge. */
-fun Modifier.glass(c: OrbisColors, shape: Shape, opacity: Float = c.panelOpacity) = this
-    .background(c.panel.copy(alpha = opacity), shape)
-    .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f), 0.45f to Color.Transparent), shape)
-    .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+/** A quiet surface on the backdrop: the panel colour, opaque, with a hairline edge. [raised] for dialogs and menus. */
+fun Modifier.panel(c: OrbisColors, shape: Shape, raised: Boolean = false) = this
+    .background(if (raised) c.panelAlt else c.panel, shape)
+    .border(1.dp, c.line, shape)
 
+/** The app's theme at the interface size [size] and the viewer's [appearance] (the defaults unless they chose others). */
 @Composable
-fun OrbisLinkTvTheme(size: UiSize = UiSize.Medium, content: @Composable () -> Unit) {
+fun OrbisLinkTvTheme(size: UiSize = UiSize.Medium, appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
     val unscaled = LocalUnscaledDensity.current ?: LocalDensity.current
+    val colors = orbisColors(appearance.accent)
     // fontScale stays the system's: the viewer's text size and the interface size multiply once, not twice.
     CompositionLocalProvider(
         LocalUnscaledDensity provides unscaled,
         LocalDensity provides Density(unscaled.density * size.factor, unscaled.fontScale),
         LocalUiSize provides size,
-        LocalOrbisColors provides Graphite,
+        LocalAppearance provides appearance,
+        LocalOrbisColors provides colors,
     ) {
-        MaterialTheme(colorScheme = colorScheme(Graphite), shapes = AppShapes, typography = typography(size), content = content)
+        MaterialTheme(colorScheme = colorScheme(colors), shapes = AppShapes, typography = typography(size), content = content)
     }
 }

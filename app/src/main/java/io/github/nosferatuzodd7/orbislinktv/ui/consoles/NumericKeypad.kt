@@ -112,7 +112,7 @@ private fun Key(
     OrbisButton(
         onClick = onClick,
         enabled = enabled,
-        // Compact: at the full size's side padding a 72 dp key left "OK" 28 dp, and it broke into a column of letters.
+        // Compact: at the full size's side padding a narrow key left "OK" 28 dp, and it broke into a column of letters.
         compact = true,
         modifier = modifier
             .width(KeyWidth)
@@ -123,7 +123,7 @@ private fun Key(
     }
 }
 
-private val KeyWidth = 72.dp
+private val KeyWidth = 60.dp
 
 private val DigitKeys = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
 private val NumPadKeys =

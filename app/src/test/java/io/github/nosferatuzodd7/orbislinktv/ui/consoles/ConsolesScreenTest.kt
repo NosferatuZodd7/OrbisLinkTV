@@ -92,7 +92,7 @@ class ConsolesScreenTest {
         rule.onNode(hasText("PS4") and hasText("192.0.2.31")).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_ready)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_standby)).assertIsDisplayed()
-        rule.onNodeWithText("2 consoles · 1 ready · 0 registered on this TV").assertIsDisplayed()
+        rule.onNodeWithText("2 consoles, 1 ready, 0 registered on this TV").assertIsDisplayed()
 
         // Entering the screen lands on the first console, not on the actions above it; the add card ends the row.
         press(Key.DirectionRight)

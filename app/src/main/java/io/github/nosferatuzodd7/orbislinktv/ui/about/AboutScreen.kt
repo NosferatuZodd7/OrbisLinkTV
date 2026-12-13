@@ -68,18 +68,27 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdateStatus
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val Pill = RoundedCornerShape(percent = 50)
+private val Pill = PillShape
 
 /**
  * About (ADR-0002), laid out like the PC app's About page without its links: a TV may have no browser, so nothing here
@@ -123,8 +132,8 @@ fun AboutScreen(
                 .fillMaxSize()
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .verticalScroll(scroll)
-                .padding(top = 28.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+                .padding(top = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.XLarge),
         ) {
             // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
             // it out of view: focus anywhere in the hero shows the page from the top.
@@ -160,22 +169,21 @@ private fun Hero(
             painterResource(R.drawable.orbislinktv_logo),
             contentDescription = null,
             Modifier
-                .size(104.dp)
+                .size(80.dp)
                 .drawBehind {
                     drawCircle(
-                        Brush.radialGradient(listOf(colors.brass.copy(alpha = 0.30f), Color.Transparent), center, size.minDimension * 0.75f),
+                        Brush.radialGradient(listOf(colors.accent.copy(alpha = 0.28f), Color.Transparent), center, size.minDimension * 0.75f),
                         radius = size.minDimension * 0.75f,
                     )
                 },
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Eyebrow(stringResource(R.string.nav_about))
-            Text(stringResource(R.string.app_name), style = type.headlineMedium, color = colors.ink)
+            Text(stringResource(R.string.app_name), style = type.displaySmall, color = colors.text)
             Text(stringResource(R.string.about_tagline), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                Tag("v$version", colors.accent, mono = true)
+                Tag("v$version", colors.textMuted, mono = true)
                 // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
                 Surface(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
@@ -185,16 +193,17 @@ private fun Hero(
                         focusedContainerColor = Color.Transparent,
                         pressedContainerColor = Color.Transparent,
                     ),
-                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass), shape = Pill)),
+                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent), shape = Pill)),
+                    glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                 ) {
                     if (updates.channel == Channel.BETA) {
-                        Tag(stringResource(R.string.about_channel_beta), colors.warn)
+                        Tag(stringResource(R.string.about_channel_beta), colors.warn, pill = true)
                     } else {
-                        Tag(stringResource(R.string.about_channel_stable), colors.textMuted)
+                        Tag(stringResource(R.string.about_channel_stable), colors.textMuted, pill = true)
                     }
                 }
-                Tag("AGPL-3.0-or-later", colors.textMuted, mono = true)
+                Tag("AGPL-3.0-or-later", colors.textMuted)
             }
             FlowRow(
                 Modifier.padding(top = Spacing.Small),
@@ -223,75 +232,54 @@ private fun Hero(
     }
 }
 
-/** A fine groove across the page: a dark line under a light one. */
+/** A hairline across the page. */
 @Composable
-private fun EngravedRule() {
-    val fade = { c: Color -> Brush.horizontalGradient(listOf(Color.Transparent, c, Color.Transparent)) }
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(fade(Color.Black.copy(alpha = 0.45f))))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(fade(Color.White.copy(alpha = 0.14f))))
-    }
-}
+private fun EngravedRule() = Box(Modifier.fillMaxWidth().height(1.dp).background(OrbisTheme.colors.line))
 
 @Composable
 private fun MadeBy() {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     val shape = MaterialTheme.shapes.large
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier
-                .widthIn(max = 720.dp)
-                .glass(colors, shape)
-                .border(1.dp, colors.brass.copy(alpha = 0.45f), shape)
-                .padding(horizontal = 32.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Hairline(colors.brass, towardsText = true)
-                Eyebrow(stringResource(R.string.about_made_by), Modifier.padding(horizontal = Spacing.Medium))
-                Hairline(colors.brass, towardsText = false)
+    Column(
+        Modifier
+            .widthIn(max = 640.dp)
+            .panel(colors, shape)
+            .padding(horizontal = Spacing.XLarge, vertical = Spacing.Large),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+    ) {
+        Text(stringResource(R.string.about_made_by), style = type.labelLarge, color = colors.textMuted)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(
+                    painterResource(R.drawable.creator_wordmark),
+                    contentDescription = "NosferatuZodd7",
+                    Modifier.size(width = 200.dp, height = 92.dp),
+                    contentScale = ContentScale.Fit,
+                    // Its cream graded to the cool white of the text: black stays black, light turns blue-white.
+                    colorFilter = CoolWhite,
+                )
+                Text(stringResource(R.string.about_creator_role), style = type.bodySmall, color = colors.textMuted)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        painterResource(R.drawable.creator_wordmark),
-                        contentDescription = "NosferatuZodd7",
-                        Modifier.size(width = 260.dp, height = 120.dp),
-                        contentScale = ContentScale.Fit,
-                    )
-                    Text(stringResource(R.string.about_creator_role), style = type.bodySmall, color = colors.textMuted)
-                }
-                Text("×", style = type.displaySmall.copy(fontWeight = FontWeight.Normal), color = colors.brass)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Claude in words only: Anthropic's logo is theirs to place.
-                    Text("Claude", style = type.displaySmall.copy(fontSize = 44.sp), color = colors.ink)
-                    Eyebrow("Anthropic")
-                    Text(stringResource(R.string.about_claude_role), Modifier.padding(top = 6.dp), style = type.bodySmall, color = colors.textMuted)
-                }
+            Text("×", style = type.headlineMedium.copy(fontWeight = FontWeight.Normal), color = colors.textMuted)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Claude in words only: Anthropic's logo is theirs to place.
+                Text("Claude", style = type.displaySmall, color = colors.text)
+                Text("Anthropic", style = type.labelMedium, color = colors.textMuted)
+                Text(stringResource(R.string.about_claude_role), Modifier.padding(top = 4.dp), style = type.bodySmall, color = colors.textMuted)
             }
         }
     }
 }
 
 @Composable
-private fun Hairline(color: Color, towardsText: Boolean) {
-    val stops = if (towardsText) listOf(Color.Transparent, color) else listOf(color, Color.Transparent)
-    Box(Modifier.width(96.dp).height(1.dp).background(Brush.horizontalGradient(stops)))
-}
-
-@Composable
 private fun Credits() {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    // Three a row at the smallest interface size, where they still fit; two otherwise.
-    val columns = if (OrbisTheme.uiSize == UiSize.Small) 3 else 2
+    // Each card spans 4 of the 12 columns: three a row at every interface size.
+    val columns = 3
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Column {
-            Eyebrow(stringResource(R.string.about_credits))
-            Text(stringResource(R.string.about_credits_title), style = type.headlineSmall, color = colors.ink)
-        }
+        Text(stringResource(R.string.about_credits_title), style = type.headlineSmall, color = colors.text)
         credits.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 row.forEach { CreditCard(it, Modifier.weight(1f).fillMaxHeight()) }
@@ -305,29 +293,21 @@ private fun Credits() {
 private fun CreditCard(credit: Credit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    val shape = MaterialTheme.shapes.medium
-    Surface(
-        onClick = {}, // focusable so the D-pad reaches and scrolls to it; there is nothing to open
-        modifier = modifier.heightIn(min = 56.dp),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent,
-            pressedContainerColor = Color.Transparent,
-            contentColor = colors.text,
-            focusedContentColor = colors.text,
-            pressedContentColor = colors.text,
-        ),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-    ) {
-        Column(Modifier.fillMaxSize().glass(colors, shape).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(credit.name, style = type.titleSmall, color = colors.ink)
-            Text("${stringResource(credit.what)} · ${credit.license}", style = type.bodySmall, color = colors.textMuted)
-            if (credit.version.isNotEmpty()) {
-                Text(credit.version, Modifier.padding(top = 4.dp), style = type.labelMedium.copy(fontFamily = MonoFamily, fontWeight = FontWeight.Normal), color = colors.accent)
-            }
+    // Focusable so the D-pad reaches and scrolls to it; there is nothing to open.
+    OrbisCard(onClick = {}, modifier = modifier.heightIn(min = FocusTargetHeight)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(credit.name, style = type.titleSmall, color = colors.text)
+            Text(stringResource(credit.what), style = type.bodySmall, color = colors.textMuted)
+            // Only the version is mono: it is what gets compared.
+            Text(
+                buildAnnotatedString {
+                    append(credit.license)
+                    if (credit.version.isNotEmpty()) withStyle(SpanStyle(fontFamily = MonoFamily)) { append("  " + credit.version) }
+                },
+                Modifier.padding(top = 4.dp),
+                style = type.labelSmall,
+                color = colors.textMuted,
+            )
         }
     }
 }
@@ -345,7 +325,7 @@ private fun Footer() {
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .border(FocusBorderWidth, if (focused) colors.brass.copy(alpha = 0.6f) else Color.Transparent, shape)
+            .border(FocusBorderWidth, if (focused) colors.accent else Color.Transparent, shape)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
@@ -358,22 +338,25 @@ private fun Footer() {
     }
 }
 
-@Composable
-private fun Eyebrow(text: String, modifier: Modifier = Modifier) = Text(
-    text.uppercase(Locale.ROOT),
-    modifier,
-    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
-    color = OrbisTheme.colors.brass,
+private val CoolWhite = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.20f, 0.66f, 0.07f, 0f, 0f,
+            0.20f, 0.67f, 0.07f, 0f, 0f,
+            0.21f, 0.71f, 0.08f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
 )
 
+/** A short fact under the title: plain text, or a tinted [pill] when it is the one that can be switched. */
 @Composable
-private fun Tag(text: String, tone: Color, mono: Boolean = false) = Text(
+private fun Tag(text: String, tone: Color, mono: Boolean = false, pill: Boolean = false) = Text(
     text,
     Modifier
-        .background(tone.copy(alpha = 0.12f), Pill)
-        .border(1.dp, tone.copy(alpha = 0.38f), Pill)
-        .padding(horizontal = 12.dp, vertical = 4.dp),
-    style = MaterialTheme.typography.labelSmall.let { if (mono) it.copy(fontFamily = MonoFamily) else it },
+        .then(if (pill) Modifier.background(tone.copy(alpha = 0.14f), Pill) else Modifier)
+        .padding(horizontal = if (pill) 12.dp else 0.dp, vertical = 4.dp),
+    style = MaterialTheme.typography.labelMedium.let { if (mono) it.copy(fontFamily = MonoFamily) else it },
     color = tone,
 )
 

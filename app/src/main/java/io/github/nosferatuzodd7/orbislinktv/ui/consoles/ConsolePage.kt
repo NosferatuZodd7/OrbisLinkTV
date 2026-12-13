@@ -108,7 +108,7 @@ private fun RegisteredActions(
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus)) {
+            OrbisButton(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus), primary = true) {
                 Text(stringResource(R.string.console_connect))
             }
             if (console.state == ConsoleState.Standby) {

@@ -4,77 +4,102 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
-## Graphite redesign (approved 2026-12-13)
+## Night aurora redesign (2026-12-13)
 
-The owner approved a redesign in the visual family of OrbisLink on the PC ("Graphite"). Where it disagrees with the
-older sections below, it wins. Phases: 1 base, 2 Consoles screen and side rail (the card is one focus target that opens
-the console page), then Remote Play and Payloads buttons on the card, 3 the other screens, 4 the stream HUD,
-5 personalisation (themes, colours, backgrounds).
+Replaces the Graphite look (brass, cream and warm lights are gone). The owner's brief: minimalist and modern, smaller
+everywhere, no brownish colours, vivid colours over dark-mode darks, Tizen-like rounding (rounded cards, pill tabs, a
+slim icon rail), and a way to choose the background and the colours. Where it disagrees with the older sections below,
+it wins.
 
-- Colours: `ui/theme/Theme.kt` (`Graphite`). Champagne (brass) marks what is focused or chosen; the cold blue (accent)
-  what is active or technical; green, amber and red only a state. One solid button per screen, for its main action.
-- Glass without live blur: soft gradient light behind the panes (`ambientBackground`), panes at their opacity.
-- Type: Figtree for everything, JetBrains Mono for addresses and other technical values, both bundled (SIL OFL 1.1;
-  their licences are in About → Third-party notices). Sizes at 960×540 dp: hero 48, title 36, section 28, card title
-  24, body 20, small 16, caption 14 sp.
-- Focus: the target grows about 6%, with a 3 dp champagne edge and a soft glow. Every focus target is at least 56 dp tall.
-- Interface size (Settings): Small, Medium (default) and Large scale every dp and sp together by 0.86, 0.92 and 1.0
-  (`UiSize`), on top of the system's text size, which is applied once. Large is the approved mockup. The overscan
-  margins do not scale. In every size no text is under 14 sp on screen and focus targets stay at least 48 dp.
-- Motion follows the system's animation scale, so "Remove animations" turns it off.
-- Side rail (phase 2): the app's logo at the top (not focusable), the three sections as Lucide icons (ISC,
-  `ui/theme/Icons.kt`), with L1·R1 at its foot. While
-  it has the focus it opens over the screen, opaque, with the sections' names. Up and Down move between sections and
-  open them, as the tabs did; Right enters the screen at its first control, or where it was left; Left from a screen
-  lands on the open section, never on another one. Back goes one page up, to the control that opened the page; on a
-  section's own screen it goes to the side menu, and from the menu to Consoles, then out of the app.
-- Settings > Controllers: one card per controller (name and kind, the USB ids, how it reaches the console, buttons,
-  vibration, analog L2/R2, what is unavailable). Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
-- Consoles (phase 2): eyebrow, title and a summary ("2 consoles · 1 ready · 1 registered on this TV"), Search again
-  (and Receive from PC, only in builds with the experimental transfer) at the right, a grid of console cards ending in
-  the dashed "Add by IP address" card, and a key hint at the foot. The grid's columns are at least 200 dp: 3 at Large
-  and Medium, 4 at Small, on a 720p, 1080p or 4K TV; more cards scroll. Screenshots: `docs/screenshots/consoles-*`.
-- About: the PC app's About page without its links. A hero (the app logo with a halo, eyebrow, name, one line on
-  what the app does, version/channel/licence tags (the channel tag switches Stable/Beta like Settings > Updates, reached
-  with Up from the buttons), Check for updates as the solid button, Full license and Third-party
-  notices, the check's answer under them), an engraved rule, the "Made by" panel (the NosferatuZodd7 wordmark × Claude
-  in words: no Anthropic logo), the credit cards (3 a row at Small, 2 otherwise) and the legal text at the foot. The
-  cards and the foot take the focus only so the D-pad scrolls to them; nothing opens. Back goes to the side menu. The
-  credits are one list (`ui/about/Credits.kt`) for the cards and the notices. The hero shows the app's logo
-  (`orbislinktv_logo.png`); the wordmark is OrbisLink's art, cream on Graphite, so a light theme (phase 5) will need it
-  tinted or on a dark plate.
-- Logo ("aurora", 2026-12-13): a gradient disc with the four controller shapes and a "TV" tab. The launcher icon is the
-  whole disc just over the launcher's 72 dp mask, on the navy background (redrawn larger symbols, also 2026-12-13,
-  no longer fit a disc filling the canvas), the monochrome layer is the white symbol,
-  and the banner is the disc beside "OrbisLink TV" in Figtree Bold, all generated from the 2048 px source. The side
-  rail's 40 dp logo (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle:
-  the whole disc left them too small to read at 720p and at the Small interface size.
-  Screenshots: `docs/screenshots/consoles-*`.
+Principles: the one bold thing is the aurora behind everything, in the viewer's colours; every surface on top is quiet,
+opaque and flat. Colour means focus or state, never decoration: the accent is where you are and what is chosen; green,
+amber and red only say a state. Smaller and calmer: fewer lines per card, secondary text muted, no bordered pills for
+static text. The TV floor stays: every focus target at least 40 dp on screen, visible focus on every control, AA
+contrast, the D-pad order unchanged.
+
+- Colours (`ui/theme/Theme.kt`, `orbisColors`): night `#0B0D17` (background, blue-black), panel `#151829` (cards),
+  panelAlt `#1E2236` (raised, dialogs, focused), line `#2A2F48` (hairlines), text `#ECEEFF`, textMuted `#8E94B8`,
+  ok `#3DD68C`, warn `#F5B83D`, error `#FF5D6C`. The accent and its second stop (accent2) come from the chosen preset;
+  text on the accent is white on the deep presets and night on the light ones (NOVA, SDK, Mono).
+- Accent presets (Settings > Appearance > Colour), named after the ecosystem's logos: Aurora `#E5408F → #7B3FE4`
+  (default, the app's logo), Orbis `#5B7CFF → #2FB5F5`, NOVA `#18C6B3 → #2F6BFF`, SDK `#F5A524 → #F0445A`,
+  Mono `#DADDF0 → #8E94B8`.
+- Background (Settings > Appearance > Background, `ambientBackground`): Aurora (two bright soft radial glows in the
+  accent and accent2 at opposite corners, a faint third), Gradient (one diagonal accent wash), Solid (night only); and
+  Background intensity Low / Medium / High (0.55×, 1×, 1.45× the glows' alpha; hidden with Solid). Gradients only: no
+  image, no live blur. Kept in the "appearance" SharedPreferences next to the interface size (`AppearanceStore`:
+  `accent`, `background`, `background_intensity`; an unknown value is its default) and applied at once, app-wide.
+- Type: Figtree only, sentence case everywhere (no tracked ALL-CAPS eyebrows). At Large on the 960×540 dp canvas:
+  display 28 SemiBold, headline 22, section 19, title 17, title small 15 SemiBold, body 15, body small 13, label 14/13
+  Medium, small 12. JetBrains Mono only where a value is copied or compared: addresses, ports, versions, folder paths,
+  controller ids, the transfer's check code. Both fonts are bundled (SIL OFL 1.1; About → Third-party notices).
+- Shape: radius follows hierarchy. Buttons and fields 12 dp; cards and list rows 14 dp; panels, dialogs and the rail
+  22 dp; chips (choices) and the rail's items are pills.
+- Focus: a 2 dp accent ring with a soft accent glow; cards grow 4%, buttons and chips 3%. An accent-filled control
+  (the primary button) gets a white ring instead. Unfocused surfaces have a 1 dp line edge or none.
+- Components (`ui/theme/OrbisButton.kt`): `OrbisButton` 48 dp tall with 16 dp sides; `primary` is accent-filled, one
+  per screen for its main action (Connect, Check for updates, Resume). `compact` is 40 dp on screen at every interface
+  size with 12 dp sides, for dense panels (stream menu, keypads, payload dialog). `OrbisChip` is a pill for one of a
+  few choices: the chosen one is tinted and edged in the accent, the focused one gets the ring; an accent chip shows its
+  preset's gradient swatch. `OrbisCard` is a card or row; `highlight` keeps a fainter accent-gradient edge and glow on
+  it when not focused (a payload that starts at boot).
+- Interface size (Settings): Small, Medium (default) and Large scale every dp and sp together by 0.85, 0.92 and 1.0
+  (`UiSize`), on top of the system's text size, which is applied once; the base scale above is smaller than Graphite's,
+  so Medium is visibly smaller than before. The overscan margins (48/27 dp) do not scale. No text under 12 sp on
+  screen; focus targets 48 dp, at least 40 dp on screen at Small.
+- Layout: content left-aligned, on a 12-column grid with 16 dp gutters; rhythm in 8/12/16/24 dp steps. Console cards
+  span 3 columns (4 a row), payload and credit cards 4 (3 a row), Settings rows and controller cards 8.
+- Side rail: 56 dp, opaque panel with 22 dp corners; the 32 dp logo at the top (not focusable), the three sections as
+  22 dp Lucide icons (ISC, `ui/theme/Icons.kt`) in 48 dp round targets, "L1 R1" at its foot. The open section is
+  tinted in the accent; while the rail has the focus it widens over the screen with the names. Up and Down move between
+  sections and open them; Right enters the screen at its first control, or where it was left; Left from a screen
+  lands on the open section. Back goes one page up, to the control that opened the page; on a section's own screen it
+  goes to the side menu, and from the menu to Consoles, then out of the app.
+- Consoles: title and a summary ("3 consoles, 1 ready, 1 registered on this TV"), Search again (and Receive from PC,
+  only in builds with the experimental transfer) at the right, a grid of console cards (kind and state, name, address,
+  registered in the accent or "Not registered") ending in the dashed "Add by IP address" card, and a key hint at the
+  foot. Screenshots: `docs/screenshots/consoles-*`, with another accent and backdrop in
+  `consoles-nova-gradient-medium-1080p.png` and `consoles-orbis-solid-medium-1080p.png`.
+- Settings: the title, rows that open a page (PSN accounts, Controllers, Controller test, Updates, TV name), then
+  choices as chips: Interface size, PlayStation buttons, and Appearance (Colour, Background, Background intensity).
+  Screenshot: `docs/screenshots/settings-appearance-medium-1080p.png`. Settings > Controllers: one card per controller
+  (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
+  Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
+- About: a hero (the app logo with a soft accent halo, name, one line on what the app does, the version, the channel
+  as a tinted pill that switches Stable/Beta like Settings > Updates (Up from the buttons), the licence; Check for
+  updates as the primary button, Full license and Third-party notices, the check's answer under them), a hairline,
+  the "Made by" panel (the NosferatuZodd7 wordmark, its cream graded to cool white, × Claude in words: no Anthropic
+  logo), the credit cards and the legal text at the foot. The cards and the foot take the focus only so the D-pad
+  scrolls to them; nothing opens. The credits are one list (`ui/about/Credits.kt`) for the cards and the notices.
   Screenshots: `docs/screenshots/about-*`.
-- Compact buttons (`OrbisButton(compact = true)`): 48 dp tall (still over 40 dp at Small), 16 sp labels, narrower
-  sides; only in dense panels (the stream menu, the keypads, the payload dialog). Everything else keeps the 56 dp button.
-- Stream menu (Back during Remote Play): a 440 dp panel at the top right; the numbers one small line each (resolution,
-  frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume / Disconnect,
-  Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots: `docs/screenshots/stream-menu-*`.
-- Payloads: the loader rules in one small line, then glass cards like About's credits (3 a row at Small, 2 otherwise)
-  grouped under each folder's path in small brass mono. A card shows the name, two lines of description ("No
-  description." when there is none) and a small tag: Run with its loader port, Start at boot / Starts at boot.
-  OK opens a dialog with the full name and description, the warnings, exactly that payload's actions (Run, Start or
-  stop at boot) and Cancel; the focus stays inside it, Back closes it onto its card. Each action still arms the
-  confirmation with Cancel focused. Screenshots: `docs/screenshots/payloads-*`.
+- Logo ("aurora"): a gradient disc with the four controller shapes and a "TV" tab; the accent presets' default comes
+  from it. The launcher icon is the whole disc just over the launcher's 72 dp mask on the navy background, the
+  monochrome layer is the white symbol, the banner is the disc beside "OrbisLink TV" in Figtree Bold. The rail's logo
+  (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle.
+- Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
+  (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
+  (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
+  `docs/screenshots/stream-menu-*`.
+- Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
+  card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
+  loader port, Start at boot / Starts at boot. A payload that starts at boot keeps a soft accent-gradient edge and glow
+  and its tag in the accent, so it stands out at a glance. OK opens a dialog (raised panel, 22 dp) with the full name
+  and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
+  stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused.
+  Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
-  compact 72 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
+  compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
   the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
   `docs/screenshots/login-pin-*`.
+- Motion follows the system's animation scale, so "Remove animations" turns it off.
 
 ## Visual identity
 
 - Premium, cinematic, PS5-like feel; reference 1920×1080 (960×540 dp at xhdpi), 16:9, overscan-safe margins.
-- Dark theme (default): deep navy gradients, subtle translucent "glass" panels, electric blue for focus and the
-  active tab, rounded corners, smooth and quick transitions. Light theme with exactly the same structure and hierarchy.
-  Theme chosen in Settings, persisted.
-- Typography: superseded by the Graphite redesign above (bundled Figtree and JetBrains Mono).
-- Focus: always visible; blue glow/outline plus a subtle scale-up; never lost when the screen changes.
+- Dark only, in the Night aurora system above (colours, backgrounds and accents chosen in Settings > Appearance,
+  persisted); no light theme.
+- Typography: superseded by the Night aurora redesign above (bundled Figtree and JetBrains Mono).
+- Focus: always visible; accent ring and glow plus a subtle scale-up; never lost when the screen changes.
 - Avoid: mobile patterns, recommendation cards, game suggestions, promotional content, touch/mouse paths.
 - **No Sony artwork** (ADR-0002 §4): no PS5/DualSense renders or Sony logos. Use a generic, original console-and-
   controller illustration (vector), and generic button glyphs (cross, circle, square, triangle shapes drawn by us).

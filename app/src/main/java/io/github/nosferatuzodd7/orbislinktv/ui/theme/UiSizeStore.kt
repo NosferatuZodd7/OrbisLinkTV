@@ -16,3 +16,28 @@ class UiSizeStore(private val prefs: SharedPreferences) {
         fun create(context: Context) = UiSizeStore(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
     }
 }
+
+/** Accent, backdrop and intensity, next to the interface size. Each unknown or missing value is its default. */
+class AppearanceStore(private val prefs: SharedPreferences) {
+    fun load() = Appearance(
+        accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
+        backdrop = read(BACKDROP, Backdrop.entries) ?: Backdrop.Aurora,
+        intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
+    )
+
+    fun save(appearance: Appearance) = prefs.edit {
+        putString(ACCENT, appearance.accent.name)
+        putString(BACKDROP, appearance.backdrop.name)
+        putString(INTENSITY, appearance.intensity.name)
+    }
+
+    private fun <E : Enum<E>> read(key: String, entries: List<E>) = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
+
+    companion object {
+        private const val ACCENT = "accent"
+        private const val BACKDROP = "background"
+        private const val INTENSITY = "background_intensity"
+
+        fun create(context: Context) = AppearanceStore(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
+    }
+}
