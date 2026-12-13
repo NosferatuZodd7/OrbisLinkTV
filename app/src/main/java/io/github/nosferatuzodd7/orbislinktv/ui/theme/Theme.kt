@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -12,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -187,6 +190,12 @@ private fun DrawScope.light(color: Color, x: Float, y: Float, radius: Float) = d
 )
 
 /** The app's theme at the interface size [size] (Medium unless the viewer chose another). */
+/** Glass plate: the panel at [opacity], a light from the top and a fine bright edge. */
+fun Modifier.glass(c: OrbisColors, shape: Shape, opacity: Float = c.panelOpacity) = this
+    .background(c.panel.copy(alpha = opacity), shape)
+    .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f), 0.45f to Color.Transparent), shape)
+    .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+
 @Composable
 fun OrbisLinkTvTheme(size: UiSize = UiSize.Medium, content: @Composable () -> Unit) {
     val unscaled = LocalUnscaledDensity.current ?: LocalDensity.current

@@ -27,6 +27,20 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,11 +70,51 @@ class ScreenshotTest {
                 }
             }
         }
+        save(name)
+    }
+
+    private fun save(name: String) {
         rule.waitForIdle()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /**
+     * The whole app on Consoles, with fictitious consoles, at each interface size: consoles-<size>-<resolution>.png, and
+     * consoles-rail-medium-<resolution>.png with the rail open. docs/screenshots keeps the 1080p ones only.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun consoles(resolution: String) {
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles[0].id }
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            var size by mutableStateOf(UiSize.Medium)
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[0].name).fetchSemanticsNodes().isNotEmpty() }
+            // From the rail onto the first card; a key press also leaves touch mode, as a remote does, so the focus shows.
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            for (each in UiSize.entries) {
+                size = each
+                save("consoles-${each.name.lowercase()}-$resolution")
+            }
+            size = UiSize.Medium
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } // back onto the rail, which opens
+            save("consoles-rail-medium-$resolution")
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun consoles720p() = consoles("720p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun consoles1080p() = consoles("1080p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xxxhdpi")
+    fun consoles4k() = consoles("4k")
 
     private fun item(name: String, folder: String, port: Int?, description: String = "") = PayloadItem(
         name = name, path = "$folder/$name", folderId = "nexhen-payloads", size = 1, version = "", description = description,
@@ -113,3 +167,10 @@ class ScreenshotTest {
         ReceiveTransferScreen(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"), {}, {}, {}, {})
     }
 }
+
+private val SampleConsoles = listOf(
+    Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = false, systemVersion = "09000000"),
+    Console("0A1B2C3D4E5F", "Quarto PS5", "192.0.2.24", ConsoleState.Standby, isPs5 = true, systemVersion = "08000000"),
+    // A third console: Small fits it and the add card on the first row, Medium and Large move the add card down.
+    Console("1A2B3C4D5E6F", "Escritório PS5", "192.0.2.31", ConsoleState.Unknown, isPs5 = true, systemVersion = "08000000"),
+)

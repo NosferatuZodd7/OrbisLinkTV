@@ -55,10 +55,10 @@ class UpdatesScreenTest {
     @Test
     fun dpadReachesUpdatesChecksAndBackReturnsToSettings() {
         assertFocused(string(R.string.nav_consoles))
-        press(Key.DirectionRight)
-        assertFocused(string(R.string.nav_settings))
-        // Settings list: Accounts, Controllers, Updates. First Down enters from the tab onto Accounts.
         press(Key.DirectionDown)
+        assertFocused(string(R.string.nav_settings))
+        // Settings list: Accounts, Controllers, Updates. Right enters from the rail onto Accounts.
+        press(Key.DirectionRight)
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.DirectionCenter)

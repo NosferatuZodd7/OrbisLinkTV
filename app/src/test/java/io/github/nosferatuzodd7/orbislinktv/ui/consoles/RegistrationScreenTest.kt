@@ -2,7 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -43,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import javax.crypto.KeyGenerator
 
-// A button above the screen stands in for the tab row, as in ConsolesScreenTest.
+// A button left of the screen stands in for the side rail, as in ConsolesScreenTest.
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -66,7 +66,7 @@ class RegistrationScreenTest {
         val tab = FocusRequester()
         rule.setContent {
             OrbisLinkTvTheme {
-                Column {
+                Row {
                     Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
                     ConsolesRoute(viewModel, onReceiveFromPc = if (receive) ({}) else null)
                 }
@@ -86,10 +86,10 @@ class RegistrationScreenTest {
         Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
     )[c - '0']
 
-    /** From the tab, D-pad down to the console at [index] and open it. */
+    /** From the rail, D-pad right into the grid, to the console at [index], and open it. */
     private fun open(index: Int) {
-        press(Key.DirectionDown)
-        repeat(index) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        repeat(index) { press(Key.DirectionRight) }
         press(Key.DirectionCenter)
     }
 

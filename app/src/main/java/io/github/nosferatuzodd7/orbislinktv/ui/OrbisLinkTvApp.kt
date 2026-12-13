@@ -3,9 +3,33 @@ package io.github.nosferatuzodd7.orbislinktv.ui
 import androidx.annotation.StringRes
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -34,8 +58,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -66,7 +88,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
@@ -74,10 +99,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class TopLevel(val route: String, @param:StringRes val label: Int) {
-    Consoles("consoles", R.string.nav_consoles),
-    Settings("settings", R.string.nav_settings),
-    About("about", R.string.nav_about),
+private enum class TopLevel(val route: String, @param:StringRes val label: Int, val icon: ImageVector) {
+    Consoles("consoles", R.string.nav_consoles, OrbisIcons.Gamepad),
+    Settings("settings", R.string.nav_settings, OrbisIcons.Settings),
+    About("about", R.string.nav_about, OrbisIcons.Info),
 }
 
 private const val LICENSE_ROUTE = "about/license"
@@ -109,7 +134,7 @@ private val subRoutes =
     setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
 
 /**
- * App shell: top tabs plus the screen of the selected tab. Focusing a tab opens it (TV convention).
+ * App shell: the side rail plus the screen of the selected section. Focusing a rail item opens it (TV convention).
  * Top-level screens sit right above Consoles in the back stack, so Back returns to Consoles and,
  * from Consoles, goes to the system, which leaves the app.
  */
@@ -122,6 +147,8 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val selected = topLevelOf(route)
     val tabFocus = remember { TopLevel.entries.map { FocusRequester() } }
+    // Right from the rail goes into the screen at its first control (or where it was left), not the nearest one.
+    val screenFocus = remember { FocusRequester() }
 
     // Start, D-pad and Back all end with focus on the visible tab, so focus is never lost with a removed screen.
     LaunchedEffect(route) { if (route !in subRoutes) tabFocus[selected.ordinal].requestFocus() }
@@ -134,7 +161,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
         }
     }
 
-    // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like the D-pad on the tab row. A and B are in MainActivity.
+    // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like Up and Down on the rail. A and B are in MainActivity.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
         if (route == STREAM_ROUTE) return@onPreviewKeyEvent false // L1/R1 belong to the game there
         val step = when (event.key) {
@@ -152,144 +179,218 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
         Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors).then(shoulderTabs),
         colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
     ) {
-        // The stream is full screen: no tabs, no overscan margins (the console's picture is already TV-safe).
+        // The stream is full screen: no rail, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
-        Column(Modifier.padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding()), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-            // focusRestorer: coming back up from a screen lands on the selected tab, not the nearest one.
-            if (!fullScreen) TabRow(selectedTabIndex = selected.ordinal, modifier = Modifier.focusRestorer()) {
-                TopLevel.entries.forEach { destination ->
-                    Tab(
-                        selected = destination == selected,
-                        onFocus = { open(destination) },
-                        modifier = Modifier.focusRequester(tabFocus[destination.ordinal]),
-                    ) {
-                        Text(
-                            stringResource(destination.label),
-                            Modifier.padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
+        Box(Modifier.fillMaxSize().padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding())) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = if (fullScreen) 0.dp else RailWidth + Spacing.Large)
+                    .focusRequester(screenFocus)
+                    .focusRestorer()
+                    .focusGroup(),
+            ) {
+                NavHost(
+                    navController,
+                    startDestination = TopLevel.Consoles.route,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                ) {
+                    composable(TopLevel.Consoles.route) {
+                        val context = LocalContext.current.applicationContext
+                        // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
+                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) }
+                        // Back from Receive from PC (or any screen above): the registrations may have changed.
+                        LaunchedEffect(Unit) { consoles.loadRegistrations() }
+                        ConsolesRoute(
+                            consoles,
+                            onConnect = { console ->
+                                RemotePlaySession.target = console
+                                navController.navigate(SESSION_ROUTE)
+                            },
+                            onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
+                            onOpenPayloads = { console ->
+                                RemotePlaySession.target = console
+                                navController.navigate(PAYLOADS_ROUTE)
+                            },
                         )
                     }
-                }
-            }
-            NavHost(
-                navController,
-                startDestination = TopLevel.Consoles.route,
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-            ) {
-                composable(TopLevel.Consoles.route) {
-                    val context = LocalContext.current.applicationContext
-                    // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                    val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) }
-                    // Back from Receive from PC (or any screen above): the registrations may have changed.
-                    LaunchedEffect(Unit) { consoles.loadRegistrations() }
-                    ConsolesRoute(
-                        consoles,
-                        onConnect = { console ->
-                            RemotePlaySession.target = console
-                            navController.navigate(SESSION_ROUTE)
-                        },
-                        onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
-                        onOpenPayloads = { console ->
-                            RemotePlaySession.target = console
-                            navController.navigate(PAYLOADS_ROUTE)
-                        },
-                    )
-                }
-                composable(PAYLOADS_ROUTE) {
-                    val console = RemotePlaySession.target
-                    if (console == null) {
-                        // shortcut: the target console is not kept across process death; the user picks it again.
-                        LaunchedEffect(Unit) { navController.popBackStack() }
-                    } else {
-                        PayloadsRoute(
-                            viewModel { PayloadsViewModel(console) },
-                            consoleName = console.name,
+                    composable(PAYLOADS_ROUTE) {
+                        val console = RemotePlaySession.target
+                        if (console == null) {
+                            // shortcut: the target console is not kept across process death; the user picks it again.
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            PayloadsRoute(
+                                viewModel { PayloadsViewModel(console) },
+                                consoleName = console.name,
+                                onDone = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                    if (transfer) composable(RECEIVE_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        ReceiveTransferRoute(
+                            viewModel {
+                                ReceiveTransferViewModel(
+                                    sessionFactory = { RegistrationReceiver.openWindow(TvNameStore.create(context).load()) },
+                                    store = RegistrationReceiver.store(credentialStore(context), psnAccountStore(context)),
+                                )
+                            },
                             onDone = { navController.popBackStack() },
                         )
                     }
-                }
-                if (transfer) composable(RECEIVE_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    ReceiveTransferRoute(
-                        viewModel {
-                            ReceiveTransferViewModel(
-                                sessionFactory = { RegistrationReceiver.openWindow(TvNameStore.create(context).load()) },
-                                store = RegistrationReceiver.store(credentialStore(context), psnAccountStore(context)),
+                    composable(SESSION_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        val console = RemotePlaySession.target
+                        if (console == null) {
+                            // shortcut: the target console is not kept across process death; the user picks it again.
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            PreSessionRoute(
+                                console = console,
+                                coordinator = RemotePlaySession.coordinator(context),
+                                controllers = RemotePlaySession.controllers(context),
+                                store = remember { StreamSettingsStore.create(context) },
+                                onStarted = { navController.navigate(STREAM_ROUTE) },
+                                onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                             )
-                        },
-                        onDone = { navController.popBackStack() },
-                    )
-                }
-                composable(SESSION_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    val console = RemotePlaySession.target
-                    if (console == null) {
-                        // shortcut: the target console is not kept across process death; the user picks it again.
-                        LaunchedEffect(Unit) { navController.popBackStack() }
-                    } else {
-                        PreSessionRoute(
-                            console = console,
+                        }
+                    }
+                    composable(STREAM_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        StreamRoute(
                             coordinator = RemotePlaySession.coordinator(context),
                             controllers = RemotePlaySession.controllers(context),
-                            store = remember { StreamSettingsStore.create(context) },
-                            onStarted = { navController.navigate(STREAM_ROUTE) },
-                            onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
+                            onEnded = { navController.popBackStack(STREAM_ROUTE, inclusive = true) },
                         )
                     }
+                    composable(CONTROLLERS_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        val pads by RemotePlaySession.controllers(context).controllers.collectAsState()
+                        ControllersScreen(pads, onDone = { navController.popBackStack() })
+                    }
+                    composable(UPDATES_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        val updates = remember { updatesFactory(context) }
+                        val store = remember { UpdateChannelStore.create(context) }
+                        UpdatesScreen(viewModel { UpdatesViewModel(updates, store.load(), store::save) }, updates)
+                    }
+                    composable(TopLevel.Settings.route) {
+                        SettingsScreen(
+                            uiSize = uiSize,
+                            onUiSizeChange = onUiSizeChange,
+                            onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
+                            onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
+                            onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
+                            onOpenTvName = if (transfer) ({ navController.navigate(TV_NAME_ROUTE) }) else null,
+                        )
+                    }
+                    if (transfer) composable(TV_NAME_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        TvNameScreen(remember { TvNameStore.create(context) }, onDone = { navController.popBackStack() })
+                    }
+                    composable(ACCOUNTS_ROUTE) {
+                        val context = LocalContext.current.applicationContext
+                        PsnAccountsRoute(
+                            viewModel { PsnAccountsViewModel(psnAccountStore(context), registrations = credentialStore(context)) },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(TopLevel.About.route) {
+                        AboutScreen(
+                            version = BuildConfig.VERSION_NAME,
+                            onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
+                            onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
+                        )
+                    }
+                    composable(LICENSE_ROUTE) { AssetText("LICENSE") }
+                    composable(NOTICES_ROUTE) { AssetText("NOTICES") }
                 }
-                composable(STREAM_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    StreamRoute(
-                        coordinator = RemotePlaySession.coordinator(context),
-                        controllers = RemotePlaySession.controllers(context),
-                        onEnded = { navController.popBackStack(STREAM_ROUTE, inclusive = true) },
-                    )
+            }
+            if (!fullScreen) SideRail(selected, tabFocus, screenFocus, ::open)
+        }
+    }
+}
+
+private val RailWidth = 76.dp
+
+/**
+ * The sections, as icons; while the rail has the focus it widens over the screen and shows their names. Entering it
+ * lands on the open section (focusRestorer), so coming back from a screen never opens another one.
+ */
+@Composable
+private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screenFocus: FocusRequester, open: (TopLevel) -> Unit) {
+    val colors = OrbisTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .width(if (expanded) RailWidth * 3 else RailWidth)
+            .onFocusChanged { expanded = it.hasFocus }
+            // Open, it covers the screen's edge: opaque, so the names never mix with the text behind.
+            .glass(colors, MaterialTheme.shapes.large, opacity = if (expanded) 1f else colors.panelOpacity)
+            .focusRestorer()
+            .focusGroup()
+            .padding(10.dp, 18.dp),
+        horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .padding(start = if (expanded) 8.dp else 0.dp, bottom = 14.dp)
+                .size(40.dp)
+                .background(Brush.radialGradient(listOf(Color(0xFFF3E2C2), colors.brass, Color(0xFF8B6E45))), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text("O", color = Color(0xFF1E1608), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)) }
+        TopLevel.entries.forEach { destination ->
+            val label = stringResource(destination.label)
+            val isSelected = destination == selected
+            Surface(
+                onClick = { open(destination) },
+                modifier = Modifier
+                    .height(56.dp)
+                    .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(56.dp))
+                    .focusRequester(itemFocus[destination.ordinal])
+                    .onFocusChanged { if (it.isFocused) open(destination) }
+                    .focusProperties {
+                        right = screenFocus
+                        if (destination == TopLevel.entries.first()) up = FocusRequester.Cancel
+                        if (destination == TopLevel.entries.last()) down = FocusRequester.Cancel
+                    },
+                shape = ClickableSurfaceDefaults.shape(CircleShape),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = if (isSelected) colors.brass.copy(alpha = 0.16f) else Color.Transparent,
+                    contentColor = if (isSelected) colors.brass else colors.textMuted,
+                    focusedContainerColor = colors.primaryFill,
+                    focusedContentColor = colors.primaryText,
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    border = if (isSelected) Border(BorderStroke(1.dp, colors.brass.copy(alpha = 0.35f))) else Border.None,
+                    focusedBorder = Border.None,
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Folded, the icon is all there is: it carries the name for TalkBack.
+                    Icon(destination.icon, contentDescription = if (expanded) null else label, Modifier.size(24.dp))
+                    if (expanded) Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 }
-                composable(CONTROLLERS_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    val pads by RemotePlaySession.controllers(context).controllers.collectAsState()
-                    ControllersScreen(pads, onDone = { navController.popBackStack() })
-                }
-                composable(UPDATES_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    val updates = remember { updatesFactory(context) }
-                    val store = remember { UpdateChannelStore.create(context) }
-                    UpdatesScreen(viewModel { UpdatesViewModel(updates, store.load(), store::save) }, updates)
-                }
-                composable(TopLevel.Settings.route) {
-                    SettingsScreen(
-                        uiSize = uiSize,
-                        onUiSizeChange = onUiSizeChange,
-                        onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
-                        onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
-                        onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
-                        onOpenTvName = if (transfer) ({ navController.navigate(TV_NAME_ROUTE) }) else null,
-                    )
-                }
-                if (transfer) composable(TV_NAME_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    TvNameScreen(remember { TvNameStore.create(context) }, onDone = { navController.popBackStack() })
-                }
-                composable(ACCOUNTS_ROUTE) {
-                    val context = LocalContext.current.applicationContext
-                    PsnAccountsRoute(
-                        viewModel { PsnAccountsViewModel(psnAccountStore(context), registrations = credentialStore(context)) },
-                        onDone = { navController.popBackStack() },
-                    )
-                }
-                composable(TopLevel.About.route) {
-                    AboutScreen(
-                        version = BuildConfig.VERSION_NAME,
-                        onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
-                        onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
-                    )
-                }
-                composable(LICENSE_ROUTE) { AssetText("LICENSE") }
-                composable(NOTICES_ROUTE) { AssetText("NOTICES") }
             }
         }
+        Spacer(Modifier.weight(1f))
+        Text(
+            "L1·R1",
+            Modifier.align(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFamily),
+            color = colors.textMuted,
+        )
     }
 }
 

@@ -85,15 +85,17 @@ class OrbisLinkTvAppTest {
         assertFocused(R.string.nav_consoles)
         assertConsolesEmptyShown()
 
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(R.string.nav_settings)
         rule.onNodeWithText(string(R.string.settings_controllers)).assertIsDisplayed()
 
-        press(Key.DirectionRight)
-        assertFocused(R.string.nav_about)
         press(Key.DirectionDown)
+        assertFocused(R.string.nav_about)
+        press(Key.DirectionDown) // the last section: Down stays on the rail
+        assertFocused(R.string.nav_about)
+        press(Key.DirectionRight)
         assertFocused(R.string.about_full_license)
-        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
         assertFocused(R.string.nav_about)
 
         back()
@@ -105,8 +107,8 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun aboutShowsVersionAndSourceLink() {
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
 
         rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.source_url), substring = true).assertIsDisplayed()
@@ -114,9 +116,9 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun fullLicenseScrollsWithDpadAndBackReturnsToAbout() {
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
         press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
 
         // The text comes from the LICENSE copied into the assets at build time.
@@ -154,7 +156,7 @@ class OrbisLinkTvAppTest {
     fun gamepadAClicksTheFocusedButton() {
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.about_full_license)
 
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
@@ -166,11 +168,12 @@ class OrbisLinkTvAppTest {
     private fun focusedText() =
         rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
 
-    // Moves focus with the D-pad to the button, as the user does, and presses OK through the window.
+    // Moves focus with the D-pad to the button, as the user does, and presses OK through the window. Never Left, and
+    // Right first: on the rail, Up and Down open other sections.
     private fun pressButton(@StringRes id: Int) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
-        for (key in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) {
+        for (key in listOf(Key.DirectionRight, Key.DirectionDown, Key.DirectionUp, Key.DirectionRight)) {
             repeat(6) {
                 if (focusedText() == string(id)) return@repeat
                 press(key)
@@ -214,7 +217,7 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun addingAPsnAccountStaysOnTheForm() {
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         pressButton(R.string.settings_accounts)
         pressButton(R.string.accounts_add)
         assertStaysOn(R.string.accounts_name_label)
@@ -230,9 +233,8 @@ class OrbisLinkTvAppTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isEmpty())
 
-        // From the console list: up to the button row, then right to Receive.
-        repeat(3) { if (focusedText() != string(R.string.consoles_search_again)) press(Key.DirectionUp) }
-        press(Key.DirectionRight)
+        // Search again kept the focus while the list came; Receive is next to it.
+        assertEquals(string(R.string.consoles_search_again), focusedText())
         press(Key.DirectionRight)
         ok(R.string.receive_from_pc)
         repository.registered += Ps5.id // what Receive from PC saves in the credential store
@@ -248,7 +250,7 @@ class OrbisLinkTvAppTest {
         val updates = FakeUpdates().apply { offer = offer("v0.2.0") }
         updatesFactory = { updates }
         try {
-            press(Key.DirectionRight)
+            press(Key.DirectionDown)
             pressButton(R.string.settings_updates)
             pressButton(R.string.updates_check)
             pressButton(R.string.updates_install)

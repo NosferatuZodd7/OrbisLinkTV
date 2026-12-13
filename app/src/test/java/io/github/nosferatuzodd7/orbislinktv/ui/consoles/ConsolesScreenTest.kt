@@ -2,7 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// Same 1080p TV qualifiers as OrbisLinkTvAppTest. A button above the screen stands in for the tab row.
+// Same 1080p TV qualifiers as OrbisLinkTvAppTest. A button left of the screen stands in for the side rail.
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -51,7 +51,7 @@ class ConsolesScreenTest {
         val tab = FocusRequester()
         rule.setContent {
             OrbisLinkTvTheme {
-                Column {
+                Row {
                     Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
                     ConsolesRoute(viewModel, onReceiveFromPc = if (receive) ({}) else null)
                 }
@@ -63,11 +63,14 @@ class ConsolesScreenTest {
 
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
 
-    private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
+    // hasText, not assertTextEquals: the add card also carries a hint under its label.
+    private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assert(hasText(string(id)))
 
+    // No consoles: entering lands on Search again; the add card is the only card, below it.
     private fun openAddForm() {
-        press(Key.DirectionDown)
         press(Key.DirectionRight)
+        assertFocused(R.string.consoles_search_again)
+        press(Key.DirectionDown)
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionCenter)
         rule.onNode(isFocused()).assert(hasSetTextAction())
@@ -84,33 +87,37 @@ class ConsolesScreenTest {
     @Test
     fun listShowsEachConsoleAndDpadReachesTheListAndTheActions() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))))
-        rule.onNodeWithText("PS5 · 192.0.2.20").assertIsDisplayed()
-        rule.onNodeWithText("PS4 · 192.0.2.31").assertIsDisplayed()
+        rule.onNode(hasText("PS5") and hasText("192.0.2.20")).assertIsDisplayed()
+        rule.onNode(hasText("PS4") and hasText("192.0.2.31")).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_ready)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_standby)).assertIsDisplayed()
+        rule.onNodeWithText("2 consoles · 1 ready · 0 registered on this TV").assertIsDisplayed()
 
-        // Entering the screen lands on the first console, not on the actions above it.
-        press(Key.DirectionDown)
+        // Entering the screen lands on the first console, not on the actions above it; the add card ends the row.
+        press(Key.DirectionRight)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         rule.onNode(isFocused()).assert(hasText(Ps4.name))
+        press(Key.DirectionRight)
+        assertFocused(R.string.consoles_add_by_address)
+        // Up from the grid reaches the header's actions (here the nearer, Search again), right of the title.
         press(Key.DirectionUp)
-        press(Key.DirectionUp)
-        // The actions row now holds a third button; Up from the list lands on the rightmost, "Receber registo do PC".
+        assertFocused(R.string.consoles_search_again)
+        press(Key.DirectionRight)
         assertFocused(R.string.receive_from_pc)
         press(Key.DirectionLeft)
-        assertFocused(R.string.consoles_add_by_address)
-        press(Key.DirectionLeft)
         assertFocused(R.string.consoles_search_again)
+        press(Key.DirectionDown) // back to the card under it
+        assertFocused(R.string.consoles_add_by_address)
     }
 
     @Test
     fun withoutTheExperimentalTransferTheActionsRowHasNoReceiveButton() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))), receive = false)
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
         press(Key.DirectionUp)
-        assertFocused(R.string.consoles_add_by_address) // the rightmost action now
+        assertFocused(R.string.consoles_search_again) // the only action now
         assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
     }
 
@@ -119,7 +126,7 @@ class ConsolesScreenTest {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
         show(repository)
         rule.onNodeWithText(string(R.string.consoles_searching)).assertIsDisplayed()
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.consoles_search_again)
 
         repository.discoveryGate!!.complete(Unit)
@@ -134,7 +141,7 @@ class ConsolesScreenTest {
         rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.consoles_add_by_address)).assertIsDisplayed()
 
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.consoles_search_again)
         press(Key.DirectionCenter)
         assertEquals(2, repository.discoverCalls)
@@ -145,7 +152,7 @@ class ConsolesScreenTest {
     fun errorStateIsShown() {
         show(FakeRemotePlayRepository(Result.failure(IllegalStateException("no network"))))
         rule.onNodeWithText(string(R.string.consoles_error_discovery)).assertIsDisplayed()
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.consoles_search_again)
     }
 
@@ -201,11 +208,9 @@ class ConsolesScreenTest {
     }
 
     private fun openAddFormFromList() {
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
-        press(Key.DirectionUp)
-        assertFocused(R.string.receive_from_pc) // Up lands on the rightmost action
-        press(Key.DirectionLeft)
+        press(Key.DirectionRight) // the add card follows the last console
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionCenter)
         rule.onNode(isFocused()).assert(hasSetTextAction())

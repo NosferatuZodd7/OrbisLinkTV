@@ -69,9 +69,9 @@ class ForgetPasscodeTest {
 
     private fun openAccounts() {
         assertFocused(string(R.string.nav_consoles))
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(string(R.string.nav_settings))
-        press(Key.DirectionDown) // onto Accounts, the first Settings entry
+        press(Key.DirectionRight) // onto Accounts, the first Settings entry
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { shown(string(R.string.accounts_add)) }
         assertFocused(string(R.string.accounts_add))

@@ -20,6 +20,26 @@
     <string name="console_unknown">Desconhecido</string>
 
     <string name="console_registered">Registada</string>
+    <string name="console_unregistered">Por registar</string>
+    <string name="consoles_title">As tuas consolas</string>
+    <plurals name="consoles_count">
+        <item quantity="one">%d consola</item>
+        <item quantity="many">%d consolas</item>
+        <item quantity="other">%d consolas</item>
+    </plurals>
+    <plurals name="consoles_ready_count">
+        <item quantity="one">%d pronta</item>
+        <item quantity="many">%d prontas</item>
+        <item quantity="other">%d prontas</item>
+    </plurals>
+    <plurals name="consoles_registered_count">
+        <item quantity="one">%d registada nesta TV</item>
+        <item quantity="many">%d registadas nesta TV</item>
+        <item quantity="other">%d registadas nesta TV</item>
+    </plurals>
+    <string name="consoles_add_hint">Para uma consola que a procura não encontrou</string>
+    <string name="consoles_footer">Prime OK para abrir a consola.</string>
+    <string name="consoles_keys">◀ ▶ mover · OK abrir · L1/R1 secção</string>
     <string name="console_registered_info">Esta TV está registada nesta consola.</string>
     <string name="console_wake">Acordar</string>
     <string name="console_forget">Esquecer nesta TV</string>

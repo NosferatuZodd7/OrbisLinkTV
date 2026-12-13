@@ -22,6 +22,14 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   (`UiSize`), on top of the system's text size, which is applied once. Large is the approved mockup. The overscan
   margins do not scale. In every size no text is under 14 sp on screen and focus targets stay at least 48 dp.
 - Motion follows the system's animation scale, so "Remove animations" turns it off.
+- Side rail (phase 2): the three sections as Lucide icons (ISC, `ui/theme/Icons.kt`), with L1·R1 at its foot. While
+  it has the focus it opens over the screen, opaque, with the sections' names. Up and Down move between sections and
+  open them, as the tabs did; Right enters the screen at its first control, or where it was left; Left from a screen
+  lands on the open section, never on another one.
+- Consoles (phase 2): eyebrow, title and a summary ("2 consoles · 1 ready · 1 registered on this TV"), Search again
+  (and Receive from PC, only in builds with the experimental transfer) at the right, a grid of console cards ending in
+  the dashed "Add by IP address" card, and a key hint at the foot. The grid's columns are at least 200 dp: 3 at Large
+  and Medium, 4 at Small, on a 720p, 1080p or 4K TV; more cards scroll. Screenshots: `docs/screenshots/consoles-*`.
 
 ## Visual identity
 
