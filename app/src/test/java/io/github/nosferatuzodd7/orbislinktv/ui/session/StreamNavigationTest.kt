@@ -290,11 +290,38 @@ class StreamNavigationTest {
         waitForTag(STREAM_MENU_TAG)
         press(Key.DirectionDown)
         press(Key.DirectionDown)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_reset))
         press(Key.DirectionCenter)
         rule.waitForIdle()
         assertEquals(0, surfaceLeft())
+    }
+
+    // The picture size (for a TV that cuts the edges off): Down shrinks it, centred and still 16:9; it is kept.
+    @Test
+    fun pictureSizeShrinksTheStreamCentredAndIsKept() {
+        rule.activity.getSharedPreferences("stream_settings", 0).edit().clear().commit()
+        openStream()
+        val full = rule.onNodeWithTag(STREAM_SURFACE_TAG).fetchSemanticsNode().size
+
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_size))
+        press(Key.DirectionCenter)
+        waitForTag(PICTURE_ADJUST_TAG)
+        repeat(10) { press(Key.DirectionDown) } // 10 × 0.5 %: 95 %
+        rule.waitForIdle()
+        val small = rule.onNodeWithTag(STREAM_SURFACE_TAG).fetchSemanticsNode().size
+        assertEquals(full.width * 950 / 1000, small.width)
+        assertEquals(full.height * 950 / 1000, small.height)
+        assertEquals((full.width - small.width) / 2, surfaceLeft())
+        assertTrue(backend.sessions.single().input.none { it.buttons != 0 })
+        press(Key.DirectionCenter)
+        waitForTag(PICTURE_ADJUST_TAG, present = false)
+        assertEquals(950, rule.activity.getSharedPreferences("stream_settings", 0).getInt("picture_size", 0))
     }
 
     @Test

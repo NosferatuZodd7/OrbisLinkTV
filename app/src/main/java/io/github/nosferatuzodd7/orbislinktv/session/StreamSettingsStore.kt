@@ -33,13 +33,19 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
         }
     }
 
-    fun loadPicture() = PictureOffset(prefs.getInt(PICTURE_X, 0), prefs.getInt(PICTURE_Y, 0)).moved(0, 0)
+    fun loadPicture() =
+        PictureOffset(prefs.getInt(PICTURE_X, 0), prefs.getInt(PICTURE_Y, 0), prefs.getInt(PICTURE_SIZE, PictureOffset.FULL)).moved(0, 0).resized(0)
 
-    fun savePicture(picture: PictureOffset) = prefs.edit { putInt(PICTURE_X, picture.x); putInt(PICTURE_Y, picture.y) }
+    fun savePicture(picture: PictureOffset) = prefs.edit {
+        putInt(PICTURE_X, picture.x)
+        putInt(PICTURE_Y, picture.y)
+        putInt(PICTURE_SIZE, picture.size)
+    }
 
     companion object {
         private const val PICTURE_X = "picture_x"
         private const val PICTURE_Y = "picture_y"
+        private const val PICTURE_SIZE = "picture_size"
         private const val RESOLUTION = "resolution"
         private const val FPS = "fps"
         private const val BITRATE = "bitrate_kbps"
@@ -51,14 +57,19 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
 
 /**
  * Where the stream sits on the screen, in thousandths of its width and height; (0, 0) is where Android puts it. For a
- * TV or projector whose picture is shifted against its frame. Kept within [MAX] each way.
+ * TV or projector whose picture is shifted against its frame. Kept within [MAX] each way. [size] shrinks it, both ways
+ * alike so it stays 16:9, for a TV that cuts the edges off (overscan): from [FULL] down to [MIN_SIZE].
  */
-data class PictureOffset(val x: Int = 0, val y: Int = 0) {
-    fun moved(dx: Int, dy: Int) = PictureOffset((x + dx).coerceIn(-MAX, MAX), (y + dy).coerceIn(-MAX, MAX))
+data class PictureOffset(val x: Int = 0, val y: Int = 0, val size: Int = FULL) {
+    fun moved(dx: Int, dy: Int) = copy(x = (x + dx).coerceIn(-MAX, MAX), y = (y + dy).coerceIn(-MAX, MAX))
+
+    fun resized(d: Int) = copy(size = (size + d).coerceIn(MIN_SIZE, FULL))
 
     companion object {
         const val MAX = 150
         const val STEP = 5
+        const val FULL = 1000
+        const val MIN_SIZE = 800
     }
 }
 

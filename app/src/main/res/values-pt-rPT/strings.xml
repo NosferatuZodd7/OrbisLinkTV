@@ -245,6 +245,9 @@
     <string name="stream_picture_values">Horizontal %1$s, vertical %2$s</string>
     <string name="stream_picture_done">Concluir</string>
     <string name="stream_picture_reset">Repor imagem</string>
+    <string name="stream_picture_size">Tamanho da imagem</string>
+    <string name="stream_picture_size_hint">Usa as setas do comando da TV para reduzir a imagem até caber inteira no ecrã. Carrega em OK ou Voltar quando terminares.</string>
+    <string name="stream_picture_size_value">Tamanho %1$s</string>
     <string name="stream_rest_failed">Não foi possível pedir à consola para entrar em repouso. A sessão continua.</string>
     <string name="stat_unavailable">indisponível</string>
     <string name="stat_resolution">Resolução: %1$s</string>

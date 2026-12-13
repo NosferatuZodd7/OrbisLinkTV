@@ -205,7 +205,7 @@ class ScreenshotTest {
                     colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
                 ) {
                     if (pin) LoginPinPrompt(retry = false, onSubmit = {}, onCancel = {})
-                    else StreamMenu(stats, listOf(pad), muted = false, {}, {}, {}, {}, onResetPicture = {}, onRest = { true })
+                    else StreamMenu(stats, listOf(pad), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true })
                 }
             }
         }

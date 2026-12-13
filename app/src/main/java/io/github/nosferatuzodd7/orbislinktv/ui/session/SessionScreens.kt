@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
@@ -203,6 +204,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val pictureStore = remember { StreamSettingsStore.create(context.applicationContext) }
     var picture by remember { mutableStateOf(pictureStore.loadPicture()) }
     var adjusting by remember { mutableStateOf(false) }
+    var resizing by remember { mutableStateOf(false) }
     fun endAdjust() {
         adjusting = false
         pictureStore.savePicture(picture)
@@ -224,10 +226,15 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
-            // Moved by the user's picture position; a layout offset, so the SurfaceView's own surface moves with it.
+            // Sized and moved by the user's picture settings, in layout, so the SurfaceView's own surface follows; smaller
+            // than the screen it stays centred before the offset.
             modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
-                val p = measurable.measure(constraints)
-                layout(p.width, p.height) { p.place(p.width * picture.x / 1000, p.height * picture.y / 1000) }
+                val w = constraints.maxWidth * picture.size / PictureOffset.FULL
+                val h = constraints.maxHeight * picture.size / PictureOffset.FULL
+                val p = measurable.measure(Constraints.fixed(w, h))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    p.place((constraints.maxWidth - w) / 2 + w * picture.x / 1000, (constraints.maxHeight - h) / 2 + h * picture.y / 1000)
+                }
             }.testTag(STREAM_SURFACE_TAG),
             factory = { context ->
                 SurfaceView(context).apply {
@@ -261,13 +268,18 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             )
         }
         if (adjusting) {
-            PictureAdjust(picture, onMove = { dx, dy -> picture = picture.moved(dx, dy) }, onDone = ::endAdjust)
+            PictureAdjust(
+                picture, resizing,
+                onMove = { dx, dy -> picture = if (resizing) picture.resized(dx - dy) else picture.moved(dx, dy) },
+                onDone = ::endAdjust,
+            )
         }
         if (menu) {
             StreamMenu(
                 stats, pads, muted, onResume = { menu = false }, onDisconnect = { coordinator.stop() },
                 onToggleMute = { coordinator.setMuted(!muted) },
-                onAdjustPicture = { menu = false; adjusting = true },
+                onAdjustPicture = { menu = false; resizing = false; adjusting = true },
+                onResizePicture = { menu = false; resizing = true; adjusting = true },
                 onResetPicture = { picture = PictureOffset(); pictureStore.savePicture(picture) }.takeIf { picture != PictureOffset() },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
@@ -293,6 +305,7 @@ internal fun StreamMenu(
     onDisconnect: () -> Unit,
     onToggleMute: () -> Unit,
     onAdjustPicture: () -> Unit,
+    onResizePicture: () -> Unit,
     onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
 ) {
@@ -351,8 +364,9 @@ internal fun StreamMenu(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                     OrbisButton(onClick = onAdjustPicture, compact = true) { Text(stringResource(R.string.stream_picture)) }
-                    onResetPicture?.let { OrbisButton(onClick = it, compact = true) { Text(stringResource(R.string.stream_picture_reset)) } }
+                    OrbisButton(onClick = onResizePicture, compact = true) { Text(stringResource(R.string.stream_picture_size)) }
                 }
+                onResetPicture?.let { OrbisButton(onClick = it, compact = true) { Text(stringResource(R.string.stream_picture_reset)) } }
             }
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
         }
@@ -361,10 +375,11 @@ internal fun StreamMenu(
 
 /**
  * Moving the picture with the D-pad, over the live stream: each press moves it by [PictureOffset.STEP] thousandths.
- * OK or Back ends it. Controllers do not reach the console meanwhile.
+ * With [resizing], Up and Right make it bigger, Down and Left smaller, by the same step. OK or Back ends it.
+ * Controllers do not reach the console meanwhile.
  */
 @Composable
-private fun PictureAdjust(picture: PictureOffset, onMove: (Int, Int) -> Unit, onDone: () -> Unit) {
+private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (Int, Int) -> Unit, onDone: () -> Unit) {
     val doneFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { doneFocus.requestFocus() }
     Box(
@@ -388,9 +403,15 @@ private fun PictureAdjust(picture: PictureOffset, onMove: (Int, Int) -> Unit, on
                 .padding(Spacing.XLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.stream_picture_hint))
-            Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
+            if (resizing) {
+                Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture_size_hint))
+                Text(stringResource(R.string.stream_picture_size_value, "%.1f %%".format(picture.size / 10f)))
+            } else {
+                Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture_hint))
+                Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
+            }
             OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.stream_picture_done)) }
         }
     }

@@ -245,6 +245,9 @@
     <string name="stream_picture_values">Horizontal %1$s, vertical %2$s</string>
     <string name="stream_picture_done">Done</string>
     <string name="stream_picture_reset">Reset picture</string>
+    <string name="stream_picture_size">Picture size</string>
+    <string name="stream_picture_size_hint">Use the arrows on the remote to make the picture smaller until all of it fits the screen. Press OK or Back when done.</string>
+    <string name="stream_picture_size_value">Size %1$s</string>
     <string name="stream_rest_failed">The console could not be asked to enter rest mode. The session is still running.</string>
     <string name="stat_unavailable">unavailable</string>
     <string name="stat_resolution">Resolution: %1$s</string>
