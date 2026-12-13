@@ -525,7 +525,7 @@ section is *Device verified* or *PS5 verified*.
 
 Experimental features are tested with their switch on in the JVM tests (for example `OrbisLinkTvAppTest` sets
 `transferEnabled`), and `GamepadConsoleTest` checks a default build offers none of them. To try "Receive registration
-from PC" in an app, build debug with `-PexperimentalTransfer=true`; release builds never have it.
+from PC" in an app, build debug with `-PexperimentalTransfer=true`; release builds never have it. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
 
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
 strength on a real pad, the keycodes a given TV's kernel reports for a DualSense, and the whole session against a

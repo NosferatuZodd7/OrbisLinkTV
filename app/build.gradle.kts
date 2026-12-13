@@ -39,9 +39,10 @@ val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE")
 // A tagged build is a release: it is signed with the release key or not built at all.
 check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
-// Receiving a registration from a PC (orbislink-transfer/1) is experimental. Only the debug build type reads
-// -PexperimentalTransfer=true; the release build type is always false whatever the flags, and a tagged build also
-// refuses the flag outright.
+// Receiving a registration from a PC (orbislink-transfer/1) is experimental. It stays experimental (debug build type
+// only) until it has been tested on a real TV and console and an independent review has no open points. Only the
+// debug build type reads -PexperimentalTransfer=true; the release build type is always false whatever the flags, and a
+// tagged build also refuses the flag outright.
 val experimentalTransfer = providers.gradleProperty("experimentalTransfer").orNull.toBoolean()
 check(releaseTag == null || !experimentalTransfer) { "-PexperimentalTransfer is for local debug builds only, never a release" }
 

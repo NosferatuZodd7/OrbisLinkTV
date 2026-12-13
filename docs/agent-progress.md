@@ -115,6 +115,13 @@ Verification level of everything here: **build verified / host tests only**. Not
   screen even if the screen is recreated; Cancelar while waiting says "not saved", not "time ran out"; step 2 shows
   console, account and PC each on its own clipped line (§7); `\u` escapes take ASCII hex digits only. Tests: loopback
   dialog tests (abort, disconnect, stray frame: what the TV writes), start-once. Screenshot refreshed.
+- [x] Maintainer decisions (2026-12-13) on the transfer. It stays experimental (debug build type only) until it has
+  been tested on a real TV and console and an independent review has no open points. The TV may keep the account label
+  the PC sent (`account.name`): audited, no change needed. It is stored only in the Keystore-encrypted PSN account
+  store (`psn-accounts.bin`, no-backup dir, AES-GCM under the app's Keystore key; `PsnAccountStoreTest` checks the file
+  holds no plain ID or name), `PsnAccount.toString()` redacts it, and the app has no `Log`/Timber/println call and no
+  log file, so it reaches no log or crash text. The TV name is the only transfer value in plain prefs, and it is the
+  user's neutral TV name, not an account label.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

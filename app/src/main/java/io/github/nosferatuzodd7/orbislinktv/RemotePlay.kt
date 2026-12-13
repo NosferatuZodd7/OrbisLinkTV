@@ -42,7 +42,8 @@ fun psnAccountStore(context: Context): PsnAccountStore = psnAccountStoreFactory(
 /**
  * Whether "Receive registration from PC" (orbislink-transfer/1) is offered at all: BuildConfig.TRANSFER_ENABLED, which
  * only the debug build type sets, from -PexperimentalTransfer=true; the release build type is always false, whatever the
- * flags. JVM tests turn it on to test those screens. The app never changes it.
+ * flags. It stays that way (debug build type only) until it has been tested on a real TV and console and an
+ * independent review has no open points. JVM tests turn it on to test those screens. The app never changes it.
  */
 @VisibleForTesting
 internal var transferEnabled: Boolean = BuildConfig.TRANSFER_ENABLED
