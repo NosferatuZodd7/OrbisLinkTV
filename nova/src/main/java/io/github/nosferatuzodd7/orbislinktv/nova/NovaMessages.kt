@@ -69,14 +69,17 @@ object NovaMessages {
         payload = o.optJSONObject("payload") ?: JSONObject(),
     )
 
+    /** The manifest, without a capability whose `permission_required` names a scope this client does not know (§9). */
     fun parseCapabilities(capabilities: JSONArray): List<Capability> =
-        (0 until capabilities.length()).map { parseCapability(capabilities.getJSONObject(it)) }
+        (0 until capabilities.length()).mapNotNull { parseCapability(capabilities.getJSONObject(it)) }
 
-    private fun parseCapability(o: JSONObject): Capability = Capability(
+    // A scope from a newer minor (READ_FILES, ...) cannot be told apart from "no scope needed" once dropped, so the whole
+    // capability is skipped: this client cannot use it anyway.
+    private fun parseCapability(o: JSONObject): Capability? = Capability(
         id = o.getString("id"),
         supported = o.getBoolean("supported"),
         available = o.getBoolean("available"),
-        permissionRequired = if (o.isNull("permission_required")) null else Scope.fromWire(o.optString("permission_required")),
+        permissionRequired = if (o.isNull("permission_required")) null else Scope.fromWire(o.getString("permission_required")) ?: return null,
         granted = o.getBoolean("granted"),
         provider = o.optString("provider"),
         platforms = o.optJSONArray("platforms").toStringList(),

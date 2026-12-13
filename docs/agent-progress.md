@@ -91,6 +91,13 @@ Verification level of everything here: **build verified / host tests only**. Not
   console accepts it (CONNECTED); a refused one, or one typed in a session that ends first, is wiped and never saved.
   Tests: coordinator (save after accept, refused never saved, dropped on stop) and a Robolectric test of the prompt
   (opens on "1", digits masked, remember off by default, digits sent, saved only after CONNECTED). The UI did not change.
+- [x] NOVA client aligned with NOVA-SDK `127d6fb` (no protocol or crypto change; no pairing UI, `:nova` is still not
+  used by `:app`): the unsolicited `"id":null` SESSION_EXPIRED / UNAUTHENTICATED ends the session at once and keeps
+  the stored credential (L2); `unpair()` revokes the device's own id and deletes the credential only after the Bridge
+  confirms; a capability whose `permission_required` is an unknown scope is skipped (§9); an HTTP 503 on the upgrade
+  is "Bridge full", retryable with its `Retry-After`, and maps to `unreachable`, as does SESSION_EXPIRED (PROVIDER.md
+  §6.4). `crypto-v1.json` is byte-identical at 127d6fb. The interop job pin moves to 127d6fb and gains session-expiry,
+  self-revoke and 503 tests against the mock Bridge (run locally against a mock built from 127d6fb: 5/5).
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

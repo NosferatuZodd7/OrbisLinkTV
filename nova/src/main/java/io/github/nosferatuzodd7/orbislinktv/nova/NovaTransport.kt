@@ -31,8 +31,8 @@ interface NovaTransport {
 /**
  * [NovaTransport] over an OkHttp WebSocket. v1 has no TLS (PROTOCOL.md §1), so [url] is normally
  * `ws://<console>:7710/nova/v1`; the host app must permit cleartext to the console (network-security config). This
- * module is the client only and does not change the app manifest. Not covered by unit tests (needs a live server);
- * the state machine is tested through a fake transport.
+ * module is the client only and does not change the app manifest. OkHttp sends no `Origin` header (§1). Unit tests
+ * drive the state machine through a fake transport; this class is exercised by the interop test against the SDK mock.
  *
  * OkHttp is an implementation detail: the public constructor takes only [url] so a consumer never needs okhttp on its
  * own classpath. The internal constructor injecting an [OkHttpClient] is for same-module tests.
@@ -66,12 +66,22 @@ class OkHttpTransport internal constructor(
                 if (webSocket === socket) listener.onClosed(code, reason)
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (webSocket === socket) listener.onFailure(t)
+                if (webSocket === socket) listener.onFailure(bridgeFull(response) ?: t)
             }
         })
     }
 
     override fun send(text: String): Boolean = socket?.send(text) ?: false
+
+    // §1: a Bridge at its connection limit refuses the upgrade with HTTP 503 and Retry-After (seconds). That is "a
+    // Bridge is there but full", so it is reported retryable with the wait, not as "no Bridge".
+    private fun bridgeFull(response: Response?): NovaException? {
+        if (response?.code != 503) return null
+        val seconds = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+        return NovaException(
+            NovaErrorCode.TRANSPORT_ERROR, "Bridge is full (HTTP 503)", retryable = true, retryAfterMs = seconds?.times(1000),
+        )
+    }
 
     override fun close() {
         socket?.close(1000, null)

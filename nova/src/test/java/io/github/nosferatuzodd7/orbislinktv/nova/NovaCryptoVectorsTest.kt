@@ -7,8 +7,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The frozen crypto driven by every vector in `protocol/testvectors/crypto-v1.json` (nova-sdk d9161ae), loaded as a
- * test resource so new vectors are exercised automatically. The negative request_mac vectors (`valid: false`) are
+ * The frozen crypto driven by every vector in `protocol/testvectors/crypto-v1.json` (nova-sdk d9161ae, byte-identical
+ * at 127d6fb), loaded as a test resource so new vectors are exercised automatically. The negative request_mac vectors (`valid: false`) are
  * receiver-side acceptance rules, not signer behaviour, so they are not asserted here. Robolectric for a real org.json.
  */
 @RunWith(RobolectricTestRunner::class)

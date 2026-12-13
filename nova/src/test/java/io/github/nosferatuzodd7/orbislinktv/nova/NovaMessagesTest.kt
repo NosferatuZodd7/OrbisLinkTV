@@ -72,4 +72,17 @@ class NovaMessagesTest {
         assertTrue(status.supported && status.available && status.granted)
         assertEquals(false, caps.first { it.id == "diagnostics" }.supported)
     }
+
+    @Test
+    fun capabilityWithAnUnknownScopeIsSkippedNotTreatedAsOpen() {
+        val manifest = JSONArray(MANIFEST).put(
+            JSONObject("""{"id":"files.read","supported":true,"available":true,"permission_required":"READ_FILES","granted":true,"provider":"nova","platforms":["ps4"],"limitations":[],"version":"1.2"}"""),
+        ).put(
+            JSONObject("""{"id":"system.ping","supported":true,"available":true,"permission_required":null,"granted":true,"provider":"nova","platforms":["ps4"],"limitations":[],"version":"1.0"}"""),
+        )
+        val caps = NovaMessages.parseCapabilities(manifest)
+        assertTrue(caps.none { it.id == "files.read" }) // §9: a scope from a newer minor makes it unusable here
+        assertEquals(null, caps.first { it.id == "system.ping" }.permissionRequired) // null still means "no scope"
+        assertEquals(5, caps.size)
+    }
 }

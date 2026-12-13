@@ -49,8 +49,9 @@ sealed interface ProviderError {
     companion object {
         /** Maps a client [NovaException] onto the provider vocabulary. */
         fun from(e: NovaException): ProviderError = when (e.code) {
-            NovaErrorCode.UNAUTHENTICATED, NovaErrorCode.PERMISSION_DENIED, NovaErrorCode.SESSION_EXPIRED -> AuthRequired
-            NovaErrorCode.TRANSPORT_ERROR, NovaErrorCode.DEADLINE_EXCEEDED -> Unreachable
+            NovaErrorCode.UNAUTHENTICATED, NovaErrorCode.PERMISSION_DENIED -> AuthRequired
+            // A session that ended is retried by logging in again (PROVIDER.md §6.4), not by pairing again.
+            NovaErrorCode.TRANSPORT_ERROR, NovaErrorCode.DEADLINE_EXCEEDED, NovaErrorCode.SESSION_EXPIRED -> Unreachable
             NovaErrorCode.CAPABILITY_UNSUPPORTED, NovaErrorCode.METHOD_NOT_FOUND -> NotSupported
             NovaErrorCode.UNSUPPORTED_VERSION -> VersionUntested
             else -> Failed(e.message ?: e.code.name)

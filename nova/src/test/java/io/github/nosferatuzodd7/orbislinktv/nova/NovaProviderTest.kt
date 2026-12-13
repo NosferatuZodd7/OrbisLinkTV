@@ -107,6 +107,14 @@ class NovaProviderTest {
     }
 
     @Test
+    fun aFullBridgeOrAnEndedSessionIsUnreachableNotAuthRequired() {
+        val full = NovaException(NovaErrorCode.TRANSPORT_ERROR, "Bridge is full (HTTP 503)", retryable = true, retryAfterMs = 1_000)
+        assertEquals(ProviderError.Unreachable, ProviderError.from(full))
+        assertEquals(ProviderError.Unreachable, ProviderError.from(NovaException(NovaErrorCode.SESSION_EXPIRED, "x")))
+        assertEquals(ProviderError.AuthRequired, ProviderError.from(NovaException(NovaErrorCode.UNAUTHENTICATED, "x")))
+    }
+
+    @Test
     fun detectAndVersionWhenBridgeAnswers() = runTest {
         val provider = provider(FakeTransport().apply { responder = ::defaultRoute })
         assertEquals(ProviderOutcome.Ok(true), provider.detect())

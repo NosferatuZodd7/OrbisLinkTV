@@ -273,6 +273,20 @@ class NovaClient(
         return NovaMessages.stringSet(call("events.unsubscribe", params), "subscribed")
     }
 
+    /**
+     * Unpairs this device: revokes it on the Bridge with `auth.devices.revoke` for its own id (no ADMIN_OPERATIONS
+     * needed, §4.2) and only after the Bridge confirms deletes the stored credential (L2). The Bridge then ends the
+     * session (unsolicited UNAUTHENTICATED and close). Requires [NovaState.Ready].
+     */
+    suspend fun unpair() {
+        val deviceId = store.load()?.deviceId ?: throw NovaException(NovaErrorCode.UNAUTHENTICATED, "no stored credential")
+        val result = call("auth.devices.revoke", JSONObject().put("device_id", deviceId))
+        if (parsed { result.getString("revoked") } != deviceId) {
+            throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "revoke answered for another device")
+        }
+        store.clear()
+    }
+
     /** Closes the connection and resets to [NovaState.Disconnected]. */
     fun disconnect() {
         transport.close()
@@ -307,7 +321,10 @@ class NovaClient(
             handleEvent(o)
             return
         }
-        if (o.isNull("id")) return
+        if (o.isNull("id")) {
+            onUncorrelatedError(o)
+            return
+        }
         val id = o.optString("id")
         if (id.isEmpty()) return
         val d = pending.remove(id) ?: return
@@ -338,7 +355,22 @@ class NovaClient(
     }
 
     override fun onFailure(error: Throwable) {
+        // A transport that already typed the failure (the Bridge is full: HTTP 503 + Retry-After) passes it through.
+        if (error is NovaException) return fail(error)
         fail(NovaException(NovaErrorCode.TRANSPORT_ERROR, error.message ?: "transport failure", retryable = true, cause = error))
+    }
+
+    // §2: just before closing, the Bridge sends SESSION_EXPIRED (session over, §4.3) or UNAUTHENTICATED (this device was
+    // revoked, §4.2) with "id":null. Either ends the session at once. The stored credential is kept: an error alone can
+    // be forged (L2), so only unpair() or a user action deletes it. Other id-less errors are left to the close.
+    private fun onUncorrelatedError(o: JSONObject) {
+        if (o.optString("status") != "error") return
+        val ex = NovaMessages.parseError(o.optJSONObject("error") ?: JSONObject())
+        when (ex.code) {
+            NovaErrorCode.SESSION_EXPIRED -> { spent = true; fail(ex) }
+            NovaErrorCode.UNAUTHENTICATED -> fail(ex)
+            else -> Unit
+        }
     }
 
     private fun handleEvent(o: JSONObject) {

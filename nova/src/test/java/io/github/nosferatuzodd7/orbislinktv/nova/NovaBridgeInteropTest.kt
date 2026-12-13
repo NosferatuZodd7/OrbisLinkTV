@@ -1,6 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -23,29 +25,34 @@ import java.util.concurrent.TimeUnit
  * job (`.github/workflows/nova-interop.yml`) checks nova-sdk out at the pin, builds the mock and sets that var.
  *
  * Robolectric gives a real org.json (NovaClient parses with it); the transport is a real OkHttp WebSocket to the
- * bridge process this test launches. SESSION_EXPIRED is not exercised here: the mock's session TTL is fixed at one hour
- * with no flag to shorten it, so it cannot be forced in a test (it is covered against the fake transport in
- * NovaClientTest).
+ * bridge process each test launches. The mock's `--session-ttl-ms` and `--max-connections` (NOVA-SDK 127d6fb) force
+ * session expiry and a full Bridge (HTTP 503).
  */
 @RunWith(RobolectricTestRunner::class)
 class NovaBridgeInteropTest {
-    private var bridge: MockBridgeProcess? = null
+    private lateinit var binary: String
+    private val bridges = mutableListOf<MockBridgeProcess>()
 
     @Before
     fun setUp() {
-        val binary = System.getenv(ENV_BINARY)
-        assumeTrue("set $ENV_BINARY to the nova-mock-bridge binary to run interop tests", binary != null)
-        bridge = MockBridgeProcess(binary!!)
+        val path = System.getenv(ENV_BINARY)
+        assumeTrue("set $ENV_BINARY to the nova-mock-bridge binary to run interop tests", path != null)
+        binary = path!!
     }
 
     @After
     fun tearDown() {
-        bridge?.stop()
+        bridges.forEach { it.stop() }
     }
+
+    private fun bridge(vararg extraArgs: String) = MockBridgeProcess(binary, extraArgs.toList()).also { bridges += it }
+
+    private suspend fun NovaClient.awaitFailure(): NovaException =
+        withTimeout(10_000) { (state.first { it is NovaState.Failed } as NovaState.Failed).error }
 
     @Test
     fun fullClientFlowAgainstRealBridge() = runBlocking {
-        val b = bridge!!
+        val b = bridge()
         val client = NovaClient(OkHttpTransport(b.url), FakeCredentialStore(), "OrbisLinkTV-interop", ClientKind.TV)
 
         val hello = client.connect()
@@ -83,7 +90,7 @@ class NovaBridgeInteropTest {
 
     @Test
     fun badMacIsRejectedWithReplayDetected() {
-        val b = bridge!!
+        val b = bridge()
         val (deviceId, deviceSecret) = b.provisionedCredential
         val raw = RawWebSocket(b.url)
         try {
@@ -113,6 +120,68 @@ class NovaBridgeInteropTest {
         }
     }
 
+    @Test
+    fun sessionExpiryEndsTheSessionKeepsTheCredentialAndLoginWorksAgain() = runBlocking {
+        val b = bridge("--session-ttl-ms", "1500")
+        val (deviceId, deviceSecret) = b.provisionedCredential
+        val store = FakeCredentialStore(DeviceCredential(deviceId, deviceSecret, setOf(Scope.READ_SYSTEM)))
+        val client = NovaClient(OkHttpTransport(b.url), store, "OrbisLinkTV-interop")
+        client.connect()
+        client.login()
+
+        // The Bridge sends {"id":null, SESSION_EXPIRED} and closes; the client must not need a request to notice.
+        assertEquals(NovaErrorCode.SESSION_EXPIRED, client.awaitFailure().code)
+        assertEquals(ProviderError.Unreachable, ProviderError.from(NovaException(NovaErrorCode.SESSION_EXPIRED, "x")))
+        assertEquals(deviceId, store.credential?.deviceId) // L2: kept
+
+        client.connect()
+        assertTrue(client.login().grantedScopes.isNotEmpty())
+        assertTrue(client.call("system.getStatus").has("uptime_ms"))
+        client.disconnect()
+    }
+
+    @Test
+    fun unpairRevokesItsOwnDeviceWithoutAdminScope() = runBlocking {
+        val b = bridge()
+        val store = FakeCredentialStore()
+        val client = NovaClient(OkHttpTransport(b.url), store, "OrbisLinkTV-interop")
+        client.connect()
+        client.beginPairing(listOf(Scope.READ_SYSTEM))
+        assertTrue(Scope.ADMIN_OPERATIONS !in client.completePairing(PAIRING_CODE))
+        val credential = store.credential!!
+        client.login()
+
+        client.unpair()
+
+        assertEquals(null, store.credential)
+        assertEquals(NovaErrorCode.UNAUTHENTICATED, client.awaitFailure().code) // the Bridge ends this session too
+        // The old credential no longer logs in.
+        val stale = NovaClient(OkHttpTransport(b.url), FakeCredentialStore(credential), "OrbisLinkTV-interop")
+        stale.connect()
+        val e = runCatching { stale.login() }.exceptionOrNull() as NovaException
+        assertEquals(NovaErrorCode.UNAUTHENTICATED, e.code)
+        stale.disconnect()
+    }
+
+    @Test
+    fun aFullBridgeAnswers503AndIsReportedRetryableNotAbsent() = runBlocking {
+        val b = bridge("--max-connections", "8", "--no-rate-limits")
+        val held = (1..8).map { RawWebSocket(b.url).also { ws -> ws.next() } } // each got its hello: all 8 slots taken
+        try {
+            val client = NovaClient(OkHttpTransport(b.url), FakeCredentialStore(), "OrbisLinkTV-interop")
+            val e = runCatching { client.connect() }.exceptionOrNull() as NovaException
+            assertEquals(NovaErrorCode.TRANSPORT_ERROR, e.code)
+            assertTrue(e.retryable)
+            assertTrue("Retry-After is carried", (e.retryAfterMs ?: -1) >= 0)
+            assertEquals(
+                ProviderOutcome.Err(ProviderError.Unreachable),
+                NovaProvider(NovaClient(OkHttpTransport(b.url), FakeCredentialStore(), "OrbisLinkTV-interop")).detect(),
+            )
+        } finally {
+            held.forEach { it.close() }
+        }
+    }
+
     /** Flips the last hex digit of the trailing `"mac":"<64hex>"}` so the value is wrong but still well-formed. */
     private fun corruptMac(signed: String): String {
         val i = signed.length - 3
@@ -130,11 +199,12 @@ class NovaBridgeInteropTest {
  * Launches `nova-mock-bridge` on an ephemeral port with a fixed pairing code and a pre-provisioned tv device, reading
  * its stdout for the port and the provisioned credential.
  */
-private class MockBridgeProcess(binary: String) {
+private class MockBridgeProcess(binary: String, extraArgs: List<String>) {
     val url: String
     val provisionedCredential: Pair<String, String>
     private val process: Process = ProcessBuilder(
-        binary, "--host", "127.0.0.1", "--port", "0", "--pairing-code", "123456", "--provision-device", "tv", "--quiet",
+        listOf(binary, "--host", "127.0.0.1", "--port", "0", "--pairing-code", "123456", "--provision-device", "tv", "--quiet") +
+            extraArgs,
     ).start()
 
     init {

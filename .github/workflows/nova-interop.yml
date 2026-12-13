@@ -17,7 +17,7 @@ permissions:
 env:
   # The NOVA Bridge contract this client is tested against. This pin is the single source of truth; bumping it is a
   # reviewed change, and the guard step below fails the build if the checked-out commit does not match it.
-  NOVA_SDK_PIN: 608526daa9376204b559a0aade52294fc8539c94
+  NOVA_SDK_PIN: 127d6fb49b42b96afdf38eb48a93adf05e600357
 
 jobs:
   nova-interop:

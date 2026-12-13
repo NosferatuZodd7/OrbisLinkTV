@@ -258,6 +258,105 @@ class NovaClientTest {
     }
 
     @Test
+    fun unsolicitedSessionExpiredEndsTheSessionButKeepsTheCredential() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+        val sentBefore = transport.sent.size
+
+        transport.deliver(errorText("x", "SESSION_EXPIRED").replace("\"id\":\"x\"", "\"id\":null"))
+
+        assertEquals(NovaErrorCode.SESSION_EXPIRED, (client.state.value as NovaState.Failed).error.code)
+        assertFalse(client.isLive())
+        assertEquals(NovaErrorCode.SESSION_EXPIRED, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code)
+        assertEquals(sentBefore, transport.sent.size) // nothing sent on the spent session
+        assertEquals("dev-1", store.credential?.deviceId) // L2: an error alone never deletes the credential
+        // The close that follows keeps the terminal state; reconnecting and logging in again works.
+        transport.closeWith(1008, "expired")
+        assertTrue(client.state.value is NovaState.Failed)
+        client.connect(); client.login()
+        assertTrue(client.state.value is NovaState.Ready)
+    }
+
+    @Test
+    fun unsolicitedUnauthenticatedEndsTheSessionButKeepsTheCredential() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+
+        transport.deliver(errorText("x", "UNAUTHENTICATED").replace("\"id\":\"x\"", "\"id\":null"))
+
+        assertEquals(NovaErrorCode.UNAUTHENTICATED, (client.state.value as NovaState.Failed).error.code)
+        assertEquals(NovaErrorCode.UNAUTHENTICATED, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code)
+        assertEquals("dev-1", store.credential?.deviceId)
+    }
+
+    @Test
+    fun otherIdlessErrorsLeaveTheSessionAlone() = runTest {
+        val transport = FakeTransport().apply { responder = ::defaultRoute }
+        val client = nova(transport, FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM))))
+        client.connect(); client.login()
+        transport.deliver(errorText("x", "INVALID_REQUEST").replace("\"id\":\"x\"", "\"id\":null"))
+        assertTrue(client.state.value is NovaState.Ready)
+    }
+
+    @Test
+    fun unpairRevokesItsOwnDeviceThenDeletesTheCredential() = runTest {
+        val transport = FakeTransport().apply {
+            responder = { req ->
+                if (req.getString("method") == "auth.devices.revoke") {
+                    successText(req.getString("id"), """{"revoked":"${req.getJSONObject("params").getString("device_id")}"}""")
+                } else defaultRoute(req)
+            }
+        }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+
+        client.unpair()
+
+        assertEquals("dev-1", transport.request("auth.devices.revoke").getJSONObject("params").getString("device_id"))
+        assertNull(store.credential)
+    }
+
+    @Test
+    fun aFailedOrMismatchedRevokeKeepsTheCredential() = runTest {
+        var answer = "denied"
+        val transport = FakeTransport().apply {
+            responder = { req ->
+                val id = req.getString("id")
+                when {
+                    req.getString("method") != "auth.devices.revoke" -> defaultRoute(req)
+                    answer == "denied" -> errorText(id, "PERMISSION_DENIED")
+                    else -> successText(id, """{"revoked":"dev-other"}""")
+                }
+            }
+        }
+        val store = FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM)))
+        val client = nova(transport, store)
+        client.connect(); client.login()
+
+        assertEquals(NovaErrorCode.PERMISSION_DENIED, asNova(runCatching { client.unpair() }.exceptionOrNull()).code)
+        assertEquals("dev-1", store.credential?.deviceId)
+        answer = "other"
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.unpair() }.exceptionOrNull()).code)
+        assertEquals("dev-1", store.credential?.deviceId)
+    }
+
+    @Test
+    fun aFullBridgeIsRetryableWithItsWaitNotNoBridge() = runTest {
+        val full = NovaException(NovaErrorCode.TRANSPORT_ERROR, "Bridge is full (HTTP 503)", retryable = true, retryAfterMs = 5_000)
+        val client = nova(FakeTransport(hello = null, failOnConnect = full))
+        val e = asNova(runCatching { client.connect() }.exceptionOrNull())
+        assertEquals(NovaErrorCode.TRANSPORT_ERROR, e.code)
+        assertTrue(e.retryable)
+        assertEquals(5_000L, e.retryAfterMs)
+        assertEquals(5_000L, (client.state.value as NovaState.Failed).error.retryAfterMs)
+    }
+
+    @Test
     fun transportFailureMovesToFailed() = runTest {
         val transport = FakeTransport().apply { responder = ::defaultRoute }
         val client = nova(transport)
