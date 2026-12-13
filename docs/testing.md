@@ -530,3 +530,12 @@ from PC" in an app, build debug with `-PexperimentalTransfer=true`; release buil
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
 strength on a real pad, the keycodes a given TV's kernel reports for a DualSense, and the whole session against a
 console. The decoders were only compiled.
+
+## 11. Seen on a real TV (reports from the owner)
+
+A lower level than *Device verified*: the owner saw it on a real TV, without the evidence that level asks for
+(`ro.build.version.*`, steps, photo or logcat). Everything not listed here stays *Build verified* or *Automated tests passed*.
+
+| Date | What | TV | App build | Result |
+|---|---|---|---|---|
+| 2026-12-13 | Stream picture shifted right and down and cut off (fixed in `cd62872`) | Xiaomi Mi Box, 1080p | v0.1.0-dev.7, as the owner recalls it (not confirmed) | Fixed: seen on a real TV |
