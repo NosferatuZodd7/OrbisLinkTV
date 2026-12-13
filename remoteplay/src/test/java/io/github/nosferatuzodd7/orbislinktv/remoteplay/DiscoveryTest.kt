@@ -44,12 +44,12 @@ class DiscoveryTest {
 
     @Test
     fun `a home network gets its broadcast and every other host`() {
-        val targets = lanTargets(listOf(ip("10.0.1.10") to 24))
-        assertEquals(listOf("255.255.255.255", "10.0.1.255"), targets.broadcasts)
+        val targets = lanTargets(listOf(ip("10.0.0.10") to 24))
+        assertEquals(listOf("255.255.255.255", "10.0.0.255"), targets.broadcasts)
         assertEquals(253, targets.hosts.size)
-        assertEquals("10.0.1.1", targets.hosts.first())
-        assertEquals("10.0.1.254", targets.hosts.last())
-        assertTrue("10.0.1.10" !in targets.hosts)
+        assertEquals("10.0.0.1", targets.hosts.first())
+        assertEquals("10.0.0.254", targets.hosts.last())
+        assertTrue("10.0.0.10" !in targets.hosts)
     }
 
     @Test
