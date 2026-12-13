@@ -266,7 +266,7 @@ fun OrbisLinkTvApp() {
                 composable(ACCOUNTS_ROUTE) {
                     val context = LocalContext.current.applicationContext
                     PsnAccountsRoute(
-                        viewModel { PsnAccountsViewModel(psnAccountStore(context)) },
+                        viewModel { PsnAccountsViewModel(psnAccountStore(context), registrations = credentialStore(context)) },
                         onDone = { navController.popBackStack() },
                     )
                 }

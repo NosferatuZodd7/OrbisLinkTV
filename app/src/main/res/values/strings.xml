@@ -210,6 +210,12 @@
     <string name="accounts_error_unavailable">The secure storage is not available right now. Try again.</string>
     <string name="accounts_clear">Delete saved accounts</string>
     <string name="accounts_clear_question">Delete all saved accounts? This clears the list on this TV; it does not affect any registration.</string>
+    <string name="accounts_passcodes_title">Saved passcodes</string>
+    <string name="accounts_passcode_for">%1$s, account %2$s</string>
+    <string name="accounts_passcode_forget">Forget the saved passcode</string>
+    <string name="accounts_passcode_forget_question">Forget the saved passcode for this console and account? The registration stays; the passcode will be asked for again when the console needs it.</string>
+    <string name="accounts_passcode_forgotten">Saved passcode forgotten.</string>
+    <string name="accounts_passcode_forget_failed">The passcode could not be forgotten. Try again.</string>
 
     <!-- Controllers -->
     <string name="settings_controllers">Controllers</string>

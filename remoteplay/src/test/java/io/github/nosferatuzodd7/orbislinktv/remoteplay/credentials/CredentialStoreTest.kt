@@ -161,6 +161,56 @@ class CredentialStoreTest {
             RegisteredConsole("aabbccddeeff", "n", "AAAAAAAAAAE=", true, 1000100, ByteArray(16), ByteArray(16), 0, "12a4")
         }
     }
+
+    private fun withPasscode(c: RegisteredConsole, passcode: String) =
+        RegisteredConsole(c.hostId, c.nickname, c.accountId, c.isPs5, c.target, c.registKey, c.rpKey, c.rpKeyType, passcode)
+
+    @Test
+    fun clearPasscodeRemovesOnlyThatPasscodeAndKeepsEveryOtherField() {
+        val s = store()
+        s.save(withPasscode(console(seed = 1), "0472"))
+        s.save(withPasscode(console(account = "AAAAAAAAAAI=", seed = 2), "1395"))
+
+        s.clearPasscode("aabbccddeeff", "AAAAAAAAAAE=")
+
+        val cleared = store().all().single { it.accountId == "AAAAAAAAAAE=" }
+        val expected = console(seed = 1)
+        assertEquals(null, cleared.passcode)
+        assertEquals(expected.hostId, cleared.hostId)
+        assertEquals(expected.nickname, cleared.nickname)
+        assertTrue(cleared.isPs5)
+        assertEquals(expected.target, cleared.target)
+        assertEquals(expected.rpKeyType, cleared.rpKeyType)
+        assertArrayEquals(expected.registKey, cleared.registKey)
+        assertArrayEquals(expected.rpKey, cleared.rpKey)
+        // The other account on the same console keeps its passcode.
+        assertEquals("1395", store().all().single { it.accountId == "AAAAAAAAAAI=" }.passcode)
+    }
+
+    @Test
+    fun clearPasscodeOnAMissingRegistrationIsANoOp() {
+        val s = store()
+        s.save(withPasscode(console(), "0472"))
+        val before = tmp.root.resolve("credentials.bin").readBytes()
+
+        s.clearPasscode("001122334455", "AAAAAAAAAAE=") // unknown console
+        s.clearPasscode("aabbccddeeff", "AAAAAAAAAAI=") // unknown account
+
+        // Not even rewritten: a fresh write would carry a new IV.
+        assertArrayEquals(before, tmp.root.resolve("credentials.bin").readBytes())
+        assertEquals("0472", s.all().single().passcode)
+        CredentialStore(tmp.root.resolve("empty.bin")) { key }.clearPasscode("aabbccddeeff", "AAAAAAAAAAE=")
+        assertFalse(tmp.root.resolve("empty.bin").exists()) // nothing saved: nothing is written
+    }
+
+    @Test
+    fun theEncryptedFileNeverHoldsThePasscodeDigits() {
+        val s = store()
+        s.save(withPasscode(console(), "0472"))
+        assertFalse(String(tmp.root.resolve("credentials.bin").readBytes(), Charsets.ISO_8859_1).contains("0472"))
+        s.clearPasscode("aabbccddeeff", "AAAAAAAAAAE=")
+        assertFalse(String(tmp.root.resolve("credentials.bin").readBytes(), Charsets.ISO_8859_1).contains("0472"))
+    }
 }
 
 // Shared golden vector (used by PsnAccountStoreTest too): fixed 256-bit AES key and a credentials blob encrypted

@@ -296,6 +296,7 @@ There are no security **Blocker** findings: there is no code. The *licensing* bl
 **Recommendation (OrbisLink TV):**
 - The registration PIN exists only in memory during registration. It does not go into an Intent, `SavedStateHandle`/`Bundle` or disk, and is cleared from the field and the state after the attempt.
 - A login PIN typed on the TV is **never remembered**: it is sent and wiped. Only a passcode received with a registration from the PC (when the PC user included it) is stored, with the secrets from SEC-02.
+- A stored passcode is never deleted or migrated automatically. Settings → PSN accounts lists each registration (console + account) that holds one, without the digits or their length, and offers "Forget the saved passcode": after a confirmation with Cancel focused, `CredentialStore.clearPasscode` rewrites the encrypted store without that passcode and leaves the registration and its keys unchanged.
 - Never logged; at most the length, as in OrbisLink.
 
 ### SEC-12 — Minor — Keys in Intent extras

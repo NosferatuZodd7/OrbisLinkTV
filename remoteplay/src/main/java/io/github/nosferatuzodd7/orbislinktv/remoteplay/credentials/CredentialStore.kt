@@ -73,6 +73,13 @@ class CredentialStore(file: File, key: () -> SecretKey) {
         write(read().filterNot { it.hostId == hostId && (accountId == null || it.accountId == accountId) })
     }
 
+    /** Removes only the saved passcode of that registration; the registration stays. No such registration: nothing changes. */
+    fun clearPasscode(hostId: String, accountId: String) = synchronized(LOCK) {
+        val all = read()
+        val c = all.firstOrNull { it.hostId == hostId && it.accountId == accountId && it.passcode != null } ?: return@synchronized
+        write(all.map { if (it === c) RegisteredConsole(c.hostId, c.nickname, c.accountId, c.isPs5, c.target, c.registKey, c.rpKey, c.rpKeyType) else it })
+    }
+
     /** Deletes every registration: the only way out of [CredentialsUnreadableException]. */
     fun reset() = synchronized(LOCK) { vault.delete() }
 

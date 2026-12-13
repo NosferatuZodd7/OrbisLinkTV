@@ -50,6 +50,9 @@ fun PsnAccountsRoute(viewModel: PsnAccountsViewModel, onDone: () -> Unit = {}, m
         onAskClear = viewModel::askClear,
         onCancelClear = viewModel::cancelClear,
         onClear = viewModel::clear,
+        onAskForgetPasscode = viewModel::askForgetPasscode,
+        onCancelForgetPasscode = viewModel::cancelForgetPasscode,
+        onForgetPasscode = viewModel::forgetPasscode,
         onBack = onDone,
         modifier = modifier,
     )
@@ -69,6 +72,9 @@ fun PsnAccountsScreen(
     onAskClear: () -> Unit = {},
     onCancelClear: () -> Unit = {},
     onClear: () -> Unit = {},
+    onAskForgetPasscode: (SavedPasscode) -> Unit = {},
+    onCancelForgetPasscode: () -> Unit = {},
+    onForgetPasscode: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -76,10 +82,12 @@ fun PsnAccountsScreen(
     // Back leaves a confirmation or the form first, so focus never sits on a removed node; from the list it exits.
     BackHandler(enabled = state.confirmingReset, onBack = onCancelClear)
     BackHandler(enabled = !state.confirmingReset && state.confirmingDelete != null, onBack = onCancelDelete)
-    BackHandler(enabled = !state.confirmingReset && state.confirmingDelete == null && state.form != null, onBack = onCloseForm)
-    BackHandler(enabled = !state.confirmingReset && state.confirmingDelete == null && state.form == null, onBack = onBack)
+    val confirming = state.confirmingReset || state.confirmingDelete != null || state.confirmingForgetPasscode != null
+    BackHandler(enabled = !state.confirmingReset && state.confirmingDelete == null && state.confirmingForgetPasscode != null, onBack = onCancelForgetPasscode)
+    BackHandler(enabled = !confirming && state.form != null, onBack = onCloseForm)
+    BackHandler(enabled = !confirming && state.form == null, onBack = onBack)
     // state.error and confirmingReset change which control is focused, so they belong in the key.
-    val mode = listOf(state.error, state.confirmingReset, state.confirmingDelete, state.form?.editingId, state.form != null)
+    val mode = listOf(state.error, state.confirmingReset, state.confirmingDelete, state.confirmingForgetPasscode, state.form?.editingId, state.form != null)
     LaunchedEffect(mode) { entry.requestFocus() }
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
@@ -89,8 +97,9 @@ fun PsnAccountsScreen(
             state.confirmingReset -> ConfirmReset(entry, onCancelClear, onClear)
             state.error != null -> Banner(state.error, entry, onRetry, onAskClear)
             state.confirmingDelete != null -> DeleteConfirm(entry, onCancelDelete, onDelete)
+            state.confirmingForgetPasscode != null -> ForgetPasscodeConfirm(entry, onCancelForgetPasscode, onForgetPasscode)
             state.form != null -> AccountFormView(state, entry, onSubmit, onCloseForm)
-            else -> AccountList(state.accounts, entry, onAdd, onEdit, onAskDelete)
+            else -> AccountList(state, entry, onAdd, onEdit, onAskDelete, onAskForgetPasscode)
         }
     }
 }
@@ -124,24 +133,52 @@ private fun ConfirmReset(cancelFocus: FocusRequester, onCancel: () -> Unit, onCl
 
 @Composable
 private fun AccountList(
-    accounts: List<PsnAccount>,
+    state: PsnAccountsUiState,
     addFocus: FocusRequester,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onAskDelete: (String) -> Unit,
+    onAskForgetPasscode: (SavedPasscode) -> Unit,
 ) {
+    val accounts = state.accounts
     Button(onClick = onAdd, modifier = Modifier.focusRequester(addFocus)) { Text(stringResource(R.string.accounts_add)) }
-    if (accounts.isEmpty()) {
-        Text(stringResource(R.string.accounts_empty))
-        return
+    state.passcodeResult?.let {
+        val message = when (it) {
+            PasscodeResult.Forgotten -> R.string.accounts_passcode_forgotten
+            PasscodeResult.Failed -> R.string.accounts_passcode_forget_failed
+        }
+        if (it == PasscodeResult.Failed) ErrorText(stringResource(message)) else Text(stringResource(message))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+        if (accounts.isEmpty()) item { Text(stringResource(R.string.accounts_empty)) }
         items(accounts, key = { it.accountId }) { account ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 Text(accountLabel(account), Modifier.semantics { contentDescription = accountLabel(account) })
                 Button(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
                 Button(onClick = { onAskDelete(account.accountId) }) { Text(stringResource(R.string.accounts_delete)) }
             }
+        }
+        // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.
+        if (state.passcodes.isNotEmpty()) {
+            item { Text(stringResource(R.string.accounts_passcodes_title), style = MaterialTheme.typography.titleMedium) }
+        }
+        items(state.passcodes, key = { "passcode:" + it.hostId + "/" + it.accountId }) { saved ->
+            val account = accountLabel(accounts.firstOrNull { it.accountId == saved.accountId } ?: PsnAccount(saved.accountId))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                Text(stringResource(R.string.accounts_passcode_for, saved.consoleName, account))
+                Button(onClick = { onAskForgetPasscode(saved) }) { Text(stringResource(R.string.accounts_passcode_forget)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgetPasscodeConfirm(cancelFocus: FocusRequester, onCancel: () -> Unit, onForget: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+        Text(stringResource(R.string.accounts_passcode_forget_question))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            Button(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            Button(onClick = onForget) { Text(stringResource(R.string.accounts_passcode_forget)) }
         }
     }
 }

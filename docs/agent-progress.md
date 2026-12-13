@@ -93,6 +93,14 @@ Verification level of everything here: **build verified / host tests only**. Not
   it included one) is still tried first, at most once per session. Tests: coordinator (stored one once, typed one
   sent, refused typed one fails without looping) and a Robolectric test of the prompt (opens on "1", digits masked,
   no Remember control, digits sent).
+- [x] Forget a saved passcode (maintainer decision 2026-12-13: stored passcodes are kept, not deleted or migrated
+  automatically). Settings → PSN accounts shows "Forget the saved passcode" / "Esquecer o código guardado" per
+  registration (console + account), only when that registration holds a passcode; the row never shows the digits or
+  their length. A confirmation (Cancel focused) comes first, then a short result line. `CredentialStore.clearPasscode`
+  removes only the passcode; the registration stays. Tests (host only): store (only that passcode removed, other
+  fields and the other account unchanged, missing registration is a no-op with no rewrite, the encrypted file never
+  holds the digits) and a Robolectric D-pad test (hidden without a passcode; Cancel keeps it; Forget removes it).
+  Build verified / host tests only.
 - [x] NOVA client aligned with NOVA-SDK `127d6fb` (no protocol or crypto change; no pairing UI, `:nova` is still not
   used by `:app`): the unsolicited `"id":null` SESSION_EXPIRED / UNAUTHENTICATED ends the session at once and keeps
   the stored credential (L2); `unpair()` revokes the device's own id and deletes the credential only after the Bridge

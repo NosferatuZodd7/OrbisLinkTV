@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
@@ -28,6 +29,13 @@ data class AccountForm(val editingId: String? = null, val accountError: AccountI
     override fun toString() = "AccountForm(adding=${editingId == null}, accountError=$accountError)"
 }
 
+/** A registration (console + account) that holds a saved login passcode. The passcode itself never enters UI state. */
+data class SavedPasscode(val hostId: String, val accountId: String, val consoleName: String) {
+    override fun toString() = "SavedPasscode(<redacted>)"
+}
+
+enum class PasscodeResult { Forgotten, Failed }
+
 data class PsnAccountsUiState(
     val accounts: List<PsnAccount> = emptyList(),
     val error: PsnAccountsError? = null,
@@ -36,12 +44,18 @@ data class PsnAccountsUiState(
     val confirmingDelete: String? = null,
     /** The "delete all saved accounts" confirmation (Cancelar focused) is showing. */
     val confirmingReset: Boolean = false,
+    /** Registrations with a saved passcode: only these offer "Forget the saved passcode". */
+    val passcodes: List<SavedPasscode> = emptyList(),
+    /** The registration whose passcode is about to be forgotten: its confirmation (Cancelar focused) is showing. */
+    val confirmingForgetPasscode: SavedPasscode? = null,
+    val passcodeResult: PasscodeResult? = null,
 )
 
 /** Settings → "Contas PSN": list, add, edit and delete the saved PSN accounts. Validation stays here; the parser is shared. */
 class PsnAccountsViewModel(
     private val store: PsnAccountStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val registrations: CredentialStore? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(PsnAccountsUiState())
     val state: StateFlow<PsnAccountsUiState> = _state.asStateFlow()
@@ -59,6 +73,35 @@ class PsnAccountsViewModel(
                     onFailure = { s.copy(error = it.storeError()) },
                 )
             }
+        }
+        loadPasscodes()
+    }
+
+    // A registrations file that cannot be read shows no rows here; the Consoles page reports and resolves that state.
+    private fun loadPasscodes() {
+        val store = registrations ?: return
+        viewModelScope.launch {
+            val list = runCatching { withContext(ioDispatcher) { store.all() } }.getOrDefault(emptyList())
+                .filter { it.passcode != null }
+                .map { SavedPasscode(it.hostId, it.accountId, it.nickname) }
+            _state.update { it.copy(passcodes = list) }
+        }
+    }
+
+    fun askForgetPasscode(passcode: SavedPasscode) =
+        _state.update { it.copy(confirmingForgetPasscode = passcode, passcodeResult = null) }
+
+    fun cancelForgetPasscode() = _state.update { it.copy(confirmingForgetPasscode = null) }
+
+    /** Removes only the passcode from the encrypted store; the registration stays. */
+    fun forgetPasscode() {
+        val target = _state.value.confirmingForgetPasscode ?: return
+        val store = registrations ?: return
+        _state.update { it.copy(confirmingForgetPasscode = null) }
+        viewModelScope.launch {
+            val result = runCatching { withContext(ioDispatcher) { store.clearPasscode(target.hostId, target.accountId) } }
+            _state.update { it.copy(passcodeResult = if (result.isSuccess) PasscodeResult.Forgotten else PasscodeResult.Failed) }
+            loadPasscodes()
         }
     }
 

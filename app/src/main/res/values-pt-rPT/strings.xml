@@ -207,6 +207,12 @@
     <string name="accounts_error_unavailable">O armazenamento seguro não está disponível neste momento. Tente novamente.</string>
     <string name="accounts_clear">Apagar contas guardadas</string>
     <string name="accounts_clear_question">Apagar todas as contas guardadas? Limpa a lista nesta TV; não afeta nenhum registo.</string>
+    <string name="accounts_passcodes_title">Códigos guardados</string>
+    <string name="accounts_passcode_for">%1$s, conta %2$s</string>
+    <string name="accounts_passcode_forget">Esquecer o código guardado</string>
+    <string name="accounts_passcode_forget_question">Esquecer o código guardado desta consola e conta? O registo mantém-se; o código volta a ser pedido quando a consola precisar dele.</string>
+    <string name="accounts_passcode_forgotten">Código guardado esquecido.</string>
+    <string name="accounts_passcode_forget_failed">Não foi possível esquecer o código. Tente novamente.</string>
 
     <!-- Comandos -->
     <string name="settings_controllers">Comandos</string>
