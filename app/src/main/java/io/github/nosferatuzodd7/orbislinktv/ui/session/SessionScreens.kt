@@ -79,6 +79,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import kotlin.math.sign
 
 @StringRes
 internal fun SessionError.labelRes() = when (this) {
@@ -270,7 +271,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         if (adjusting) {
             PictureAdjust(
                 picture, resizing,
-                onMove = { dx, dy -> picture = if (resizing) picture.resized(dx - dy) else picture.moved(dx, dy) },
+                onMove = { dx, dy -> picture = if (resizing) picture.resized((dx - dy).sign * PictureOffset.SIZE_STEP) else picture.moved(dx, dy) },
                 onDone = ::endAdjust,
             )
         }
@@ -375,7 +376,7 @@ internal fun StreamMenu(
 
 /**
  * Moving the picture with the D-pad, over the live stream: each press moves it by [PictureOffset.STEP] thousandths.
- * With [resizing], Up and Right make it bigger, Down and Left smaller, by the same step. OK or Back ends it.
+ * With [resizing], Up and Right make it bigger, Down and Left smaller, by [PictureOffset.SIZE_STEP]. OK or Back ends it.
  * Controllers do not reach the console meanwhile.
  */
 @Composable
@@ -406,7 +407,7 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
             if (resizing) {
                 Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.stream_picture_size_hint))
-                Text(stringResource(R.string.stream_picture_size_value, "%.1f %%".format(picture.size / 10f)))
+                Text(stringResource(R.string.stream_picture_size_value, "${picture.size / 10} %"))
             } else {
                 Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.stream_picture_hint))

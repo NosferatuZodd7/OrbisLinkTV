@@ -312,7 +312,7 @@ class StreamNavigationTest {
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_size))
         press(Key.DirectionCenter)
         waitForTag(PICTURE_ADJUST_TAG)
-        repeat(10) { press(Key.DirectionDown) } // 10 × 0.5 %: 95 %
+        repeat(5) { press(Key.DirectionDown) } // 5 × 1 %: 95 %
         rule.waitForIdle()
         val small = rule.onNodeWithTag(STREAM_SURFACE_TAG).fetchSemanticsNode().size
         assertEquals(full.width * 950 / 1000, small.width)

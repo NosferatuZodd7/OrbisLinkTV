@@ -58,7 +58,7 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
 /**
  * Where the stream sits on the screen, in thousandths of its width and height; (0, 0) is where Android puts it. For a
  * TV or projector whose picture is shifted against its frame. Kept within [MAX] each way. [size] shrinks it, both ways
- * alike so it stays 16:9, for a TV that cuts the edges off (overscan): from [FULL] down to [MIN_SIZE].
+ * alike so it stays 16:9, for a TV that cuts the edges off (overscan): from [FULL] down to [MIN_SIZE], 1 % a step.
  */
 data class PictureOffset(val x: Int = 0, val y: Int = 0, val size: Int = FULL) {
     fun moved(dx: Int, dy: Int) = copy(x = (x + dx).coerceIn(-MAX, MAX), y = (y + dy).coerceIn(-MAX, MAX))
@@ -70,6 +70,7 @@ data class PictureOffset(val x: Int = 0, val y: Int = 0, val size: Int = FULL) {
         const val STEP = 5
         const val FULL = 1000
         const val MIN_SIZE = 800
+        const val SIZE_STEP = 10
     }
 }
 
