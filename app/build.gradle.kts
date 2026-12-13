@@ -4,25 +4,50 @@ plugins {
 }
 
 // The root LICENSE and the third-party licences stay the only copies in the repo; the About screen reads these
-// build-time copies from assets: LICENSE, and NOTICES (each bundled font's and icon set's licence, one after another).
-// Not a Copy task: the Variant API needs the output as a DirectoryProperty.
+// build-time copies from assets: LICENSE, and notices/<name> for each licence the APK carries. The names are the ones
+// ui/about/Credits.kt gives (CreditsTest checks each exists). Not a Copy task: the Variant API needs the output as a
+// DirectoryProperty.
 abstract class CopyLicenseAsset : DefaultTask() {
     @get:InputFile abstract val license: RegularFileProperty
-    @get:InputFiles abstract val notices: ConfigurableFileCollection
+    /** Asset name under notices/ → the licence text, relative to the repository root. */
+    @get:Input abstract val noticePaths: MapProperty<String, String>
+    @get:InputFiles abstract val noticeFiles: ConfigurableFileCollection
+    @get:Internal abstract val root: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun copy() {
+        outputDir.get().asFile.deleteRecursively() // a licence no longer listed must not stay in the APK
         license.get().asFile.copyTo(outputDir.file("LICENSE").get().asFile, overwrite = true)
-        outputDir.file("NOTICES").get().asFile.writeText(
-            notices.files.sortedBy { it.name }.joinToString("\n\n") { "${it.nameWithoutExtension}\n\n${it.readText().trim()}" } + "\n",
-        )
+        noticePaths.get().forEach { (name, path) ->
+            root.file(path).get().asFile.copyTo(outputDir.file("notices/$name").get().asFile, overwrite = true)
+        }
     }
 }
 
+// What the APK carries, besides its own AGPL code (docs/licenses.md): chiaki-ng and the libraries it is built with,
+// the AndroidX and Kotlin libraries (Apache-2.0), the fonts and the icons.
+val bundledNotices = mapOf(
+    "chiaki-ng.txt" to "third-party/chiaki-ng/LICENSES/AGPL-3.0-only-OpenSSL.txt",
+    "curl.txt" to "third-party/chiaki-ng/third-party/curl/COPYING",
+    "nanopb.txt" to "third-party/chiaki-ng/third-party/nanopb/LICENSE.txt",
+    "jerasure.txt" to "third-party/chiaki-ng/third-party/jerasure/License.txt",
+    "gf-complete.txt" to "third-party/chiaki-ng/third-party/gf-complete/License.txt",
+    "json-c.txt" to "third-party/json-c/COPYING",
+    "miniupnpc.txt" to "third-party/miniupnp/LICENSE",
+    // From the OpenSSL 1.1.1w release tarball remoteplay's CMake checks against its SHA-256.
+    "openssl.txt" to "third-party/notices/OpenSSL-1.1.1w-LICENSE.txt",
+    "apache-2.0.txt" to "third-party/notices/Apache-2.0.txt",
+    "figtree.txt" to "third-party/fonts/Figtree-OFL.txt",
+    "jetbrains-mono.txt" to "third-party/fonts/JetBrainsMono-OFL.txt",
+    "lucide.txt" to "third-party/icons/Lucide-LICENSE.txt",
+)
+
 val copyLicenseAsset = tasks.register<CopyLicenseAsset>("copyLicenseAsset") {
     license = rootProject.layout.projectDirectory.file("LICENSE")
-    notices.from(rootProject.fileTree("third-party") { include("fonts/*.txt", "icons/*.txt") })
+    noticePaths = bundledNotices
+    noticeFiles.from(bundledNotices.values.map { rootProject.file(it) })
+    root = rootProject.layout.projectDirectory
 }
 
 androidComponents.onVariants { variant ->

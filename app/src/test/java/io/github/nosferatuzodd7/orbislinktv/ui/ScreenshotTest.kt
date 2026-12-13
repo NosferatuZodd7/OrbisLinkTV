@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -106,6 +108,41 @@ class ScreenshotTest {
             remotePlayRepositoryFactory = previous
         }
     }
+
+    /**
+     * About in the whole app, at each interface size: about-<size>-<resolution>.png at the top with the focus on its
+     * first button, about-credits-<size>-<resolution>.png scrolled to the first credit card, and the foot of the page.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun about(resolution: String) {
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+        val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+        val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight).forEach(press)
+        for (each in UiSize.entries) {
+            size = each
+            save("about-${each.name.lowercase()}-$resolution")
+        }
+        for (each in UiSize.entries) {
+            size = each
+            press(Key.DirectionUp) // back to the buttons; then down to the first card, which scrolls it into view
+            repeat(8) { if (focused()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
+            save("about-credits-${each.name.lowercase()}-$resolution")
+        }
+        size = UiSize.Medium
+        repeat(12) { press(Key.DirectionDown) }
+        save("about-footer-medium-$resolution")
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun about720p() = about("720p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun about1080p() = about("1080p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xxxhdpi")
+    fun about4k() = about("4k")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
     fun consoles720p() = consoles("720p")

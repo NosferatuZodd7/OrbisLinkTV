@@ -76,6 +76,8 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameScreen
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameStore
 import io.github.nosferatuzodd7.orbislinktv.transferOffered
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.about.credits
+import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
@@ -300,14 +302,25 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                         )
                     }
                     composable(TopLevel.About.route) {
+                        val context = LocalContext.current.applicationContext
+                        val updates = remember { updatesFactory(context) }
+                        val store = remember { UpdateChannelStore.create(context) }
+                        val viewModel = viewModel { UpdatesViewModel(updates, store.load(), store::save) }
+                        val state by viewModel.state.collectAsState()
                         AboutScreen(
                             version = BuildConfig.VERSION_NAME,
+                            updates = state,
+                            onCheckForUpdates = viewModel::check,
                             onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
                             onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
+                            onBackToMenu = { tabFocus[TopLevel.About.ordinal].requestFocus() },
                         )
                     }
-                    composable(LICENSE_ROUTE) { AssetText("LICENSE") }
-                    composable(NOTICES_ROUTE) { AssetText("NOTICES") }
+                    composable(LICENSE_ROUTE) { AssetText { it("LICENSE") } }
+                    composable(NOTICES_ROUTE) {
+                        val context = LocalContext.current
+                        AssetText { read -> noticesText(credits, context::getString, read) }
+                    }
                 }
             }
             if (!fullScreen) SideRail(selected, tabFocus, screenFocus, ::open)
@@ -394,12 +407,12 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
     }
 }
 
-/** A licence text from the APK's assets (app/build.gradle.kts copies them in), on the license screen. */
+/** Licence texts from the APK's assets (app/build.gradle.kts copies them in), put together by [text], on the license screen. */
 @Composable
-private fun AssetText(name: String) {
+private fun AssetText(text: ((String) -> String) -> String) {
     val assets = LocalContext.current.assets
-    val text by produceState<String?>(null, name) {
-        value = withContext(Dispatchers.IO) { assets.open(name).bufferedReader().use { it.readText() } }
+    val shown by produceState<String?>(null) {
+        value = withContext(Dispatchers.IO) { text { name -> assets.open(name).bufferedReader().use { it.readText() } } }
     }
-    LicenseScreen(text)
+    LicenseScreen(shown)
 }

@@ -151,14 +151,36 @@
     <string name="store_forget_all_confirm">Forget all</string>
 
 
-    <string name="about_version">Version %1$s</string>
     <string name="about_copyright">Copyright © 2026 the OrbisLink TV authors</string>
-    <string name="about_license">OrbisLink TV is free software, licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (AGPL-3.0-or-later).</string>
+    <string name="about_license">OrbisLink TV is free software: you can share and change it under the GNU Affero General Public License, version 3 or later. No Sony firmware, emulator or game is part of it.</string>
     <string name="about_no_warranty">It comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law.</string>
     <string name="about_source">Source code: %1$s</string>
     <string name="about_trademarks">PlayStation, PS5, DualSense and Remote Play are trademarks of Sony Interactive Entertainment. OrbisLink TV is not affiliated with or endorsed by Sony Interactive Entertainment.</string>
     <string name="about_full_license">Full license</string>
     <string name="about_notices">Third-party notices</string>
+    <string name="about_tagline">Remote Play from your PS4 or PS5 on the TV, over your home network, and payloads sent to the console.</string>
+    <string name="about_channel_beta">Test channel</string>
+    <string name="about_channel_stable">Stable channel</string>
+    <string name="about_update_where">Install it in Settings, Updates.</string>
+    <string name="about_made_by">Made by</string>
+    <string name="about_creator_role">Creator · design and direction</string>
+    <string name="about_claude_role">Code, written together with AI</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_credits_title">With thanks to</string>
+    <string name="credit_chiaki">Remote Play: the streaming core</string>
+    <string name="credit_openssl">The encryption, inside chiaki-ng</string>
+    <string name="credit_curl">The network, inside chiaki-ng</string>
+    <string name="credit_nanopb">Remote Play messages</string>
+    <string name="credit_jerasure">Error correction for the picture</string>
+    <string name="credit_gf_complete">The arithmetic under Jerasure</string>
+    <string name="credit_json_c">JSON, inside chiaki-ng</string>
+    <string name="credit_miniupnpc">Router port mapping (UPnP), inside chiaki-ng</string>
+    <string name="credit_compose">The interface</string>
+    <string name="credit_androidx">Screens, navigation and state</string>
+    <string name="credit_kotlin">The language and its coroutines</string>
+    <string name="credit_fonts">Typefaces</string>
+    <string name="credit_lucide">Icons</string>
+    <string name="credit_orbislink">The sister app on the PC: the log filter and the NosferatuZodd7 wordmark, © the OrbisLink authors</string>
 
     <string name="license_loading">Loading…</string>
 

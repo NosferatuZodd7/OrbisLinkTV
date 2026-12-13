@@ -30,6 +30,18 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   (and Receive from PC, only in builds with the experimental transfer) at the right, a grid of console cards ending in
   the dashed "Add by IP address" card, and a key hint at the foot. The grid's columns are at least 200 dp: 3 at Large
   and Medium, 4 at Small, on a 720p, 1080p or 4K TV; more cards scroll. Screenshots: `docs/screenshots/consoles-*`.
+- About: the PC app's About page without its links. A hero (the app logo with a halo, eyebrow, name, one line on
+  what the app does, version/channel/licence tags, Check for updates as the solid button, Full license and Third-party
+  notices, the check's answer under them), an engraved rule, the "Made by" panel (the NosferatuZodd7 wordmark × Claude
+  in words: no Anthropic logo), the credit cards (3 a row at Small, 2 otherwise) and the legal text at the foot. The
+  cards and the foot take the focus only so the D-pad scrolls to them; nothing opens. Back goes to the side menu. The
+  credits are one list (`ui/about/Credits.kt`) for the cards and the notices. The hero shows the app's logo
+  (`orbislinktv_logo.png`); the wordmark is OrbisLink's art, cream on Graphite, so a light theme (phase 5) will need it
+  tinted or on a dark plate.
+- Logo ("aurora", 2026-12-13): a gradient disc with the four controller shapes and a "TV" tab. The launcher icon is the
+  disc filling the adaptive canvas (the launcher's mask shows its gradient), the monochrome layer is the white symbol,
+  and the banner is the disc beside "OrbisLink TV" in Figtree Bold, all generated from the 2048 px source.
+  Screenshots: `docs/screenshots/about-*`.
 
 ## Visual identity
 

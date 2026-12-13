@@ -246,7 +246,8 @@ SHA-1 against Maven Central's `.sha1`):
 The PNGs come from the JVM, not from a TV: they show layout and text, not how a TV panel or its overscan renders them.
 The `consoles*` tests render the whole app with fictitious consoles at each interface size, at 720p, 1080p and 4K
 (`consoles-<size>-<resolution>.png`, and `consoles-rail-medium-<resolution>.png` with the rail open); the repository
-keeps the 1080p ones only.
+keeps the 1080p ones only. The `about*` tests do the same for About: the top (`about-<size>-<resolution>.png`), the
+first credit card focused (`about-credits-<size>-<resolution>.png`) and the foot (`about-footer-medium-<resolution>.png`).
 
 ### 2.6 Instrumented on an Android TV emulator (CI)
 

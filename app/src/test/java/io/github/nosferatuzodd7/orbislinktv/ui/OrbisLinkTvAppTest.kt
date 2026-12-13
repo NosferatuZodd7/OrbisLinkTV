@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
@@ -94,9 +95,13 @@ class OrbisLinkTvAppTest {
         press(Key.DirectionDown) // the last section: Down stays on the rail
         assertFocused(R.string.nav_about)
         press(Key.DirectionRight)
-        assertFocused(R.string.about_full_license)
+        assertFocused(R.string.updates_check)
         press(Key.DirectionLeft)
         assertFocused(R.string.nav_about)
+        press(Key.DirectionRight)
+        back() // from the About page: to the side menu, still on About
+        assertFocused(R.string.nav_about)
+        rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
 
         back()
         assertFocused(R.string.nav_consoles)
@@ -110,8 +115,29 @@ class OrbisLinkTvAppTest {
         press(Key.DirectionDown)
         press(Key.DirectionDown)
 
-        rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.source_url), substring = true).assertIsDisplayed()
+        rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
+        // At the foot of the page, as plain text: a TV may have no browser.
+        rule.onNodeWithText(string(R.string.source_url).removePrefix("https://"), substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun creditCardsTakeTheFocusInViewAndBackGoesToTheMenu() {
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertFocused(R.string.updates_check)
+        repeat(8) { if (focusedText()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
+        assertTrue("focus: ${focusedText()}", focusedText()!!.startsWith("chiaki-ng"))
+        rule.onNode(isFocused()).assertIsDisplayed()
+        // Down again goes on through the cards, the page scrolling with it.
+        press(Key.DirectionDown)
+        rule.waitForIdle()
+        rule.onNode(isFocused()).assertIsDisplayed()
+
+        press(Key.DirectionCenter) // a card opens nothing
+        rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
+        back()
+        assertFocused(R.string.nav_about)
     }
 
     @Test
@@ -119,6 +145,8 @@ class OrbisLinkTvAppTest {
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertFocused(R.string.about_full_license)
         press(Key.DirectionCenter)
 
         // The text comes from the LICENSE copied into the assets at build time.
@@ -156,6 +184,7 @@ class OrbisLinkTvAppTest {
     fun gamepadAClicksTheFocusedButton() {
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
+        press(Key.DirectionRight)
         press(Key.DirectionRight)
         assertFocused(R.string.about_full_license)
 

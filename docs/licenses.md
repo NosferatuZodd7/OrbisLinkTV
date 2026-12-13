@@ -146,6 +146,12 @@ The AGPL requires an interactive UI to show the legal notices in a visible and c
 - [ ] List of third-party components with license and notices: §2 of this document, filtered by what is actually in the APK. It includes the BSD/MIT/Zlib/ISC/curl texts, the OpenSSL notice (while it is 1.1.1) and Apache-2.0 + `NOTICE` of the AndroidX/Oboe/Kotlin artifacts.
   - Recommendation: generate the list automatically at build time, for example with a licenses plugin, and add the native part by hand, which Gradle does not see.
 - [ ] Trademark notice (see §5).
+- Status (2026-12-13): About shows the name, version, channel, copyright, no warranty, the AGPL statement, the source
+  address and the trademark notice; the full license and each third-party licence text are assets read offline. The
+  third-party list is `app/src/main/java/.../ui/about/Credits.kt`, and `CreditsTest` checks that every entry has a
+  licence and its text in the APK, and that the versions match CMake, the submodule pins and the version catalog. Not
+  done: the commit and versionCode on screen, a link to the exact release, and the AndroidX/Kotlin `NOTICE` files
+  (if any artifact ships one).
 - Precedent: chiaki-ng Android **does not have** an "About/licenses" screen (not found in `chiaki-ng/android/app/src/main/java/**` nor in `res/values/strings.xml`). It does not serve as a model.
 
 ### 4.3 Network clause (AGPL §13)
