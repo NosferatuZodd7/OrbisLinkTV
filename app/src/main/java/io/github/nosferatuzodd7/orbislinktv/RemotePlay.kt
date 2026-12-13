@@ -15,6 +15,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.ChiakiSessionBackend
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
+import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +64,7 @@ fun credentialStore(context: Context): CredentialStore = credentialStoreFactory(
 internal object RemotePlaySession {
     private var coordinator: SessionCoordinator? = null
     private var controllers: ControllerManager? = null
+    private var padLayouts: PadLayouts? = null
 
     /** The console the pre-session screen is for. */
     var target: Console? = null
@@ -77,8 +79,14 @@ internal object RemotePlaySession {
         coordinator = created
     }
 
-    fun controllers(context: Context): ControllerManager =
-        controllers ?: ControllerManager(inputDevicesFactory(context.applicationContext)).also { controllers = it }
+    fun controllers(context: Context): ControllerManager = controllers ?: padLayouts(context).let { layouts ->
+        ControllerManager(inputDevicesFactory(context.applicationContext), layouts::layoutOf).also {
+            controllers = it
+            layouts.onChanged = it::layoutsChanged
+        }
+    }
+
+    fun padLayouts(context: Context): PadLayouts = padLayouts ?: PadLayouts.create(context.applicationContext).also { padLayouts = it }
 
     @VisibleForTesting
     fun reset() {
@@ -86,6 +94,7 @@ internal object RemotePlaySession {
         controllers?.stop()
         coordinator = null
         controllers = null
+        padLayouts = null
         target = null
     }
 }

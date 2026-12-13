@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputNormalizer
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.session.ControllerTestInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.ui.OrbisLinkTvApp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -41,30 +44,46 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    // During a stream, gamepad input goes to the console before anything else sees it (StreamInput decides).
+    // A controller test screen sees every gamepad key first; then a Sony pad waiting for its calibration (PadLayouts)
+    // takes its buttons; during a stream, gamepad input goes to the console before anything else sees it (StreamInput).
     // RestrictedApi: a false positive, super is the public Activity.dispatchKeyEvent that androidx.core re-declares.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = StreamInput.active?.onKey(event) == true || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        ControllerTestInput.active?.onKey(event) == true ||
+            RemotePlaySession.padLayouts(this).onKey(event, RemotePlaySession.controllers(this).controllers.value) ||
+            StreamInput.active?.onKey(event) == true ||
+            super.dispatchKeyEvent(event)
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        StreamInput.active?.onMotion(event) == true || super.dispatchGenericMotionEvent(event)
+        ControllerTestInput.active?.onMotion(event) == true ||
+            StreamInput.active?.onMotion(event) == true ||
+            super.dispatchGenericMotionEvent(event)
 
-    // Gamepad keys the screens leave unhandled. A (Cross) confirms like the remote's Center: tv-material clickables
-    // accept only Center, Enter and NumPad Enter. B (Circle) is Back, through the same dispatcher as the system Back.
-    // The system's own key fallbacks do this on many devices, but only where the controller's key character map
-    // defines them, so it is done here for every controller. The left stick needs nothing: Compose leaves joystick
-    // motion unhandled and the system turns it into D-pad keys. L1/R1 are in OrbisLinkTvApp.
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_A -> window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER))
-        KeyEvent.KEYCODE_BUTTON_B -> true
-        else -> super.onKeyDown(keyCode, event)
+    // Gamepad keys the screens leave unhandled, read with the pad's layout (Settings > PlayStation buttons). Cross
+    // confirms like the remote's Center: tv-material clickables accept only Center, Enter and NumPad Enter. Circle is
+    // Back, through the same dispatcher as the system Back. Every other gamepad button is taken and does nothing, and
+    // so is Cross even when nothing takes its Center: left unhandled, the key character map fallbacks would act on them
+    // (Generic.kcm turns BUTTON_B, Cross on a generic-layout DualSense, into Back and BUTTON_C, its Circle, into Center).
+    // D-pad keys and the remote's keys go on as before. The left stick needs nothing: Compose leaves joystick motion
+    // unhandled and the system turns it into D-pad keys. L1/R1 are in OrbisLinkTvApp.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (crossOrCircle(event)) {
+        PadButton.Cross -> true.also { window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)) }
+        PadButton.Circle -> true.also { event.startTracking() }
+        else -> isGamepadButton(event) || super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_A -> window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER))
-        KeyEvent.KEYCODE_BUTTON_B -> true.also { if (!event.isCanceled) onBackPressedDispatcher.onBackPressed() }
-        else -> super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (crossOrCircle(event)) {
+        PadButton.Cross -> true.also { window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)) }
+        // Only a press that started here: not the release of a Circle a screen took (held to leave the controller test).
+        PadButton.Circle -> true.also { if (event.isTracking && !event.isCanceled) onBackPressedDispatcher.onBackPressed() }
+        else -> isGamepadButton(event) || super.onKeyUp(keyCode, event)
     }
+
+    // From any device: a remote's A and B keys work as before.
+    private fun crossOrCircle(event: KeyEvent) =
+        RemotePlaySession.controllers(this).buttonOf(event).takeIf { it == PadButton.Cross || it == PadButton.Circle }
+
+    private fun isGamepadButton(event: KeyEvent) = InputNormalizer.isGamepadSource(event.source) && KeyEvent.isGamepadButton(event.keyCode)
 }
 
 private fun KeyEvent.withKeyCode(keyCode: Int) =

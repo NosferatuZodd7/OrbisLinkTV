@@ -72,12 +72,15 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
 | Button | Action |
 |---|---|
 | D-pad / left stick | move focus |
-| ✕ (Cross, KEYCODE_BUTTON_A) | confirm/select |
-| ○ (Circle, KEYCODE_BUTTON_B) | back |
+| ✕ (Cross) | confirm/select |
+| ○ (Circle) | back |
 | L1 / R1 | previous / next tab |
 | Options (KEYCODE_BUTTON_START) | context menu where it applies (e.g. a registered console: Connect, Wake, Remove) |
 
-The TV remote keeps working everywhere (Center = ✕, Back = ○).
+The TV remote keeps working everywhere (Center = ✕, Back = ○). Which key code a PlayStation button arrives as depends
+on the TV's system (Settings > PlayStation buttons): Cross is BUTTON_A with Android's Sony key layouts, BUTTON_B on
+a generic layout (Square = BUTTON_A, Circle = BUTTON_C, L1/R1 = BUTTON_Y/Z). Every other pad button is taken and does
+nothing while navigating, so the system's key fallbacks never act on it.
 
 ## Remote Play tab
 

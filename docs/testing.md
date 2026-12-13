@@ -380,7 +380,7 @@ Prerequisites per test session: record the build (commit SHA, version, channel),
 | P2 | fps | 30, 60 | confirm that the TV/box is not doing 50 Hz (check the output mode with `dumpsys display`) |
 | P3 | Codec | H.264, HEVC; HEVC HDR only if box **and** TV support it | decoder support **to be confirmed** (§5) |
 | P4 | Box network | Ethernet (if there is a port or USB adapter), 5 GHz Wi-Fi, 2.4 GHz Wi-Fi; PS5 always wired on the same LAN | absence of an Ethernet port on some Xiaomi models — **to be confirmed** |
-| P5 | Controller | DualSense over Bluetooth, DualSense over USB, TV remote (navigation only), generic gamepad | DualSense mapping depends on the box's kernel — **to be confirmed with `adb shell dumpsys input`** |
+| P5 | Controller | DualSense over Bluetooth, DualSense over USB, TV remote (navigation only), generic gamepad | Seen on a Mi Box (Android 9, DualSense over Bluetooth): Square arrives as BUTTON_A and Cross as BUTTON_B, the generic layout (no Sony key layout before Android 12 or without `hid-playstation`; Generic.kl names HID buttons 1..14 in order). Done: Settings > PlayStation buttons (Automatic / Android / Generic), a per-pad calibration (Cross then Circle) in Automatic, Settings > Controller test (keyCode, scanCode, layout, button, what the stream would send), navigation and the stream through the same table, analog L2/R2 on RX/RY. **To check on the Mi Box:** the banner and the calibration, every button in Controller test (touchpad click = THUMBL, Mute unmapped), L2/R2 0..255 and the right stick, navigation (Cross OK, Circle Back, Y/Z = L1/R1 tabs), then a game on the PS4; over USB too. `adb shell dumpsys input` for the device's key layout file |
 | P6 | Latency | per relevant P1×P2×P3×P4 combination | method: 240 fps camera filming TV + controller; press a button with an immediate visual effect; N ≥ 20 samples; report median and p95 (ms). Compare with the same measurement on a PS5 connected directly to the TV (reference). |
 | P7 | Stability | 60 min session | dropped/visible frames, audio desync, temperature/throttling, memory (`adb shell dumpsys meminfo <pkg>` at start and end) |
 | P8 | Reconnection | Wi-Fi drop 10 s; PS5 goes to standby midway; router changes the PS5's IP | correct state and message; reconnects or explains; console found again by host-id (like `test_console_locator.cpp`) |
@@ -522,6 +522,7 @@ section is *Device verified* or *PS5 verified*.
 |---|---|---|
 | Controller profiles | `InputNormalizerTest` (`:remoteplay`) | VID/PID → DS4 v1/v2, DualSense, Edge, generic |
 | Input normalisation | `InputNormalizerTest` | button map, triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ (picked from motion ranges), radial dead zone, hat → D-pad, key and analog triggers together, release |
+| PlayStation button layout | `PadButtonsTest` (`:remoteplay`), `PadLayoutTest` (Robolectric, whole app) | Android and generic tables (14 buttons, Mute unmapped), calibration outcomes, layout resolution, a generic DualSense's RX/RY triggers and Z/RZ stick, the manager re-reading on a change; navigation with a generic pad (Cross OK, Circle Back, other buttons taken, Y/Z switch tabs), the calibration banner, the controller test screen |
 | Controller manager | `ControllerManagerTest` (fake `InputDeviceSource`) | merge of two pads, disconnect releases everything, release-all stops rumble, rumble before any input goes to the first pad that can rumble, the TV remote never drives the session |
 | Session state machine | `SessionCoordinatorTest` (fake backend, `kotlinx-coroutines-test` virtual time) | connect and user stop, single session, connect timeout, refusals not retried (during connect and while streaming), login PIN request, reconnect with backoff, give up after the maximum, attempt timeout, stop during backoff, console shutdown, stall watchdog, stale events ignored, surface/input/rumble only for the running session, backoff bounds and jitter, HEVC only for a PS5 with a decoder |
 | JNI glue | `ChiakiSessionBackendTest`, `ChiakiNativeTest` | native event codes → `SessionEvents`; the set of `external` functions matches the `Java_*` symbols |
@@ -534,7 +535,7 @@ Experimental features are tested with their switch on in the JVM tests (for exam
 from PC" in an app, build debug with `-PexperimentalTransfer=true`; release builds never have it. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
 
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
-strength on a real pad, the keycodes a given TV's kernel reports for a DualSense, and the whole session against a
+strength on a real pad, which layout (Android or generic) a given TV's system gives a DualSense and whether the guess and the calibration read it right, and the whole session against a
 console. The decoders were only compiled.
 
 ## 11. Seen on a real TV (reports from the owner)

@@ -2,7 +2,6 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.input
 
 import android.view.InputDevice
-import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.hypot
 import kotlin.math.min
@@ -30,12 +29,13 @@ class AxisLayout private constructor(
     val hasAnalogTriggers get() = leftTrigger != null && rightTrigger != null
 
     companion object {
-        fun from(ranges: Map<Int, AxisRange>): AxisLayout {
+        fun from(ranges: Map<Int, AxisRange>, sonyGeneric: Boolean = false): AxisLayout {
             fun pair(a: Int, b: Int) = ranges[a]?.let { ra -> ranges[b]?.let { rb -> (a to ra) to (b to rb) } }
             fun isTriggerPair(a: Int, b: Int) = pair(a, b)?.let { (x, y) -> x.second.min >= 0f && y.second.min >= 0f } == true
             val triggers = pair(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER)
                 ?: pair(MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS)
                 ?: when {
+                    sonyGeneric && pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ) != null -> pair(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
                     isTriggerPair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ) && pair(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY) != null ->
                         pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
                     isTriggerPair(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY) && pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ) != null ->
@@ -61,7 +61,11 @@ class AxisLayout private constructor(
  * on read, so releasing a D-pad key never clears a hat direction that is still held, and analog values are kept as
  * they come (only the sticks get a radial dead zone).
  */
-class InputNormalizer(private val layout: AxisLayout, private val stickDeadZone: Float = DEFAULT_STICK_DEAD_ZONE) {
+class InputNormalizer(
+    private val layout: AxisLayout,
+    private val buttons: ButtonLayout = ButtonLayout.Android,
+    private val stickDeadZone: Float = DEFAULT_STICK_DEAD_ZONE,
+) {
     private var keyButtons = 0
     private var hatButtons = 0
     private var keyL2 = false
@@ -81,13 +85,10 @@ class InputNormalizer(private val layout: AxisLayout, private val stickDeadZone:
 
     /** Returns false for keys a gamepad does not send to the console. */
     fun onKey(keyCode: Int, down: Boolean): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> keyL2 = down
-            KeyEvent.KEYCODE_BUTTON_R2 -> keyR2 = down
-            else -> {
-                val bit = buttonFor(keyCode) ?: return false
-                keyButtons = if (down) keyButtons or bit else keyButtons and bit.inv()
-            }
+        when (val button = padButton(keyCode, buttons) ?: return false) {
+            PadButton.L2 -> keyL2 = down
+            PadButton.R2 -> keyR2 = down
+            else -> keyButtons = if (down) keyButtons or button.bit else keyButtons and button.bit.inv()
         }
         return true
     }
@@ -128,36 +129,6 @@ class InputNormalizer(private val layout: AxisLayout, private val stickDeadZone:
         private const val HAT_THRESHOLD = 0.5f
 
         private fun toShort(value: Float) = (value * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-
-        /**
-         * Android key codes to chiaki buttons: the mapping chiaki-ng's own Android client uses
-         * (third-party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/session/StreamInput.kt), which follows
-         * the keys AOSP's Sony key layouts emit for a DS4/DualSense (Cross = BUTTON_A, Circle = BUTTON_B, Square =
-         * BUTTON_X, Triangle = BUTTON_Y, Share/Create = BUTTON_SELECT, Options = BUTTON_START, PS = BUTTON_MODE).
-         * The D-pad also comes as DPAD keys on some controllers, so those count too (chiaki-ng only reads the hat).
-         *
-         * The touchpad click is not mapped: its key in AOSP's Vendor_054c_Product_*.kl could not be checked from this
-         * build environment (the AOSP source host is not reachable), and guessing would send a wrong button. It is
-         * shown as unavailable until verified on a real controller.
-         */
-        fun buttonFor(keyCode: Int): Int? = when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_A -> ControllerState.CROSS
-            KeyEvent.KEYCODE_BUTTON_B -> ControllerState.MOON
-            KeyEvent.KEYCODE_BUTTON_X -> ControllerState.BOX
-            KeyEvent.KEYCODE_BUTTON_Y -> ControllerState.PYRAMID
-            KeyEvent.KEYCODE_BUTTON_L1 -> ControllerState.L1
-            KeyEvent.KEYCODE_BUTTON_R1 -> ControllerState.R1
-            KeyEvent.KEYCODE_BUTTON_THUMBL -> ControllerState.L3
-            KeyEvent.KEYCODE_BUTTON_THUMBR -> ControllerState.R3
-            KeyEvent.KEYCODE_BUTTON_SELECT -> ControllerState.SHARE
-            KeyEvent.KEYCODE_BUTTON_START -> ControllerState.OPTIONS
-            KeyEvent.KEYCODE_BUTTON_MODE -> ControllerState.PS
-            KeyEvent.KEYCODE_DPAD_LEFT -> ControllerState.DPAD_LEFT
-            KeyEvent.KEYCODE_DPAD_RIGHT -> ControllerState.DPAD_RIGHT
-            KeyEvent.KEYCODE_DPAD_UP -> ControllerState.DPAD_UP
-            KeyEvent.KEYCODE_DPAD_DOWN -> ControllerState.DPAD_DOWN
-            else -> null
-        }
 
         /**
          * Only gamepads and joysticks drive gameplay. A TV remote (SOURCE_DPAD/SOURCE_KEYBOARD without either) never

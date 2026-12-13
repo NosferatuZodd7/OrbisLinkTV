@@ -310,7 +310,34 @@
     <string name="capability_sent_as_ds4">Sent to the console as a DualShock 4.</string>
     <string name="capability_rumble">Rumble: %1$s</string>
     <string name="capability_analog_triggers">Analog L2/R2: %1$s</string>
-    <string name="capability_unverified">Adaptive triggers, touchpad and motion sensors: unavailable.</string>
+    <string name="capability_unverified">Adaptive triggers, touchpad touches and motion sensors: unavailable.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>
+    <string name="settings_pad_layout">PlayStation buttons</string>
+    <string name="pad_layout_auto">Automatic</string>
+    <string name="pad_layout_android">Android: Cross (✕) = A</string>
+    <string name="pad_layout_generic">Generic: Square (□) = A</string>
+    <string name="pad_layout_name_android">Android</string>
+    <string name="pad_layout_name_generic">Generic</string>
+    <string name="capability_buttons">Buttons: %1$s</string>
+    <string name="calibration_cross">PlayStation controller %1$s: press Cross (✕) to set up its buttons.</string>
+    <string name="calibration_circle">Now press Circle (○).</string>
+    <string name="calibration_not_recognised">Not recognised. Press Cross (✕), then Circle (○).</string>
+    <string name="settings_controller_test">Controller test</string>
+    <string name="controller_test_title">Controller test</string>
+    <string name="controller_test_hint">Press any button or move a stick or trigger. To leave: Back on the TV remote, or hold Circle (○) for 1 second.</string>
+    <string name="controller_test_nothing">No button pressed yet.</string>
+    <string name="controller_test_key">%1$s · %2$s · scanCode %3$d</string>
+    <string name="controller_test_button">Layout: %1$s · Button: %2$s</string>
+    <string name="controller_test_none">none</string>
+    <string name="controller_test_sends">Sends to the console: %1$s</string>
+    <string name="pad_cross">Cross (✕)</string>
+    <string name="pad_circle">Circle (○)</string>
+    <string name="pad_square">Square (□)</string>
+    <string name="pad_triangle">Triangle (△)</string>
+    <string name="pad_touchpad">Touchpad</string>
+    <string name="pad_dpad_up">D-pad up</string>
+    <string name="pad_dpad_down">D-pad down</string>
+    <string name="pad_dpad_left">D-pad left</string>
+    <string name="pad_dpad_right">D-pad right</string>
 </resources>

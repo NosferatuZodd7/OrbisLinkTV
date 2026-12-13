@@ -23,8 +23,15 @@ data class GamepadInfo(
     val axes: Map<Int, AxisRange>,
     /** The device has at least one vibrator the app can drive. */
     val hasRumble: Boolean,
+    /** `InputDevice.getDescriptor`: stable across reconnects. Kept only in private storage, never logged. */
+    val descriptor: String = "",
+    /** The device has KEYCODE_BUTTON_C, which only Generic.kl gives a Sony pad: the [ButtonLayout.Generic] guess. */
+    val guessGeneric: Boolean = false,
 ) {
-    val layout: AxisLayout by lazy { AxisLayout.from(axes) }
+    val isSony get() = profile.vendorId == ControllerProfile.SONY_VENDOR_ID
+
+    /** Sticks, triggers and hat when the buttons are read as [buttons]. */
+    fun axisLayout(buttons: ButtonLayout) = AxisLayout.from(axes, sonyGeneric = isSony && buttons == ButtonLayout.Generic)
 }
 
 /** The input devices of the system, behind an interface so [ControllerManager] runs on the JVM. */
@@ -45,7 +52,11 @@ interface InputDeviceSource {
  * together ([ControllerState.or]). A gamepad that disconnects has every input released at once, so nothing stays
  * pressed on the console. Call everything from the main thread, where input events arrive.
  */
-class ControllerManager(private val source: InputDeviceSource) {
+class ControllerManager(
+    private val source: InputDeviceSource,
+    /** The button layout each gamepad is read with ([resolveLayout]); call [layoutsChanged] when its answer changes. */
+    private val layoutOf: (GamepadInfo) -> ButtonLayout = { ButtonLayout.Android },
+) {
     private val normalizers = LinkedHashMap<Int, InputNormalizer>()
     private val _controllers = MutableStateFlow<List<GamepadInfo>>(emptyList())
 
@@ -113,6 +124,25 @@ class ControllerManager(private val source: InputDeviceSource) {
         return onKey(event.deviceId, event.source, event.keyCode, down)
     }
 
+    /**
+     * The pad button [event] is, read with its gamepad's layout; a key from anything else (the TV remote, a keyboard,
+     * a device not seen yet) is read with the Android table.
+     */
+    fun buttonOf(event: KeyEvent): PadButton? {
+        val pad = if (InputNormalizer.isGamepadSource(event.source)) gamepad(event.deviceId) else null
+        return padButton(event.keyCode, pad?.let(layoutOf) ?: ButtonLayout.Android)
+    }
+
+    /** The layout [pad] is read with now. */
+    fun layoutOf(pad: GamepadInfo): ButtonLayout = layoutOf.invoke(pad)
+
+    /** The layout choice or a calibration changed: every gamepad is released and read again with its new layout. */
+    fun layoutsChanged() {
+        normalizers.values.forEach(InputNormalizer::release)
+        publish()
+        normalizers.clear()
+    }
+
     fun onMotionEvent(event: MotionEvent): Boolean =
         event.action == MotionEvent.ACTION_MOVE && onMotion(event.deviceId, event.source, event::getAxisValue)
 
@@ -129,8 +159,11 @@ class ControllerManager(private val source: InputDeviceSource) {
         source.rumble(id, left.coerceIn(0, 255), right.coerceIn(0, 255))
     }
 
+    private fun gamepad(id: Int) = _controllers.value.firstOrNull { it.id == id } ?: source.gamepad(id)
+
     private fun normalizer(id: Int): InputNormalizer? = normalizers[id] ?: source.gamepad(id)?.let { info ->
-        InputNormalizer(info.layout).also {
+        val buttons = layoutOf(info)
+        InputNormalizer(info.axisLayout(buttons), buttons).also {
             normalizers[id] = it
             if (_controllers.value.none { c -> c.id == id }) _controllers.value = _controllers.value + info
         }
@@ -167,7 +200,11 @@ class AndroidInputDevices(context: Context) : InputDeviceSource {
         val axes = device.motionRanges
             .filter { InputNormalizer.isGamepadSource(it.source) }
             .associate { it.axis to AxisRange(it.min, it.max) }
-        return GamepadInfo(id, device.name, ControllerProfile.detect(device.vendorId, device.productId), axes, vibrators(device).isNotEmpty())
+        return GamepadInfo(
+            id, device.name, ControllerProfile.detect(device.vendorId, device.productId), axes, vibrators(device).isNotEmpty(),
+            descriptor = device.descriptor,
+            guessGeneric = device.hasKeys(KeyEvent.KEYCODE_BUTTON_C)[0],
+        )
     }
 
     override fun setListener(listener: InputManager.InputDeviceListener?) {

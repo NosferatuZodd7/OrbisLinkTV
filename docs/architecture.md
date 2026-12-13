@@ -151,8 +151,13 @@ sink is always set (§8).
 **Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony
 0x054C); every other gamepad is `Generic`. All of them map through the same `InputNormalizer` (Android's standard
 gamepad keycodes and axes; triggers from LTRIGGER/RTRIGGER, BRAKE/GAS or Z/RZ chosen from the reported motion ranges;
-radial dead zone 10 %). DualSense is sent as a DS4 (D10, `enable_dualsense=false`); rumble goes to the controller's own
-vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad are not available. A disconnecting
+radial dead zone 10 %). Key codes go through one table, `padButton(keyCode, ButtonLayout)`, used by the stream, the
+navigation and the controller test: `Android` (AOSP's Sony key layouts, Cross = BUTTON_A; every non-Sony pad) or
+`Generic` (Generic.kl when no Sony key layout applies, e.g. a DualSense on Android 9: Square = BUTTON_A, Cross =
+BUTTON_B, Circle = BUTTON_C, touchpad click = THUMBL, triggers on RX/RY, right stick on Z/RZ). A Sony pad's layout is
+the user's choice, or in Automatic its calibration (Cross then Circle, kept by device descriptor in private
+preferences) or, until then, a guess from `hasKeys(BUTTON_C)`. DualSense is sent as a DS4 (D10, `enable_dualsense=false`); rumble goes to the controller's own
+vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad touches are not available (the touchpad click is, in the generic layout). A disconnecting
 controller releases everything it held. The stream menu opens with Back on the TV remote or Options+Share on a gamepad.
 
 **Rest mode.** The stream menu has *Rest mode* while streaming. After a confirmation (Cancel focused), the coordinator

@@ -33,12 +33,14 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.BackendSession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RawStats
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionEvents
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionRequest
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -49,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -124,6 +127,8 @@ class StreamNavigationTest {
         remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
         sessionBackendFactory = { backend }
         inputDevicesFactory = { OnePad() }
+        // The AOSP Sony layout (Cross = BUTTON_A), chosen in Settings: no calibration is asked for.
+        PadLayouts.create(RuntimeEnvironment.getApplication()).setChoice(LayoutChoice.Android)
     }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()

@@ -310,7 +310,34 @@
     <string name="capability_sent_as_ds4">Enviado à consola como um DualShock 4.</string>
     <string name="capability_rumble">Vibração: %1$s</string>
     <string name="capability_analog_triggers">L2/R2 analógicos: %1$s</string>
-    <string name="capability_unverified">Gatilhos adaptativos, painel tátil e sensores de movimento: indisponíveis.</string>
+    <string name="capability_unverified">Gatilhos adaptativos, toques no painel tátil e sensores de movimento: indisponíveis.</string>
     <string name="yes">sim</string>
     <string name="no">não</string>
+    <string name="settings_pad_layout">Botões PlayStation</string>
+    <string name="pad_layout_auto">Automático</string>
+    <string name="pad_layout_android">Android: Cruz (✕) = A</string>
+    <string name="pad_layout_generic">Genérico: Quadrado (□) = A</string>
+    <string name="pad_layout_name_android">Android</string>
+    <string name="pad_layout_name_generic">Genérico</string>
+    <string name="capability_buttons">Botões: %1$s</string>
+    <string name="calibration_cross">Comando PlayStation %1$s: prima Cruz (✕) para configurar os botões.</string>
+    <string name="calibration_circle">Agora prima Círculo (○).</string>
+    <string name="calibration_not_recognised">Não reconhecido. Prima Cruz (✕) e depois Círculo (○).</string>
+    <string name="settings_controller_test">Teste do comando</string>
+    <string name="controller_test_title">Teste do comando</string>
+    <string name="controller_test_hint">Prima qualquer botão ou mova um analógico ou gatilho. Para sair: Voltar no comando da TV, ou mantenha Círculo (○) premido 1 segundo.</string>
+    <string name="controller_test_nothing">Ainda nenhum botão premido.</string>
+    <string name="controller_test_key">%1$s · %2$s · scanCode %3$d</string>
+    <string name="controller_test_button">Disposição: %1$s · Botão: %2$s</string>
+    <string name="controller_test_none">nenhum</string>
+    <string name="controller_test_sends">Envia à consola: %1$s</string>
+    <string name="pad_cross">Cruz (✕)</string>
+    <string name="pad_circle">Círculo (○)</string>
+    <string name="pad_square">Quadrado (□)</string>
+    <string name="pad_triangle">Triângulo (△)</string>
+    <string name="pad_touchpad">Painel tátil</string>
+    <string name="pad_dpad_up">Direcional cima</string>
+    <string name="pad_dpad_down">Direcional baixo</string>
+    <string name="pad_dpad_left">Direcional esquerda</string>
+    <string name="pad_dpad_right">Direcional direita</string>
 </resources>

@@ -44,12 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -62,7 +61,11 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
+import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.ControllerTestScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.PreSessionRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
@@ -112,6 +115,7 @@ private const val NOTICES_ROUTE = "about/notices"
 private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
+private const val CONTROLLER_TEST_ROUTE = "settings/controller-test"
 private const val UPDATES_ROUTE = "settings/updates"
 private const val ACCOUNTS_ROUTE = "settings/accounts"
 private const val TV_NAME_ROUTE = "settings/tv-name"
@@ -127,13 +131,13 @@ internal fun tabFocusNavigates(currentRoute: String?, tabRoute: String): Boolean
 
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE, NOTICES_ROUTE -> TopLevel.About
-    CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
+    CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE)
 
 /**
  * App shell: the side rail plus the screen of the selected section. Focusing a rail item opens it (TV convention).
@@ -163,12 +167,17 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
         }
     }
 
-    // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like Up and Down on the rail. A and B are in MainActivity.
+    val context = LocalContext.current.applicationContext
+    val controllers = remember { RemotePlaySession.controllers(context) }
+    val padLayouts = remember { RemotePlaySession.padLayouts(context) }
+
+    // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like Up and Down on the rail; read with the pad's
+    // layout, as MainActivity reads Cross and Circle.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
         if (route == STREAM_ROUTE) return@onPreviewKeyEvent false // L1/R1 belong to the game there
-        val step = when (event.key) {
-            Key.ButtonL1 -> -1
-            Key.ButtonR1 -> 1
+        val step = when (controllers.buttonOf(event.nativeKeyEvent)) {
+            PadButton.L1 -> -1
+            PadButton.R1 -> 1
             else -> return@onPreviewKeyEvent false
         }
         // From the nav controller, not `selected`: a second press can come before the recomposition.
@@ -270,9 +279,12 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                         )
                     }
                     composable(CONTROLLERS_ROUTE) {
-                        val context = LocalContext.current.applicationContext
-                        val pads by RemotePlaySession.controllers(context).controllers.collectAsState()
-                        ControllersScreen(pads, onDone = { navController.popBackStack() })
+                        val pads by controllers.controllers.collectAsState()
+                        padLayouts.state.collectAsState().value // a new choice or calibration shows at once
+                        ControllersScreen(pads, pads.associate { it.id to controllers.layoutOf(it) }, onDone = { navController.popBackStack() })
+                    }
+                    composable(CONTROLLER_TEST_ROUTE) {
+                        ControllerTestScreen(controllers, onDone = { navController.popBackStack() })
                     }
                     composable(UPDATES_ROUTE) {
                         val context = LocalContext.current.applicationContext
@@ -281,7 +293,11 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                         UpdatesScreen(viewModel { UpdatesViewModel(updates, store.load(), store::save) }, updates)
                     }
                     composable(TopLevel.Settings.route) {
+                        val layouts by padLayouts.state.collectAsState()
                         SettingsScreen(
+                            padLayout = layouts.choice,
+                            onPadLayoutChange = padLayouts::setChoice,
+                            onOpenControllerTest = { navController.navigate(CONTROLLER_TEST_ROUTE) },
                             uiSize = uiSize,
                             onUiSizeChange = onUiSizeChange,
                             onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
@@ -324,6 +340,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                 }
             }
             if (!fullScreen) SideRail(selected, tabFocus, screenFocus, ::open)
+            CalibrationBanner(controllers, padLayouts, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -406,6 +423,33 @@ private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screen
         )
     }
 }
+
+/**
+ * While a PlayStation controller in Automatic has not been calibrated, asks for Cross then Circle (PadLayouts reads
+ * the presses). Never focusable: the screen keeps its focus, and the TV remote works as before.
+ */
+@Composable
+private fun CalibrationBanner(controllers: ControllerManager, padLayouts: PadLayouts, modifier: Modifier) {
+    val pads by controllers.controllers.collectAsState()
+    val state = padLayouts.state.collectAsState().value // read before needsCalibration, so a new choice recomposes
+    val pad = pads.firstOrNull(padLayouts::needsCalibration) ?: return
+    val text = when {
+        state.first != null -> stringResource(R.string.calibration_circle)
+        state.notRecognised -> stringResource(R.string.calibration_not_recognised)
+        else -> stringResource(R.string.calibration_cross, pad.name)
+    }
+    Text(
+        text,
+        modifier
+            .padding(bottom = Spacing.Large)
+            .glass(OrbisTheme.colors, MaterialTheme.shapes.large, opacity = 1f)
+            .padding(horizontal = Spacing.Large, vertical = Spacing.Medium)
+            .testTag(CALIBRATION_BANNER_TAG),
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+internal const val CALIBRATION_BANNER_TAG = "calibration_banner"
 
 /** Licence texts from the APK's assets (app/build.gradle.kts copies them in), put together by [text], on the license screen. */
 @Composable

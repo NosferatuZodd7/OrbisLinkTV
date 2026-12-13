@@ -41,6 +41,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerFamily
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
@@ -57,6 +58,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -431,7 +433,7 @@ private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCanc
 
 /** Every connected gamepad and what this app can really do with it. */
 @Composable
-fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
+fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, onDone: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
@@ -443,9 +445,11 @@ fun ControllersScreen(pads: List<GamepadInfo>, onDone: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}")
                     Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = MaterialTheme.typography.bodySmall)
+                    val buttons = layouts[pad.id] ?: ButtonLayout.Android
                     Text(stringResource(R.string.capability_sent_as_ds4))
+                    Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())))
                     Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)))
-                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.layout.hasAnalogTriggers)))
+                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.axisLayout(buttons).hasAnalogTriggers)))
                     Text(stringResource(R.string.capability_unverified))
                 }
             }
