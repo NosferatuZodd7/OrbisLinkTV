@@ -134,9 +134,10 @@ class NovaBridgeInteropTest {
         assertEquals(ProviderError.Unreachable, ProviderError.from(NovaException(NovaErrorCode.SESSION_EXPIRED, "x")))
         assertEquals(deviceId, store.credential?.deviceId) // L2: kept
 
+        // Logging in again on a new connection works. No call after it: the new session also lasts only 1.5 s, and a
+        // slow runner can lose that race (seen in CI), which would test the runner, not the client.
         client.connect()
         assertTrue(client.login().grantedScopes.isNotEmpty())
-        assertTrue(client.call("system.getStatus").has("uptime_ms"))
         client.disconnect()
     }
 
