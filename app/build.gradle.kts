@@ -39,8 +39,9 @@ val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE")
 // A tagged build is a release: it is signed with the release key or not built at all.
 check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
-// Receiving a registration from a PC (orbislink-transfer/1) is experimental: off unless a debug build is made with
-// -PexperimentalTransfer=true. A release build never has it, and a tagged build refuses the flag.
+// Receiving a registration from a PC (orbislink-transfer/1) is experimental. Only the debug build type reads
+// -PexperimentalTransfer=true; the release build type is always false whatever the flags, and a tagged build also
+// refuses the flag outright.
 val experimentalTransfer = providers.gradleProperty("experimentalTransfer").orNull.toBoolean()
 check(releaseTag == null || !experimentalTransfer) { "-PexperimentalTransfer is for local debug builds only, never a release" }
 
@@ -76,7 +77,6 @@ android {
         buildConfigField("String", "UPDATER_REPOSITORY", "\"NosferatuZodd7/OrbisLinkTV\"")
         buildConfigField("boolean", "UPDATER_ENABLED", "false")
         buildConfigField("String", "RELEASE_CERT_SHA256", "\"${releaseCertSha256.joinToString(",")}\"")
-        buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
         ndk { abiFilters += providers.gradleProperty("abis").orNull?.split(',') ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
@@ -101,6 +101,7 @@ android {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
             signingConfigs.findByName("ciTest")?.let { signingConfig = it }
+            buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
         }
         release {
             isMinifyEnabled = true
@@ -109,7 +110,7 @@ android {
             // Never the debug key: without the release key this builds app-release-unsigned.apk, which installs nowhere.
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
-            buildConfigField("boolean", "TRANSFER_ENABLED", "false")
+            buildConfigField("boolean", "TRANSFER_ENABLED", "false") // never in a release APK, flag or not
         }
     }
 

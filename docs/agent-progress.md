@@ -103,7 +103,7 @@ Verification level of everything here: **build verified / host tests only**. Not
   recommended button on an unregistered console, the "TV name for PC transfer" setting and their routes; a release
   build is always off and a tagged build refuses the flag. Without it an unregistered console opens on the registration
   form. In the release APK R8 removes the receiver: its dex holds none of the receiver's protocol strings (checked with
-  `strings` on the unsigned release build). Step 2 (save) now says the registration is shared with the PC (REGISTRATION_TRANSFER.md §10.3); screenshot
+  `strings` on the unsigned release build, with and without the flag: only the debug build type reads it). Step 2 (save) now says the registration is shared with the PC (REGISTRATION_TRANSFER.md §10.3); screenshot
   `docs/screenshots/receive-save-step-shared-warning.png`. Audit: vectors byte-identical to NOVA-SDK 127d6fb, SAS from
   HKDF over the ECDH secret, the TV only sends TV_COMMIT/TV_REVEAL/TV_RESULT/ABORT, a passcode is only stored when the
   PC sent one, and the registration goes to the Keystore-encrypted `CredentialStore`.
