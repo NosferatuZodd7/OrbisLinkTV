@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui
 
+import android.view.MotionEvent
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
+import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -202,6 +208,19 @@ class ScreenshotTest {
 
     @Test
     fun payloadsConsoleDidNotAnswer() = shoot("payloads-console-did-not-answer") { Payloads(PayloadsState.Error) }
+
+    // Settings > Controllers, as a TV with its remote, a second remote and a DualSense shows it: one card each.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun controllersMedium1080p() = shoot("controllers-medium-1080p") {
+        val sticks = listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
+            .associateWith { AxisRange(-1f, 1f) }
+        val pads = listOf(
+            GamepadInfo(1, "virtual-search", ControllerProfile.detect(0x18D1, 0x0100), emptyMap(), hasRumble = false),
+            GamepadInfo(2, "Xiaomi RC Consumer Control", ControllerProfile.detect(0x2717, 0x32B9), emptyMap(), hasRumble = false),
+            GamepadInfo(3, "DualSense Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), sticks, hasRumble = false, guessGeneric = true),
+        )
+        ControllersScreen(pads, mapOf(3 to ButtonLayout.Generic), onDone = {})
+    }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
     @Test

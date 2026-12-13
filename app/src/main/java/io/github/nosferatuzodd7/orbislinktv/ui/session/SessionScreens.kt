@@ -3,7 +3,11 @@ package io.github.nosferatuzodd7.orbislinktv.ui.session
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
@@ -59,7 +67,11 @@ import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
@@ -436,21 +448,47 @@ private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCanc
 fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, onDone: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.controllers_title), style = MaterialTheme.typography.headlineSmall)
+    val colors = OrbisTheme.colors
+    val type = MaterialTheme.typography
+    // Scrolls, so the D-pad brings every card into view; the top padding leaves room for a focused card's growth.
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+    ) {
+        Text(stringResource(R.string.controllers_title), style = type.headlineSmall)
         if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
         pads.forEachIndexed { index, pad ->
-            // A button only so the D-pad can reach and scroll to each entry; it does nothing.
-            OrbisButton(onClick = {}, modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}")
-                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = MaterialTheme.typography.bodySmall)
+            val shape = MaterialTheme.shapes.medium
+            // A card, not a pill button: seven lines of text do not fit a pill's round ends. Focusable only so the
+            // D-pad can reach and scroll to each entry; it opens nothing.
+            Surface(
+                onClick = {},
+                modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth(),
+                shape = ClickableSurfaceDefaults.shape(shape),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    pressedContainerColor = Color.Transparent,
+                    contentColor = colors.text,
+                    focusedContentColor = colors.text,
+                    pressedContentColor = colors.text,
+                ),
+                border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
+                glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().glass(colors, shape).padding(horizontal = 24.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     val buttons = layouts[pad.id] ?: ButtonLayout.Android
-                    Text(stringResource(R.string.capability_sent_as_ds4))
-                    Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())))
-                    Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)))
-                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.axisLayout(buttons).hasAnalogTriggers)))
-                    Text(stringResource(R.string.capability_unverified))
+                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.ink)
+                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelMedium.copy(fontFamily = MonoFamily), color = colors.accent)
+                    Text(stringResource(R.string.capability_sent_as_ds4), Modifier.padding(top = 6.dp), style = type.bodyMedium)
+                    Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())), style = type.bodyMedium)
+                    Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)), style = type.bodyMedium)
+                    Text(stringResource(R.string.capability_analog_triggers, yesNo(pad.axisLayout(buttons).hasAnalogTriggers)), style = type.bodyMedium)
+                    Text(stringResource(R.string.capability_unverified), style = type.bodySmall, color = colors.textMuted)
                 }
             }
         }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -61,6 +62,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.ui.Openers
+import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdateStatus
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
@@ -94,6 +97,7 @@ fun AboutScreen(
     onToggleChannel: () -> Unit = {},
 ) {
     var hasFocus by remember { mutableStateOf(false) }
+    val openers = rememberOpeners(2)
     // Back from anywhere on the page goes to the side menu, as Left does from its first column.
     BackHandler(enabled = hasFocus, onBack = onBackToMenu)
     // A focused card grows 6% and glows: scrolled to with a margin, so its edge is not cut off at the top or bottom.
@@ -125,7 +129,8 @@ fun AboutScreen(
             // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
             // it out of view: focus anywhere in the hero shows the page from the top.
             Hero(
-                version, updates, onCheckForUpdates, onToggleChannel, onOpenLicense, onOpenNotices,
+                version, updates, onCheckForUpdates, onToggleChannel, openers,
+                openers.open(0, onOpenLicense), openers.open(1, onOpenNotices),
                 Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
             )
             EngravedRule()
@@ -143,6 +148,7 @@ private fun Hero(
     updates: UpdatesUiState,
     onCheck: () -> Unit,
     onToggleChannel: () -> Unit,
+    openers: Openers,
     onOpenLicense: () -> Unit,
     onOpenNotices: () -> Unit,
     modifier: Modifier = Modifier,
@@ -198,8 +204,8 @@ private fun Hero(
                 OrbisButton(onClick = { if (updates.enabled) onCheck() else askedWhileDisabled = true }, primary = true) {
                     Text(stringResource(R.string.updates_check))
                 }
-                OrbisButton(onClick = onOpenLicense) { Text(stringResource(R.string.about_full_license)) }
-                OrbisButton(onClick = onOpenNotices) { Text(stringResource(R.string.about_notices)) }
+                OrbisButton(onClick = onOpenLicense, modifier = Modifier.focusRequester(openers.requester(0))) { Text(stringResource(R.string.about_full_license)) }
+                OrbisButton(onClick = onOpenNotices, modifier = Modifier.focusRequester(openers.requester(1))) { Text(stringResource(R.string.about_notices)) }
             }
             val status: Pair<String, Color>? = when {
                 !updates.enabled -> if (askedWhileDisabled) stringResource(R.string.updates_disabled) to colors.textMuted else null

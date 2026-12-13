@@ -185,8 +185,8 @@ class PadLayoutTest {
         rule.mainClock.advanceTimeBy(1_100)
         rule.waitUntil(5_000) { !tagShown(CONTROLLER_TEST_TAG) }
         assertTrue(RemotePlaySession.controllers(rule.activity).state.isIdle)
-        // Its release is not a Back: Settings stays open, focus on its tab as after any sub-screen.
+        // Its release is not a Back: Settings stays open, focus back on the item that opened the test.
         assertTrue(pad(KeyEvent.KEYCODE_BUTTON_C, KeyEvent.ACTION_UP))
-        assertFocused(R.string.nav_settings)
+        assertFocused(R.string.settings_controller_test)
     }
 }

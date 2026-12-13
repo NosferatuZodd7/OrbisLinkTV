@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.focusProperties
@@ -141,8 +143,8 @@ private val subRoutes =
 
 /**
  * App shell: the side rail plus the screen of the selected section. Focusing a rail item opens it (TV convention).
- * Top-level screens sit right above Consoles in the back stack, so Back returns to Consoles and,
- * from Consoles, goes to the system, which leaves the app.
+ * Top-level screens sit right above Consoles in the back stack. Back on a screen goes to the side menu; on the menu it
+ * returns to Consoles and, from Consoles, goes to the system, which leaves the app.
  */
 @Composable
 fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> Unit = {}) {
@@ -156,8 +158,26 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
     // Right from the rail goes into the screen at its first control (or where it was left), not the nearest one.
     val screenFocus = remember { FocusRequester() }
 
-    // Start, D-pad and Back all end with focus on the visible tab, so focus is never lost with a removed screen.
-    LaunchedEffect(route) { if (route !in subRoutes) tabFocus[selected.ordinal].requestFocus() }
+    var screenHasFocus by remember { mutableStateOf(false) }
+    // Back from a page below a tab lands in that tab's screen, where it was left (the button that opened the page);
+    // anything else that shows a tab's screen ends on the tab, so focus is never lost with a removed screen.
+    val previousRoute = remember { arrayOfNulls<String>(1) }
+    LaunchedEffect(route) {
+        val backFromSubRoute = previousRoute[0] in subRoutes && topLevelOf(previousRoute[0]) == selected
+        previousRoute[0] = route
+        if (route !in subRoutes) {
+            // A screen puts the focus back on the control that opened the page itself (rememberOpeners), a frame after
+            // it is composed; one without (Consoles) is entered at its own entry point.
+            if (backFromSubRoute) repeat(3) { withFrameNanos {} }
+            if (!backFromSubRoute || !(screenHasFocus || screenFocus.requestFocus())) tabFocus[selected.ordinal].requestFocus()
+        }
+    }
+
+    // On a tab's own screen Back goes to the side menu first; from the menu, the NavHost takes it back to Consoles,
+    // and on Consoles the system leaves the app. Called inside each tab's destination: after the NavHost's handler, so
+    // it comes first, and before the screen's own (a form, a console's page), which still come before it.
+    @Composable
+    fun BackToMenu(tab: TopLevel) = BackHandler(enabled = screenHasFocus) { tabFocus[tab.ordinal].requestFocus() }
 
     fun open(destination: TopLevel) {
         if (!tabFocusNavigates(navController.currentDestination?.route, destination.route)) return
@@ -199,6 +219,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                 Modifier
                     .fillMaxSize()
                     .padding(start = if (fullScreen) 0.dp else RailWidth + Spacing.Large)
+                    .onFocusChanged { screenHasFocus = it.hasFocus }
                     .focusRequester(screenFocus)
                     .focusRestorer()
                     .focusGroup(),
@@ -210,6 +231,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                     exitTransition = { ExitTransition.None },
                 ) {
                     composable(TopLevel.Consoles.route) {
+                        BackToMenu(TopLevel.Consoles)
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
                         val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) }
@@ -293,6 +315,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                         UpdatesScreen(viewModel { UpdatesViewModel(updates, store.load(), store::save) }, updates)
                     }
                     composable(TopLevel.Settings.route) {
+                        BackToMenu(TopLevel.Settings)
                         val layouts by padLayouts.state.collectAsState()
                         SettingsScreen(
                             padLayout = layouts.choice,
@@ -318,6 +341,7 @@ fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> U
                         )
                     }
                     composable(TopLevel.About.route) {
+                        BackToMenu(TopLevel.About)
                         val context = LocalContext.current.applicationContext
                         val updates = remember { updatesFactory(context) }
                         val store = remember { UpdateChannelStore.create(context) }

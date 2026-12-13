@@ -26,7 +26,10 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   `ui/theme/Icons.kt`), with L1·R1 at its foot. While
   it has the focus it opens over the screen, opaque, with the sections' names. Up and Down move between sections and
   open them, as the tabs did; Right enters the screen at its first control, or where it was left; Left from a screen
-  lands on the open section, never on another one.
+  lands on the open section, never on another one. Back goes one page up, to the control that opened the page; on a
+  section's own screen it goes to the side menu, and from the menu to Consoles, then out of the app.
+- Settings > Controllers: one card per controller (name and kind, the USB ids, how it reaches the console, buttons,
+  vibration, analog L2/R2, what is unavailable). Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
 - Consoles (phase 2): eyebrow, title and a summary ("2 consoles · 1 ready · 1 registered on this TV"), Search again
   (and Receive from PC, only in builds with the experimental transfer) at the right, a grid of console cards ending in
   the dashed "Add by IP address" card, and a key hint at the foot. The grid's columns are at least 200 dp: 3 at Large

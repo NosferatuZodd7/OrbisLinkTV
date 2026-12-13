@@ -197,8 +197,33 @@ class OrbisLinkTvAppTest {
         rule.waitForIdle()
         assertTrue(scroll() > 0f)
 
+        back() // to the About page, on the button that opened the licence
+        assertFocused(R.string.about_full_license)
         back()
         assertFocused(R.string.nav_about)
+    }
+
+    // Seen on a TV: Back from a page below a tab went straight to the side menu. Back now goes one page up, to the
+    // button that opened it; only on the tab's own screen does it open the menu.
+    @Test
+    fun backGoesOnePageUpAndOpensTheMenuOnlyFromTheTabsScreen() {
+        press(Key.DirectionDown)
+        pressButton(R.string.settings_controllers)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.controllers_title)).fetchSemanticsNodes().isNotEmpty() }
+
+        back()
+        rule.waitUntil(5_000) { focusedText() == string(R.string.settings_controllers) }
+        back()
+        assertFocused(R.string.nav_settings)
+        back()
+        assertFocused(R.string.nav_consoles)
+
+        // Consoles' own screen: Back opens the menu too, and from the menu the system leaves the app.
+        press(Key.DirectionRight)
+        assertFalse(focusedText() == string(R.string.nav_consoles))
+        back()
+        assertFocused(R.string.nav_consoles)
+        assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
     @Test
@@ -345,7 +370,9 @@ class OrbisLinkTvAppTest {
             rule.waitUntil(5_000) { focusedText() == beta }
             assertEquals("BETA", prefs.getString("channel", null))
 
-            back()
+            back() // to Settings, on Updates
+            rule.waitUntil(5_000) { focusedText() == string(R.string.settings_updates) }
+            press(Key.DirectionLeft)
             assertFocused(R.string.nav_settings)
             press(Key.DirectionDown)
             press(Key.DirectionRight)
