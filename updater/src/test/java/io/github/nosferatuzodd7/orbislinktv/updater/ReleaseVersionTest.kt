@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.Properties
 
 class ReleaseVersionTest {
     @Test
@@ -46,5 +48,14 @@ class ReleaseVersionTest {
         assertNull(ReleaseVersion.parse("v1.100.0")!!.versionCode)
         assertNull(ReleaseVersion.parse("v1.0.100")!!.versionCode)
         assertNull(ReleaseVersion.parse("v1.0.0-dev.9999")!!.versionCode)
+    }
+
+    @Test
+    fun theFirstBuildOfThisVersionUpdatesTheLastPublishedOne() {
+        // The Release workflow tags vVERSION_NAME-dev.<run number>; a new repository starts its run numbers at 1.
+        val version = File("../gradle.properties").inputStream().use { Properties().apply { load(it) } }.getProperty("VERSION_NAME")
+        val first = ReleaseVersion.parse("v$version-dev.1")!!.versionCode!!
+        val lastPublished = ReleaseVersion.parse("v0.1.0-dev.7")!!.versionCode!!
+        assertTrue("$first must be above $lastPublished", first > lastPublished)
     }
 }
