@@ -82,6 +82,7 @@
     <!-- Receber um registo do PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receber registo do PC</string>
     <string name="receive_recommended">Receber do PC (recomendado)</string>
+    <string name="receive_experimental">EXPERIMENTAL · AINDA NÃO TESTADO COM UMA TV E CONSOLA REAIS</string>
     <string name="receive_opening">A abrir…</string>
     <string name="receive_waiting_title">À espera do PC</string>
     <string name="receive_waiting_body">No PC, abra o OrbisLink e envie o registo para esta TV. Se a TV não aparecer, escreva o endereço dela:</string>

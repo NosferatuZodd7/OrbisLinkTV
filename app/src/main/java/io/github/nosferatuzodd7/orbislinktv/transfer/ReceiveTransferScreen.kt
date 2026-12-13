@@ -16,16 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
-import kotlinx.coroutines.delay
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Message
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import kotlinx.coroutines.delay
 
 /** Owns the receive session and renders it; [onDone] returns to the Consoles screen. */
 @Composable
@@ -45,6 +48,12 @@ internal fun ReceiveTransferScreen(
     onDone: () -> Unit,
 ) {
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        // In every step: this is not yet tested end to end with a real TV and console (debug builds only).
+        Text(
+            stringResource(R.string.receive_experimental),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
+            color = OrbisTheme.colors.warn,
+        )
         when (state) {
             // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
             ReceiveState.Opening -> {
