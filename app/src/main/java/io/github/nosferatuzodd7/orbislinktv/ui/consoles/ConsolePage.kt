@@ -73,7 +73,8 @@ internal fun ConsolePage(
             // step change removes the focused node, which also makes the form the landing spot on open; a one-shot
             // request puts the opening focus on the recommended button instead. It is keyed on the console so a later
             // step change does not pull focus back.
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            // Weighted too: unweighted, its long step text took the whole row and left the console's name no width.
+            Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 if (onReceiveFromPc != null) {
                     LaunchedEffect(selected.consoleId) { primaryFocus.requestFocus() }
                     OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {

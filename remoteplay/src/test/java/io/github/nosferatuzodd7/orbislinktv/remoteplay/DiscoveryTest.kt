@@ -75,8 +75,8 @@ class DiscoveryTest {
 
     @Test
     fun `host sweep is capped`() {
-        assertEquals(509, lanTargets(listOf(ip("192.168.0.1") to 23)).hosts.size)
-        assertEquals(10, lanTargets(listOf(ip("192.168.0.1") to 23), maxHosts = 10).hosts.size)
+        assertEquals(509, lanTargets(listOf(ip("10.0.0.1") to 23)).hosts.size)
+        assertEquals(10, lanTargets(listOf(ip("10.0.0.1") to 23), maxHosts = 10).hosts.size)
     }
 
     @Test

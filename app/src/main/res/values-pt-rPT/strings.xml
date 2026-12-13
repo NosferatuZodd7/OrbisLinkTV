@@ -66,6 +66,7 @@
     <string name="payloads_run">Executar</string>
     <string name="payloads_boot_on">Arrancar no boot</string>
     <string name="payloads_boot_off">Deixar de arrancar no boot</string>
+    <string name="payloads_on_boot">Arranca no boot</string>
     <string name="payloads_confirm">Confirmar</string>
     <string name="payloads_cancel">Cancelar</string>
     <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela.</string>

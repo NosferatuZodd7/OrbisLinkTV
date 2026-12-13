@@ -66,6 +66,7 @@
     <string name="payloads_run">Run</string>
     <string name="payloads_boot_on">Start at boot</string>
     <string name="payloads_boot_off">Stop starting at boot</string>
+    <string name="payloads_on_boot">Starts at boot</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it.</string>

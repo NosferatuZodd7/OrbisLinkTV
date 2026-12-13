@@ -19,6 +19,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -193,6 +194,27 @@ class ConsolesScreenTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
         assertFocused(R.string.consoles_add_by_address)
+    }
+
+    private fun softInputVisible(): Boolean {
+        val imm = rule.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        rule.waitForIdle()
+        return org.robolectric.Shadows.shadowOf(imm).isSoftInputVisible
+    }
+
+    // Regression (seen on a TV): focusing the field popped the system keyboard by itself. Only Center opens it, and it
+    // is gone once a submit from its Done moves the focus on, so it never sits over the registration keypad.
+    @Test
+    fun theSystemKeyboardOpensOnlyOnCenterAndClosesOnSubmit() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to Ps5)))
+        openAddFormFromList()
+        assertEquals(false, softInputVisible())
+        press(Key.DirectionCenter)
+        assertEquals(true, softInputVisible())
+        rule.onNode(isFocused()).performTextReplacement(Ps5.address)
+        rule.onNode(isFocused()).performImeAction()
+        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        assertEquals(false, softInputVisible())
     }
 
     @Test

@@ -549,8 +549,8 @@ private fun AddConsoleFormContent(
 }
 
 /**
- * Single-line field for the remote: Center (or a gamepad's A) opens the system keyboard, Up and Down always leave the
- * field, Left and Right move the cursor. The keyboard's Done calls [onSubmit]; with no [onSubmit] it shows Next.
+ * Single-line field for the remote: only Center (or a gamepad's A) opens the system keyboard, focus alone does not; Up
+ * and Down always leave the field, Left and Right move the cursor. The keyboard's Done calls [onSubmit]; with no [onSubmit] it shows Next.
  */
 @Composable
 internal fun RemoteTextField(
@@ -564,19 +564,21 @@ internal fun RemoteTextField(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
+    // Set by Center; the field starts its input session (and the keyboard) only once it is set, and focus loss clears it.
+    var typing by remember { mutableStateOf(false) }
     val shape = MaterialTheme.shapes.small
     BasicTextField(
         state = state,
         modifier = modifier
             .width(TextFieldWidth)
             .focusRequester(focusRequester)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.isFocused; if (!it.isFocused) typing = false }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
                     Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                    Key.DirectionCenter -> true.also { keyboard?.show() }
+                    Key.DirectionCenter -> true.also { if (typing) keyboard?.show() else typing = true }
                     else -> false
                 }
             },
@@ -588,6 +590,8 @@ internal fun RemoteTextField(
             autoCorrectEnabled = false,
             keyboardType = keyboardType,
             imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Next,
+            // Focus alone must not pop the system keyboard over the screen (seen on a TV): only Center opens it.
+            showKeyboardOnFocus = typing,
         ),
         onKeyboardAction = onSubmit?.let { submit -> { submit() } },
         decorator = { inner ->

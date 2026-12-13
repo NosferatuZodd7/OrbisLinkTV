@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 /**
- * On-screen numeric keypad for the remote: a D-pad grid of 0–9, backspace and OK, with the clear focus ring the
+ * On-screen numeric keypad for the remote: a compact 3×4 D-pad grid of 0–9, backspace and OK, with the clear focus ring the
  * tv-material [Button] draws. It is only buttons and text, so it never opens the system keyboard. A physical
  * keyboard's digits and backspace work too; a gamepad's A/Center presses the focused key and its B/Back is left to
  * the screen. A remote whose OK sends Enter presses the focused key as well: Enter on a digit or backspace key acts
@@ -111,12 +112,14 @@ private fun Key(
     OrbisButton(
         onClick = onClick,
         enabled = enabled,
+        // Compact: at the full size's side padding a 72 dp key left "OK" 28 dp, and it broke into a column of letters.
+        compact = true,
         modifier = modifier
             .width(KeyWidth)
             .onFocusChanged { if (it.isFocused) onFocusGained() }
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
     ) {
-        Box(Modifier.width(KeyWidth), contentAlignment = Alignment.Center) { Text(label) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(label, maxLines = 1) }
     }
 }
 

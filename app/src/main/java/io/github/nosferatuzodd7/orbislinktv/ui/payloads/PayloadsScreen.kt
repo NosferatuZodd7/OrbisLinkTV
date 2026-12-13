@@ -1,24 +1,50 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
@@ -28,8 +54,13 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.glass
 
 @Composable
 fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () -> Unit) {
@@ -51,8 +82,10 @@ fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () 
 }
 
 /**
- * The payloads already on the console, each with Run (when a loader takes it) and Start-at-boot (when its folder can).
- * Nothing runs on its own: both actions arm a confirmation whose focus starts on Cancel. D-pad navigable; pt-PT and en.
+ * The payloads already on the console, as cards grouped by the folder they sit in. OK on a card opens a dialog with the
+ * whole description and the actions that payload has: Run (when a loader takes it) and Start-at-boot (when its folder
+ * can). Nothing runs on its own: both actions arm a confirmation whose focus starts on Cancel. Back closes the dialog
+ * and puts the focus back on its card. D-pad navigable; pt-PT and en.
  */
 @Composable
 fun PayloadsScreen(
@@ -67,29 +100,44 @@ fun PayloadsScreen(
     onRefresh: () -> Unit,
     onDone: () -> Unit,
 ) {
-    // Back cancels a confirmation first, then leaves the screen.
+    // Here, not in the list: the list leaves the screen while a confirmation is up, and the focus must find its card after.
+    var open by remember { mutableStateOf<PayloadItem?>(null) }
+    var returnTo by remember { mutableStateOf<String?>(null) }
+    val close = { returnTo = open?.path; open = null }
+    // Back cancels a confirmation first, then closes the dialog, then leaves the screen.
     BackHandler(enabled = pending != null, onBack = onCancel)
+    BackHandler(enabled = open != null, onBack = close)
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineSmall)
-        message?.let { Text(it.text(), color = it.color()) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineSmall)
+            message?.let { Text(it.text(), color = it.color()) }
 
-        if (pending != null) {
-            ConfirmBlock(pending, onConfirm, onCancel)
-            return@Column
+            if (pending != null) {
+                ConfirmBlock(pending, onConfirm, onCancel)
+                return@Column
+            }
+
+            when (state) {
+                // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
+                is PayloadsState.Loading -> {
+                    Text(stringResource(R.string.payloads_loading))
+                    FocusedButton(onDone, stringResource(R.string.payloads_back), state)
+                }
+                is PayloadsState.Error -> {
+                    Text(stringResource(R.string.payloads_error), color = MaterialTheme.colorScheme.error)
+                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), state)
+                }
+                is PayloadsState.Ready -> ReadyList(state, returnTo, onOpen = { open = it }, onFocusReturned = { returnTo = null }, onDone)
+            }
         }
-
-        when (state) {
-            // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
-            is PayloadsState.Loading -> {
-                Text(stringResource(R.string.payloads_loading))
-                FocusedButton(onDone, stringResource(R.string.payloads_back), state)
-            }
-            is PayloadsState.Error -> {
-                Text(stringResource(R.string.payloads_error), color = MaterialTheme.colorScheme.error)
-                FocusedButton(onRefresh, stringResource(R.string.payloads_retry), state)
-            }
-            is PayloadsState.Ready -> ReadyList(state, onExecute, onBoot, onDone)
+        open?.let { item ->
+            PayloadDialog(
+                item,
+                onExecute = { close(); onExecute(item) },
+                onBoot = { close(); onBoot(item, !item.onBoot) },
+                onCancel = close,
+            )
         }
     }
 }
@@ -97,78 +145,164 @@ fun PayloadsScreen(
 @Composable
 private fun ReadyList(
     state: PayloadsState.Ready,
-    onExecute: (PayloadItem) -> Unit,
-    onBoot: (PayloadItem, Boolean) -> Unit,
+    returnTo: String?,
+    onOpen: (PayloadItem) -> Unit,
+    onFocusReturned: () -> Unit,
     onDone: () -> Unit,
 ) {
     val firstAction = remember { FocusRequester() }
-    // Open with focus on the first row's first action, or on Back when the list is empty.
-    LaunchedEffect(state.items.isEmpty()) { firstAction.requestFocus() }
+    // Open with focus on the first card, or on Back when the list is empty.
+    LaunchedEffect(state.items.isEmpty()) { if (returnTo == null) firstAction.requestFocus() }
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
 
     Text(
         if (state.activator == Activator.UNKNOWN) stringResource(R.string.payloads_activator_unknown)
         else stringResource(R.string.payloads_activator, state.activator.label),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = small,
+        color = dim,
     )
     if (state.unreachableFolders.isNotEmpty()) {
-        Text(
-            stringResource(R.string.payloads_unreachable, state.unreachableFolders.joinToString(", ")),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(stringResource(R.string.payloads_unreachable, state.unreachableFolders.joinToString(", ")), style = small, color = dim)
     }
     if (state.items.isEmpty()) {
         Text(stringResource(R.string.payloads_empty))
         if (state.searchedFolders.isNotEmpty()) {
             val missing = state.missingFolders.toSet()
             val folders = state.searchedFolders.map { if (it in missing) stringResource(R.string.payloads_folder_missing, it) else it }
-            Text(stringResource(R.string.payloads_searched, folders.joinToString(", ")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.payloads_searched, folders.joinToString(", ")), color = dim)
         }
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(firstAction)) { Text(stringResource(R.string.payloads_back)) }
         return
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        itemsIndexed(state.items, key = { _, item -> item.path }) { index, item ->
-            PayloadRow(item, if (index == 0) firstAction else null, onExecute, onBoot)
+    // As About's credits: three a row at the smallest interface size, two otherwise.
+    val columns = if (OrbisTheme.uiSize == UiSize.Small) 3 else 2
+    val first = state.items.first().path
+    // Room above and below for a focused card's growth.
+    LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        // Grouped by the folder they sit in, which decides both actions: its loader rules and how it starts at boot.
+        state.items.groupBy { it.folderId }.forEach { (folderId, items) ->
+            item(key = folderId) { FolderHeading(folderId) }
+            items(items.chunked(columns), key = { it.first().path }) { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+                    row.forEach { item ->
+                        val own = remember { FocusRequester() }
+                        val focus = if (item.path == first) firstAction else own
+                        LaunchedEffect(returnTo) { if (returnTo == item.path) { focus.requestFocus(); onFocusReturned() } }
+                        PayloadCard(item, { onOpen(item) }, Modifier.weight(1f).fillMaxHeight().focusRequester(focus))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** The folder's path on the console, small and brass like About's section eyebrows. */
+@Composable
+private fun FolderHeading(folderId: String) {
+    val path = (PayloadLayout.folders(PayloadLayout.Kind.PS5) + PayloadLayout.folders(PayloadLayout.Kind.PS4))
+        .firstOrNull { it.id == folderId }?.path ?: folderId
+    Text(path, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily, letterSpacing = 1.sp), color = OrbisTheme.colors.brass)
+}
+
+/** A payload as a glass card, like About's credit cards: name, two lines of description and what it can do. */
+@Composable
+private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = OrbisTheme.colors
+    val type = MaterialTheme.typography
+    val shape = MaterialTheme.shapes.medium
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent,
+            pressedContainerColor = Color.Transparent,
+            contentColor = colors.text,
+            focusedContentColor = colors.text,
+            pressedContentColor = colors.text,
+        ),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.brass))),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(colors.brass.copy(alpha = 0.25f), 8.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Column(Modifier.fillMaxSize().glass(colors, shape).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Text(heading(item), style = type.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                item.description.ifEmpty { stringResource(R.string.payloads_no_description) },
+                style = type.bodySmall,
+                color = colors.textMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val tags = listOfNotNull(
+                item.port?.let { "${stringResource(R.string.payloads_run)} · $it" },
+                when {
+                    item.bootMechanism == AutoStart.NONE -> null
+                    item.onBoot -> stringResource(R.string.payloads_on_boot)
+                    else -> stringResource(R.string.payloads_boot_on)
+                },
+            )
+            if (tags.isNotEmpty()) {
+                Text(
+                    tags.joinToString("  ·  "),
+                    Modifier.padding(top = 4.dp),
+                    style = type.labelMedium.copy(fontFamily = MonoFamily, fontWeight = FontWeight.Normal),
+                    color = if (item.critical) colors.warn else colors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PayloadRow(
-    item: PayloadItem,
-    firstActionFocus: FocusRequester?,
-    onExecute: (PayloadItem) -> Unit,
-    onBoot: (PayloadItem, Boolean) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        val heading = if (item.version.isEmpty()) item.name else "${item.name} · ${stringResource(R.string.payloads_version, item.version)}"
-        Text(heading, style = MaterialTheme.typography.titleMedium)
-        Text(
-            item.description.ifEmpty { stringResource(R.string.payloads_no_description) },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
-        if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
-            Text(stringResource(R.string.payloads_no_loader), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            var firstAssigned = false
-            if (item.sendable) {
-                firstAssigned = true
-                OrbisButton(
-                    onClick = { onExecute(item) },
-                    modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
-                ) { Text(stringResource(R.string.payloads_run)) }
+private fun heading(item: PayloadItem) =
+    if (item.version.isEmpty()) item.name else "${item.name} · ${stringResource(R.string.payloads_version, item.version)}"
+
+/**
+ * One payload in full: its name, whole description, warnings and exactly the actions the card stands for, then Cancel.
+ * The focus stays inside until it closes; the first button has it.
+ */
+@Composable
+private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -> Unit, onCancel: () -> Unit) {
+    val colors = OrbisTheme.colors
+    val type = MaterialTheme.typography
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(item) { firstFocus.requestFocus() }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 600.dp)
+                .background(colors.panel, MaterialTheme.shapes.large)
+                .border(1.dp, colors.brass.copy(alpha = 0.45f), MaterialTheme.shapes.large)
+                .padding(Spacing.Large)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup()
+                .testTag(PAYLOAD_DIALOG_TAG),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+        ) {
+            Text(heading(item), style = type.titleMedium, color = colors.ink)
+            Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, style = type.bodyMedium, color = colors.textMuted)
+            if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
+                Text(stringResource(R.string.payloads_no_loader), style = type.bodySmall, color = colors.textMuted)
             }
-            if (item.bootMechanism != AutoStart.NONE) {
-                val label = if (item.onBoot) R.string.payloads_boot_off else R.string.payloads_boot_on
-                OrbisButton(
-                    onClick = { onBoot(item, !item.onBoot) },
-                    modifier = if (firstActionFocus != null && !firstAssigned) Modifier.focusRequester(firstActionFocus) else Modifier,
-                ) { Text(stringResource(label)) }
+            Row(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                // The first button there is takes the focus: Run, else the boot switch, else Cancel.
+                val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
+                val firstOnce = { i: Int -> if (i == firstButton) Modifier.focusRequester(firstFocus) else Modifier }
+                if (item.sendable) {
+                    OrbisButton(onClick = onExecute, modifier = firstOnce(0), compact = true) { Text(stringResource(R.string.payloads_run)) }
+                }
+                if (item.bootMechanism != AutoStart.NONE) {
+                    OrbisButton(onClick = onBoot, modifier = firstOnce(1), compact = true) {
+                        Text(stringResource(if (item.onBoot) R.string.payloads_boot_off else R.string.payloads_boot_on))
+                    }
+                }
+                OrbisButton(onClick = onCancel, modifier = firstOnce(2), compact = true) { Text(stringResource(R.string.payloads_cancel)) }
             }
         }
     }
@@ -224,3 +358,5 @@ private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
 
 // The files some loader could run, so a missing Run button on one of them gets a reason.
 private val LOADER_FILES = setOf(".elf", ".bin", ".self", ".lua", ".jar", ".js")
+
+const val PAYLOAD_DIALOG_TAG = "payload_dialog"

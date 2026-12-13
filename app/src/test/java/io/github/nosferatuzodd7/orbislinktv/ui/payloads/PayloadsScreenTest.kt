@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.payloads
+
+import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private fun item(name: String, folderId: String, port: Int?, boot: AutoStart = AutoStart.NONE) = PayloadItem(
+    name = name, path = "/data/$folderId/$name", folderId = folderId, size = 1, version = "", description = "",
+    source = "", port = port, critical = false, bootMechanism = boot, configPath = "", onBoot = false,
+)
+
+private val Elf = item("kstuff.elf", "nexhen-payloads", 9021)
+private val Bin = item("payload.bin", "nexhen-payloads", null)
+private val Plugin = item("plugin.prx", "goldhen-plugins", null, AutoStart.INI)
+
+/** The payload cards: OK opens a dialog with exactly that payload's actions, Back closes it onto its card. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class PayloadsScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var pending by mutableStateOf<PendingAction?>(null)
+    private val boots = mutableListOf<Pair<String, Boolean>>()
+
+    private fun string(@StringRes id: Int) = rule.activity.getString(id)
+
+    private fun show() {
+        rule.setContent {
+            OrbisLinkTvTheme {
+                PayloadsScreen(
+                    consoleName = "PS4",
+                    state = PayloadsState.Ready(listOf(Elf, Bin, Plugin), emptyList(), activator = Activator.NEXHEN),
+                    pending = pending,
+                    message = null,
+                    onExecute = { pending = PendingAction.Execute(it) },
+                    onBoot = { item, on -> boots += item.name to on },
+                    onConfirm = {},
+                    onCancel = { pending = null },
+                    onRefresh = {},
+                    onDone = {},
+                )
+            }
+        }
+    }
+
+    private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun dialogOpen() = rule.onAllNodesWithTag(PAYLOAD_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    /** The labels of the dialog's buttons (semantics order follows the focused button's z-order, not the row). */
+    private fun dialogButtons() = rule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(PAYLOAD_DIALOG_TAG)))
+        .fetchSemanticsNodes().map { node -> node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }.toSet()
+
+    private fun assertCardFocused(item: PayloadItem) = rule.onNode(isFocused()).assert(hasText(item.name, substring = true))
+
+    @Test
+    fun okOpensTheDialogWithThatPayloadsActionsAndBackReturnsToTheCard() {
+        show()
+        assertCardFocused(Elf)
+        press(Key.DirectionCenter)
+        assertTrue(dialogOpen())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_run))
+        assertEquals(setOf(string(R.string.payloads_run), string(R.string.payloads_cancel)), dialogButtons())
+
+        back()
+        rule.waitForIdle()
+        assertTrue(!dialogOpen())
+        assertCardFocused(Elf)
+    }
+
+    @Test
+    fun aBootFolderPayloadOffersOnlyStartAtBoot() {
+        show()
+        press(Key.DirectionDown) // the next folder's card
+        assertCardFocused(Plugin)
+        press(Key.DirectionCenter)
+        assertEquals(setOf(string(R.string.payloads_boot_on), string(R.string.payloads_cancel)), dialogButtons())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_boot_on))
+        press(Key.DirectionCenter)
+        assertEquals(listOf("plugin.prx" to true), boots)
+        assertTrue(!dialogOpen())
+    }
+
+    @Test
+    fun aPayloadWithNoActionOffersCancelOnlyAndTheFocusStaysInTheDialog() {
+        show()
+        press(Key.DirectionRight)
+        assertCardFocused(Bin)
+        press(Key.DirectionCenter)
+        assertEquals(setOf(string(R.string.payloads_cancel)), dialogButtons())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_cancel))
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_cancel))
+        press(Key.DirectionCenter)
+        assertTrue(!dialogOpen())
+        assertCardFocused(Bin)
+    }
+
+    // Run keeps its confirmation (Cancel focused, Back cancels); after it the focus is back on the card.
+    @Test
+    fun runStillAsksFirstAndCancellingReturnsToTheCard() {
+        show()
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter) // Run
+        assertTrue(pending is PendingAction.Execute)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_cancel))
+        back()
+        rule.waitForIdle()
+        assertEquals(null, pending)
+        assertCardFocused(Elf)
+    }
+}

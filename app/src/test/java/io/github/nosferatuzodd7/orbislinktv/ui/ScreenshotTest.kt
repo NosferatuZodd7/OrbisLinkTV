@@ -7,6 +7,11 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.session.LoginPinPrompt
+import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamMenu
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +47,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
@@ -146,6 +152,76 @@ class ScreenshotTest {
         save("about-footer-medium-$resolution")
     }
 
+    /**
+     * Registering a console, on the PIN step with two digits typed, at each interface size: register-pin-<size>-<resolution>.png.
+     * The keypad is the app's own 3×4 grid; the system keyboard never opens on this step.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun registerPin(resolution: String) {
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles))
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            var size by mutableStateOf(UiSize.Medium)
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[1].name).fetchSemanticsNodes().isNotEmpty() }
+            val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+            // The PS5 (unregistered), "Nova conta", a fictitious decimal account id, OK: the PIN step, then two digits.
+            listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter, Key.DirectionCenter, Key.Five).forEach(press)
+            listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter).forEach(press)
+            listOf(Key.One, Key.Two).forEach(press)
+            for (each in UiSize.entries) {
+                size = each
+                save("register-pin-${each.name.lowercase()}-$resolution")
+            }
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
+    }
+
+    /**
+     * The stream's own screens over a stand-in for the video, at each interface size: stream-menu-<size>-<resolution>.png
+     * (Back during Remote Play) and login-pin-<size>-<resolution>.png (the console's 4-digit sign-in passcode).
+     */
+    private fun stream(resolution: String) {
+        var size by mutableStateOf(UiSize.Medium)
+        var pin by mutableStateOf(false)
+        val stats = StreamStats(1920, 1080, fps = 59.6, bitrateMbps = 14.8, packetLoss = 0.002, connectRttMs = 6.0)
+        val pad = GamepadInfo(3, "DualSense Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), emptyMap(), hasRumble = true)
+        rule.setContent {
+            OrbisLinkTvTheme(size) {
+                Surface(
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2C3E50), Color(0xFF6B4F3A)))),
+                    colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
+                ) {
+                    if (pin) LoginPinPrompt(retry = false, onSubmit = {}, onCancel = {})
+                    else StreamMenu(stats, listOf(pad), muted = false, {}, {}, {}, {}, onResetPicture = {}, onRest = { true })
+                }
+            }
+        }
+        for (each in UiSize.entries) {
+            size = each
+            save("stream-menu-${each.name.lowercase()}-$resolution")
+        }
+        pin = true
+        for (each in UiSize.entries) {
+            size = each
+            save("login-pin-${each.name.lowercase()}-$resolution")
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun stream720p() = stream("720p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun stream1080p() = stream("1080p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun registerPin720p() = registerPin("720p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun registerPin1080p() = registerPin("1080p")
+
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
     fun about720p() = about("720p")
 
@@ -168,6 +244,31 @@ class ScreenshotTest {
         name = name, path = "$folder/$name", folderId = "nexhen-payloads", size = 1, version = "", description = description,
         source = "", port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
     )
+
+    // nexHEN on a PS4 with GoldHEN's plugins too: grouped by folder, and OK on a card opens its dialog.
+    @Test
+    fun payloadsDialog() {
+        val plugin = item("game_patch.prx", "/data/GoldHEN/plugins", null, "Applies game patches from the console's patch files.")
+            .copy(folderId = "goldhen-plugins", bootMechanism = AutoStart.INI, onBoot = true)
+        shoot("payloads-grouped") {
+            Payloads(
+                PayloadsState.Ready(
+                    listOf(
+                        item("kstuff.elf", "/data/nexHEN/payloads", 9021, "Kernel patches that let fake packages (fPKG) run."),
+                        item("ftpsrv.elf", "/data/nexHEN/payloads", 9021),
+                        item("payload.bin", "/data/nexHEN/payloads", 9090),
+                        plugin,
+                    ),
+                    emptyList(),
+                    activator = Activator.NEXHEN,
+                ),
+            )
+        }
+        // shoot()'s plain rule gives no window focus (no focus ring here either), so the card's click action stands in for OK.
+        rule.onNode(androidx.compose.ui.test.hasText("game_patch.prx", substring = true) and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        save("payloads-dialog")
+    }
 
     @Composable
     private fun Payloads(state: PayloadsState, message: PayloadOutcome? = null) = PayloadsScreen(

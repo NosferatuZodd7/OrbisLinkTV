@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
@@ -281,7 +282,7 @@ private fun Status(text: String) {
 
 /** [onRest] asks the console to enter rest mode and is null when that is not possible; false when the request failed. */
 @Composable
-private fun StreamMenu(
+internal fun StreamMenu(
     stats: StreamStats?,
     pads: List<GamepadInfo>,
     muted: Boolean,
@@ -308,42 +309,48 @@ private fun StreamMenu(
     // Coming back from the confirmation (this runs each time the menu reappears) focus lands on Rest mode again.
     LaunchedEffect(Unit) { if (restAsked) (if (onRest != null) restFocus else resumeFocus).requestFocus() }
     val unavailable = stringResource(R.string.stat_unavailable)
+    val type = MaterialTheme.typography
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    // Compact (seen too big on a 1080p TV): one small line per number, short buttons; every action and the focus order stay.
+    @Composable fun Stat(text: String) = Text(text, style = type.bodySmall, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.TopEnd) {
         Column(
-            Modifier.width(360.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.medium)
-                .padding(Spacing.Large).testTag(STREAM_MENU_TAG),
-            verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+            Modifier.width(440.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.medium)
+                .padding(Spacing.Medium).testTag(STREAM_MENU_TAG),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(stringResource(R.string.stream_menu_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
-            Text(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
-            Text(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
-            Text(stringResource(R.string.stat_packet_loss, stats?.packetLoss?.let { "%.1f %%".format(it * 100) } ?: unavailable))
-            Text(stringResource(R.string.stat_rtt, stats?.connectRttMs?.let { "%.0f ms".format(it) } ?: unavailable))
-            Text(stringResource(R.string.stat_latency_unavailable), style = MaterialTheme.typography.bodySmall)
-            Text(
+            Text(stringResource(R.string.stream_menu_title), Modifier.padding(bottom = 4.dp), style = type.titleSmall)
+            Stat(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
+            Stat(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
+            Stat(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
+            Stat(stringResource(R.string.stat_packet_loss, stats?.packetLoss?.let { "%.1f %%".format(it * 100) } ?: unavailable))
+            Stat(stringResource(R.string.stat_rtt, stats?.connectRttMs?.let { "%.0f ms".format(it) } ?: unavailable))
+            Stat(
                 if (pads.isEmpty()) stringResource(R.string.session_no_controller)
                 else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus)) { Text(stringResource(R.string.stream_resume)) }
-                OrbisButton(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OrbisButton(onClick = onToggleMute) {
-                    Text(stringResource(if (muted) R.string.stream_unmute else R.string.stream_mute))
+            Text(stringResource(R.string.stat_latency_unavailable), style = type.labelSmall, color = dim)
+            Column(Modifier.padding(top = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                    OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus), compact = true) { Text(stringResource(R.string.stream_resume)) }
+                    OrbisButton(onClick = onDisconnect, compact = true) { Text(stringResource(R.string.stream_disconnect)) }
                 }
-                if (onRest != null) {
-                    OrbisButton(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus)) {
-                        Text(stringResource(R.string.stream_rest))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                    OrbisButton(onClick = onToggleMute, compact = true) {
+                        Text(stringResource(if (muted) R.string.stream_unmute else R.string.stream_mute))
+                    }
+                    if (onRest != null) {
+                        OrbisButton(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus), compact = true) {
+                            Text(stringResource(R.string.stream_rest))
+                        }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                    OrbisButton(onClick = onAdjustPicture, compact = true) { Text(stringResource(R.string.stream_picture)) }
+                    onResetPicture?.let { OrbisButton(onClick = it, compact = true) { Text(stringResource(R.string.stream_picture_reset)) } }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OrbisButton(onClick = onAdjustPicture) { Text(stringResource(R.string.stream_picture)) }
-                onResetPicture?.let { OrbisButton(onClick = it) { Text(stringResource(R.string.stream_picture_reset)) } }
-            }
-            if (restFailed) Text(stringResource(R.string.stream_rest_failed), color = MaterialTheme.colorScheme.error)
+            if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -414,7 +421,7 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
  * (REGISTRATION_TRANSFER.md §8.3). [onSubmit] gets a fresh char array the coordinator wipes.
  */
 @Composable
-private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCancel: () -> Unit) {
+internal fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCancel: () -> Unit) {
     var digits by remember { mutableStateOf("") }
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstKey.requestFocus() }

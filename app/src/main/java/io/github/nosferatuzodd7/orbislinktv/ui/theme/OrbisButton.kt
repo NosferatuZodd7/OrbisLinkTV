@@ -15,15 +15,21 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Glow
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.ProvideTextStyle
 
 /** The height of every focus target: 56 dp, which stays above 48 dp on screen at the smallest interface size. */
 val FocusTargetHeight = 56.dp
+
+/** A [compact] button's height: 48 dp, still above 40 dp on screen at the smallest interface size. */
+val CompactTargetHeight = 48.dp
 
 private val Pill = RoundedCornerShape(percent = 50)
 
 /**
  * The app's button: a glass pill that grows a little and gets a champagne edge when focused. [primary] is the one solid
- * button a screen may have, for its main action.
+ * button a screen may have, for its main action. [compact] is shorter, with smaller text and less padding at the sides, for dense panels
+ * (the stream menu, keypads); screens otherwise keep the full size.
  */
 @Composable
 fun OrbisButton(
@@ -31,6 +37,7 @@ fun OrbisButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     primary: Boolean = false,
+    compact: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val c = OrbisTheme.colors
@@ -58,9 +65,12 @@ fun OrbisButton(
             focusedBorder = Border(BorderStroke(FocusBorderWidth, c.brass), shape = Pill),
             pressedBorder = Border(BorderStroke(FocusBorderWidth, c.brass), shape = Pill),
         ),
-        contentPadding = PaddingValues(horizontal = 22.dp),
+        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 22.dp),
     ) {
         // The height goes on the content: on the button itself the label would sit at its top.
-        Row(Modifier.heightIn(min = FocusTargetHeight), verticalAlignment = Alignment.CenterVertically, content = content)
+        val row = @Composable {
+            Row(Modifier.heightIn(min = if (compact) CompactTargetHeight else FocusTargetHeight), verticalAlignment = Alignment.CenterVertically, content = content)
+        }
+        if (compact) ProvideTextStyle(MaterialTheme.typography.labelMedium, row) else row()
     }
 }

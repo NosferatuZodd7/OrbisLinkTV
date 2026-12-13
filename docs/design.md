@@ -51,6 +51,21 @@ the console page), then Remote Play and Payloads buttons on the card, 3 the othe
   the whole disc left them too small to read at 720p and at the Small interface size.
   Screenshots: `docs/screenshots/consoles-*`.
   Screenshots: `docs/screenshots/about-*`.
+- Compact buttons (`OrbisButton(compact = true)`): 48 dp tall (still over 40 dp at Small), 16 sp labels, narrower
+  sides; only in dense panels (the stream menu, the keypads, the payload dialog). Everything else keeps the 56 dp button.
+- Stream menu (Back during Remote Play): a 440 dp panel at the top right; the numbers one small line each (resolution,
+  frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume / Disconnect,
+  Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots: `docs/screenshots/stream-menu-*`.
+- Payloads: the loader rules in one small line, then glass cards like About's credits (3 a row at Small, 2 otherwise)
+  grouped under each folder's path in small brass mono. A card shows the name, two lines of description ("No
+  description." when there is none) and a small tag: Run with its loader port, Start at boot / Starts at boot.
+  OK opens a dialog with the full name and description, the warnings, exactly that payload's actions (Run, Start or
+  stop at boot) and Cancel; the focus stays inside it, Back closes it onto its card. Each action still arms the
+  confirmation with Cancel focused. Screenshots: `docs/screenshots/payloads-*`.
+- Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
+  compact 72 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
+  the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
+  `docs/screenshots/login-pin-*`.
 
 ## Visual identity
 
