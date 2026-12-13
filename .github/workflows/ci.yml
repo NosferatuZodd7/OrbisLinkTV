@@ -83,9 +83,8 @@ jobs:
             echo "::error::The test APK is not signed with this run's test key. Nothing is uploaded."
             exit 1
           fi
-          mkdir -p test-apk
-          cp "$apk" test-apk/OrbisLinkTV-test.apk
-          (cd test-apk && sha256sum OrbisLinkTV-test.apk > OrbisLinkTV-test.apk.sha256)
+          # Not uploaded: a test build never becomes an artifact others can download (docs/testing.md §2.8).
+          sha256sum "$apk"
 
       - name: Upload reports
         if: always()
@@ -96,13 +95,6 @@ jobs:
             */build/reports/
             */build/test-results/
           if-no-files-found: ignore
-
-      - name: Upload the test APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: orbislinktv-test-apk
-          path: test-apk/
-          retention-days: 7
 
   # chiaki-ng's own unit tests (munit: crypto, takion, FEC, bitstream) run nowhere upstream;
   # here they guard the exact core commit the app ships (docs/testing.md §1).
