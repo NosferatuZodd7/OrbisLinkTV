@@ -32,6 +32,7 @@ Exact names used below (spelling and case matter):
 | Environments | `beta` and `stable` |
 | Secrets (in **each** of the two Environments) | `ORBISLINKTV_KEYSTORE_BASE64` and `ORBISLINKTV_KEYSTORE_PASSWORD` |
 | Repository variable (step 7 only, not before) | `ORBISLINKTV_PUBLISH_RELEASES` |
+| Repository variable (optional) | `ORBISLINKTV_TRANSFER_IN_DEV`: `true` puts the experimental "Receive registration from PC" receiver in the `-dev.N` pre-releases (never in a stable one) |
 
 ### 1. Check the release key (on your own computer)
 
@@ -150,7 +151,10 @@ published.
    2. `scripts/check-release-key.sh` checks the key (PKCS12, alias `orbislinktv`, private key, certificate in
       `.github/release-cert-sha256.txt`) before the long build;
    3. tag = `v<VERSION_NAME>-dev.<run number>` on `beta`, `v<VERSION_NAME>` on `main`; builds with
-      `-PreleaseTag=<tag>`, which sets `versionName` and `versionCode` (ADR-0003 §5), and runs the unit tests;
+      `-PreleaseTag=<tag>`, which sets `versionName` and `versionCode` (ADR-0003 §5), and runs the unit tests. A `-dev.N`
+      tag also gets `-PtransferInPrerelease=true` when `ORBISLINKTV_TRANSFER_IN_DEV` is `true`: the receiver of a
+      registration from the PC, experimental, goes in, and its release notes say so in Portuguese and English. The
+      build refuses that flag with any other tag;
    4. `scripts/release-manifest.py` checks the APK and writes the files below. It stops if the APK is not signed by
       exactly the certificate in `.github/release-cert-sha256.txt`, or its package, `versionName` or `versionCode` are
       not the ones the tag gives;

@@ -532,7 +532,9 @@ section is *Device verified* or *PS5 verified*.
 
 Experimental features are tested with their switch on in the JVM tests (for example `OrbisLinkTvAppTest` sets
 `transferEnabled`), and `GamepadConsoleTest` checks a default build offers none of them. To try "Receive registration
-from PC" in an app, build debug with `-PexperimentalTransfer=true`; release builds never have it. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
+from PC" in an app, build debug with `-PexperimentalTransfer=true`. A release build has it only as a `vX.Y.Z-dev.N`
+pre-release built with `-PtransferInPrerelease=true` (the Release workflow passes it when the repository variable
+`ORBISLINKTV_TRANSFER_IN_DEV` is `true`); the build refuses that flag with a stable tag or none. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
 
 Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
 strength on a real pad, which layout (Android or generic) a given TV's system gives a DualSense and whether the guess and the calibration read it right, and the whole session against a

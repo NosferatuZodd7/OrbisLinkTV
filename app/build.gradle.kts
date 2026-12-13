@@ -70,12 +70,17 @@ val releaseKeystore = providers.environmentVariable("ORBISLINKTV_KEYSTORE_FILE")
 // A tagged build is a release: it is signed with the release key or not built at all.
 check(releaseTag == null || releaseKeystore != null) { "-PreleaseTag needs ORBISLINKTV_KEYSTORE_FILE (docs/release-process.md)" }
 
-// Receiving a registration from a PC (orbislink-transfer/1) is experimental. It stays experimental (debug build type
-// only) until it has been tested on a real TV and console and an independent review has no open points. Only the
-// debug build type reads -PexperimentalTransfer=true; the release build type is always false whatever the flags, and a
-// tagged build also refuses the flag outright.
+// Receiving a registration from a PC (orbislink-transfer/1) is experimental until it has been tested on a real TV and
+// console and an independent review has no open points. The debug build type reads -PexperimentalTransfer=true, which a
+// tagged build refuses outright; the release build type only -PtransferInPrerelease=true, below.
 val experimentalTransfer = providers.gradleProperty("experimentalTransfer").orNull.toBoolean()
 check(releaseTag == null || !experimentalTransfer) { "-PexperimentalTransfer is for local debug builds only, never a release" }
+// The owner's decision: a -dev.N pre-release (the beta channel) may carry the receiver, still experimental, so it can
+// be tried from an update. A stable release never does: the build refuses the flag on any other tag, or none.
+val transferInPrerelease = providers.gradleProperty("transferInPrerelease").orNull.toBoolean()
+check(!transferInPrerelease || releaseTag?.let { Regex("""v\d+\.\d+\.\d+-dev\.\d+""").matches(it) } == true) {
+    "-PtransferInPrerelease is only for a vX.Y.Z-dev.N pre-release, never a stable one"
+}
 
 // The release certificate the updater accepts (ADR-0003 §3): the file the Release workflow checks against.
 val releaseCertSha256 = rootProject.file(".github/release-cert-sha256.txt").readLines()
@@ -142,7 +147,8 @@ android {
             // Never the debug key: without the release key this builds app-release-unsigned.apk, which installs nowhere.
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
-            buildConfigField("boolean", "TRANSFER_ENABLED", "false") // never in a release APK, flag or not
+            // Only a -dev.N pre-release built with -PtransferInPrerelease=true (checked above); never a stable release.
+            buildConfigField("boolean", "TRANSFER_ENABLED", transferInPrerelease.toString())
         }
     }
 

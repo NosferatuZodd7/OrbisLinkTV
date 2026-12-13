@@ -59,6 +59,7 @@ jobs:
     environment: ${{ needs.preflight.outputs.environment }}
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      transfer: ${{ steps.build.outputs.transfer }}
     steps:
       # First, before any checkout: a release without its key stops here, with nothing built.
       - name: Check the signing secrets
@@ -119,16 +120,22 @@ jobs:
 
       # The key only exists as a file for this step; the configuration cache is off so that its password is not stored.
       - name: Build the signed release
+        id: build
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           ORBISLINKTV_KEYSTORE_BASE64: ${{ secrets.ORBISLINKTV_KEYSTORE_BASE64 }}
           ORBISLINKTV_KEYSTORE_PASSWORD: ${{ secrets.ORBISLINKTV_KEYSTORE_PASSWORD }}
+          # The receiver of a registration from the PC, in a -dev.N pre-release only, once the owner sets this variable.
+          TRANSFER_IN_DEV: ${{ vars.ORBISLINKTV_TRANSFER_IN_DEV == 'true' }}
         run: |
           umask 077
+          transfer=
+          case "$TAG" in *-dev.*) [ "$TRANSFER_IN_DEV" = true ] && transfer=-PtransferInPrerelease=true ;; esac
+          echo "transfer=$([ -n "$transfer" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
           printf '%s' "$ORBISLINKTV_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/release.jks"
           ORBISLINKTV_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew --console=plain --no-configuration-cache \
-            -PreleaseTag="$TAG" testDebugUnitTest assembleRelease
+            -PreleaseTag="$TAG" $transfer testDebugUnitTest assembleRelease
 
       # Fail-closed: signer, package and version are checked before anything is offered to the app (ADR-0003).
       - name: Check the APK and write the update manifest
@@ -176,6 +183,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.build.outputs.tag }}
+      TRANSFER: ${{ needs.build.outputs.transfer }}
     steps:
       - name: Fetch the checked files
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir dist
@@ -187,7 +195,10 @@ jobs:
           prerelease=""
           case "$TAG" in *-dev.*)
             prerelease="--prerelease"
-            notes="**Versão de teste, não validada em hardware.** Test build, not validated on hardware. $notes" ;;
+            notes="**Versão de teste, não validada em hardware.** Test build, not validated on hardware. $notes"
+            if [ "$TRANSFER" = true ]; then
+              notes="$notes"$'\n\n'"**Experimental:** inclui o recetor \"Receber registo do PC\", ainda não testado com uma TV e uma consola reais. Includes the \"Receive registration from PC\" receiver, experimental and not yet tested with a real TV and console."
+            fi ;;
           esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $prerelease \
             --title "OrbisLink TV ${TAG#v}" --notes "$notes" --generate-notes dist/*

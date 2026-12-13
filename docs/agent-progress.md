@@ -130,6 +130,11 @@ Verification level of everything here: **build verified / host tests only**. Not
   holds no plain ID or name), `PsnAccount.toString()` redacts it, and the app has no `Log`/Timber/println call and no
   log file, so it reaches no log or crash text. The TV name is the only transfer value in plain prefs, and it is the
   user's neutral TV name, not an account label.
+- [x] Later decision by the maintainer: a `vX.Y.Z-dev.N` pre-release may carry the receiver, still experimental, when
+  the repository variable `ORBISLINKTV_TRANSFER_IN_DEV` is `true` (`-PtransferInPrerelease`, refused by the build on a
+  stable tag or none); its release notes say it is not yet tested with a real TV and console. **Build verified** with a
+  throwaway key and a fake `-dev.99` tag: with the flag R8 keeps `ReceiveTransferViewModel`, `ReceiveState`,
+  `TvNameStore` and `RegistrationReceiver`'s classes, without it none of them; a stable tag with the flag fails.
 
 ## In progress
 - [ ] About screen: notices of the dependencies (Apache-2.0 for AndroidX, etc.), required by ADR-0002 §3 before any distribution

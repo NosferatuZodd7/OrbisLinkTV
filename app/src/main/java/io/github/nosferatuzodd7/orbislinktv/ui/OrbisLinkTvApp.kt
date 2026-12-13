@@ -148,7 +148,7 @@ private val subRoutes =
 fun OrbisLinkTvApp(uiSize: UiSize = UiSize.Medium, onUiSizeChange: (UiSize) -> Unit = {}) {
     val navController = rememberNavController()
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
-    // Read directly (not remembered) so R8 can see it is always false in a release build and drop the receiver.
+    // Read directly (not remembered) so R8 can see it is false in a release build without the receiver and drop it.
     val transfer = transferOffered()
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val selected = topLevelOf(route)
