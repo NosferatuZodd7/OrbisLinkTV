@@ -238,7 +238,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,
-                onSubmit = { pin, remember -> coordinator.submitLoginPin(pin, remember) },
+                onSubmit = coordinator::submitLoginPin,
                 onCancel = { coordinator.cancelLoginPin() },
             )
         }
@@ -396,13 +396,12 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
 
 /**
  * The console asked for its 4-digit sign-in passcode and none stored (or the stored one) worked: the user types it on
- * the keypad. The digits are masked; the stored passcode is never shown. "Remember" is off by default and only then is
- * the typed passcode saved. [onSubmit] gets a fresh char array the coordinator wipes.
+ * the keypad. The digits are masked; the stored passcode is never shown. A typed passcode is sent and never saved
+ * (REGISTRATION_TRANSFER.md §8.3). [onSubmit] gets a fresh char array the coordinator wipes.
  */
 @Composable
-private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray, Boolean) -> Unit, onCancel: () -> Unit) {
+private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCancel: () -> Unit) {
     var digits by remember { mutableStateOf("") }
-    var rememberPin by remember { mutableStateOf(false) } // off by default: the passcode is kept only if the user opts in
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstKey.requestFocus() }
     BackHandler(onBack = onCancel)
@@ -420,14 +419,11 @@ private fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray, Boolean) -> Uni
             NumericKeypad(
                 value = digits,
                 onValueChange = { digits = it },
-                onConfirm = { if (digits.length == 4) { onSubmit(digits.toCharArray(), rememberPin); digits = "" } },
+                onConfirm = { if (digits.length == 4) { onSubmit(digits.toCharArray()); digits = "" } },
                 maxLength = 4,
                 firstKeyFocus = firstKey,
                 mask = true,
             )
-            Button(onClick = { rememberPin = !rememberPin }) {
-                Text(stringResource(if (rememberPin) R.string.session_login_pin_remember_on else R.string.session_login_pin_remember_off))
-            }
             Button(onClick = onCancel) { Text(stringResource(R.string.stream_disconnect)) }
         }
     }

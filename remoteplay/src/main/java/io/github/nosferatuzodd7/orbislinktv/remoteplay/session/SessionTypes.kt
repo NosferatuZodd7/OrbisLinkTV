@@ -185,9 +185,6 @@ interface BackendSession {
     /** Answers chiaki's login-PIN request with [pin] (ASCII digits). The backend wipes its own copies. */
     fun submitLoginPin(pin: CharArray)
 
-    /** Saves [pin] as this console's passcode; called only once the console accepted it. The caller wipes [pin]. */
-    fun rememberPasscode(pin: CharArray)
-
     fun close()
 }
 

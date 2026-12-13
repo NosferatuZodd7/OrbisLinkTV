@@ -120,7 +120,7 @@ There are no security **Blocker** findings: there is no code. The *licensing* bl
 
 **Recommendation (OrbisLink TV):**
 1. `android:allowBackup="false"`, `android:fullBackupContent="false"` (API ≤ 30) and `android:dataExtractionRules` excluding **all** `cloud-backup` and `device-transfer` domains (API 31+).
-2. Store the secrets (`rp_regist_key`, `rp_key`, `ap_key`, Account ID, login PIN if remembered) **encrypted with AES-256-GCM, with a non-exportable Android Keystore key**.
+2. Store the secrets (`rp_regist_key`, `rp_key`, `ap_key`, Account ID, login passcode if one was received from the PC) **encrypted with AES-256-GCM, with a non-exportable Android Keystore key**.
    - One blob per console, or a single blob, in a private file or DataStore.
    - Non-secret metadata (name, MAC/host id, target) can stay in plain text for the listing.
    - Alternative: Tink (`AndroidKeysetManager` with a master key in the Keystore, Apache-2.0).
@@ -295,7 +295,7 @@ There are no security **Blocker** findings: there is no code. The *licensing* bl
 
 **Recommendation (OrbisLink TV):**
 - The registration PIN exists only in memory during registration. It does not go into an Intent, `SavedStateHandle`/`Bundle` or disk, and is cleared from the field and the state after the attempt.
-- The login PIN is **not remembered** by default. If the user asks, it is stored with the secrets from SEC-02.
+- A login PIN typed on the TV is **never remembered**: it is sent and wiped. Only a passcode received with a registration from the PC (when the PC user included it) is stored, with the secrets from SEC-02.
 - Never logged; at most the length, as in OrbisLink.
 
 ### SEC-12 — Minor — Keys in Intent extras

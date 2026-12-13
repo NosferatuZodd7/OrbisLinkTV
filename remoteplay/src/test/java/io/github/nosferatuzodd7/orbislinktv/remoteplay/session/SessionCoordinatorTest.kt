@@ -33,17 +33,11 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var storedPin: String? = null
     /** Each answer the coordinator sent to the console. */
     val submittedPins = mutableListOf<String>()
-    /** Each passcode the coordinator asked to save. */
-    val remembered = mutableListOf<String>()
 
     override fun storedPasscode(): CharArray? = storedPin?.toCharArray()
 
     override fun submitLoginPin(pin: CharArray) {
         submittedPins += String(pin)
-    }
-
-    override fun rememberPasscode(pin: CharArray) {
-        remembered += String(pin)
     }
 
     override fun setMuted(muted: Boolean) {
@@ -245,7 +239,6 @@ class SessionCoordinatorTest {
         backend.last.events.onConnected()
         runCurrent()
         assertEquals(SessionState.Streaming(TestConsole), c.state.value)
-        assertTrue(backend.last.remembered.isEmpty()) // the stored PIN is not saved again
     }
 
     @Test
@@ -259,13 +252,14 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = false), c.state.value)
         assertTrue(backend.last.submittedPins.isEmpty()) // nothing sent until the user answers
 
-        c.submitLoginPin("1357".toCharArray(), remember = false)
+        c.submitLoginPin("1357".toCharArray())
         runCurrent()
         assertEquals(listOf("1357"), backend.last.submittedPins)
         assertEquals(SessionState.Connecting(TestConsole), c.state.value)
         backend.last.events.onConnected()
         runCurrent()
-        assertTrue(backend.last.remembered.isEmpty()) // not asked to remember: never saved
+        // A typed passcode is only sent: BackendSession has no way to save one (REGISTRATION_TRANSFER.md §8.3).
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
     }
 
     @Test
@@ -283,7 +277,7 @@ class SessionCoordinatorTest {
         backend.last.events.onLoginPinRequested(incorrect = true)
         runCurrent()
         assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = true), c.state.value)
-        c.submitLoginPin("1234".toCharArray(), remember = true)
+        c.submitLoginPin("1234".toCharArray())
         runCurrent()
         assertEquals(listOf("0000", "1234"), backend.last.submittedPins)
 
@@ -292,41 +286,6 @@ class SessionCoordinatorTest {
         runCurrent()
         assertEquals(SessionState.Failed(TestConsole, SessionError.LoginPinRequired), c.state.value)
         assertTrue(backend.last.closed)
-        assertTrue(backend.last.remembered.isEmpty()) // a refused passcode is never saved, even when asked to
-    }
-
-    @Test
-    fun rememberingIsOptInAndOffByDefault() = runTest {
-        val backend = FakeBackend()
-        val c = coordinator(backend)
-        c.start(TestConsole, StreamSettings())
-        runCurrent()
-        backend.last.events.onLoginPinRequested(incorrect = false)
-        runCurrent()
-        // The auto stored-passcode path never remembers, and a user answer only remembers when asked to, and only
-        // once the console has accepted it (CONNECTED): a wrong passcode never replaces a stored one.
-        c.submitLoginPin("2468".toCharArray(), remember = true)
-        runCurrent()
-        assertEquals(listOf("2468"), backend.last.submittedPins)
-        assertTrue(backend.last.remembered.isEmpty())
-        backend.last.events.onConnected()
-        runCurrent()
-        assertEquals(listOf("2468"), backend.last.remembered)
-    }
-
-    @Test
-    fun aPasscodeToRememberIsDroppedWhenTheSessionEndsBeforeTheConsoleAcceptsIt() = runTest {
-        val backend = FakeBackend()
-        val c = coordinator(backend)
-        c.start(TestConsole, StreamSettings())
-        runCurrent()
-        backend.last.events.onLoginPinRequested(incorrect = false)
-        runCurrent()
-        c.submitLoginPin("2468".toCharArray(), remember = true)
-        runCurrent()
-        c.stop()
-        runCurrent()
-        assertTrue(backend.last.remembered.isEmpty())
     }
 
     @Test
@@ -355,7 +314,7 @@ class SessionCoordinatorTest {
         advanceTimeBy(timeouts.connectMs * 3) // the user takes a long time
         runCurrent()
         assertEquals(SessionState.AwaitingLoginPin(TestConsole, retry = false), c.state.value) // still waiting, not failed
-        c.submitLoginPin("1111".toCharArray(), remember = false)
+        c.submitLoginPin("1111".toCharArray())
         runCurrent()
         // After answering, the connect timer runs again and still bounds the connection.
         advanceTimeBy(timeouts.connectMs + 1)

@@ -167,8 +167,6 @@
     <string name="session_login_pin_title">Sign-in passcode</string>
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
-    <string name="session_login_pin_remember_on">Remember on this TV: on</string>
-    <string name="session_login_pin_remember_off">Remember on this TV: off</string>
     <string name="session_error_unreachable">The console did not answer. Is it on, awake and on the same network?</string>
     <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
     <string name="session_error_lost">The connection to the console was lost.</string>

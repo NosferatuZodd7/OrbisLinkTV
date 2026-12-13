@@ -164,8 +164,6 @@
     <string name="session_login_pin_title">Código de acesso</string>
     <string name="session_login_pin_body">Escreva o código de acesso de 4 dígitos do Remote Play desta consola.</string>
     <string name="session_login_pin_retry">O código não foi aceite. Escreva outra vez o código de 4 dígitos da consola.</string>
-    <string name="session_login_pin_remember_on">Memorizar nesta TV: ligado</string>
-    <string name="session_login_pin_remember_off">Memorizar nesta TV: desligado</string>
     <string name="session_error_unreachable">A consola não respondeu. Está ligada, acordada e na mesma rede?</string>
     <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tente novamente.</string>
     <string name="session_error_lost">A ligação à consola perdeu-se.</string>

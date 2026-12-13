@@ -87,10 +87,12 @@ Verification level of everything here: **build verified / host tests only**. Not
   PS5 the FTP server is tried on 1337 (etaHEN), then 2121 (nexHEN). The menu shows which rules apply, why a file has
   no Run, and the port that did not answer. Tests: routing rules, activator detection, catalog, FTP fallback.
   Screenshots in `docs/screenshots/payloads-*.png` (Robolectric, opt-in `ScreenshotTest`, see `docs/testing.md` §2.5).
-- [x] Session login PIN (finishing `b519243`): a typed passcode the user asked to remember is saved only once the
-  console accepts it (CONNECTED); a refused one, or one typed in a session that ends first, is wiped and never saved.
-  Tests: coordinator (save after accept, refused never saved, dropped on stop) and a Robolectric test of the prompt
-  (opens on "1", digits masked, remember off by default, digits sent, saved only after CONNECTED). The UI did not change.
+- [x] Session login PIN (finishing `b519243`). Maintainer decision (2026-12-13): no "remember" on the keypad. A
+  passcode typed there is sent to the console and never saved, accepted or refused (as REGISTRATION_TRANSFER.md §8.3
+  says for the TV); the session backend has no way to save one. A passcode already stored (received from the PC when
+  it included one) is still tried first, at most once per session. Tests: coordinator (stored one once, typed one
+  sent, refused typed one fails without looping) and a Robolectric test of the prompt (opens on "1", digits masked,
+  no Remember control, digits sent).
 - [x] NOVA client aligned with NOVA-SDK `127d6fb` (no protocol or crypto change; no pairing UI, `:nova` is still not
   used by `:app`): the unsolicited `"id":null` SESSION_EXPIRED / UNAUTHENTICATED ends the session at once and keeps
   the stored credential (L2); `unpair()` revokes the device's own id and deletes the credential only after the Bridge

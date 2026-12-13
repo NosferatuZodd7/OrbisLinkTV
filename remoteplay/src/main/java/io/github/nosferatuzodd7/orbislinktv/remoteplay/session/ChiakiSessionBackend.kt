@@ -81,11 +81,9 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
             ChiakiNative.sessionClose(ptr, started = false)
             throw SessionStartException(SessionError.Internal, IOException("chiaki error $result"))
         }
-        // The stored passcode (if any) is tried first on a login-PIN request; remembering a typed one re-reads the
-        // store so it never needs the wiped keys. The passcode String cannot be wiped (JVM), but the arrays here can.
-        return NativeSession(ptr, registered.passcode?.toCharArray()) { pin ->
-            runCatching { store.setPasscode(registered.hostId, registered.accountId, String(pin)) }
-        }
+        // The stored passcode (if any, e.g. received from the PC) is tried first on a login-PIN request. A typed one is
+        // never saved. The passcode String cannot be wiped (JVM), but the arrays here can.
+        return NativeSession(ptr, registered.passcode?.toCharArray())
     }
 
     override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime)
@@ -102,18 +100,12 @@ private class NativeSession(
     private val ptr: Long,
     /** The console's stored passcode, captured at open so it survives the key wipe; wiped on [close]. */
     private val passcode: CharArray?,
-    /** Persists a passcode the user asked to remember (re-reads the store). */
-    private val onRemember: (CharArray) -> Unit,
 ) : BackendSession {
     private val lock = Any()
     private var closed = false
     private val stats = DoubleArray(4)
 
     override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }
-
-    override fun rememberPasscode(pin: CharArray) = synchronized(lock) {
-        if (!closed) onRemember(pin)
-    }
 
     override fun submitLoginPin(pin: CharArray) = synchronized(lock) {
         if (closed) return@synchronized
