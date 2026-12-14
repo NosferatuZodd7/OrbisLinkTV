@@ -15,8 +15,9 @@ import java.nio.ByteBuffer
  * by name, all from its output thread only.
  *
  * An AudioTrack, not AAudio: the audio policy moves a track to the new output device by itself when Bluetooth
- * headphones connect or go, where an AAudio stream on Android 9 went silent. Over Bluetooth (A2DP) the buffer is
- * large: there latency is acceptable, silence is not. The track is never paused or stopped while the session runs.
+ * headphones connect or go, where the AAudio stream went silent on a Bluetooth route. Over Bluetooth (A2DP) the buffer
+ * is large: there latency is acceptable, silence is not. No low-latency performance mode is asked for on any route.
+ * The track is never paused or stopped while the session runs. Every API used here is on API 28.
  */
 internal class PcmSink {
     private var track: AudioTrack? = null
