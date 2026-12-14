@@ -16,7 +16,7 @@ core library and driven by the TV remote, the D-pad or a controller.
 [NOVA-SDK](https://github.com/NosferatuZodd7/NOVA-SDK) (Bridge protocol and client SDK).
 How they fit together: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
 
-<p align="center"><img src="docs/screenshots/consoles-medium-1080p.png" alt="The Consoles page" width="720"></p>
+<p align="center"><img src="docs/screenshots/consoles-previews-medium-1080p.png" alt="The Consoles page: a console with its last screen played and its running game" width="720"></p>
 
 ## Status
 
@@ -56,6 +56,20 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge. |
 
 Local network only: Remote Play over the internet (PSN) is not supported.
+
+### Screenshots
+
+Rendered by the test suite at 1080p, most in the app's pt-PT translation, with sample consoles and accounts
+([`docs/screenshots/`](docs/screenshots/) has every screen at every size).
+
+| | |
+|---|---|
+| <img src="docs/screenshots/consoles-row-medium-1080p.png" alt="A console not registered yet, and the row of consoles" width="420"> | <img src="docs/screenshots/register-pin-medium-1080p.png" alt="Registering the TV: the console's 8-digit PIN" width="420"> |
+| A console not registered yet, and the row of consoles | Registering the TV: the console's 8-digit PIN |
+| <img src="docs/screenshots/stream-menu-stats-medium-1080p.png" alt="The stream menu with the stream's figures" width="420"> | <img src="docs/screenshots/settings-controllers-medium-1080p.png" alt="Settings: controllers, the PlayStation buttons and the controller test" width="420"> |
+| The stream menu with the stream's figures | Settings: controllers, the PlayStation buttons and the controller test |
+| <img src="docs/screenshots/settings-psn-accounts-medium-1080p.png" alt="Settings: saved PSN accounts and saved console codes" width="420"> | <img src="docs/screenshots/payloads-grouped.png" alt="Payloads on a console, grouped by folder" width="420"> |
+| Settings: saved PSN accounts and saved console codes | Payloads on a console, grouped by folder |
 
 ## Requirements
 
