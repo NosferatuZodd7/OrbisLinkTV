@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRouting
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.SystemClock
 import android.util.Log
@@ -16,8 +17,13 @@ import java.nio.ByteBuffer
  *
  * An AudioTrack, not AAudio: the audio policy moves a track to the new output device by itself when Bluetooth
  * headphones connect or go, where the AAudio stream went silent on a Bluetooth route. Over Bluetooth (A2DP) the buffer
- * is large: there latency is acceptable, silence is not. No low-latency performance mode is asked for on any route.
- * The track is never paused or stopped while the session runs. Every API used here is on API 28.
+ * is larger than on a wired route, but kept short, as the Bluetooth link itself adds about 150-250 ms. No low-latency
+ * performance mode is asked for on any route. The track is never paused or stopped while the session runs. Every API
+ * used here is on API 28.
+ *
+ * The queue is frames written minus the playback head: what sits in the track's own buffer, not yet taken by the
+ * mixer. A non-blocking write never queues more than the buffer holds, so the buffer size bounds the latency we add;
+ * the drop cap only matters when the device's minimum buffer is larger than the cap.
  */
 internal class PcmSink {
     private var track: AudioTrack? = null
@@ -29,6 +35,8 @@ internal class PcmSink {
     private var lastRecreateMs = -RECREATE_INTERVAL_MS
     private var framesSinceUnderrunCheck = 0L
     private var underruns = 0
+    private var underrunChecks = 0
+    private val timestamp = AudioTimestamp()
 
     @Volatile private var rerouted = false
     private val onRouting = AudioRouting.OnRoutingChangedListener { rerouted = true } // on the main looper
@@ -60,7 +68,16 @@ internal class PcmSink {
             val count = t.underrunCount
             if (count > underruns) Log.i(TAG, "Audio underruns: ${count - underruns} in about $UNDERRUN_LOG_SECONDS s")
             underruns = count
+            if (++underrunChecks % (60 / UNDERRUN_LOG_SECONDS) == 0) logLatency(t)
         }
+    }
+
+    /** Once a minute: how long a frame written now takes to be played, as far as the output reports it. */
+    private fun logLatency(t: AudioTrack) {
+        if (!Log.isLoggable(TAG, Log.DEBUG) || !t.getTimestamp(timestamp)) return
+        val sinceTimestampFrames = (System.nanoTime() - timestamp.nanoTime) * rate / 1_000_000_000L
+        val pending = written - timestamp.framePosition - sinceTimestampFrames
+        Log.d(TAG, "Audio latency: about ${pending * 1000 / rate} ms (${t.bufferSizeInFrames * 1000L / rate} ms buffer)")
     }
 
     fun close() = release()
@@ -109,6 +126,7 @@ internal class PcmSink {
         written = 0
         dropping = false
         framesSinceUnderrunCheck = 0
+        underrunChecks = 0
         underruns = t.underrunCount
         val route = if (bluetooth) "Bluetooth" else "wired or built-in"
         Log.i(TAG, "Audio output: $channels ch, $rate Hz, ${t.bufferSizeInFrames * 1000L / rate} ms buffer, $route")
@@ -171,17 +189,17 @@ internal class PcmSink {
         fun isBluetooth(deviceType: Int?): Boolean =
             deviceType == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || deviceType == AudioDeviceInfo.TYPE_HEARING_AID
 
-        /** Bluetooth: ~400 ms, as A2DP drains in large, late bursts. Otherwise ~80 ms, for low latency. */
+        /** Bluetooth: ~160 ms or twice the minimum, as A2DP drains in bursts. Otherwise ~80 ms, for low latency. */
         fun bufferBytes(rate: Int, frameBytes: Int, minBufferBytes: Int, bluetooth: Boolean): Int {
             fun ms(ms: Int) = rate * ms / 1000 * frameBytes
-            return if (bluetooth) maxOf(ms(400), minBufferBytes * 6) else maxOf(ms(80), minBufferBytes)
+            return if (bluetooth) maxOf(ms(160), minBufferBytes * 2) else maxOf(ms(80), minBufferBytes)
         }
 
         /** The latency cap: start dropping above the high mark, play again once under the low one. */
         fun dropAudio(queuedFrames: Long, rate: Int, bluetooth: Boolean, dropping: Boolean): Boolean {
             val queuedMs = queuedFrames * 1000 / rate
             return if (bluetooth) {
-                if (dropping) queuedMs > 300 else queuedMs > 600
+                if (dropping) queuedMs > 180 else queuedMs > 300
             } else {
                 if (dropping) queuedMs > 150 else queuedMs > 250
             }

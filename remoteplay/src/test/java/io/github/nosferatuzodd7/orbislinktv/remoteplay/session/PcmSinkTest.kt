@@ -42,9 +42,9 @@ class PcmSinkTest {
     }
 
     @Test
-    fun `Bluetooth gets about 400 ms or six times the minimum, whichever is bigger`() {
-        assertEquals(19200 * stereo, bufferBytes(rate, stereo, 3840, bluetooth = true)) // 400 ms
-        assertEquals(6 * 20000, bufferBytes(rate, stereo, 20000, bluetooth = true))
+    fun `Bluetooth gets about 160 ms or twice the minimum, whichever is bigger`() {
+        assertEquals(7680 * stereo, bufferBytes(rate, stereo, 3840, bluetooth = true)) // 160 ms
+        assertEquals(2 * 20000, bufferBytes(rate, stereo, 20000, bluetooth = true))
     }
 
     @Test
@@ -56,10 +56,25 @@ class PcmSinkTest {
     }
 
     @Test
-    fun `Bluetooth drops only above 600 ms queued, until it is back under 300 ms`() {
-        assertFalse(dropAudio(ms(500), rate, bluetooth = true, dropping = false))
-        assertTrue(dropAudio(ms(601), rate, bluetooth = true, dropping = false))
-        assertTrue(dropAudio(ms(400), rate, bluetooth = true, dropping = true))
-        assertFalse(dropAudio(ms(300), rate, bluetooth = true, dropping = true))
+    fun `Bluetooth drops only above 300 ms queued, until it is back under 180 ms`() {
+        assertFalse(dropAudio(ms(300), rate, bluetooth = true, dropping = false))
+        assertTrue(dropAudio(ms(301), rate, bluetooth = true, dropping = false))
+        assertTrue(dropAudio(ms(250), rate, bluetooth = true, dropping = true))
+        assertFalse(dropAudio(ms(180), rate, bluetooth = true, dropping = true))
+    }
+
+    @Test
+    fun `a drop keeps skipping until the queue has drained to the low mark`() {
+        // 10 ms packets arrive while the queue (frames written minus the head) drains in real time.
+        var queued = ms(320)
+        var dropping = false
+        var skipped = 0
+        repeat(30) {
+            dropping = dropAudio(queued, rate, bluetooth = true, dropping)
+            if (dropping) skipped++ else queued += ms(10)
+            queued -= ms(10)
+        }
+        assertEquals(14, skipped) // 320 ms down to 180 ms, not just one packet
+        assertTrue(queued <= ms(190))
     }
 }

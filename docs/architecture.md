@@ -147,7 +147,8 @@ once and detached by a pthread key destructor when it exits. Kotlin only forward
 channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`; audio from the
 Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
 `AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
-route its buffer is ~400 ms, as sound that keeps playing matters more than latency there; otherwise ~80 ms. The display
+route its buffer is ~160 ms (or twice the minimum), as the link itself adds ~150-250 ms, and more than ~300 ms queued is
+dropped down to ~180 ms; otherwise ~80 ms. The track is never stopped; it is recreated on an error or a route change. The display
 sink is always set (§8).
 
 **Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony
