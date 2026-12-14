@@ -3,3 +3,10 @@
 -keepclassmembers class * implements io.github.nosferatuzodd7.orbislinktv.remoteplay.session.NativeSessionEvents {
     void onNativeEvent(int, int, int);
 }
+# audio-decoder.c creates PcmSink and calls open, write and close by name.
+-keep class io.github.nosferatuzodd7.orbislinktv.remoteplay.session.PcmSink {
+    <init>();
+    void open(int, int);
+    void write(java.nio.ByteBuffer, int);
+    void close();
+}

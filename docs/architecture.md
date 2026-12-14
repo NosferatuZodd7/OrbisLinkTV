@@ -42,7 +42,7 @@ Allowed dependencies:
 | UI (Composables) | `:app` `ui/` | receives immutable state, emits intents; no network, JNI or I/O |
 | ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
 | Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `Updater`, `ApkInstaller`, sealed states |
-| Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack/Oboe, HTTP, PackageInstaller |
+| Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack, HTTP, PackageInstaller |
 | Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 
 ## 4. Initial contracts
@@ -122,7 +122,7 @@ What exists now in the tree (JVM/Robolectric/host-tested only; **nothing here ha
   input/   ControllerProfile (VID/PID), InputNormalizer (axes/keys → ControllerState), ControllerManager (devices, rumble)
   session/ SessionTypes (settings, typed errors, states), SessionCoordinator (state machine),
            RemotePlaySessionBackend + ChiakiSessionBackend (JNI)
-  cpp/     session-jni.c (chiaki_session_*), video-decoder.c (AMediaCodec → Surface), audio-decoder.c (Opus → AAudio)
+  cpp/     session-jni.c (chiaki_session_*), video-decoder.c (AMediaCodec → Surface), audio-decoder.c (Opus → AudioTrack)
 ```
 
 **Session state machine** (`SessionCoordinator`, single consumer of a `Channel`, so every transition is serialised):
@@ -145,7 +145,9 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
 **Native threads.** chiaki's threads call `NativeSessionEvents.onNativeEvent(type, a, b)`; each native thread is attached
 once and detached by a pthread key destructor when it exits. Kotlin only forwards the event into the coordinator's
 channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`; audio from the
-Opus receiver to `AMediaCodec` (`audio/opus`) and AAudio (D: AAudio instead of Oboe, no C++ runtime). The display
+Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
+`AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
+route its buffer is ~400 ms, as sound that keeps playing matters more than latency there; otherwise ~80 ms. The display
 sink is always set (§8).
 
 **Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony
@@ -171,7 +173,7 @@ the native pointer; native also requires the session to be connected), then stop
 chiaki only queues the request; its ctrl thread sends queued messages before it honours a stop, so stopping at once is
 safe (as in the OrbisLink desktop app). If the request cannot be queued the session keeps running and the menu says so.
 
-**Mute.** `SessionCoordinator.setMuted` keeps the choice (`muted` StateFlow) and applies it to every session it opens; natively the Opus output thread keeps decoding but drops the PCM instead of writing it to AAudio.
+**Mute.** `SessionCoordinator.setMuted` keeps the choice (`muted` StateFlow) and applies it to every session it opens; natively the Opus output thread keeps decoding but drops the PCM instead of writing it to the AudioTrack.
 
 **Updates (Settings → Updates).** `UpdatesViewModel` drives `:updater` through the small `Updates` interface
 (`AndroidUpdates` = `Updater` + `ApkInstaller` + `InstallResultReceiver.events`). Each step runs only on a button press:

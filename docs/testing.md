@@ -544,7 +544,7 @@ code, a dropped pairing, status and events, a lost connection, with the real cli
 `NovaAppTest` (opened from the console page, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 
-Not covered by any automated test (needs hardware): MediaCodec decoding, AAudio output, real Opus parameters, rumble
+Not covered by any automated test (needs hardware): MediaCodec decoding, AudioTrack output (Bluetooth routing), real Opus parameters, rumble
 strength on a real pad, which layout (Android or generic) a given TV's system gives a DualSense and whether the guess and the calibration read it right, and the whole session against a
 console. The decoders were only compiled.
 

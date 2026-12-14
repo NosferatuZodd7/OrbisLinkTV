@@ -247,7 +247,7 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
   (AGPL §5(a)). Our own files stay `AGPL-3.0-or-later`; the APK as a whole is under the AGPL-3.0-only terms of chiaki-ng.
 - The gamepad button table in `remoteplay/.../input/InputNormalizer.kt` follows the mapping of chiaki-ng's
   `android/app/src/main/java/com/metallic/chiaki/stream/StreamInput.kt` (Android keycodes → DS4 buttons); no code was copied.
-- **Oboe is not used.** Audio goes to AAudio, a platform NDK library (`libaaudio.so`), so §2.2's Oboe rows do not apply
+- **Oboe is not used.** Audio goes to the platform's `android.media.AudioTrack`, so §2.2's Oboe rows do not apply
   to the APK. No new Maven or native dependency was added; `kotlinx-coroutines-test` (Apache-2.0) is test-only.
 - Branding ("aurora" logo, 2026-12-13): `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-*/banner.png`,
   `drawable-nodpi/orbislinktv_logo.png` (About), `drawable-nodpi/orbislinktv_rail_logo.png` (side rail, a crop) and `docs/branding/orbislinktv-logo-512.png` come from the logo supplied

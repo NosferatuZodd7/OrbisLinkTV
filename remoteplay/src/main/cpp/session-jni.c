@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 //
 // A Remote Play session for Kotlin (ChiakiSessionBackend): chiaki_session_* with the stored registration keys,
-// video to MediaCodec on the stream's Surface, audio to AAudio, controller state in, rumble out.
+// video to MediaCodec on the stream's Surface, audio to an AudioTrack, controller state in, rumble out.
 // The session lifecycle follows chiaki-ng's android/app/src/main/cpp/chiaki-jni.c (AGPL-3.0, the chiaki-ng and
 // Chiaki authors), see docs/licenses.md, with these changes:
 //   - the display sink is always set (ADR-0001: without it chiaki crashes when the console shows protected content);
@@ -194,7 +194,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	ChiakiErrorCode err = oltv_video_decoder_init(&s->video, log, width, height, chiaki_codec_is_h265(info.video_profile.codec));
 	if(err == CHIAKI_ERR_SUCCESS)
 	{
-		err = oltv_audio_decoder_init(&s->audio, log);
+		err = oltv_audio_decoder_init(&s->audio, log, env);
 		if(err != CHIAKI_ERR_SUCCESS)
 			oltv_video_decoder_fini(&s->video);
 	}
@@ -203,7 +203,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 		err = chiaki_session_init(&s->session, &info, log);
 		if(err != CHIAKI_ERR_SUCCESS)
 		{
-			oltv_audio_decoder_fini(&s->audio);
+			oltv_audio_decoder_fini(&s->audio, env);
 			oltv_video_decoder_fini(&s->video);
 		}
 	}
@@ -223,7 +223,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	if(!s->on_event)
 	{
 		chiaki_session_fini(&s->session);
-		oltv_audio_decoder_fini(&s->audio);
+		oltv_audio_decoder_fini(&s->audio, env);
 		oltv_video_decoder_fini(&s->video);
 		(*env)->DeleteGlobalRef(env, s->listener);
 		free_session(s);
@@ -261,7 +261,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionClose(J
 		chiaki_session_join(&s->session);
 	}
 	chiaki_session_fini(&s->session);
-	oltv_audio_decoder_fini(&s->audio);
+	oltv_audio_decoder_fini(&s->audio, env);
 	oltv_video_decoder_fini(&s->video);
 	(*env)->DeleteGlobalRef(env, s->listener);
 	free_session(s);

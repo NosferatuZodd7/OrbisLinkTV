@@ -20,9 +20,6 @@ target_link_libraries(log_filter_test PRIVATE Threads::Threads)
 target_compile_definitions(log_filter_test PRIVATE LOG_FILTER_SRC="${CPP_DIR}/log-filter.c")
 add_test(NAME log_filter_test COMMAND log_filter_test)
 
-add_executable(audio_reopen_test audio_reopen_test.c)
-add_test(NAME audio_reopen_test COMMAND audio_reopen_test)
-
 if(CHIAKI_BUILD_DIR)
 	set(CHIAKI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third-party/chiaki-ng")
 	find_package(OpenSSL REQUIRED)
