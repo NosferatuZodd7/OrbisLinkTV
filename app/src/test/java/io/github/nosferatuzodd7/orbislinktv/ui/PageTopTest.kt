@@ -23,6 +23,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSizeStore
 import org.junit.After
@@ -58,7 +59,7 @@ private class ThreePads : InputDeviceSource {
 class PageTopTest {
     init {
         RemotePlaySession.reset()
-        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(emptyList())) }
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))) } // not registered here
         inputDevicesFactory = { ThreePads() }
         // The largest interface: the most a page can scroll (the categories only scroll at this size).
         UiSizeStore.create(ApplicationProvider.getApplicationContext()).save(UiSize.Large)
@@ -97,6 +98,16 @@ class PageTopTest {
         assertEquals(string(tab), focused())
     }
 
+    /** From the top bar to the console's registration page, on its account step's keypad. */
+    private fun openTheAccountKeypad() {
+        press(Key.DirectionDown)
+        assertEquals(string(R.string.hero_register), focused())
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { focused() == string(R.string.register_account_new) }
+        press(Key.DirectionCenter)
+        assertEquals("1", focused())
+    }
+
     @Test
     fun theControllersListShowsItsDescriptionAgainBeforeUpLeavesForTheTopBar() {
         openSettingsOn(R.string.settings_controllers)
@@ -131,5 +142,38 @@ class PageTopTest {
         assertTrue("the list scrolls", scrollOf(title) > 0f)
         upToTheBar()
         assertEquals(0f, scrollOf(title))
+    }
+
+    @Test
+    fun theRegistrationPageShowsTheConsoleAgainBackOnTheAccountButtons() {
+        openTheAccountKeypad()
+        repeat(3) { press(Key.DirectionDown) } // the keypad's last row
+        val title = string(R.string.register_title)
+        assertTrue("the page scrolls", scrollOf(title) > 0f)
+        repeat(4) { press(Key.DirectionUp) }
+        assertEquals(string(R.string.register_account_new), focused())
+        assertEquals(0f, scrollOf(title))
+        upToTheBar(R.string.nav_consoles)
+        assertEquals(0f, scrollOf(title))
+    }
+
+    @Test
+    fun theRegistrationPageShowsThePinStepsAgainBackOnTheKeypadsTopRow() {
+        openTheAccountKeypad()
+        press(Key.Five)
+        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionRight) }
+        assertEquals(string(R.string.keypad_ok), focused())
+        press(Key.DirectionCenter) // the PIN step, on its "1"
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(string(R.string.register_pin_steps_ps5))).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("1", focused())
+        repeat(3) { press(Key.DirectionDown) }
+        val steps = string(R.string.register_pin_steps_ps5)
+        assertTrue("the page scrolls", scrollOf(steps) > 0f)
+        repeat(3) { press(Key.DirectionUp) }
+        assertEquals("1", focused())
+        assertEquals(0f, scrollOf(steps))
+        upToTheBar(R.string.nav_consoles)
+        assertEquals(0f, scrollOf(steps))
     }
 }

@@ -55,6 +55,7 @@ internal fun NumericKeypad(
     enabled: Boolean = true,
     mask: Boolean = false,
     slots: Boolean = false,
+    topRow: Modifier = Modifier,
 ) {
     val append = { c: Char -> if (value.length < maxLength) onValueChange(value + c) }
     val backspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) }
@@ -87,7 +88,7 @@ internal fun NumericKeypad(
         if (slots) Slots(value.length, maxLength, mask, value) else Text(shown, style = MaterialTheme.typography.headlineSmall)
         val rows = listOf("123", "456", "789")
         rows.forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            Row(if (r == 0) topRow else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 row.forEach { d ->
                     val act = { append(d) }
                     Key(d.toString(), enabled, onClick = act, onFocusGained = { focusedAction = act },

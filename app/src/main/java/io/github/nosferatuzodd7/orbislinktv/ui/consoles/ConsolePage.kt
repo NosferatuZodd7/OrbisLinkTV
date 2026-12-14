@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
@@ -101,11 +103,12 @@ internal fun RegistrationPage(
             // When offered (experimental, off by default), receiving from the PC is the easy path, so it is the
             // recommended action at the top; the PIN form sits below.
             if (onReceiveFromPc != null) {
-                OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
+                OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus).showsPageTop(scroll)) {
                     Text(stringResource(R.string.receive_recommended))
                 }
             }
-            RegistrationFlow(console, selected, savedAccounts, formFocus, events)
+            // The name, the step and its help above the first controls take no focus: back on those, the page shows its top.
+            RegistrationFlow(console, selected, savedAccounts, formFocus, events, scroll)
         }
     }
 }
@@ -118,6 +121,7 @@ private fun RegistrationFlow(
     savedAccounts: List<PsnAccount>,
     primaryFocus: FocusRequester,
     events: ConsolesEvents,
+    page: ScrollState,
 ) {
     // Reset when the open console changes (the page is reused across consoles). Pre-select a lone saved account.
     var step by remember(selected.consoleId) { mutableStateOf(RegStep.Account) }
@@ -148,8 +152,9 @@ private fun RegistrationFlow(
             onNewAccount = { accountError = null; entry = AccountEntry.Decimal },
             onOtherFormat = { accountError = null; entry = AccountEntry.Other },
             onEnter = tryParse,
+            page = page,
         )
-        RegStep.Pin -> PinStep(console, selected.isBusy, primaryFocus) { pin -> chosen?.let { events.register(pin, it) } }
+        RegStep.Pin -> PinStep(console, selected.isBusy, primaryFocus, page) { pin -> chosen?.let { events.register(pin, it) } }
     }
 }
 
@@ -164,6 +169,7 @@ private fun AccountStep(
     onNewAccount: () -> Unit,
     onOtherFormat: () -> Unit,
     onEnter: (String) -> Unit,
+    page: ScrollState,
 ) {
     val keypadFocus = remember { FocusRequester() }
     val otherFieldFocus = remember { FocusRequester() }
@@ -182,10 +188,10 @@ private fun AccountStep(
             OrbisButton(
                 onClick = { onUse(account.accountId) },
                 enabled = !isBusy,
-                modifier = if (i == 0) Modifier.focusRequester(primaryFocus) else Modifier,
+                modifier = if (i == 0) Modifier.focusRequester(primaryFocus).showsPageTop(page) else Modifier,
             ) { Text(accountLabel(account)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Row(if (savedAccounts.isEmpty()) Modifier.showsPageTop(page) else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(
                 onClick = onNewAccount,
                 enabled = !isBusy,
@@ -219,7 +225,7 @@ private fun AccountStep(
 }
 
 @Composable
-private fun PinStep(console: Console, isBusy: Boolean, keypadFocus: FocusRequester, onRegister: (String) -> Unit) {
+private fun PinStep(console: Console, isBusy: Boolean, keypadFocus: FocusRequester, page: ScrollState, onRegister: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     // Focus the keypad when the step opens and again when a registration attempt finishes (the keys were disabled while busy).
     LaunchedEffect(isBusy) { if (!isBusy) keypadFocus.requestFocus() }
@@ -236,6 +242,7 @@ private fun PinStep(console: Console, isBusy: Boolean, keypadFocus: FocusRequest
             enabled = !isBusy,
             mask = true, // a PIN is shown as dots, like the old NumberPassword field
             slots = true,
+            topRow = Modifier.showsPageTop(page),
         )
     }
 }
