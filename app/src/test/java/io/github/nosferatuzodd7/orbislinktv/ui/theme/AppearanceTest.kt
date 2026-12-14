@@ -91,6 +91,24 @@ class AppearanceTest {
     }
 
     @Test
+    fun theSiblingTipComesBackFromSettings() {
+        var appearance by mutableStateOf(Appearance(siblingTip = false))
+        rule.setContent { OrbisLinkTvTheme(appearance = appearance) { SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it }) } }
+        focusAppearance()
+        rule.onNodeWithText("Show").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(true, appearance.siblingTip)
+    }
+
+    @Test
+    fun theSiblingTipIsOnUntilTurnedOffAndStaysOff() {
+        val store = AppearanceStore(prefs)
+        assertEquals(true, store.load().siblingTip)
+        store.save(Appearance(siblingTip = false))
+        assertEquals(false, AppearanceStore(prefs).load().siblingTip)
+    }
+
+    @Test
     fun theStillStandsInWheneverTheVideoMustNotOrCannotPlay() {
         assertEquals(OrbitLayer.Video, orbitLayer(Motion.Video, animationsOn = true, videoAllowed = true, failed = false))
         assertEquals(OrbitLayer.Still, orbitLayer(Motion.Still, animationsOn = true, videoAllowed = true, failed = false))

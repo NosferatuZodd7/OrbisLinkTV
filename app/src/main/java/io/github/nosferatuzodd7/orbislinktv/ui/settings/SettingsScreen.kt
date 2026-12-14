@@ -259,6 +259,12 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
             OrbisChip(stringResource(intensity.labelRes()), intensity == appearance.intensity, { onAppearanceChange(appearance.copy(intensity = intensity)) })
         }
     }
+    // The Consoles card about the PC app: "Don't show again" turns it off, this is the one way back.
+    Choices(R.string.appearance_sibling_tip) {
+        listOf(true to R.string.sibling_tip_show, false to R.string.sibling_tip_hide).forEach { (on, label) ->
+            OrbisChip(stringResource(label), appearance.siblingTip == on, { onAppearanceChange(appearance.copy(siblingTip = on)) })
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

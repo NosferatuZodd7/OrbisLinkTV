@@ -96,6 +96,8 @@ data class Appearance(
     val intensity: Intensity = Intensity.Medium,
     val orbit: OrbitPalette = OrbitPalette.Graphite,
     val motion: Motion = Motion.Video,
+    /** The billboard's card about OrbisLink for PC: on until "Don't show again"; Settings > Appearance turns it back on. */
+    val siblingTip: Boolean = true,
 )
 
 fun orbisColors(accent: Accent) = OrbisColors(

@@ -255,3 +255,8 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
   project and a "TV" tab. It is not the PlayStation logo, and the earlier orb with that logo is gone from the app and the
   docs. Sony uses those shapes as a trademark too, and §5 recommendation 2 advises against them as branding; the
   maintainer chose them, so confirm before distribution (the same note as the ecosystem's `docs/ECOSYSTEM.md`).
+- The tip about OrbisLink for PC (2026-12-14): `drawable-nodpi/orbislink_pc_mark.png` is the PC app's mark
+  (`OrbisLink/src/icons/orbisDDM.png`, unchanged) and `drawable-nodpi/promo_pc_screenshot.webp` its
+  `docs/images/01-queue.png` (made with a fake console, `127.0.0.1`; nothing from its `docs/images/real/`), both by
+  the same author under AGPL-3.0-or-later; `drawable-nodpi/promo_pc_qr.png` is generated. All three come from
+  `scripts/make-promo-assets.py`; segno, which makes the QR, is a tool for that script only, not in the APK.

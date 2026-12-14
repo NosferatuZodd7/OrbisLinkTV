@@ -433,12 +433,26 @@ class ScreenshotTest {
             press(Key.DirectionDown) // the row in full, its words shown, the hero's tile focused
             rule.mainClock.advanceTimeBy(400)
             save("consoles-row-medium-1080p", SampleConsoles[2].name)
+            press(Key.DirectionUp) // back to the hero: Down from the row would reach the tip about the PC app
             openTile(0)
             press(Key.Menu) // the ⋯ sheet of the hero: its details, Close focused, Forget last
             saveFocused("consoles-sheet-medium-1080p", string(R.string.sheet_close))
             repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
             press(Key.DirectionCenter) // the confirmation, Cancel focused
             saveFocused("consoles-forget-confirm-medium-1080p", string(R.string.forget_question, SampleConsoles[0].name))
+        }
+    }
+
+    // The tip about OrbisLink for PC under the row (Down from a tile), then its details with Close focused.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardTip1080p() {
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), ready = listed(SampleConsoles[0].name)) {
+            press(Key.DirectionDown)
+            press(Key.DirectionDown)
+            rule.mainClock.advanceTimeBy(400)
+            save("consoles-promo-medium-1080p", string(R.string.promo_pc_name))
+            press(Key.DirectionCenter)
+            saveFocused("consoles-promo-details-medium-1080p", string(R.string.promo_pc_url))
         }
     }
 

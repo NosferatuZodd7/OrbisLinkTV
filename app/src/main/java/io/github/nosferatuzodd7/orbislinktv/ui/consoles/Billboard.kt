@@ -2,7 +2,10 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import android.animation.ValueAnimator
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -172,6 +175,9 @@ internal class BillboardFocus {
     val sheetForget = FocusRequester()
     /** The tile focused last: where the row sends the focus back when it is composed anew under a closing page. */
     var lastTile: FocusRequester? = null
+    /** The card about OrbisLink for PC, and its details' Close. */
+    val tip = FocusRequester()
+    val tipClose = FocusRequester()
     /** Outlives the billboard while a page covers it, so the tile that opened the page is still there to return to. */
     val row = LazyListState()
     private val tiles = mutableMapOf<String, FocusRequester>()
@@ -221,6 +227,7 @@ internal fun Billboard(
     onReceiveFromPc: (() -> Unit)?,
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
+    onOpenTip: (() -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     ReportScroll(scroll)
@@ -366,6 +373,27 @@ internal fun Billboard(
                         onReceiveFromPc = onReceiveFromPc,
                     )
                 }
+                }
+                // The tip about the PC app, below the fold: only Down from the row reaches it; Up and Back go back to the
+                // tile focused last. Never while loading, with no console or in an error state.
+                val tip = onOpenTip != null && OrbisTheme.appearance.siblingTip && !state.loading && state.consoles.isNotEmpty() &&
+                    state.searchError == null && state.storeError == null
+                var tipFocused by remember { mutableStateOf(false) }
+                BackHandler(enabled = tipFocused) { (focus.lastTile ?: focus.primary).requestFocus() }
+                AnimatedVisibility(tip, enter = fadeIn(tween(150)), exit = shrinkVertically(tween(200)) + fadeOut(tween(200))) {
+                    PcTipCard(
+                        onClick = { onOpenTip?.invoke() },
+                        modifier = Modifier
+                            .padding(start = edge, end = edge, top = 32.dp)
+                            .focusRequester(focus.tip)
+                            .focusProperties {
+                                up = focus.lastTile ?: FocusRequester.Default
+                                down = FocusRequester.Cancel
+                                left = FocusRequester.Cancel
+                                right = FocusRequester.Cancel
+                            }
+                            .onFocusChanged { tipFocused = it.isFocused },
+                    )
                 }
                 Spacer(Modifier.height(bottomEdge + 24.dp))
             }
@@ -1069,7 +1097,7 @@ private val TileGap = 16.dp
 internal fun Modifier.raisedPanel(shape: Shape) = semantics { this[Underlay] = listOf(PanelColor) }.background(PanelColor, shape)
 
 private val PanelColor = PremiereColors.panel
-private val SheetDim = Color.Black.copy(alpha = 0.6f)
+internal val SheetDim = Color.Black.copy(alpha = 0.6f)
 
 /** Text over a tile's own art and scrim, not over the backdrop: ContrastTest leaves it to the screenshots. */
 internal val OverArt = SemanticsPropertyKey<Boolean>("OverArt")
@@ -1079,7 +1107,7 @@ internal val OverArt = SemanticsPropertyKey<Boolean>("OverArt")
  * Lays this out past its parent's margins: [side] wider on the left and the right, [bottom] taller below and [top]
  * above, so it reaches the screen's edges (the overscan margins the app shell keeps).
  */
-private fun Modifier.bleed(side: Dp, bottom: Dp, top: Dp = 0.dp) = layout { measurable, constraints ->
+internal fun Modifier.bleed(side: Dp, bottom: Dp, top: Dp = 0.dp) = layout { measurable, constraints ->
     val s = side.roundToPx()
     val b = bottom.roundToPx()
     val t = top.roundToPx()

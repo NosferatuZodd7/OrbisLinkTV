@@ -17,7 +17,7 @@ class UiSizeStore(private val prefs: SharedPreferences) {
     }
 }
 
-/** Accent, backdrop, intensity, Orbit palette and motion, next to the interface size. Each unknown or missing value is its default. */
+/** Accent, backdrop, intensity, Orbit palette, motion and the sibling app's tip, next to the interface size. Each unknown or missing value is its default. */
 class AppearanceStore(private val prefs: SharedPreferences) {
     fun load() = Appearance(
         accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
@@ -25,6 +25,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
         orbit = read(ORBIT, OrbitPalette.entries) ?: OrbitPalette.Graphite,
         motion = read(MOTION, Motion.entries) ?: Motion.Video,
+        siblingTip = prefs.getBoolean(SIBLING_TIP, true),
     )
 
     fun save(appearance: Appearance) = prefs.edit {
@@ -33,6 +34,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         putString(INTENSITY, appearance.intensity.name)
         putString(ORBIT, appearance.orbit.name)
         putString(MOTION, appearance.motion.name)
+        putBoolean(SIBLING_TIP, appearance.siblingTip)
     }
 
     private fun <E : Enum<E>> read(key: String, entries: List<E>) = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
@@ -43,6 +45,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         private const val INTENSITY = "background_intensity"
         private const val ORBIT = "orbit_palette"
         private const val MOTION = "background_motion"
+        private const val SIBLING_TIP = "show_sibling_tip"
 
         fun create(context: Context) = AppearanceStore(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
     }

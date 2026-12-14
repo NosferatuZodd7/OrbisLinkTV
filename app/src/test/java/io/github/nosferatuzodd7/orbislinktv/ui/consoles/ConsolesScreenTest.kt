@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.AppearanceStore
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
@@ -68,14 +70,24 @@ class ConsolesScreenTest {
 
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun show(repository: FakeRemotePlayRepository, receive: Boolean = true) {
+    // The tip about OrbisLink for PC, kept as MainActivity keeps it: in the appearance, saved at once.
+    private val tipPrefs by lazy { rule.activity.getSharedPreferences("tip-test", android.content.Context.MODE_PRIVATE).apply { edit().clear().commit() } }
+    private var appearance by mutableStateOf(Appearance())
+
+    private fun show(repository: FakeRemotePlayRepository, receive: Boolean = true, tip: Boolean = false) {
         val viewModel = ConsolesViewModel(repository, Dispatchers.Unconfined)
         val tab = FocusRequester()
+        val store = AppearanceStore(tipPrefs)
+        appearance = store.load()
         rule.setContent {
-            OrbisLinkTvTheme {
+            OrbisLinkTvTheme(appearance = appearance) {
                 Row {
                     Button(onClick = {}, modifier = Modifier.focusRequester(tab)) { Text("Tab") }
-                    ConsolesRoute(viewModel, onReceiveFromPc = if (receive) ({}) else null)
+                    ConsolesRoute(
+                        viewModel,
+                        onReceiveFromPc = if (receive) ({}) else null,
+                        onRemoveTip = if (tip) ({ appearance = appearance.copy(siblingTip = false).also(store::save) }) else null,
+                    )
                 }
             }
             LaunchedEffect(Unit) { tab.requestFocus() }
@@ -318,6 +330,63 @@ class ConsolesScreenTest {
         rule.onNodeWithText(string(R.string.hero_searching)).assertIsDisplayed()
         assertTrue(rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().isEmpty())
         repository.discoveryGate!!.complete(Unit)
+    }
+
+    private fun tipCard() = rule.onAllNodes(hasContentDescription(string(R.string.promo_pc_card_description))).fetchSemanticsNodes()
+
+    @Test
+    fun downFromATileReachesTheTipCardAndUpOrBackReturnsToThatTile() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { registered += Ps5.id }, tip = true)
+        enter()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertTileFocused(Ps4.name)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.promo_pc_card_description)))
+        press(Key.DirectionLeft) // nothing beside it
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.promo_pc_card_description)))
+        press(Key.DirectionUp)
+        assertTileFocused(Ps4.name)
+        press(Key.DirectionDown)
+        back()
+        rule.waitForIdle()
+        assertTileFocused(Ps4.name)
+    }
+
+    @Test
+    fun theTipOpensItsDetailsAndDontShowAgainRemovesItUntilTheToggleIsOn() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { registered += Ps5.id }, tip = true)
+        enter()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertFocused(R.string.sheet_close) // the details, Close first
+        rule.onNodeWithText(string(R.string.promo_pc_url)).assertIsDisplayed()
+        back()
+        rule.waitForIdle()
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.promo_pc_card_description)))
+
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        press(Key.DirectionRight)
+        assertFocused(R.string.promo_dont_show)
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertTrue(tipCard().isEmpty())
+        assertTileFocused(Ps5.name)
+        assertFalse(AppearanceStore(tipPrefs).load().siblingTip) // kept off after a restart
+
+        appearance = appearance.copy(siblingTip = true) // Settings > Appearance > Show
+        rule.waitForIdle()
+        assertEquals(1, tipCard().size)
+    }
+
+    @Test
+    fun noTipWithoutAConsole() {
+        show(FakeRemotePlayRepository(), tip = true)
+        assertTrue(tipCard().isEmpty())
+        rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
     }
 
     @Test

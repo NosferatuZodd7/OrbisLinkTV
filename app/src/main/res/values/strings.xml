@@ -434,4 +434,15 @@
     <string name="about_credits_open">Credits</string>
     <string name="stream_stats">Stats</string>
     <string name="stream_controller_hint">Controller: hold Create (Share), then press Options for a touchpad click; Options first, then Create, opens this menu.</string>
+    <string name="appearance_sibling_tip">Tip about OrbisLink for PC</string>
+    <string name="sibling_tip_show">Show</string>
+    <string name="sibling_tip_hide">Hide</string>
+    <string name="promo_pc_name">OrbisLink for PC</string>
+    <string name="promo_pc_card_line">Remote Play, payloads and FTP on your computer</string>
+    <string name="promo_pc_card_description">Tip: OrbisLink for PC, by the same author. Opens the details.</string>
+    <string name="promo_pc_details">Remote Play, payload sending and FTP on your computer. Free and open source, by the same author. To get it, scan the code with your phone, or open the releases page on your computer.</string>
+    <string name="promo_pc_url" translatable="false">github.com/NosferatuZodd7/OrbisLink/releases</string>
+    <string name="promo_pc_qr_description">QR code of the OrbisLink releases page</string>
+    <string name="promo_pc_screenshot_description">OrbisLink on a computer, with example consoles</string>
+    <string name="promo_dont_show">Don\'t show again</string>
 </resources>

@@ -58,6 +58,18 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
   Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, forget-confirm,
   long-name-large, en-xa-large, font-scale-115) and `register-account-medium-1080p.png`.
+- Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
+  error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp) and "OrbisLink for
+  PC" in the display face, one muted line under it, on the opaque tile panel with the tiles' 12 dp corners; focused it
+  gets the tiles' white ring (one white). Only Down from a tile reaches it; Up and Back return to the tile focused
+  last, Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
+  console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
+  made with a fake console, the releases page as a 200 dp QR code (1 px per module from
+  `scripts/make-promo-assets.py`, drawn unfiltered on a 72% white tile, so it is never the focus white) with
+  `github.com/NosferatuZodd7/OrbisLink/releases` under it, then Close (focused first) and Don't show again. Back closes
+  it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
+  Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
+  content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
 - Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`). A GoldHEN,
   etaHEN or nexHEN folder (any case) names the HEN, its version from the greeting; any other FTP answer is "HEN";

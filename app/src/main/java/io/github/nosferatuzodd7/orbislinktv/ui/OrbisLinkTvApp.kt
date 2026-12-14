@@ -358,6 +358,7 @@ fun OrbisLinkTvApp(
                                 RemotePlaySession.target = console
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
+                            onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
                         )
                     }
                     if (nova) composable(NOVA_ROUTE) {

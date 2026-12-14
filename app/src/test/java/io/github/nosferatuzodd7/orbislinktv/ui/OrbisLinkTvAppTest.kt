@@ -363,8 +363,12 @@ class OrbisLinkTvAppTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(string(R.string.hero_register)).assertExists() // not registered yet
 
-        // The button under the focus became the console's More; Receive from PC ends the row of tiles below.
-        pressButton(R.string.receive_from_pc)
+        // The button under the focus became the console's More; Receive from PC ends the row of tiles below (one Down:
+        // a second would reach the tip about the PC app under the row).
+        press(Key.DirectionDown)
+        rule.waitForIdle()
+        repeat(6) { if (focusedText() != string(R.string.receive_from_pc)) press(Key.DirectionRight).also { rule.waitForIdle() } }
+        ok(R.string.receive_from_pc)
         repository.registered += Ps5.id // what Receive from PC saves in the credential store
         // Leave as the user does once the window ends: Cancel, or Done on the last step.
         back()

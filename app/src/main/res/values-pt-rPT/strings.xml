@@ -432,4 +432,14 @@
     <string name="about_credits_open">Créditos</string>
     <string name="stream_stats">Estatísticas</string>
     <string name="stream_controller_hint">Comando: mantenha Create (Share) e prima Options para um clique no painel tátil; Options primeiro e depois Create abre este menu.</string>
+    <string name="appearance_sibling_tip">Sugestão sobre o OrbisLink para PC</string>
+    <string name="sibling_tip_show">Mostrar</string>
+    <string name="sibling_tip_hide">Ocultar</string>
+    <string name="promo_pc_name">OrbisLink para PC</string>
+    <string name="promo_pc_card_line">Remote Play, payloads e FTP no computador</string>
+    <string name="promo_pc_card_description">Sugestão: OrbisLink para PC, do mesmo autor. Abre os detalhes.</string>
+    <string name="promo_pc_details">Remote Play, envio de payloads e FTP no computador. Gratuito e de código aberto, do mesmo autor. Para o obter, leia o código com o seu telemóvel ou abra a página de versões no computador.</string>
+    <string name="promo_pc_qr_description">Código QR da página de versões do OrbisLink</string>
+    <string name="promo_pc_screenshot_description">O OrbisLink num computador, com consolas de exemplo</string>
+    <string name="promo_dont_show">Não mostrar novamente</string>
 </resources>

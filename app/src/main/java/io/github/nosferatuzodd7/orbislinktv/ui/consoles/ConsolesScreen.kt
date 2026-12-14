@@ -94,6 +94,7 @@ fun ConsolesRoute(
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
     onOpenNova: ((Console) -> Unit)? = null,
+    onRemoveTip: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onConnect) {
@@ -103,7 +104,7 @@ fun ConsolesRoute(
     }
     val context = LocalContext.current.applicationContext
     val lastSessions = remember { LastSessionStore.create(context) }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load)
+    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip)
 }
 
 /**
@@ -120,6 +121,8 @@ fun ConsolesScreen(
     onOpenPayloads: (Console) -> Unit = {},
     onOpenNova: ((Console) -> Unit)? = null,
     lastSession: (String) -> LastSession? = { null },
+    /** Turns the tip about OrbisLink for PC off; null: no tip at all. */
+    onRemoveTip: (() -> Unit)? = null,
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -132,6 +135,7 @@ fun ConsolesScreen(
     val hero = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
     var registering by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
+    var tipSheet by rememberSaveable { mutableStateOf(false) }
     // Back from the forget confirmation lands on Forget again, not on the sheet's first action.
     var forgetAsked by remember { mutableStateOf(false) }
     val showRegistration = registering && hero != null && !state.isRegistered(hero.id)
@@ -177,17 +181,23 @@ fun ConsolesScreen(
     }
     // One level at a time: the confirmation goes back to the sheet, the sheet to the billboard.
     BackHandler(enabled = sheet) { if (selected?.confirmingForget == true) events.cancelForget() else closeSheet() }
+    val closeTip = {
+        returnTo = focus.tip
+        tipSheet = false
+    }
+    BackHandler(enabled = tipSheet, onBack = closeTip)
 
-    val onBillboard = !state.confirmingForgetAll && !sheet && !showRegistration && form == null
+    val onBillboard = !state.confirmingForgetAll && !sheet && !tipSheet && !showRegistration && form == null
     val entry = when {
         state.confirmingForgetAll -> cancelForgetAllFocus
+        tipSheet -> focus.tipClose
         sheet && selected?.confirmingForget == true -> focus.sheetCancel
         sheet -> if (forgetAsked) focus.sheetForget else focus.sheet
         showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
         form != null -> fieldFocus
         else -> returnTo ?: focus.primary
     }
-    val pageKey = listOf(state.confirmingForgetAll, sheet, selected?.confirmingForget == true, showRegistration, form != null)
+    val pageKey = listOf(state.confirmingForgetAll, sheet, selected?.confirmingForget == true, showRegistration, form != null, tipSheet)
     var composedBefore by remember { mutableStateOf(false) }
     LaunchedEffect(pageKey) {
         if (!showRegistration) registering = false
@@ -247,6 +257,18 @@ fun ConsolesScreen(
                 onReceiveFromPc = onReceiveFromPc,
                 onOpenPayloads = onOpenPayloads,
                 onOpenNova = onOpenNova,
+                onOpenTip = onRemoveTip?.let { { tipSheet = true } },
+            )
+        }
+        if (tipSheet && form == null && !showRegistration) {
+            PcTipSheet(
+                closeFocus = focus.tipClose,
+                onClose = closeTip,
+                onDontShow = {
+                    returnTo = focus.lastTile ?: focus.primary
+                    tipSheet = false
+                    onRemoveTip?.invoke()
+                },
             )
         }
         if (sheet && hero != null && form == null && !showRegistration) {
