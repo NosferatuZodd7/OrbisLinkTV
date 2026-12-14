@@ -143,21 +143,23 @@ fun SettingsScreen(
             }
         }
         val paneScroll = rememberScrollState()
+        val firstChoice = remember { FocusRequester() }
         Column(
-            Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().verticalScroll(paneScroll).padding(top = 64.dp, bottom = 48.dp),
+            // Right enters on the first choice (then the last one focused), not the one level with the row.
+            Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().focusRestorer(firstChoice).focusGroup().verticalScroll(paneScroll).padding(top = 64.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
             Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(current.description), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
             when (current) {
-                Category.Size -> Choices(null) {
+                Category.Size -> Choices(null, firstChoice) {
                     UiSize.entries.forEach { size -> OrbisChip(stringResource(size.labelRes()), size == uiSize, { onUiSizeChange(size) }) }
                 }
                 // How a PlayStation controller's buttons arrive depends on the TV's system (Settings > Controllers shows it).
-                Category.Buttons -> Choices(null) {
+                Category.Buttons -> Choices(null, firstChoice) {
                     LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
                 }
-                Category.Look -> AppearanceChoices(appearance, onAppearanceChange)
+                Category.Look -> AppearanceChoices(appearance, onAppearanceChange, firstChoice)
                 else -> Unit
             }
         }
@@ -187,8 +189,8 @@ private fun CategoryRow(category: Category, value: String?, focus: FocusRequeste
 }
 
 @Composable
-private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
-    Choices(R.string.appearance_accent) {
+private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, first: FocusRequester) {
+    Choices(R.string.appearance_accent, first) {
         Accent.entries.forEach { accent ->
             OrbisChip(
                 stringResource(accent.labelRes()),
@@ -230,10 +232,10 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Choices(@StringRes label: Int?, chips: @Composable () -> Unit) {
+private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, chips: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         if (label != null) Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+        FlowRow(if (first != null) Modifier.focusRequester(first).focusGroup() else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     }
 }
 

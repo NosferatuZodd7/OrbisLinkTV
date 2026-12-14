@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -356,8 +357,9 @@ internal fun StreamMenu(
         if (showStats) StreamStatsPanel(stats, pads, Modifier.align(Alignment.TopEnd).padding(overscan))
         Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus), primary = true)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
+                horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
                 OverlayButton(if (muted) OrbisIcons.VolumeOff else OrbisIcons.VolumeOn, if (muted) R.string.stream_unmute else R.string.stream_mute, onToggleMute)
                 OverlayButton(OrbisIcons.Move, R.string.stream_picture, onAdjustPicture)
                 OverlayButton(OrbisIcons.Scale, R.string.stream_picture_size, onResizePicture)
@@ -371,11 +373,16 @@ internal fun StreamMenu(
 }
 
 @Composable
-private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
-    OrbisButton(onClick = onClick, modifier = modifier, primary = primary) {
-        Icon(icon, contentDescription = null, Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(stringResource(label), maxLines = 1)
+private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // Icons only, the focused one with its word too, so the whole row fits one line in every language and size.
+    var focused by remember { mutableStateOf(false) }
+    val text = stringResource(label)
+    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }) {
+        Icon(icon, contentDescription = if (focused) null else text, Modifier.size(20.dp))
+        if (focused) {
+            Spacer(Modifier.width(10.dp))
+            Text(text, maxLines = 1)
+        }
     }
 }
 
@@ -384,7 +391,7 @@ private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () 
 private fun StreamStatsPanel(stats: StreamStats?, pads: List<GamepadInfo>, modifier: Modifier = Modifier) {
     val unavailable = stringResource(R.string.stat_unavailable)
     val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
-    @Composable fun Stat(text: String) = Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    @Composable fun Stat(text: String) = Text(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Column(
         modifier.widthIn(max = 280.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(Spacing.Large).testTag(STREAM_STATS_TAG),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -516,11 +523,11 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
         Text(stringResource(R.string.controllers_title), style = type.headlineMedium)
+        // Under the title, not a footer: how the stream menu opens is the one thing to know before the cards.
+        Text(stringResource(R.string.controllers_menu_hint), Modifier.widthIn(max = 720.dp), style = type.bodyLarge, color = colors.textMuted)
         if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
         pads.forEachIndexed { index, pad ->
             val shape = MaterialTheme.shapes.medium
-            // A card, not a pill button: seven lines of text do not fit a pill's round ends. Focusable only so the
-            // D-pad can reach and scroll to each entry; it opens nothing.
             // A card: seven lines of text. Focusable only so the D-pad can reach and scroll to each entry; it opens nothing.
             OrbisCard(onClick = {}, modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth(RowWidth)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -535,7 +542,6 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
                 }
             }
         }
-        Text(stringResource(R.string.controllers_menu_hint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(doneFocus)) { Text(stringResource(R.string.controllers_done)) }
     }
     // Focus is never left nowhere: the first controller, or Done when there is none.

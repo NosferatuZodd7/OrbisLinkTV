@@ -78,7 +78,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
@@ -95,12 +101,12 @@ class ScreenshotTest {
 
     private val dir: String = checkNotNull(System.getProperty("orbislinktv.screenshots")) { "run with -PscreenshotDir" }
 
-    private fun shootFocused(name: String, content: @Composable () -> Unit) {
-        shoot(name, content)
-        assertEquals("$name: control-sized near-white regions", 1, whiteControls(save(name)))
+    private fun shootFocused(name: String, title: String, content: @Composable () -> Unit) {
+        shoot(name, title, content)
+        assertEquals("$name: control-sized near-white regions", 1, whiteControls(save(name, title)))
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    private fun shoot(name: String, title: String, content: @Composable () -> Unit) {
         rule.setContent {
             OrbisLinkTvTheme {
                 Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
@@ -111,11 +117,13 @@ class ScreenshotTest {
                 }
             }
         }
-        save(name)
+        save(name, title)
     }
 
-    private fun save(name: String): Bitmap {
+    /** Saves the screen once it shows [title] (a substring of some text on it): a shot of the wrong screen fails here. */
+    private fun save(name: String, title: String): Bitmap {
         rule.waitForIdle()
+        assertTrue("$name: no \"$title\" on screen", rule.onAllNodesWithText(title, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -123,8 +131,8 @@ class ScreenshotTest {
     }
 
     /** Saves the screen and checks the focus shows: exactly one control-sized near-white region, the focused control. */
-    private fun saveFocused(name: String) {
-        val regions = whiteControls(save(name))
+    private fun saveFocused(name: String, title: String) {
+        val regions = whiteControls(save(name, title))
         assertEquals("$name: control-sized near-white regions", 1, regions)
     }
 
@@ -133,12 +141,32 @@ class ScreenshotTest {
         rule.waitForIdle()
     }
 
+    private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+
+    /** Waits for the launch focus on the hero, then goes up to the top bar and along it to [tab], which opens after its debounce. */
+    private fun openTab(tab: Int) {
+        rule.waitUntil(5_000) { focusedText() != null }
+        press(Key.DirectionUp)
+        repeat(3) { if (focusedText() != string(tab)) press(Key.DirectionRight) }
+        assertEquals(string(tab), focusedText())
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+    }
+
+    /** A fictitious last stream (yesterday, 72 min, 1080p60) and GoldHEN on the first console, so the hero shows both. */
+    private fun seed(repository: FakeRemotePlayRepository) {
+        repository.unlocks[SampleConsoles[0].id] = Unlock.Hen("GoldHEN", "2.4b18")
+        LastSessionStore.create(RuntimeEnvironment.getApplication())
+            .save(SampleConsoles[0].id, LastSession(System.currentTimeMillis() - 26 * 3_600_000L, 72 * 60_000L, 1080, 60))
+    }
+
     private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
 
     /** The whole app over [consoles], [registered] ones registered, once the first is listed and has the launch focus. */
     @OptIn(ExperimentalTestApi::class)
     private fun app(consoles: Result<List<Console>>, registered: Set<String> = emptySet(), size: UiSize = UiSize.Medium, ready: () -> Boolean, shots: () -> Unit) {
         val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered }
+        seed(repository)
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
         try {
@@ -170,8 +198,10 @@ class ScreenshotTest {
     @OptIn(ExperimentalTestApi::class)
     private fun consoles(resolution: String) {
         val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles[0].id }
+        seed(repository)
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
+        val hero = SampleConsoles[0].name
         try {
             var size by mutableStateOf(UiSize.Medium)
             var look by mutableStateOf(Appearance())
@@ -181,56 +211,64 @@ class ScreenshotTest {
             rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
             for (each in UiSize.entries) {
                 size = each
-                saveFocused("consoles-${each.name.lowercase()}-$resolution")
+                saveFocused("consoles-${each.name.lowercase()}-$resolution", hero)
             }
             size = UiSize.Medium
             // Two other looks from Settings > Appearance: another accent on the diagonal wash, and one on plain night.
             look = Appearance(Accent.Nova, Backdrop.Gradient)
-            save("consoles-nova-gradient-medium-$resolution")
+            save("consoles-nova-gradient-medium-$resolution", hero)
             look = Appearance(Accent.Orbis, Backdrop.Solid)
-            save("consoles-orbis-solid-medium-$resolution")
+            save("consoles-orbis-solid-medium-$resolution", hero)
             // Orbit in Indigo (Graphite is the default, above): the first frame here (no video decoder on the JVM).
             look = Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Indigo)
-            save("consoles-orbit-indigo-medium-$resolution")
+            save("consoles-orbit-indigo-medium-$resolution", hero)
             look = Appearance()
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) } // up onto the top bar
             rule.waitForIdle()
-            save("consoles-topbar-medium-$resolution")
+            save("consoles-topbar-medium-$resolution", string(R.string.nav_settings))
         } finally {
             remotePlayRepositoryFactory = previous
         }
     }
 
     /**
-     * About in the whole app, at each interface size: about-<size>-<resolution>.png at the top with the focus on its
-     * first button, about-channel-medium-<resolution>.png with it on the channel tag, about-credits-<size>-<resolution>.png
-     * scrolled to the first credit card, and the foot of the page.
+     * About in the whole app, at each interface size: about-<size>-<resolution>.png with the focus on its first button,
+     * about-channel-medium-<resolution>.png with it on the channel tag; then its Credits page,
+     * about-credits-<size>-<resolution>.png on the first credit card, and about-footer-medium-<resolution>.png at its foot.
      */
     @OptIn(ExperimentalTestApi::class)
     private fun about(resolution: String) {
-        var size by mutableStateOf(UiSize.Medium)
-        rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
-        val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
-        val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
-        // Along the top bar to About, then down into it: the focus lands on its first button.
-        listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionDown).forEach(press)
-        for (each in UiSize.entries) {
-            size = each
-            save("about-${each.name.lowercase()}-$resolution")
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles))
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            var size by mutableStateOf(UiSize.Medium)
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            openTab(R.string.nav_about)
+            press(Key.DirectionDown) // into About: the focus lands on its first button
+            val version = "v" + BuildConfig.VERSION_NAME
+            for (each in UiSize.entries) {
+                size = each
+                saveFocused("about-${each.name.lowercase()}-$resolution", version)
+            }
+            size = UiSize.Medium
+            press(Key.DirectionUp) // the channel tag, a toggle
+            save("about-channel-medium-$resolution", version)
+            press(Key.DirectionDown)
+            repeat(4) { if (focusedText() != string(R.string.about_credits_open)) press(Key.DirectionRight) }
+            press(Key.DirectionCenter) // the Credits page, the focus on its first card
+            rule.waitUntil(5_000) { focusedText() != null && focusedText() != string(R.string.about_credits_open) }
+            for (each in UiSize.entries) {
+                size = each
+                repeat(8) { if (focusedText()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
+                save("about-credits-${each.name.lowercase()}-$resolution", string(R.string.about_credits_title))
+            }
+            size = UiSize.Medium
+            repeat(12) { press(Key.DirectionDown) }
+            save("about-footer-medium-$resolution", string(R.string.about_credits_title))
+        } finally {
+            remotePlayRepositoryFactory = previous
         }
-        size = UiSize.Medium
-        press(Key.DirectionUp) // the channel tag, a toggle, with its focus border
-        save("about-channel-medium-$resolution")
-        press(Key.DirectionDown)
-        for (each in UiSize.entries) {
-            size = each
-            press(Key.DirectionUp) // back to the buttons; then down to the first card, which scrolls it into view
-            repeat(8) { if (focused()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
-            save("about-credits-${each.name.lowercase()}-$resolution")
-        }
-        size = UiSize.Medium
-        repeat(12) { press(Key.DirectionDown) }
-        save("about-footer-medium-$resolution")
     }
 
     /**
@@ -250,14 +288,14 @@ class ScreenshotTest {
             // The launch hero (the first console, not registered) offers Register this TV: its page opens on step 1,
             // "Nova conta" focused; a fictitious decimal account id, OK: step 2, the PIN, then two digits.
             press(Key.DirectionCenter)
-            if (resolution == "1080p") saveFocused("register-account-medium-$resolution")
+            if (resolution == "1080p") saveFocused("register-account-medium-$resolution", string(R.string.register_step, 1, 2))
             listOf(Key.DirectionCenter, Key.Five).forEach(::press)
             listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter).forEach(::press)
             listOf(Key.One, Key.Two).forEach(::press)
             rule.onNodeWithText("Passo 2 de 2").assertExists()
             for (each in UiSize.entries) {
                 size = each
-                save("register-pin-${each.name.lowercase()}-$resolution")
+                save("register-pin-${each.name.lowercase()}-$resolution", string(R.string.register_step, 2, 2))
             }
         } finally {
             remotePlayRepositoryFactory = previous
@@ -288,31 +326,46 @@ class ScreenshotTest {
         // Resume has the focus from the start, drawn white from the first frame.
         for (each in UiSize.entries) {
             size = each
-            saveFocused("stream-menu-${each.name.lowercase()}-$resolution")
+            saveFocused("stream-menu-${each.name.lowercase()}-$resolution", string(R.string.stream_resume))
         }
+        size = UiSize.Medium
+        // Stats, toggled on: the compact panel top right, over the same row.
+        repeat(10) { if (focusedText() != string(R.string.stream_stats)) press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        save("stream-menu-stats-medium-$resolution", "1920")
         pin = true
         for (each in UiSize.entries) {
             size = each
-            save("login-pin-${each.name.lowercase()}-$resolution")
+            save("login-pin-${each.name.lowercase()}-$resolution", string(R.string.session_login_pin_title))
         }
     }
 
     /**
-     * Settings scrolled to Appearance, in the whole app, with the focus on the Orbis accent next to the chosen Aurora:
-     * settings-appearance-medium-<resolution>.png.
+     * Settings in two panes, in the whole app: settings-medium-<resolution>.png with the focus on the first category, and
+     * settings-appearance-medium-<resolution>.png with Appearance's choices on the right, the focus on the Orbis accent
+     * next to the chosen Aurora.
      */
     @OptIn(ExperimentalTestApi::class)
     private fun appearance(resolution: String) {
-        rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
-        val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
-        val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
-        listOf(Key.DirectionRight, Key.DirectionDown).forEach(press)
-        // Down lands on the accent nearest the column it comes from, not always the first one.
-        val accents = setOf("Aurora", "Orbis", "NOVA", "SDK", "Mono")
-        repeat(12) { if (focused() !in accents) press(Key.DirectionDown) }
-        repeat(4) { if (focused() != "Aurora") press(Key.DirectionLeft) }
-        press(Key.DirectionRight)
-        save("settings-appearance-medium-$resolution")
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles))
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+            openTab(R.string.nav_settings)
+            press(Key.DirectionDown)
+            saveFocused("settings-medium-$resolution", string(R.string.settings_accounts_desc))
+            val look = string(R.string.settings_appearance)
+            repeat(10) { if (focusedText()?.startsWith(look) != true) press(Key.DirectionDown) }
+            press(Key.DirectionRight) // into its choices, on the first: the chosen Aurora
+            assertEquals("Aurora", focusedText())
+            press(Key.DirectionRight)
+            assertEquals("Orbis", focusedText())
+            // A focused chip's pill with its swatch and word fills less than a button: no white-region count here.
+            save("settings-appearance-medium-$resolution", string(R.string.settings_appearance_desc))
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
     }
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -354,28 +407,29 @@ class ScreenshotTest {
         app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), ready = listed(SampleConsoles[0].name)) {
             // Ready is consoles-medium-1080p.
             openTile(1)
-            saveFocused("consoles-standby-medium-1080p")
+            saveFocused("consoles-standby-medium-1080p", SampleConsoles[1].name)
             openTile(2)
-            saveFocused("consoles-unregistered-medium-1080p")
+            saveFocused("consoles-unregistered-medium-1080p", string(R.string.hero_register))
             press(Key.DirectionDown) // the row in full, its words shown, the hero's tile focused
             rule.mainClock.advanceTimeBy(400)
-            save("consoles-row-medium-1080p")
+            save("consoles-row-medium-1080p", SampleConsoles[2].name)
             openTile(0)
-            press(Key.Menu) // the ⋯ sheet of the hero: details, then Forget focused (a ready console)
-            saveFocused("consoles-sheet-medium-1080p")
-            press(Key.DirectionCenter)
-            saveFocused("consoles-forget-confirm-medium-1080p")
+            press(Key.Menu) // the ⋯ sheet of the hero: its details, Close focused, Forget last
+            saveFocused("consoles-sheet-medium-1080p", string(R.string.sheet_close))
+            repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
+            press(Key.DirectionCenter) // the confirmation, Cancel focused
+            saveFocused("consoles-forget-confirm-medium-1080p", string(R.string.forget_question, SampleConsoles[0].name))
         }
     }
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardEmpty1080p() = app(Result.success(emptyList()), ready = { focusedText() != null }) {
-        saveFocused("consoles-empty-medium-1080p")
+        saveFocused("consoles-empty-medium-1080p", string(R.string.hero_empty_hint))
     }
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardSearchFailed1080p() = app(Result.failure(IllegalStateException("no network")), ready = { focusedText() != null }) {
-        saveFocused("consoles-error-medium-1080p")
+        saveFocused("consoles-error-medium-1080p", string(R.string.hero_error_hint))
     }
 
     // A 40-character name at Large: the hero steps down and keeps two lines; the tiles ellipsize without overlap.
@@ -383,7 +437,7 @@ class ScreenshotTest {
     fun billboardLongNameLarge1080p() {
         val long = SampleConsoles[0].copy(name = "Consola da sala de estar ao pé da janela")
         app(Result.success(listOf(long) + SampleConsoles.drop(1)), setOf(long.id), UiSize.Large, ready = listed(long.name)) {
-            saveFocused("consoles-long-name-large-1080p")
+            saveFocused("consoles-long-name-large-1080p", long.name)
             val hero = rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode()
             val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             hero.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
@@ -411,7 +465,7 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "en-rXA-w960dp-h540dp-land-television-xhdpi")
     fun billboardPseudoLocaleLarge1080p() =
         app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), UiSize.Large, ready = listed(SampleConsoles[0].name)) {
-            saveFocused("consoles-en-xa-large-1080p")
+            saveFocused("consoles-en-xa-large-1080p", SampleConsoles[0].name)
         }
 
     // The viewer's larger system text (font scale 1.15): the hero name keeps its size, the rest grows.
@@ -419,7 +473,7 @@ class ScreenshotTest {
     fun billboardFontScale1080p() {
         org.robolectric.RuntimeEnvironment.setFontScale(1.15f)
         app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), ready = listed(SampleConsoles[0].name)) {
-            saveFocused("consoles-font-scale-115-medium-1080p")
+            saveFocused("consoles-font-scale-115-medium-1080p", SampleConsoles[0].name)
         }
     }
 
@@ -433,7 +487,7 @@ class ScreenshotTest {
     fun payloadsDialog() {
         val plugin = item("game_patch.prx", "/data/GoldHEN/plugins", null, "Applies game patches from the console's patch files.")
             .copy(folderId = "goldhen-plugins", bootMechanism = AutoStart.INI, onBoot = true)
-        shoot("payloads-grouped") {
+        shoot("payloads-grouped", "game_patch.prx") {
             Payloads(
                 PayloadsState.Ready(
                     listOf(
@@ -450,7 +504,7 @@ class ScreenshotTest {
         // shoot()'s plain rule gives no window focus (no focus ring here either), so the card's click action stands in for OK.
         rule.onNode(androidx.compose.ui.test.hasText("game_patch.prx", substring = true) and androidx.compose.ui.test.hasClickAction())
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        saveFocused("payloads-dialog")
+        saveFocused("payloads-dialog", "game_patch.prx")
     }
 
     @Composable
@@ -461,7 +515,7 @@ class ScreenshotTest {
 
     // nexHEN on a PS5: the ELF goes to 9021, a .bin has no loader (9090 is nexHEN's package server there).
     @Test
-    fun payloadsNexhenPs5() = shoot("payloads-nexhen-ps5") {
+    fun payloadsNexhenPs5() = shoot("payloads-nexhen-ps5", "payload.bin") {
         Payloads(
             PayloadsState.Ready(
                 listOf(
@@ -476,7 +530,7 @@ class ScreenshotTest {
 
     // A run whose loader port did not answer: the message names the port.
     @Test
-    fun payloadsPortDidNotAnswer() = shoot("payloads-port-did-not-answer") {
+    fun payloadsPortDidNotAnswer() = shoot("payloads-port-did-not-answer", "9021") {
         Payloads(
             PayloadsState.Ready(listOf(item("kstuff.elf", "/data/nexHEN/payloads", 9021)), emptyList(), activator = Activator.NEXHEN),
             PayloadOutcome.ExecuteNotSupported("kstuff.elf", 9021),
@@ -485,17 +539,17 @@ class ScreenshotTest {
 
     // No activator folder at all, nothing found: where the menu looked, and which folders do not exist.
     @Test
-    fun payloadsNoFolders() = shoot("payloads-no-folders") {
+    fun payloadsNoFolders() = shoot("payloads-no-folders", "/data") {
         val searched = PayloadLayout.folders(PayloadLayout.Kind.PS5).map { it.path }
         Payloads(PayloadsState.Ready(emptyList(), emptyList(), searched, searched))
     }
 
     @Test
-    fun payloadsConsoleDidNotAnswer() = shoot("payloads-console-did-not-answer") { Payloads(PayloadsState.Error) }
+    fun payloadsConsoleDidNotAnswer() = shoot("payloads-console-did-not-answer", string(R.string.payloads_retry)) { Payloads(PayloadsState.Error) }
 
     // Settings > Controllers, as a TV with its remote, a second remote and a DualSense shows it: one card each.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun controllersMedium1080p() = shoot("controllers-medium-1080p") {
+    fun controllersMedium1080p() = shoot("controllers-medium-1080p", string(R.string.controllers_title)) {
         val sticks = listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
             .associateWith { AxisRange(-1f, 1f) }
         val pads = listOf(
@@ -508,7 +562,7 @@ class ScreenshotTest {
 
     // NOVA (experimental, -dev.N only), logged in: what the Bridge reports and the latest events, focus on Refresh.
     @Test
-    fun novaStatus() = shootFocused("nova-status") {
+    fun novaStatus() = shootFocused("nova-status", "system.health_changed") {
         val status = NovaStatus("11.00", "ps4", "1.2.3", "NOVA 0.1.1", "ok", 5_400_000, 2)
         val events = listOf(
             NovaEventLine("10:16:05", "system.health_changed", ""),
@@ -520,13 +574,13 @@ class ScreenshotTest {
 
     // NOVA pairing: the 6-digit code the console shows, typed on the keypad.
     @Test
-    fun novaPairCode() = shoot("nova-pair-code") {
+    fun novaPairCode() = shoot("nova-pair-code", string(R.string.nova_title, "Living room PS4")) {
         NovaScreen("Living room PS4", NovaUiState(NovaStep.EnterCode), NovaState.Pairing(awaitingCode = true), {}, {}, {}, {}, {})
     }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
     @Test
-    fun receiveSaveStepSharedWarning() = shoot("receive-save-step-shared-warning") {
+    fun receiveSaveStepSharedWarning() = shoot("receive-save-step-shared-warning", string(R.string.receive_save_question)) {
         ReceiveTransferScreen(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"), {}, {}, {}, {})
     }
 }

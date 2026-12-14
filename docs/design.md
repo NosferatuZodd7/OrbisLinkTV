@@ -4,10 +4,10 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
-## Premiere (2026-12-14, foundation)
+## Premiere (2026-12-14)
 
-Replaces Night aurora's colours, focus, type and navigation; where it disagrees with any section below, it wins. The
-full description comes with the redesign's last step.
+Replaces Night aurora's colours, focus, type, navigation and screens; where it disagrees with any section below, it
+wins. Contract: the design plan v2 (not in the repository); deviations are listed at the end of this section.
 
 - Colours (`ui/theme/Theme.kt`): canvas black; resting controls are white glass at 24% (`glass`; 26% `glassRaised`
   for filled PIN slots), cards and panels whose backdrop may be bright are opaque `#1C1C20` (`panel`, raised `#26262B`); text
@@ -33,18 +33,41 @@ full description comes with the redesign's last step.
   `ContrastTest` checks every text of Consoles' states, its sheet and the registration page over the brightest pixel of
   each backdrop (`scripts/make-contrast-fixtures.py`, fixtures in `app/src/test/resources/contrast/`): 4.5:1, 7:1 up
   to 20 sp.
-- Billboard (Consoles): the hero console bottom-weighted on the left (state, kind and "Not registered" in one small
-  line, the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
+- Billboard (Consoles): the hero console bottom-weighted on the left, at most 46% of the width (a meta line, 24 dp
+  gaps and no dots: state, "Not registered", the unlock, the kind and the IP address in tabular figures at 72%; on
+  overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
   1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play, Wake, Register this TV; Add by IP address with no console) that keeps its
-  place and size in every state, Payloads and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
-  16:9 tiles (atlas art graded by state, name, state and kind; no address) and the row's own tiles (Add by IP
-  address, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
+  place and size in every state (176–240 dp, Play and Wake one width, centred; it grows from its left edge; Search
+again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
+unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
+  16:9 tiles (atlas art cropped per console and graded by state; name, then a dot, the state and the address; the
+  kind in a pill top right and, when unlocked, a padlock pill with the HEN's name top left) and the row's own tiles
+  (Add by IP, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
   backdrop is graded by the hero's state too (standby darker and a little amber, unknown mostly black). A tile
   becomes the hero 250 ms after it takes the focus; OK makes it the hero at once and focuses Play. ⋯, Start/Menu or a
-  long OK opens a side sheet with the details (address only here) and Wake, Register or Forget (red text); Forget asks
-  first, naming the console, on Cancel. Back leaves one level at a time. The app opens with the focus on the primary
+  long OK opens a side sheet: the name in Archivo 32, label-over-value details (console, address, registration, PSN
+  account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Close,
+  and last, 24 dp apart, Forget in red text. The first focus is never Forget. Forget asks first ("Forget <name>?") on
+  Cancel. TalkBack hears a state change of the same hero only, and a tile's address last. Back leaves one level at a time. The app opens with the focus on the primary
   slot. Screenshots: `consoles-*-1080p.png` (standby, unregistered, empty, error, row, sheet, forget-confirm,
   long-name-large, en-xa-large, font-scale-115) and `register-account-medium-1080p.png`.
+- Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
+  and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`). A GoldHEN,
+  etaHEN or nexHEN folder (any case) names the HEN, its version from the greeting; any other FTP answer is "HEN";
+  none is "Remote Play only". Nothing shows while it asks; the answer stays until the next discovery.
+- Settings: two panes. The categories on the left (360 dp, rows without outlines, a choice's value under its name,
+  a chevron for a page), the focused one's description and choices on the right (Right enters on the first choice,
+  the chosen one with a check). About: logo, name, version, channel, Check for updates (primary), Licence, Notices,
+  Credits; Credits is its own page (the creator panel and the credit cards). The stream menu is a player overlay: a
+  bottom scrim, one row of icon buttons (the focused one with its word; Resume first and focused), and the stats in
+  a panel of at most 280 dp top right, on and off from the row. Other pages keep the tokens: Archivo 40 titles,
+  panels, white focus, the hint under the title rather than as a footer.
+- Wording: pt-PT in the formal register (você, without the pronoun), en plain.
+- Deviations: tile pills are black at 80% (not 60%): the art has pure-white pixels, and 14 sp text needs 7:1 there.
+  Register this TV may be wider than Play/Wake (its words). The last-played line uses commas. Only ready consoles are
+  asked for their unlock.
+- Screenshots: `docs/screenshots/` (fictitious data); `ScreenshotTest` checks each shows its screen's title, and
+  `ScreenshotFilesTest` fails when two are the same image.
 
 ## Night aurora redesign (2026-12-13)
 

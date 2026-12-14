@@ -594,6 +594,8 @@ private fun HeroActions(
                 }
             }
         }
+        // Room for the primary's 5% growth to the right: focused, it still keeps the 12 dp gap.
+        Spacer(Modifier.width(0.dp))
         actions.forEach { action -> ActionButton(action) }
     }
 }
@@ -899,10 +901,10 @@ internal fun ConsoleSheet(
                 .padding(
                     start = 32.dp,
                     end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
-                    top = overscan.calculateTopPadding() + 32.dp,
+                    top = overscan.calculateTopPadding() + 24.dp,
                     bottom = overscan.calculateBottomPadding() + 24.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (confirming) {
                 Text(stringResource(R.string.forget_question, console.name), Modifier.semantics { heading() }, style = title)
@@ -914,8 +916,11 @@ internal fun ConsoleSheet(
                 OrbisButton(onClick = onForget, danger = true) { Text(stringResource(R.string.console_forget)) }
             } else {
                 Text(console.name, Modifier.semantics { heading() }, style = title)
-                DetailRow(R.string.sheet_kind, console.kind)
-                DetailRow(R.string.sheet_address, console.address, mono = true)
+                // Two short values side by side, so the sheet fits a 540 dp screen without scrolling.
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    DetailRow(R.string.sheet_kind, console.kind, Modifier.weight(1f))
+                    DetailRow(R.string.sheet_address, console.address, Modifier.weight(2f), mono = true)
+                }
                 DetailRow(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
                 if (registered) state.accountOf(console.id)?.let { account ->
                     val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
@@ -944,7 +949,7 @@ internal fun ConsoleSheet(
                     Text(stringResource(R.string.sheet_close))
                 }
                 if (registered) {
-                    Spacer(Modifier.height(8.dp)) // 24 dp from the rest: Forget stands apart, last
+                    Spacer(Modifier.height(12.dp)) // 24 dp from the rest: Forget stands apart, last
                     OrbisButton(onClick = onAskForget, modifier = Modifier.focusRequester(focus.sheetForget), danger = true) {
                         Text(stringResource(R.string.console_forget))
                     }
@@ -956,9 +961,9 @@ internal fun ConsoleSheet(
 
 /** A detail of the sheet: its label (15 sp, 72%) over its value (18 sp, white). */
 @Composable
-private fun DetailRow(label: Int, value: String, mono: Boolean = false) {
+private fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
     val type = MaterialTheme.typography
-    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
         Text(value, style = type.titleSmall.copy(fontWeight = FontWeight.Normal).let { if (mono) it.copy(fontFamily = MonoFamily) else it })
     }

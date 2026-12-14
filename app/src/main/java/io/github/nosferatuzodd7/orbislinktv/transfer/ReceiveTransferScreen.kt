@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -27,6 +30,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import kotlinx.coroutines.delay
 
 /** Owns the receive session and renders it; [onDone] returns to the Consoles screen. */
@@ -99,10 +103,10 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     // A fresh EnterCode (a wrong or malformed re-ask makes a new one) clears the entry and re-focuses Cancelar (§6.1).
     val code = remember(state) { mutableStateOf("") }
     LaunchedEffect(state) { cancelFocus.requestFocus() }
-    OneLine(stringResource(R.string.receive_code_title, iso(state.pcName)), style = MaterialTheme.typography.titleMedium)
+    OneLine(stringResource(R.string.receive_code_title, iso(state.pcName)), style = MaterialTheme.typography.headlineMedium)
     Text(stringResource(R.string.receive_code_warning))
     Text(stringResource(R.string.receive_code_hint))
-    Text(state.sas, style = MaterialTheme.typography.headlineSmall)
+    Text(state.sas, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFamily))
     if (state.lastWrong) ErrorText(stringResource(R.string.receive_code_wrong, state.triesLeft))
     NumericKeypad(
         value = code.value,
@@ -122,14 +126,19 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     // §7: each name on its own line, clipped and isolated, never wrapped into a sentence.
-    Text(stringResource(R.string.receive_save_question), style = MaterialTheme.typography.titleMedium)
-    OneLine(stringResource(R.string.receive_save_console, iso(state.consoleLabel)))
-    OneLine(stringResource(R.string.receive_save_account, iso(state.accountName)))
-    OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
-    state.replacesNickname?.let { OneLine(stringResource(R.string.receive_replaces, iso(it), iso(state.accountName))) }
+    Text(stringResource(R.string.receive_save_question), style = MaterialTheme.typography.headlineMedium)
+    Column(
+        Modifier.widthIn(max = 960.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+    ) {
+        OneLine(stringResource(R.string.receive_save_console, iso(state.consoleLabel)))
+        OneLine(stringResource(R.string.receive_save_account, iso(state.accountName)))
+        OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
+        state.replacesNickname?.let { OneLine(stringResource(R.string.receive_replaces, iso(it), iso(state.accountName))) }
+        Text(state.sas, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFamily))
+    }
     // REGISTRATION_TRANSFER.md §10.3: the registration is shared, so revoking it on the console cuts both devices.
-    Text(stringResource(R.string.receive_shared_warning))
-    Text(state.sas, style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.receive_shared_warning), Modifier.widthIn(max = 960.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
         OrbisButton(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
