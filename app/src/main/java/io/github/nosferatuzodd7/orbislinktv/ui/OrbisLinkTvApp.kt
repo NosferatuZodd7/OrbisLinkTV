@@ -109,6 +109,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -229,6 +231,8 @@ fun OrbisLinkTvApp(
     ) {
         // The stream is full screen: no rail, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
+        // Orbit's video needs a decoder: it stops before a session starts and is not drawn under the stream at all.
+        if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = route != SESSION_ROUTE)
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
         Box(Modifier.fillMaxSize().padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding())) {

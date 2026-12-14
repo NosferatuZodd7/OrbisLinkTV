@@ -27,8 +27,23 @@ contrast, the D-pad order unchanged.
 - Background (Settings > Appearance > Background, `ambientBackground`): Aurora (two bright soft radial glows in the
   accent and accent2 at opposite corners, a faint third), Gradient (one diagonal accent wash), Solid (night only); and
   Background intensity Low / Medium / High (0.55×, 1×, 1.45× the glows' alpha; hidden with Solid). Gradients only: no
-  image, no live blur. Kept in the "appearance" SharedPreferences next to the interface size (`AppearanceStore`:
-  `accent`, `background`, `background_intensity`; an unknown value is its default) and applied at once, app-wide.
+  image, no live blur (Orbit, below, is the one exception). Kept in the "appearance" SharedPreferences next to the
+  interface size (`AppearanceStore`: `accent`, `background`, `background_intensity`, `orbit_palette`,
+  `background_motion`; an unknown value is its default) and applied at once, app-wide.
+- Orbit (Settings > Appearance > Background > Orbit, `ui/theme/OrbitBackground.kt`): an original looping video behind
+  the interface, made from the `orbit.html` prototype by the owner's `make_tv_video.py` (1280×720, 30 fps, 16 s,
+  H.264 High 4.0, BT.709, no audio), in two palettes, Graphite and Indigo, each with its first frame as a still
+  (`res/raw/orbit_<palette>.mp4`, `res/drawable-nodpi/orbit_<palette>_still.webp`; metadata stripped, SHA-256 in the
+  commit that added them). Choices: Orbit palette (chips with the video's own background and rod colours) and Animated
+  background Video / Still / Off (Off: night only). A muted `MediaPlayer` loops into a `TextureView` cropped to fill a
+  screen that is not 16:9; the still shows until the first frame and instead of the video with Still, with the
+  system's "Remove animations", on the session and stream screens (the player is released before a session starts and
+  nothing is drawn under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
+  The player is released when the app stops and made again when it comes back. Background intensity is a night veil
+  over it, Low 0.78 / Medium 0.74 / High 0.70: at 0.70, over the brightest pixel of either video, text keeps 6:1 and
+  the muted tone, `#C5C9E2` with Orbit instead of `#8E94B8`, 4.5:1. Theme colours of its own (buttons, text) come
+  later. Screenshots (the still; the JVM has no decoder): `consoles-orbit-graphite-medium-1080p.png`,
+  `consoles-orbit-indigo-medium-1080p.png`. Its cost on a Mi Box is not measured yet.
 - Type: Figtree only, sentence case everywhere (no tracked ALL-CAPS eyebrows). At Large on the 960×540 dp canvas:
   display 28 SemiBold, headline 22, section 19, title 17, title small 15 SemiBold, body 15, body small 13, label 14/13
   Medium, small 12. JetBrains Mono only where a value is copied or compared: addresses, ports, versions, folder paths,
@@ -61,7 +76,8 @@ contrast, the D-pad order unchanged.
   foot. Screenshots: `docs/screenshots/consoles-*`, with another accent and backdrop in
   `consoles-nova-gradient-medium-1080p.png` and `consoles-orbis-solid-medium-1080p.png`.
 - Settings: the title, rows that open a page (PSN accounts, Controllers, Controller test, Updates, TV name), then
-  choices as chips: Interface size, PlayStation buttons, and Appearance (Colour, Background, Background intensity).
+  choices as chips: Interface size, PlayStation buttons, and Appearance (Colour, Background, with Orbit its palette and
+  Animated background, Background intensity).
   Screenshot: `docs/screenshots/settings-appearance-medium-1080p.png`. Settings > Controllers: one card per controller
   (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
   Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
@@ -97,7 +113,7 @@ contrast, the D-pad order unchanged.
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
   the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
   `docs/screenshots/login-pin-*`.
-- Motion follows the system's animation scale, so "Remove animations" turns it off.
+- Motion follows the system's animation scale, so "Remove animations" turns it off, Orbit's video included.
 
 ## Visual identity
 

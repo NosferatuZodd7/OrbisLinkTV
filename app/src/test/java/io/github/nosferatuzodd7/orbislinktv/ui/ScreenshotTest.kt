@@ -40,6 +40,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Accent
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
@@ -129,6 +130,11 @@ class ScreenshotTest {
             save("consoles-nova-gradient-medium-$resolution")
             look = Appearance(Accent.Orbis, Backdrop.Solid)
             save("consoles-orbis-solid-medium-$resolution")
+            // Orbit in each palette: the first frame here (no video decoder on the JVM), under the veil.
+            for (palette in OrbitPalette.entries) {
+                look = Appearance(backdrop = Backdrop.Orbit, orbit = palette)
+                save("consoles-orbit-${palette.name.lowercase()}-medium-$resolution")
+            }
             look = Appearance()
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } // back onto the rail, which opens
             save("consoles-rail-medium-$resolution")

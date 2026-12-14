@@ -17,18 +17,22 @@ class UiSizeStore(private val prefs: SharedPreferences) {
     }
 }
 
-/** Accent, backdrop and intensity, next to the interface size. Each unknown or missing value is its default. */
+/** Accent, backdrop, intensity, Orbit palette and motion, next to the interface size. Each unknown or missing value is its default. */
 class AppearanceStore(private val prefs: SharedPreferences) {
     fun load() = Appearance(
         accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
         backdrop = read(BACKDROP, Backdrop.entries) ?: Backdrop.Aurora,
         intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
+        orbit = read(ORBIT, OrbitPalette.entries) ?: OrbitPalette.Graphite,
+        motion = read(MOTION, Motion.entries) ?: Motion.Video,
     )
 
     fun save(appearance: Appearance) = prefs.edit {
         putString(ACCENT, appearance.accent.name)
         putString(BACKDROP, appearance.backdrop.name)
         putString(INTENSITY, appearance.intensity.name)
+        putString(ORBIT, appearance.orbit.name)
+        putString(MOTION, appearance.motion.name)
     }
 
     private fun <E : Enum<E>> read(key: String, entries: List<E>) = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
@@ -37,6 +41,8 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         private const val ACCENT = "accent"
         private const val BACKDROP = "background"
         private const val INTENSITY = "background_intensity"
+        private const val ORBIT = "orbit_palette"
+        private const val MOTION = "background_motion"
 
         fun create(context: Context) = AppearanceStore(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
     }

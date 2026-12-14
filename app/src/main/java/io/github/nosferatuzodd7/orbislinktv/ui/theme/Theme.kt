@@ -67,25 +67,41 @@ enum class Accent(val start: Color, val end: Color) {
     Mono(Color(0xFFDADDF0), Color(0xFF8E94B8)),
 }
 
-/** What is drawn behind every screen: soft accent glows, one diagonal wash, or night only. */
-enum class Backdrop { Aurora, Gradient, Solid }
+/** What is drawn behind every screen: soft accent glows, one diagonal wash, night only, or the Orbit loop ([OrbitBackground]). */
+enum class Backdrop { Aurora, Gradient, Solid, Orbit }
+
+/** The two Orbit videos (docs/design.md, "Orbit"); the swatch is the video's own background and rod colours. */
+enum class OrbitPalette(val swatchStart: Color, val swatchEnd: Color) {
+    Graphite(Color(0xFF232328), Color(0xFF9EBCD8)),
+    Indigo(Color(0xFF2A2152), Color(0xFF4E5CD7)),
+}
+
+/** How the Orbit backdrop moves: the looping video, its first frame, or neither (night only). */
+enum class Motion { Video, Still, Off }
 
 /** How strong the backdrop's colour is: a multiplier on its alpha. */
 enum class Intensity(val alpha: Float) { Low(0.55f), Medium(1f), High(1.45f) }
 
 /** The viewer's look, from Settings > Appearance; [AppearanceStore] keeps it. */
 @Immutable
-data class Appearance(val accent: Accent = Accent.Aurora, val backdrop: Backdrop = Backdrop.Aurora, val intensity: Intensity = Intensity.Medium)
+data class Appearance(
+    val accent: Accent = Accent.Aurora,
+    val backdrop: Backdrop = Backdrop.Aurora,
+    val intensity: Intensity = Intensity.Medium,
+    val orbit: OrbitPalette = OrbitPalette.Graphite,
+    val motion: Motion = Motion.Video,
+)
 
 private val Night = Color(0xFF0B0D17)
 
-fun orbisColors(accent: Accent) = OrbisColors(
+fun orbisColors(accent: Accent, backdrop: Backdrop = Backdrop.Aurora) = OrbisColors(
     background = Night,
     panel = Color(0xFF151829),
     panelAlt = Color(0xFF1E2236),
     line = Color(0xFF2A2F48),
     text = Color(0xFFECEEFF),
-    textMuted = Color(0xFF8E94B8),
+    // Over Orbit's brightest frame under its thinnest veil, the usual muted tone falls to 2:1; this one keeps 4.5:1.
+    textMuted = if (backdrop == Backdrop.Orbit) Color(0xFFC5C9E2) else Color(0xFF8E94B8),
     accent = accent.start,
     accent2 = accent.end,
     // White on the deep accents, night on the light ones (NOVA's teal, SDK's amber, Mono): AA either way.
@@ -229,7 +245,7 @@ fun Modifier.ambientBackground(c: OrbisColors, appearance: Appearance) = drawBeh
                 end = Offset(0f, size.height),
             ),
         )
-        Backdrop.Solid -> Unit
+        Backdrop.Solid, Backdrop.Orbit -> Unit // Orbit is a view of its own, above this night
     }
 }
 
@@ -247,7 +263,7 @@ fun Modifier.panel(c: OrbisColors, shape: Shape, raised: Boolean = false) = this
 @Composable
 fun OrbisLinkTvTheme(size: UiSize = UiSize.Medium, appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
     val unscaled = LocalUnscaledDensity.current ?: LocalDensity.current
-    val colors = orbisColors(appearance.accent)
+    val colors = orbisColors(appearance.accent, appearance.backdrop)
     // fontScale stays the system's: the viewer's text size and the interface size multiply once, not twice.
     CompositionLocalProvider(
         LocalUnscaledDensity provides unscaled,

@@ -33,6 +33,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -100,6 +102,23 @@ fun SettingsScreen(
                 OrbisChip(stringResource(backdrop.labelRes()), backdrop == appearance.backdrop, { onAppearanceChange(appearance.copy(backdrop = backdrop)) })
             }
         }
+        if (appearance.backdrop == Backdrop.Orbit) {
+            Choices(R.string.appearance_orbit_palette) {
+                OrbitPalette.entries.forEach { palette ->
+                    OrbisChip(
+                        stringResource(palette.labelRes()),
+                        palette == appearance.orbit,
+                        { onAppearanceChange(appearance.copy(orbit = palette)) },
+                        swatch = Brush.linearGradient(listOf(palette.swatchStart, palette.swatchEnd)),
+                    )
+                }
+            }
+            Choices(R.string.appearance_motion) {
+                Motion.entries.forEach { motion ->
+                    OrbisChip(stringResource(motion.labelRes()), motion == appearance.motion, { onAppearanceChange(appearance.copy(motion = motion)) })
+                }
+            }
+        }
         // With a plain background there is nothing to make stronger.
         if (appearance.backdrop != Backdrop.Solid) Choices(R.string.appearance_intensity) {
             Intensity.entries.forEach { intensity ->
@@ -152,6 +171,18 @@ private fun Backdrop.labelRes() = when (this) {
     Backdrop.Aurora -> R.string.background_aurora
     Backdrop.Gradient -> R.string.background_gradient
     Backdrop.Solid -> R.string.background_solid
+    Backdrop.Orbit -> R.string.background_orbit
+}
+
+private fun OrbitPalette.labelRes() = when (this) {
+    OrbitPalette.Graphite -> R.string.orbit_graphite
+    OrbitPalette.Indigo -> R.string.orbit_indigo
+}
+
+private fun Motion.labelRes() = when (this) {
+    Motion.Video -> R.string.motion_video
+    Motion.Still -> R.string.motion_still
+    Motion.Off -> R.string.motion_off
 }
 
 private fun Intensity.labelRes() = when (this) {

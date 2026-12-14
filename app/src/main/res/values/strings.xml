@@ -166,6 +166,14 @@
     <string name="background_aurora">Aurora</string>
     <string name="background_gradient">Gradient</string>
     <string name="background_solid">Solid</string>
+    <string name="background_orbit">Orbit</string>
+    <string name="appearance_orbit_palette">Orbit palette</string>
+    <string name="orbit_graphite">Graphite</string>
+    <string name="orbit_indigo">Indigo</string>
+    <string name="appearance_motion">Animated background</string>
+    <string name="motion_video">Video</string>
+    <string name="motion_still">Still</string>
+    <string name="motion_off">Off</string>
     <string name="intensity_low">Low</string>
     <string name="intensity_medium">Medium</string>
     <string name="intensity_high">High</string>

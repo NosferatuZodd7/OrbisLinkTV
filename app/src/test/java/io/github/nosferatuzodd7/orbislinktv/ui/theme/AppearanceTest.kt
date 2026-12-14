@@ -71,4 +71,54 @@ class AppearanceTest {
         rule.waitForIdle()
         assertEquals(Appearance(Accent.Nova, Backdrop.Solid), appearance)
     }
+
+    @Test
+    fun orbitPaletteAndMotionAreKeptAndFallBack() {
+        val store = AppearanceStore(prefs)
+        val chosen = Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Indigo, motion = Motion.Still)
+        store.save(chosen)
+        assertEquals(chosen, AppearanceStore(prefs).load())
+        prefs.edit().putString("orbit_palette", "Gold").putString("background_motion", "Fast").commit()
+        assertEquals(chosen.copy(orbit = OrbitPalette.Graphite, motion = Motion.Video), store.load())
+    }
+
+    @Test
+    fun theStillStandsInWheneverTheVideoMustNotOrCannotPlay() {
+        assertEquals(OrbitLayer.Video, orbitLayer(Motion.Video, animationsOn = true, videoAllowed = true, failed = false))
+        assertEquals(OrbitLayer.Still, orbitLayer(Motion.Still, animationsOn = true, videoAllowed = true, failed = false))
+        assertEquals(OrbitLayer.Still, orbitLayer(Motion.Video, animationsOn = false, videoAllowed = true, failed = false))
+        assertEquals(OrbitLayer.Still, orbitLayer(Motion.Video, animationsOn = true, videoAllowed = false, failed = false))
+        assertEquals(OrbitLayer.Still, orbitLayer(Motion.Video, animationsOn = true, videoAllowed = true, failed = true))
+        assertEquals(OrbitLayer.None, orbitLayer(Motion.Off, animationsOn = true, videoAllowed = true, failed = false))
+        // A stronger intensity thins the veil, never under the floor that keeps text readable.
+        assertEquals(true, orbitVeil(Intensity.Low) > orbitVeil(Intensity.Medium) && orbitVeil(Intensity.Medium) > orbitVeil(Intensity.High))
+        assertEquals(true, Intensity.entries.all { orbitVeil(it) >= 0.7f })
+    }
+
+    @Test
+    fun choosingOrbitShowsItsPaletteAndMotion() {
+        var appearance by mutableStateOf(Appearance())
+        rule.setContent {
+            OrbisLinkTvTheme(appearance = appearance) {
+                SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it })
+            }
+        }
+        rule.onNodeWithText("Indigo").assertDoesNotExist()
+        rule.onNodeWithText("Orbit").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithText("Indigo").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithText("Still").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Indigo, motion = Motion.Still), appearance)
+    }
+
+    @Test
+    fun theOrbitBackdropComposesInEveryMotion() {
+        var appearance by mutableStateOf(Appearance(backdrop = Backdrop.Orbit))
+        rule.setContent { OrbisLinkTvTheme(appearance = appearance) { OrbitBackground(appearance, videoAllowed = true) } }
+        Motion.entries.forEach { appearance = appearance.copy(motion = it); rule.waitForIdle() }
+        appearance = appearance.copy(orbit = OrbitPalette.Indigo, motion = Motion.Video)
+        rule.waitForIdle()
+    }
 }
