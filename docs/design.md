@@ -130,8 +130,7 @@ contrast, the D-pad order unchanged.
   logo), the credit cards and the legal text at the foot. The cards and the foot take the focus only so the D-pad
   scrolls to them; nothing opens. The credits are one list (`ui/about/Credits.kt`) for the cards and the notices.
   Screenshots: `docs/screenshots/about-*`.
-- Logo ("aurora"), drawn by `scripts/make-logo.py` from geometry: a gradient disc with the four controller shapes on one
-  2x2 grid centred on the disc and a "TV" tab in the circle's lower-right corner, inside the grid; the accent presets' default comes
+- Logo ("aurora"): a gradient disc with the four controller shapes and a "TV" tab; the accent presets' default comes
   from it. The launcher icon is the whole disc just over the launcher's 72 dp mask on the navy background, the
   monochrome layer is the white symbol, the banner is the disc beside "OrbisLink TV" in Figtree Bold. The rail's logo
   (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle.
