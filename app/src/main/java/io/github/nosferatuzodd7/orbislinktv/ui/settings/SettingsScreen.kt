@@ -1,6 +1,10 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeTopEdge
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import androidx.annotation.StringRes
@@ -114,6 +118,7 @@ fun SettingsScreen(
                 .width(ListWidth)
                 .fillMaxHeight()
                 .fadeBottomEdge()
+                .fadeTopEdge { listScroll.value > 0 } // no row shows cut at the top
                 .focusRestorer(rows.getValue(current))
                 .focusGroup()
                 .verticalScroll(listScroll)
@@ -134,6 +139,7 @@ fun SettingsScreen(
                 CategoryRow(
                     category = category,
                     value = value,
+                    open = category == current,
                     focus = rows.getValue(category),
                     opener = opener?.let(openers::requester),
                     onFocused = { current = category },
@@ -168,7 +174,8 @@ fun SettingsScreen(
 
 /** A category: its name and, for a choice, its value under it in the second tier; a page shows a chevron. */
 @Composable
-private fun CategoryRow(category: Category, value: String?, focus: FocusRequester, opener: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun CategoryRow(category: Category, value: String?, open: Boolean, focus: FocusRequester, opener: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     OrbisRow(
         onClick,
         Modifier
@@ -176,8 +183,10 @@ private fun CategoryRow(category: Category, value: String?, focus: FocusRequeste
             .heightIn(min = 56.dp)
             .focusRequester(focus)
             .then(if (opener != null) Modifier.focusRequester(opener) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocused() },
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() },
     ) {
+        // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab.
+        if (open && !focused) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(category.label), style = MaterialTheme.typography.titleSmall)

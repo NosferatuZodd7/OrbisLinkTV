@@ -69,6 +69,12 @@ fun Modifier.fadeBottomEdge(height: Dp = 48.dp) = drawWithContent {
     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h))
 }
 
+/** The same black fade, 32 dp at the top, while [shown] (read when drawing): a list scrolled under its top edge. */
+fun Modifier.fadeTopEdge(height: Dp = 32.dp, shown: () -> Boolean) = drawWithContent {
+    drawContent()
+    if (shown()) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = height.toPx()), size = Size(size.width, height.toPx()))
+}
+
 private fun tile(image: ImageBitmap, scaleX: Float, scaleY: Float, offsetY: Float, horizontal: Boolean): ShaderBrush {
     val shader = ImageShader(
         image,
