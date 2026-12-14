@@ -5,6 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.padding
@@ -65,14 +68,16 @@ internal fun RegistrationPage(
     val scroll = rememberScrollState()
     ReportScroll(scroll)
     Row(
+        // The whole page, so the bottom fade sits at the screen's edge, not as a dark box under the panel.
         modifier
+            .fillMaxSize()
             .fadeBottomEdge()
             .verticalScroll(scroll)
             .padding(top = LocalTopInset.current, bottom = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge),
     ) {
         Column(Modifier.weight(1f).padding(top = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            StateChip(console, isRegistered = false)
+            HeroMeta(console, isRegistered = false, unlock = null)
             Text(
                 console.name,
                 Modifier.semantics { heading() },
@@ -171,6 +176,7 @@ private fun AccountStep(
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(stringResource(R.string.register_account_help))
+        Spacer(Modifier.height(16.dp)) // 24 dp from the paragraph to its buttons
         // The first control the page opens on: a lone saved account, else the first, else "Nova conta".
         savedAccounts.forEachIndexed { i, account ->
             OrbisButton(

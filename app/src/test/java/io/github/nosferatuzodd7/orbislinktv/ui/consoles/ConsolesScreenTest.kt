@@ -38,6 +38,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
@@ -99,16 +100,17 @@ class ConsolesScreenTest {
     private val registeredThree get() = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4, office))).apply { registered += Ps5.id; registered += Ps4.id }
 
     @Test
-    fun theHeroIsTheReadyRegisteredConsoleAndTheRowListsEveryConsoleWithoutItsAddress() {
+    fun theHeroIsTheReadyRegisteredConsoleAndTheRowListsEveryConsoleWithItsAddressLast() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5))).apply { registered += Ps5.id }
         show(repository)
         assertEquals(Ps5.name, hero()) // ready and registered, though found second
         rule.onNodeWithText(string(R.string.consoles_title)).assertIsDisplayed()
-        // Tiles read out as name, kind and state; the address is nowhere outside the ⋯ sheet.
-        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}")).assertExists()
-        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}, not registered")).assertExists()
-        val everything = rule.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes()
-        assertTrue(everything.none { node -> node.config.toString().contains("192.0.2.") })
+        // Tiles read out as name, kind, state and, last, the address.
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}, ${Ps5.address}")).assertExists()
+        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}, not registered, ${Ps4.address}")).assertExists()
+        // The hero's meta line: state, kind, then the address, read in that order.
+        val meta = rule.onNode(hasText(Ps5.address) and hasText("PS5")).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf(string(R.string.console_ready), "PS5", Ps5.address), meta)
 
         enter()
         assertFocused(R.string.hero_play)
@@ -147,7 +149,10 @@ class ConsolesScreenTest {
         others += primaryBounds()
         state = state.copy(registeredIds = state.registeredIds + office.id) // unknown, registered: Play
         others += primaryBounds()
-        others.forEach { assertEquals(ready, it) }
+        // Play and Wake share one place and size; Register (another kind of action) keeps the place only.
+        assertEquals(ready, others[0])
+        assertEquals(ready, others[2])
+        assertEquals(ready.topLeft, others[1].topLeft)
     }
 
     @Test
@@ -204,10 +209,12 @@ class ConsolesScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionRight) // ⋯ More
         press(Key.DirectionCenter)
-        // The sheet: details (the address only here), and Forget, focused first on a ready console.
-        rule.onNodeWithText(Ps5.address).assertExists()
+        // The sheet: its details, and the focus on Close, never on Forget, on a ready console; Forget is last.
+        rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
+        assertFocused(R.string.sheet_close)
+        press(Key.DirectionDown)
         assertFocused(R.string.console_forget)
-        press(Key.DirectionUp) // the focus stays in the sheet
+        press(Key.DirectionDown) // the focus stays in the sheet
         assertFocused(R.string.console_forget)
         press(Key.DirectionLeft)
         assertFocused(R.string.console_forget)
@@ -222,10 +229,11 @@ class ConsolesScreenTest {
         assertFocused(R.string.console_forget)
         back() // the sheet → the billboard, on ⋯
         rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, Ps5.name)))
-        assertTrue(rule.onAllNodesWithText(Ps5.address).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText(string(R.string.sheet_address)).fetchSemanticsNodes().isEmpty())
 
         // Forget for real: the hero is not registered any more, and its primary slot offers to register.
         press(Key.DirectionCenter)
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
         press(Key.DirectionDown) // Cancel → Forget
         assertFocused(R.string.console_forget)
@@ -241,12 +249,12 @@ class ConsolesScreenTest {
         press(Key.DirectionDown)
         press(Key.DirectionRight) // Ps4's tile, in standby
         press(Key.ButtonStart)
-        rule.onNodeWithText(Ps4.address).assertExists()
+        rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
         assertFocused(R.string.console_wake) // in standby, Wake comes first
         back()
         assertTileFocused(Ps4.name)
         press(Key.Menu)
-        rule.onNodeWithText(Ps4.address).assertExists()
+        rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
     }
 
     // The step down to 44 and 36 sp needs real text measuring: ScreenshotTest (native graphics) checks it.
@@ -316,7 +324,30 @@ class ConsolesScreenTest {
         rule.onNodeWithText(string(R.string.consoles_error_discovery)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.hero_error_hint)).assertIsDisplayed()
         enter()
+        assertFocused(R.string.consoles_search_again) // the fix first, adding by address second
+        press(Key.DirectionRight)
         assertFocused(R.string.consoles_add_by_address)
+    }
+
+    // The unlock label and the hero's live region: an answer from the probe shows; TalkBack hears a state change of the
+    // same console, never a hero swap.
+    @Test
+    fun theMetaLineShowsTheUnlockAndOnlyTheSameConsolesStateChangeIsAnnounced() {
+        var state by mutableStateOf(
+            ConsolesUiState(listOf(Ps5, Ps4), registeredIds = setOf(Ps5.id, Ps4.id), selected = SelectedConsole(Ps5.id), unlocks = mapOf(Ps5.id to Unlock.Hen("GoldHEN", "2.4b18"))),
+        )
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        rule.onNodeWithText("GoldHEN 2.4b18", useUnmergedTree = true).assertExists()
+        val announced = { rule.onNode(SemanticsMatcher.keyIsDefined(StateAnnouncement)).fetchSemanticsNode().config[StateAnnouncement] }
+        state = state.copy(selected = SelectedConsole(Ps4.id)) // a hero swap: nothing said
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals("", announced())
+        rule.onNodeWithText(string(R.string.unlock_remote_play_only), useUnmergedTree = true).assertDoesNotExist() // not probed: nothing
+        state = state.copy(consoles = listOf(Ps5, Ps4.copy(state = ConsoleState.Ready)), unlocks = state.unlocks + (Ps4.id to Unlock.RemotePlayOnly))
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals("${Ps4.name}, ${string(R.string.console_ready)}", announced())
+        rule.onNodeWithText(string(R.string.unlock_remote_play_only), useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
     }
 
     @Test

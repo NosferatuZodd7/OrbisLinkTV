@@ -73,6 +73,10 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
  * its own control connection: HEN servers dislike parallel connections, and the menu never needs two at once.
  */
 class FtpClient(private val config: Config) : PayloadTransport {
+    /** The server's 220 greeting from the last connection that got one (it may name the HEN and its version). */
+    @Volatile var greeting: String? = null
+        private set
+
     data class Config(
         val host: String,
         val port: Int = 2121,
@@ -109,6 +113,7 @@ class FtpClient(private val config: Config) : PayloadTransport {
             control.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
             control.soTimeout = config.readTimeoutMs
             val s = Session(control, config)
+            greeting = s.greeting
             s.login()
             return block(s)
         } catch (e: FtpException) {
@@ -127,10 +132,7 @@ class FtpClient(private val config: Config) : PayloadTransport {
         private val reader = BufferedReader(InputStreamReader(control.getInputStream(), StandardCharsets.UTF_8))
         private val writer = control.getOutputStream()
         private var mlsd: Boolean? = null
-
-        init {
-            readReply() // the 220 greeting
-        }
+        val greeting: String = readReply()
 
         fun login() {
             command("USER ${config.user}", expect = null) // 331 (need password) or 230 (no password needed)

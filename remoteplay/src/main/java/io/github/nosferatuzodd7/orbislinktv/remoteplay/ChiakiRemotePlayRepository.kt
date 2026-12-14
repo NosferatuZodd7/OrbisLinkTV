@@ -5,6 +5,8 @@ import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -50,6 +52,9 @@ class ChiakiRemotePlayRepository internal constructor(
 ) : RemotePlayRepository {
     constructor(context: Context) :
         this(ChiakiDiscoveryNative, ChiakiRegistrationNative, CredentialStore.create(context.applicationContext))
+
+    override suspend fun unlock(console: Console): Result<Unlock> =
+        withContext(Dispatchers.IO) { runCatching { UnlockProbe().probe(console) } }
 
     override suspend fun discoverConsoles(): Result<List<Console>> = call {
         consolesFrom(native.scan(SCAN_TIMEOUT_MS))

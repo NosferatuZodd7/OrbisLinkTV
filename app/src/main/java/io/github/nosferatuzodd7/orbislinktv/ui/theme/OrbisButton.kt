@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -77,7 +78,7 @@ internal fun rememberFocused(): MutableState<Boolean> = remember { mutableStateO
  * redrawn on every video frame).
  */
 @Composable
-internal fun Modifier.focusLook(focused: MutableState<Boolean>, scale: Float, resting: Color? = null): Modifier {
+internal fun Modifier.focusLook(focused: MutableState<Boolean>, scale: Float, resting: Color? = null, origin: TransformOrigin = TransformOrigin.Center): Modifier {
     val animationsOn = remember { ValueAnimator.areAnimatorsEnabled() }
     val target = if (focused.value && animationsOn) scale else 1f
     val current by animateFloatAsState(target, tween(120, easing = FocusEasing), label = "focus scale")
@@ -86,10 +87,12 @@ internal fun Modifier.focusLook(focused: MutableState<Boolean>, scale: Float, re
             this[FocusShown] = focused.value
             if (resting != null) this[Underlay] = listOf(resting)
         }
-        .graphicsLayer { scaleX = current; scaleY = current }
+        .graphicsLayer { scaleX = current; scaleY = current; transformOrigin = origin }
 }
 
 private val NoScale = 1f
+
+private val GrowFromStart = TransformOrigin(0f, 0.5f)
 
 /** A primary button's least width, so the first slot keeps its size whatever its label says. */
 val PrimaryMinWidth = 176.dp
@@ -123,7 +126,8 @@ fun OrbisButton(
     Button(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else c.glass).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
+        // A primary button opens a row at the page's keyline: it grows from its left edge, so it keeps that line.
+        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else c.glass, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),

@@ -9,7 +9,7 @@
 
     <string name="consoles_empty">No consoles found</string>
     <string name="consoles_search_again">Search again</string>
-    <string name="consoles_add_by_address">Add by IP address</string>
+    <string name="consoles_add_by_address">Add by IP</string>
     <string name="consoles_error_discovery">Could not search the local network</string>
     <string name="consoles_address_label">IP address or hostname</string>
     <string name="consoles_address_invalid">Enter an IPv4 address, such as 192.0.2.20, or a hostname</string>
@@ -405,14 +405,18 @@
     <string name="duration_minutes">%1$d min</string>
     <string name="picture_lines_fps">%1$dp %2$d fps</string>
     <string name="picture_lines">%1$dp</string>
-    <string name="tile_description">%1$s, %2$s, %3$s</string>
-    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, not registered</string>
-    <string name="sheet_details">Details</string>
-    <string name="sheet_kind">Console: %1$s</string>
+    <string name="tile_description">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, not registered, %4$s</string>
+    <string name="sheet_kind">Console</string>
     <string name="sheet_address">Address</string>
-    <string name="sheet_registered">This TV is registered on it.</string>
-    <string name="sheet_account">PSN account: %1$s</string>
-    <string name="forget_question">Forget %1$s on this TV?</string>
+    <string name="sheet_registered">Registered on this TV</string>
+    <string name="sheet_account">PSN account</string>
+    <string name="forget_question">Forget %1$s?</string>
     <string name="register_step">Step %1$d of %2$d</string>
     <string name="register_title">Register this TV</string>
+    <string name="account_id_ending">ID ending in %1$s</string>
+    <string name="sheet_close">Close</string>
+    <string name="sheet_registration">Registration</string>
+    <string name="sheet_unlock">Unlock</string>
+    <string name="unlock_remote_play_only">Remote Play only</string>
 </resources>

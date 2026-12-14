@@ -4,6 +4,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Registration
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 
@@ -72,6 +73,15 @@ class FakeRemotePlayRepository(
     override suspend fun wakeConsole(console: Console): Result<Unit> {
         wakeCalls += console.id
         return wakeFailure?.let { Result.failure(it) } ?: Result.success(Unit)
+    }
+
+    /** What [unlock] answers per console id; a console not here fails (the probe could not tell). */
+    val unlocks = mutableMapOf<String, Unlock>()
+    val unlockCalls = mutableListOf<String>()
+
+    override suspend fun unlock(console: Console): Result<Unlock> {
+        unlockCalls += console.id
+        return unlocks[console.id]?.let { Result.success(it) } ?: Result.failure(IOException("not probed"))
     }
 
     private fun registration(consoleId: String) = Registration(consoleId, "OrbisLink TV", "AQIDBAUGBwg=", isPs5 = true)

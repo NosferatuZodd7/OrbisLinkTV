@@ -132,8 +132,8 @@ class RegistrationScreenTest {
     fun theRowMarksTheConsolesThisTvIsNotRegisteredOn() {
         repository.registered += Ps4.id
         show()
-        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}")).assertExists()
-        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}, not registered")).assertExists()
+        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}, ${Ps4.address}")).assertExists()
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}, not registered, ${Ps5.address}")).assertExists()
     }
 
     @Test
@@ -156,7 +156,7 @@ class RegistrationScreenTest {
 
         assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
         // Back on the billboard: the same primary slot now plays; then Payloads and ⋯.
-        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}")).assertExists()
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}, ${Ps5.address}")).assertExists()
         assertFocused(R.string.hero_play)
         press(Key.DirectionRight)
         assertFocused(R.string.console_payloads)
@@ -276,8 +276,9 @@ class RegistrationScreenTest {
         while (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertFocused(R.string.consoles_add_cancel)
-        press(Key.DirectionCenter) // Cancel: one level up, the sheet
-        rule.onNodeWithText(Ps4.address).assertIsDisplayed()
+        press(Key.DirectionCenter) // Cancel: one level up, the sheet, back on Forget
+        rule.onNodeWithText(string(R.string.sheet_address)).assertIsDisplayed()
+        assertFocused(R.string.console_forget)
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         assertMoreFocused(Ps4.name)
         assertEquals(true, Ps4.id in repository.registered)

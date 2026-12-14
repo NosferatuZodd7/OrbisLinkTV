@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +34,34 @@ class ConsolesViewModelTest {
         assertEquals(listOf(Ps5, Ps4), state.consoles)
         assertFalse(state.isSearching)
         assertEquals(1, repository.discoverCalls)
+    }
+
+    // The unlock label: nothing until the probe tells (checking); then the enabler or Remote Play only, kept while a new
+    // discovery asks again, so it never flickers; consoles in standby are not asked; a hero swap asks nothing.
+    @Test
+    fun eachReadyConsoleIsProbedOncePerDiscoveryAndKeepsItsAnswer() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { discoveryGate = CompletableDeferred() }
+        val viewModel = viewModel(repository)
+        assertTrue(viewModel.state.value.unlocks.isEmpty())
+
+        repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", "1.9")
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(mapOf(Ps5.id to Unlock.Hen("etaHEN", "1.9")), viewModel.state.value.unlocks)
+        assertEquals(listOf(Ps5.id), repository.unlockCalls) // Ps4 is in standby
+
+        viewModel.openConsole(Ps4.id)
+        viewModel.openConsole(Ps5.id)
+        assertEquals(1, repository.unlockCalls.size)
+
+        // Asked again on the next discovery; a probe that cannot tell keeps the last answer.
+        repository.unlocks.clear()
+        viewModel.searchAgain()
+        assertEquals(2, repository.unlockCalls.size)
+        assertEquals(Unlock.Hen("etaHEN", "1.9"), viewModel.state.value.unlocks[Ps5.id])
+
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.searchAgain()
+        assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps5.id])
     }
 
     @Test

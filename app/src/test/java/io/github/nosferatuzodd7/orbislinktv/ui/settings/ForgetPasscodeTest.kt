@@ -90,9 +90,9 @@ class ForgetPasscodeTest {
             RegisteredConsole("001122334455", "PS4-456", it.accountId, false, it.target, it.registKey, it.rpKey, it.rpKeyType, "1395")
         })
         openAccounts()
-        rule.waitUntil(5_000) { shown(string(R.string.accounts_passcode_for, "PS4-456", "1234567890123456789")) }
+        rule.waitUntil(5_000) { shown(string(R.string.accounts_passcode_for, "PS4-456", string(R.string.account_id_ending, "6789"))) }
         assertEquals(1, rule.onAllNodesWithText(string(R.string.accounts_passcode_forget)).fetchSemanticsNodes().size)
-        assertTrue(!shown(string(R.string.accounts_passcode_for, "PS5-123", "1234567890123456789")))
+        assertTrue(!shown(string(R.string.accounts_passcode_for, "PS5-123", string(R.string.account_id_ending, "6789"))))
     }
 
     @Test
@@ -101,8 +101,8 @@ class ForgetPasscodeTest {
         openAccounts()
         val forget = string(R.string.accounts_passcode_forget)
         rule.waitUntil(5_000) { shown(forget) }
-        // The row names the console and the account (decimal), never the passcode or its length.
-        assertTrue(shown(string(R.string.accounts_passcode_for, "PS5-123", "1234567890123456789")))
+        // The row names the console and the account (its last four digits), never the passcode or its length.
+        assertTrue(shown(string(R.string.accounts_passcode_for, "PS5-123", string(R.string.account_id_ending, "6789"))))
         assertTrue(!shown("0472") && !shown("••••"))
 
         press(Key.DirectionDown)

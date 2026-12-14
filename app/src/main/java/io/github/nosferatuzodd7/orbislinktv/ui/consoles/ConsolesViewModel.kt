@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
@@ -67,6 +69,8 @@ data class ConsolesUiState(
     val storeError: ConsolesError? = null,
     val confirmingForgetAll: Boolean = false,
     val selected: SelectedConsole? = null,
+    /** What each console's FTP probe found, by [Console.id]; none yet (checking, or not probed) shows nothing. */
+    val unlocks: Map<String, Unlock> = emptyMap(),
 )
 
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
@@ -90,6 +94,7 @@ class ConsolesViewModel(
 
     private var search: Job? = null
     private var add: Job? = null
+    private var probing: Job? = null
 
     init {
         searchAgain()
@@ -254,6 +259,26 @@ class ConsolesViewModel(
                     onFailure = { s.copy(isSearching = false, searchError = ConsolesError.DiscoveryFailed) },
                 )
             }
+            if (result.isSuccess) probeUnlocks()
+        }
+    }
+
+    /**
+     * Once per discovery, one console at a time (the HEN servers dislike parallel connections), off the main thread:
+     * which enabler each ready console runs. A console keeps what was found before while it is asked again, so its
+     * label never flickers; one in standby or not answering is not asked. Never on a hero swap.
+     */
+    private fun probeUnlocks() {
+        if (probing?.isActive == true) return
+        probing = viewModelScope.launch {
+            val asked = mutableSetOf<String>()
+            // Read the list each time round: a console added by address meanwhile is asked too.
+            while (true) {
+                val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked } ?: break
+                asked += console.id
+                val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: continue
+                _state.update { it.copy(unlocks = it.unlocks + (console.id to found)) }
+            }
         }
     }
 
@@ -281,6 +306,7 @@ class ConsolesViewModel(
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
+            if (result.isSuccess) probeUnlocks()
         }
     }
 }

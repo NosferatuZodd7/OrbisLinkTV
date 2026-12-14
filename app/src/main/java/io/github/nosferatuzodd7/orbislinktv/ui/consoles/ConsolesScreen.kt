@@ -131,6 +131,8 @@ fun ConsolesScreen(
     val hero = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
     var registering by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
+    // Back from the forget confirmation lands on Forget again, not on the sheet's first action.
+    var forgetAsked by remember { mutableStateOf(false) }
     val showRegistration = registering && hero != null && !state.isRegistered(hero.id)
     // Where the focus goes back to when a page or the sheet closes; null: the primary slot.
     var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
@@ -165,6 +167,7 @@ fun ConsolesScreen(
     val closeSheet = {
         if (selected?.confirmingForget == true) events.cancelForget()
         sheet = false
+        forgetAsked = false
     }
     BackHandler(enabled = form != null, onBack = closeForm)
     BackHandler(enabled = showRegistration) {
@@ -178,7 +181,7 @@ fun ConsolesScreen(
     val entry = when {
         state.confirmingForgetAll -> cancelForgetAllFocus
         sheet && selected?.confirmingForget == true -> focus.sheetCancel
-        sheet -> focus.sheet
+        sheet -> if (forgetAsked) focus.sheetForget else focus.sheet
         showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
         form != null -> fieldFocus
         else -> returnTo ?: focus.primary
@@ -241,9 +244,10 @@ fun ConsolesScreen(
                 focus = focus,
                 onWake = { events.wake(); closeSheet() },
                 onRegister = { closeSheet(); registering = true },
-                onAskForget = events::askForget,
+                onAskForget = { forgetAsked = true; events.askForget() },
                 onCancelForget = events::cancelForget,
-                onForget = { events.forget(); returnTo = focus.primary; sheet = false },
+                onForget = { events.forget(); returnTo = focus.primary; sheet = false; forgetAsked = false },
+                onClose = closeSheet,
             )
         }
     }

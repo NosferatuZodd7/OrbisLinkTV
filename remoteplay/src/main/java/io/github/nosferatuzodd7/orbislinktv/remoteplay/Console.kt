@@ -1,5 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
+
 /** Console state as it answers discovery (chiaki `ChiakiDiscoveryHostState`). */
 enum class ConsoleState { Unknown, Ready, Standby }
 
@@ -51,6 +54,12 @@ interface RemotePlayRepository {
 
     /** Wakes [console] from rest mode; it must be registered. Success means the packet was sent, not that it woke. */
     suspend fun wakeConsole(console: Console): Result<Unit> = unsupported()
+
+    /**
+     * Which homebrew enabler [console] runs, from its FTP server ([UnlockProbe]): short timeouts, never on the
+     * caller's thread. A failure means it could not be told (show nothing), not that the console is not unlocked.
+     */
+    suspend fun unlock(console: Console): Result<Unlock> = unsupported()
 }
 
 private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("not implemented by this repository"))

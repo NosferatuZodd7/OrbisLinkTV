@@ -153,7 +153,8 @@ private fun AccountList(
         if (accounts.isEmpty()) item { Text(stringResource(R.string.accounts_empty)) }
         items(accounts, key = { it.accountId }) { account ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Text(accountLabel(account), Modifier.semantics { contentDescription = accountLabel(account) })
+                val label = accountLabel(account)
+                Text(label, Modifier.semantics { contentDescription = label })
                 OrbisButton(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
                 OrbisButton(onClick = { onAskDelete(account.accountId) }) { Text(stringResource(R.string.accounts_delete)) }
             }
@@ -241,8 +242,10 @@ private fun DeleteConfirm(cancelFocus: FocusRequester, onCancel: () -> Unit, onD
 }
 
 /** A saved account reads as its name, or the decimal account number, never the opaque base64 stored form. */
+/** The account's name; without one, "ID ending in 7201": the account ID is never shown in full. */
+@Composable
 internal fun accountLabel(account: PsnAccount): String =
-    account.displayName ?: AccountId.parse(account.accountId).getOrNull()?.decimal ?: account.accountId
+    account.displayName ?: stringResource(R.string.account_id_ending, (AccountId.parse(account.accountId).getOrNull()?.decimal ?: account.accountId).takeLast(4))
 
 /** The localized message for a refused account ID; the OpenPSID case keeps its own guidance (item-1 requirement). */
 @androidx.annotation.StringRes

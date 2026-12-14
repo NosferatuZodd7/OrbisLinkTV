@@ -6,7 +6,7 @@
 
     <string name="consoles_empty">Nenhuma consola encontrada</string>
     <string name="consoles_search_again">Procurar novamente</string>
-    <string name="consoles_add_by_address">Adicionar por endereço IP</string>
+    <string name="consoles_add_by_address">Adicionar por IP</string>
     <string name="consoles_error_discovery">Não foi possível procurar na rede local</string>
     <string name="consoles_address_label">Endereço IP ou nome do anfitrião</string>
     <string name="consoles_address_invalid">Introduza um endereço IPv4, como 192.0.2.20, ou um nome de anfitrião</string>
@@ -19,7 +19,7 @@
     <string name="console_unknown">Desconhecido</string>
 
     <string name="console_unregistered">Por registar</string>
-    <string name="consoles_title">As tuas consolas</string>
+    <string name="consoles_title">As suas consolas</string>
     <string name="console_wake">Acordar</string>
     <string name="console_forget">Esquecer nesta TV</string>
     <string name="console_forget_explain">Esquecer só remove a cópia guardada nesta TV. Para revogar o acesso, remova o dispositivo da lista de dispositivos de Reprodução Remota da consola. Se este registo também veio do PC, revogá-lo na consola corta tanto o PC como a TV.</string>
@@ -194,13 +194,13 @@
 
 
     <string name="about_copyright">Copyright © 2026 os autores do OrbisLink TV</string>
-    <string name="about_license">O OrbisLink TV é software livre: podes partilhá-lo e alterá-lo sob a GNU Affero General Public License, versão 3 ou posterior. Nenhuma firmware, emulador ou jogo da Sony faz parte dele.</string>
+    <string name="about_license">O OrbisLink TV é software livre: pode partilhá-lo e alterá-lo sob a GNU Affero General Public License, versão 3 ou posterior. Nenhuma firmware, emulador ou jogo da Sony faz parte dele.</string>
     <string name="about_no_warranty">É fornecido SEM QUALQUER GARANTIA, na medida permitida pela lei aplicável.</string>
     <string name="about_source">Código-fonte: %1$s</string>
     <string name="about_trademarks">PlayStation, PS5, DualSense e Remote Play são marcas da Sony Interactive Entertainment. O OrbisLink TV não tem qualquer afiliação com a Sony Interactive Entertainment nem é aprovado por ela.</string>
     <string name="about_full_license">Licença completa</string>
     <string name="about_notices">Avisos de terceiros</string>
-    <string name="about_tagline">O Remote Play da tua PS4 ou PS5 na TV, pela rede de casa, e o envio de payloads para a consola.</string>
+    <string name="about_tagline">O Remote Play da sua PS4 ou PS5 na TV, pela rede de casa, e o envio de payloads para a consola.</string>
     <string name="about_channel_beta">Canal de testes</string>
     <string name="about_channel_stable">Canal estável</string>
     <string name="about_update_where">Instala-a em Definições, Atualizações.</string>
@@ -266,12 +266,12 @@
     <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>
     <string name="stream_rest_cancel">Cancelar</string>
     <string name="stream_picture">Posição da imagem</string>
-    <string name="stream_picture_hint">Usa as setas do comando da TV para mover a imagem até encaixar no ecrã. Carrega em OK ou Voltar quando terminares.</string>
+    <string name="stream_picture_hint">Use as setas do comando da TV para mover a imagem até encaixar no ecrã. Carregue em OK ou Voltar quando terminar.</string>
     <string name="stream_picture_values">Horizontal %1$s, vertical %2$s</string>
     <string name="stream_picture_done">Concluir</string>
     <string name="stream_picture_reset">Repor imagem</string>
     <string name="stream_picture_size">Tamanho da imagem</string>
-    <string name="stream_picture_size_hint">Usa as setas do comando da TV para reduzir a imagem até caber inteira no ecrã. Carrega em OK ou Voltar quando terminares.</string>
+    <string name="stream_picture_size_hint">Use as setas do comando da TV para reduzir a imagem até caber inteira no ecrã. Carregue em OK ou Voltar quando terminar.</string>
     <string name="stream_picture_size_value">Tamanho %1$s</string>
     <string name="stream_rest_failed">Não foi possível pedir à consola para entrar em repouso. A sessão continua.</string>
     <string name="stat_unavailable">indisponível</string>
@@ -320,14 +320,14 @@
     <string name="updates_install">Transferir e instalar</string>
     <string name="updates_downloading">A transferir…</string>
     <string name="updates_verifying">A verificar a transferência…</string>
-    <string name="updates_needs_permission">Permite que o OrbisLink TV instale aplicações nas definições do Android e depois carrega em Instalar.</string>
+    <string name="updates_needs_permission">Permita que o OrbisLink TV instale aplicações nas definições do Android e depois carregue em Instalar.</string>
     <string name="updates_open_settings">Abrir definições</string>
     <string name="updates_install_now">Instalar</string>
     <string name="updates_waiting">À espera da confirmação de instalação do Android…</string>
     <string name="updates_install_failed">O Android não instalou a atualização.</string>
     <string name="updates_nothing_installed">Nada foi instalado.</string>
     <string name="update_failure_disabled">Esta versão não se atualiza sozinha.</string>
-    <string name="update_failure_network">Não foi possível contactar o GitHub. Verifica a ligação da TV à internet e tenta de novo.</string>
+    <string name="update_failure_network">Não foi possível contactar o GitHub. Verifique a ligação da TV à internet e tente de novo.</string>
     <string name="update_failure_feed">Não foi possível ler a lista de versões.</string>
     <string name="update_failure_manifest">Não foi possível ler a descrição da atualização.</string>
     <string name="update_failure_host">A transferência foi redirecionada para um servidor que não é o GitHub e foi parada.</string>
@@ -388,10 +388,10 @@
     <string name="hero_register">Registar esta TV</string>
     <string name="hero_more">Mais</string>
     <string name="hero_more_for">Mais opções para %1$s</string>
-    <string name="hero_searching">À procura de consolas na tua rede</string>
-    <string name="hero_empty_hint">Procura novamente, ou adiciona uma consola pelo endereço se estiver noutra rede.</string>
-    <string name="hero_error_hint">Confirma que esta TV está na mesma rede que a consola e procura novamente.</string>
-    <string name="hero_last_played">Jogaste %1$s</string>
+    <string name="hero_searching">À procura de consolas na sua rede</string>
+    <string name="hero_empty_hint">Procure novamente, ou adicione uma consola pelo endereço se estiver noutra rede.</string>
+    <string name="hero_error_hint">Confirme que esta TV está na mesma rede que a consola e procure novamente.</string>
+    <string name="hero_last_played">Jogado %1$s</string>
     <string name="when_today">hoje</string>
     <string name="when_yesterday">ontem</string>
     <plurals name="when_days_ago">
@@ -403,14 +403,18 @@
     <string name="duration_minutes">%1$d min</string>
     <string name="picture_lines_fps">%1$dp %2$d fps</string>
     <string name="picture_lines">%1$dp</string>
-    <string name="tile_description">%1$s, %2$s, %3$s</string>
-    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, por registar</string>
-    <string name="sheet_details">Detalhes</string>
-    <string name="sheet_kind">Consola: %1$s</string>
+    <string name="tile_description">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, por registar, %4$s</string>
+    <string name="sheet_kind">Consola</string>
     <string name="sheet_address">Endereço</string>
-    <string name="sheet_registered">Esta TV está registada nela.</string>
-    <string name="sheet_account">Conta PSN: %1$s</string>
-    <string name="forget_question">Esquecer %1$s nesta TV?</string>
+    <string name="sheet_registered">Registada nesta TV</string>
+    <string name="sheet_account">Conta PSN</string>
+    <string name="forget_question">Esquecer %1$s?</string>
     <string name="register_step">Passo %1$d de %2$d</string>
     <string name="register_title">Registar esta TV</string>
+    <string name="account_id_ending">ID terminado em %1$s</string>
+    <string name="sheet_close">Fechar</string>
+    <string name="sheet_registration">Registo</string>
+    <string name="sheet_unlock">Desbloqueio</string>
+    <string name="unlock_remote_play_only">Só Remote Play</string>
 </resources>

@@ -48,6 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.text.TextStyle
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryMinWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -143,6 +151,12 @@ internal class BillboardFocus {
     val sheetCancel = FocusRequester()
     /** The row's Add by address tile, which opens a page that replaces the billboard. */
     val addTile = FocusRequester()
+    val searchTile = FocusRequester()
+    val receiveTile = FocusRequester()
+    /** Add by address as the hero's second action, after Search again when the search failed. */
+    val heroAdd = FocusRequester()
+    /** The sheet's Forget, where its confirmation's Back returns. */
+    val sheetForget = FocusRequester()
     /** The tile focused last: where the row sends the focus back when it is composed anew under a closing page. */
     var lastTile: FocusRequester? = null
     /** Outlives the billboard while a page covers it, so the tile that opened the page is still there to return to. */
@@ -157,9 +171,11 @@ private enum class Slot(val label: Int, val icon: ImageVector) {
     Wake(R.string.console_wake, OrbisIcons.Power),
     Register(R.string.hero_register, OrbisIcons.Link),
     Add(R.string.consoles_add_by_address, OrbisIcons.Plus),
+    Search(R.string.consoles_search_again, OrbisIcons.Refresh),
 }
 
-private val ConsoleSlots = listOf(Slot.Play, Slot.Wake, Slot.Register)
+/** Laid out together, so Play and Wake share one width; Register (a page of its own) does not widen them. */
+private val ConsoleSlots = listOf(Slot.Play, Slot.Wake)
 
 /** A secondary action of the hero; drawn by position, so a hero swap reuses the button (and keeps its focus). */
 private class Action(
@@ -241,8 +257,8 @@ internal fun Billboard(
             .drawBehind {
                 // Up past the top overscan margin too, under the top bar.
                 val whole = Size(size.width, size.height + overscanTop)
-                drawRect(Color.Black, Offset(0f, -overscanTop), whole, alpha = dim)
-                drawRect(amber, Offset(0f, -overscanTop), whole, alpha = warm)
+                if (dim > 0f) drawRect(Color.Black, Offset(0f, -overscanTop), whole, alpha = dim)
+                if (warm > 0f) drawRect(amber, Offset(0f, -overscanTop), whole, alpha = warm)
             }
             .fadeBottomEdge()
             .then(startOrMenu),
@@ -256,7 +272,7 @@ internal fun Billboard(
                 Box(Modifier.padding(horizontal = edge).fillMaxWidth().heightIn(min = actionsTop - 24.dp)) {
                     Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
-                        HeroText(state, hero, lastSession)
+                        HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -320,9 +336,10 @@ internal fun Billboard(
 
 /** The hero's text: a cross-fade between consoles (or the searching, empty and error states), bottom-aligned. */
 @Composable
-private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (String) -> LastSession?) {
+private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (String) -> LastSession?, maxWidth: Dp) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
+    StateAnnouncer(hero)
     AnimatedContent(
         targetState = hero?.id,
         transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null },
@@ -330,17 +347,25 @@ private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (Strin
         label = "hero",
     ) { id ->
         val console = state.consoles.firstOrNull { it.id == id }
-        Column(Modifier.widthIn(max = HeroWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // About the left scrim's width: a long name steps down to 44 and 36 sp before it runs past it.
+        Column(Modifier.widthIn(max = maxWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (console == null) {
                 val (title, hint) = when {
                     state.isSearching -> R.string.hero_searching to null
                     state.searchError != null -> state.searchError.messageRes() to R.string.hero_error_hint
                     else -> R.string.consoles_empty to R.string.hero_empty_hint
                 }
-                HeroName(stringResource(title))
+                // Never larger than a console's name: from 44 sp. An error carries its alert sign, not only its colour.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.isSearching && state.searchError != null) {
+                        Icon(OrbisIcons.Alert, contentDescription = null, Modifier.size(28.dp), tint = colors.error)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    HeroName(stringResource(title), steps = HeroSteps.drop(1))
+                }
                 hint?.let { Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = type.bodyLarge, color = colors.textMuted) }
             } else {
-                StateChip(console, state.isRegistered(console.id))
+                HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 HeroName(console.name)
                 lastSession(console.id)?.let {
                     Text(lastPlayed(it, System.currentTimeMillis()), style = type.bodyLarge, color = colors.textMuted)
@@ -357,20 +382,40 @@ private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (Strin
 }
 
 /**
+ * The hero's state for TalkBack, outside the cross-fade: a polite live region that speaks only when the same console's
+ * state changes (it woke, it went to rest), never because the hero swapped to another console.
+ */
+@Composable
+private fun StateAnnouncer(hero: Console?) {
+    val label = hero?.let { stringResource(it.state.labelRes()) }
+    var announced by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf<Pair<String, ConsoleState>?>(null) }
+    LaunchedEffect(hero?.id, hero?.state) {
+        val now = hero?.let { it.id to it.state }
+        if (now != null && last?.first == now.first && last?.second != now.second) announced = "${hero.name}, $label"
+        last = now
+    }
+    Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (announced.isNotEmpty()) contentDescription = announced; this[StateAnnouncement] = announced })
+}
+
+/** What the hero's live region last said, for tests. */
+internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement")
+
+/**
  * The hero's name in the display face: 56 sp, stepping down to 44 and 36 to fit in two lines, then cut with an
  * ellipsis (the full name is in the sheet and read out). It ignores the system's larger font: it is big already, and
  * stepping down keeps it to two lines.
  */
 @Composable
-private fun HeroName(name: String, modifier: Modifier = Modifier) {
+private fun HeroName(name: String, modifier: Modifier = Modifier, steps: List<Float> = HeroSteps) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1f))) {
         val measurer = rememberTextMeasurer()
         val base = MaterialTheme.typography.displayLarge
         BoxWithConstraints(modifier) {
             val width = constraints.maxWidth
-            val style = remember(name, width, base) {
-                val styles = HeroSteps.map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
+            val style = remember(name, width, base, steps) {
+                val styles = steps.map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
                 styles.firstOrNull { measurer.measure(name, it, maxLines = 2, constraints = Constraints(maxWidth = width)).let { r -> !r.hasVisualOverflow } }
                     ?: styles.last()
             }
@@ -380,28 +425,74 @@ private fun HeroName(name: String, modifier: Modifier = Modifier) {
 }
 
 private val HeroSteps = listOf(1f, 44f / 56f, 36f / 56f)
-private val HeroWidth = 640.dp
 
-/** State dot and word, the console's kind and, when this TV is not registered on it, that. Not focusable; announced politely. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The hero's meta line, 24 dp apart and no dots: the state (dot and word), "Not registered", the unlock (when the
+ * probe has told), the kind and the address, read out in that order. Too wide (a long translation, Large), the kind
+ * goes first; the address always stays. Not focusable.
+ */
 @Composable
-internal fun StateChip(console: Console, isRegistered: Boolean) {
+internal fun HeroMeta(console: Console, isRegistered: Boolean, unlock: Unlock?) {
     val colors = OrbisTheme.colors
-    val style = MaterialTheme.typography.bodySmall
-    // Each part on its own: a narrow width (a larger interface, a long translation) wraps them instead of overlapping.
-    FlowRow(
-        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
+    val style = MaterialTheme.typography.bodyLarge
+    MetaLine(Modifier.semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(console.state.dotColor(colors), CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(console.state.labelRes()), style = style.copy(fontWeight = FontWeight.SemiBold))
+            Text(stringResource(console.state.labelRes()), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
         }
-        Text(console.kind, style = style, color = colors.textMuted)
-        if (!isRegistered) Text(stringResource(R.string.console_unregistered), style = style, color = colors.textMuted)
+        if (!isRegistered) Text(stringResource(R.string.console_unregistered), style = style, color = colors.textMuted, maxLines = 1)
+        UnlockLabel(unlock, style)
+        Text(console.kind, Modifier.layoutId(KIND), style = style, color = colors.textMuted, maxLines = 1)
+        Text(console.address, style = style.copy(fontFeatureSettings = "tnum"), color = colors.textMuted, maxLines = 1)
+    }
+}
+
+/** Unlocked: the open padlock and "GoldHEN 2.4b18" in white; Remote Play only, once the probe failed: the pad, muted. */
+@Composable
+private fun UnlockLabel(unlock: Unlock?, style: TextStyle) {
+    val colors = OrbisTheme.colors
+    val (icon, text, color) = when (unlock) {
+        is Unlock.Hen -> Triple(OrbisIcons.LockOpen, listOfNotNull(unlock.name, unlock.version).joinToString(" "), colors.text)
+        Unlock.RemotePlayOnly -> Triple(OrbisIcons.Gamepad, stringResource(R.string.unlock_remote_play_only), colors.textMuted)
+        null -> return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = color)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = style, color = color, maxLines = 1)
+    }
+}
+
+private const val KIND = "kind"
+
+/** Children in a row [gap] apart; when they do not fit, the one with layoutId [KIND] is left out, then they wrap. */
+@Composable
+private fun MetaLine(modifier: Modifier = Modifier, gap: Dp = 24.dp, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val g = gap.roundToPx()
+        val max = constraints.maxWidth
+        val all = measurables.map { it to it.measure(Constraints(maxWidth = max)) }
+        val fits = all.sumOf { it.second.width } + g * (all.size - 1) <= max
+        val shown = if (fits) all.map { it.second } else all.filter { it.first.layoutId != KIND }.map { it.second }
+        val lines = mutableListOf(mutableListOf<androidx.compose.ui.layout.Placeable>())
+        var x = 0
+        for (p in shown) {
+            if (lines.last().isNotEmpty() && x + g + p.width > max) { lines += mutableListOf<androidx.compose.ui.layout.Placeable>(); x = 0 }
+            x += (if (lines.last().isEmpty()) 0 else g) + p.width
+            lines.last() += p
+        }
+        val heights = lines.map { line -> line.maxOfOrNull { it.height } ?: 0 }
+        val lineGap = 4.dp.roundToPx()
+        val width = lines.maxOf { line -> line.sumOf { it.width } + g * (line.size - 1).coerceAtLeast(0) }.coerceAtMost(max)
+        layout(width, heights.sum() + lineGap * (lines.size - 1)) {
+            var y = 0
+            lines.forEachIndexed { i, line ->
+                var px = 0
+                line.forEach { p -> p.place(px, y + (heights[i] - p.height) / 2); px += p.width + g }
+                y += heights[i] + lineGap
+            }
+        }
     }
 }
 
@@ -448,6 +539,8 @@ private fun HeroActions(
 ) {
     val registered = hero != null && state.isRegistered(hero.id)
     val slot = when {
+        // A failed search: search again first, adding by address second.
+        hero == null && !state.isSearching && state.searchError != null -> Slot.Search
         hero == null -> Slot.Add
         !registered -> Slot.Register
         hero.state == ConsoleState.Standby && state.selected?.wakeSent != true -> Slot.Wake
@@ -455,11 +548,14 @@ private fun HeroActions(
     }
     val actions = buildList {
         if (hero == null) {
-            add(Action(stringResource(R.string.consoles_search_again), OrbisIcons.Refresh, null, events::searchAgain))
+            if (slot == Slot.Search) add(Action(stringResource(R.string.consoles_add_by_address), OrbisIcons.Plus, focus.heroAdd, { onOpenForm(focus.heroAdd) }))
+            else add(Action(stringResource(R.string.consoles_search_again), OrbisIcons.Refresh, null, events::searchAgain))
             if (onReceiveFromPc != null) add(Action(stringResource(R.string.receive_from_pc), OrbisIcons.Laptop, null, onReceiveFromPc))
         } else {
             if (registered) {
-                add(Action(stringResource(R.string.console_payloads), null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
+                // The open padlock once the probe found an enabler: what Payloads needs.
+                val unlocked = state.unlocks[hero.id] is Unlock.Hen
+                add(Action(stringResource(R.string.console_payloads), if (unlocked) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
                 if (onOpenNova != null) add(Action(stringResource(R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }))
             }
             add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name)))
@@ -476,23 +572,25 @@ private fun HeroActions(
                 Slot.Wake -> events::wake
                 Slot.Register -> onRegister
                 Slot.Add -> { { onOpenForm(focus.primary) } }
+                Slot.Search -> events::searchAgain
             },
             modifier = Modifier.focusRequester(focus.primary).focusRequester(openers.requester(0)),
             primary = true,
             onLongClick = hero?.let { { onOpenSheet(it.id, focus.primary) } },
         ) {
-            Icon(slot.icon, contentDescription = null, Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            // A console's three labels are all laid out, the others invisible, so the slot keeps one width whatever the
-            // console's state; Add (no console at all) is a state of its own.
-            Box {
-                (if (slot == Slot.Add) listOf(Slot.Add) else ConsoleSlots).forEach { s ->
+            // Play and Wake are both laid out, the other invisible, so the slot keeps one width between them; icon and
+            // label centred in it. Register, Add and Search are states of their own; none goes past 240 dp.
+            Box(Modifier.widthIn(min = PrimaryMinWidth - 40.dp, max = 200.dp), contentAlignment = Alignment.Center) {
+                (if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)).forEach { s ->
                     val shown = s == slot
-                    Text(
-                        stringResource(s.label),
+                    Row(
                         Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
-                        maxLines = 1,
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(s.icon, contentDescription = null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(s.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -569,6 +667,7 @@ private fun TileRow(
                 ConsoleTile(
                     console = console,
                     isRegistered = state.isRegistered(console.id),
+                    unlock = state.unlocks[console.id],
                     atlas = atlas,
                     scrim = scrim,
                     words = wordsAlpha,
@@ -601,7 +700,10 @@ private fun TileRow(
                     stringResource(R.string.consoles_search_again),
                     words = wordsAlpha,
                     onClick = onSearch,
-                    modifier = Modifier.size(tileWidth, tileHeight).onFocusChanged { onTileFocus(null, it.isFocused) },
+                    modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.searchTile).onFocusChanged {
+                        if (it.isFocused) focus.lastTile = focus.searchTile
+                        onTileFocus(null, it.isFocused)
+                    },
                 )
             }
             if (onReceiveFromPc != null) item(key = "receive") {
@@ -610,7 +712,10 @@ private fun TileRow(
                     stringResource(R.string.receive_from_pc),
                     words = wordsAlpha,
                     onClick = onReceiveFromPc,
-                    modifier = Modifier.size(tileWidth, tileHeight).onFocusChanged { onTileFocus(null, it.isFocused) },
+                    modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.receiveTile).onFocusChanged {
+                        if (it.isFocused) focus.lastTile = focus.receiveTile
+                        onTileFocus(null, it.isFocused)
+                    },
                 )
             }
         }
@@ -618,13 +723,15 @@ private fun TileRow(
 }
 
 /**
- * A console: a frame of the Orbit world (one per console, from the palette's atlas), graded by state, under a bottom
- * scrim with the name in the display face and the state. Read out as "name, kind, state"; never the address.
+ * A console: a frame of the Orbit world (one per console, from the palette's atlas, cropped its own way), graded by
+ * state, under a bottom scrim with the name in the display face, the state and the address; the kind in the top right
+ * corner and, when the probe found one, the enabler in the top left. Read out as "name, kind, state, address".
  */
 @Composable
 private fun ConsoleTile(
     console: Console,
     isRegistered: Boolean,
+    unlock: Unlock?,
     atlas: ImageBitmap,
     scrim: ImageBitmap,
     words: () -> Float,
@@ -639,9 +746,20 @@ private fun ConsoleTile(
         console.name,
         console.kind,
         state,
+        console.address,
     )
+    val small = MaterialTheme.typography.labelSmall
     OrbisCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.semantics { contentDescription = description }) {
-        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, frameOf(console.id), console.state, colors.warn))
+        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, console.id, console.state, colors.warn))
+        Row(Modifier.fillMaxWidth().padding(8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
+            if (unlock is Unlock.Hen) CornerPill {
+                Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(unlock.name, style = small, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            CornerPill { Text(console.kind, style = small, color = colors.textMuted, maxLines = 1) }
+        }
         Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = words() }.padding(12.dp).clearAndSetSemantics { this[OverArt] = true }) {
             Text(
                 console.name,
@@ -652,31 +770,48 @@ private fun ConsoleTile(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(console.state.dotColor(colors), CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text(state, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(8.dp))
-                Text(console.kind, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1)
+                Text(state, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(12.dp))
+                Text(console.address, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = colors.textMuted, maxLines = 1)
             }
         }
     }
 }
 
-/** A plain glass tile with a pictogram and a label: the row's own actions. */
+/**
+ * A 24 dp pill in a tile's top corner, over the art's own brightest pixels: black at 80%, so its 14 sp text keeps 7:1
+ * even over white (60% would give 5.7:1). ContrastTest checks it over white ([Underlay]); TalkBack has it in the tile's
+ * description already.
+ */
+@Composable
+private fun CornerPill(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
+            .semantics { hideFromAccessibility(); this[Underlay] = listOf(Color.White, PillFill) }
+            .heightIn(min = 24.dp)
+            .background(PillFill, PillShape)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+private val PillFill = Color.Black.copy(alpha = 0.8f)
+
+/** A plain glass tile with a 32 dp pictogram and a label: the row's own actions. Two lines, never cut. */
 @Composable
 private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OrbisCard(onClick = onClick, modifier = modifier, color = OrbisTheme.colors.glass) {
         Column(
-            Modifier.fillMaxSize().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(40.dp))
-            Text(label, Modifier.graphicsLayer { alpha = words() }, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(icon, contentDescription = null, Modifier.size(32.dp))
+            Text(label, Modifier.graphicsLayer { alpha = words() }, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
 }
-
-/** A stable frame of the 4×2 atlas for each console. */
-private fun frameOf(id: String) = Math.floorMod(id.lowercase().hashCode(), 8)
 
 /** How much black and how much amber go over the art for a console in [state]. */
 private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
@@ -685,19 +820,30 @@ private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
     else -> 0f to 0f
 }
 
-/** The atlas frame, graded by state (standby darker and a little amber, unknown mostly black), then the bottom scrim. */
-private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, frame: Int, state: ConsoleState, amber: Color) = drawBehind {
+/**
+ * One frame of the 4×2 atlas per console, cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two
+ * tiles look alike; graded by state (standby darker and a little amber, unknown mostly black), then the bottom scrim.
+ */
+private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, id: String, state: ConsoleState, amber: Color) = drawBehind {
+    val hash = id.lowercase().hashCode()
+    val frame = Math.floorMod(hash, 8)
+    val zoom = TileZooms[Math.floorMod(hash / 8, TileZooms.size)]
+    val across = if (Math.floorMod(hash / 24, 2) == 0) 0.3f else 0.7f
     val fw = atlas.width / 4
     val fh = atlas.height / 2
+    val sw = (fw / zoom).roundToInt()
+    val sh = (fh / zoom).roundToInt()
     val w = size.width.roundToInt()
     val h = size.height.roundToInt()
-    drawImage(atlas, IntOffset(frame % 4 * fw, frame / 4 * fh), IntSize(fw, fh), dstSize = IntSize(w, h))
+    drawImage(atlas, IntOffset(frame % 4 * fw + ((fw - sw) * across).roundToInt(), frame / 4 * fh + (fh - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h))
     val (dim, warm) = grade(state)
-    drawRect(Color.Black, alpha = dim)
-    drawRect(amber, alpha = warm)
+    if (dim > 0f) drawRect(Color.Black, alpha = dim)
+    if (warm > 0f) drawRect(amber, alpha = warm)
     val top = (h * 0.3f).roundToInt()
     drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
 }
+
+private val TileZooms = listOf(1f, 1.6f, 2.2f)
 
 internal fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
     ConsoleState.Ready -> c.ok
@@ -706,9 +852,10 @@ internal fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
 }
 
 /**
- * ⋯ More: a sheet from the right over the dimmed billboard, the focus kept inside. Details first (the full name, kind,
- * address, registration and the PSN account it was made with: the only place the address shows), then Wake (in
- * standby) and "Forget on this TV" in red text; Forget asks first, naming the console, with Cancel focused.
+ * ⋯ More: a sheet from the right over the dimmed billboard, the focus kept inside. Details first, each a label over its
+ * value (kind, address, registration, the PSN account it was made with, the unlock), then Wake (in standby) or Register,
+ * Close, and last, apart, "Forget on this TV" in red text. The focus opens on the first harmless action, never on
+ * Forget; Forget asks first, naming the console, with Cancel focused.
  */
 @Composable
 internal fun ConsoleSheet(
@@ -720,6 +867,7 @@ internal fun ConsoleSheet(
     onAskForget: () -> Unit,
     onCancelForget: () -> Unit,
     onForget: () -> Unit,
+    onClose: () -> Unit = {},
 ) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
@@ -731,6 +879,7 @@ internal fun ConsoleSheet(
     }
     val registered = state.isRegistered(console.id)
     val confirming = state.selected?.confirmingForget == true
+    val title = type.displaySmall // Archivo, 32 sp
     Box(
         Modifier
             .fillMaxSize()
@@ -753,49 +902,65 @@ internal fun ConsoleSheet(
                     top = overscan.calculateTopPadding() + 32.dp,
                     bottom = overscan.calculateBottomPadding() + 24.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (confirming) {
-                Text(stringResource(R.string.forget_question, console.name), style = type.headlineSmall)
+                Text(stringResource(R.string.forget_question, console.name), Modifier.semantics { heading() }, style = title)
                 Text(stringResource(R.string.console_forget_explain), style = type.bodyMedium, color = colors.textMuted)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 OrbisButton(onClick = onCancelForget, modifier = Modifier.focusRequester(focus.sheetCancel)) {
                     Text(stringResource(R.string.consoles_add_cancel))
                 }
                 OrbisButton(onClick = onForget, danger = true) { Text(stringResource(R.string.console_forget)) }
             } else {
-                Text(stringResource(R.string.sheet_details), style = type.labelMedium, color = colors.textMuted)
-                Text(console.name, style = type.headlineSmall)
-                Text(stringResource(R.string.sheet_kind, console.kind), style = type.bodyMedium)
-                Column {
-                    Text(stringResource(R.string.sheet_address), style = type.labelSmall, color = colors.textMuted)
-                    Text(console.address, style = type.bodyMedium.copy(fontFamily = MonoFamily, fontSize = 15.sp))
-                }
-                Text(stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered), style = type.bodyMedium)
+                Text(console.name, Modifier.semantics { heading() }, style = title)
+                DetailRow(R.string.sheet_kind, console.kind)
+                DetailRow(R.string.sheet_address, console.address, mono = true)
+                DetailRow(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
                 if (registered) state.accountOf(console.id)?.let { account ->
                     val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
-                    Text(stringResource(R.string.sheet_account, accountLabel(saved)), style = type.bodyMedium)
+                    DetailRow(R.string.sheet_account, accountLabel(saved))
                 }
-                Spacer(Modifier.height(12.dp))
-                if (!registered) {
-                    OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }
-                } else {
-                    val standby = console.state == ConsoleState.Standby
-                    if (standby) {
+                when (val unlock = state.unlocks[console.id]) {
+                    is Unlock.Hen -> DetailRow(R.string.sheet_unlock, listOfNotNull(unlock.name, unlock.version).joinToString(" "))
+                    Unlock.RemotePlayOnly -> DetailRow(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
+                    null -> Unit
+                }
+                Spacer(Modifier.height(4.dp))
+                // The first focus is always harmless: Register or Wake when offered, else Close.
+                val first = when {
+                    !registered -> { OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }; true }
+                    console.state == ConsoleState.Standby -> {
                         OrbisButton(onClick = onWake, modifier = Modifier.focusRequester(focus.sheet)) {
                             Icon(OrbisIcons.Power, contentDescription = null, Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(stringResource(R.string.console_wake))
                         }
+                        true
                     }
-                    OrbisButton(
-                        onClick = onAskForget,
-                        modifier = if (standby) Modifier else Modifier.focusRequester(focus.sheet),
-                        danger = true,
-                    ) { Text(stringResource(R.string.console_forget)) }
+                    else -> false
+                }
+                OrbisButton(onClick = onClose, modifier = if (first) Modifier else Modifier.focusRequester(focus.sheet)) {
+                    Text(stringResource(R.string.sheet_close))
+                }
+                if (registered) {
+                    Spacer(Modifier.height(8.dp)) // 24 dp from the rest: Forget stands apart, last
+                    OrbisButton(onClick = onAskForget, modifier = Modifier.focusRequester(focus.sheetForget), danger = true) {
+                        Text(stringResource(R.string.console_forget))
+                    }
                 }
             }
         }
+    }
+}
+
+/** A detail of the sheet: its label (15 sp, 72%) over its value (18 sp, white). */
+@Composable
+private fun DetailRow(label: Int, value: String, mono: Boolean = false) {
+    val type = MaterialTheme.typography
+    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
+        Text(value, style = type.titleSmall.copy(fontWeight = FontWeight.Normal).let { if (mono) it.copy(fontFamily = MonoFamily) else it })
     }
 }
 

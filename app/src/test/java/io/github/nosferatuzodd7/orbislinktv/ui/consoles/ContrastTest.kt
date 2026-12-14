@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
@@ -60,15 +63,18 @@ import kotlin.math.pow
 class ContrastTest {
     @get:Rule val rule = createComposeRule()
 
-    private class Scene(val name: String, val content: @Composable () -> Unit)
+    private class Scene(val name: String, val size: UiSize = UiSize.Medium, val content: @Composable () -> Unit)
 
     private val events = object : ConsolesEvents {}
     private val unknown = Ps5.copy(id = "1A2B3C4D5E6F", name = "Office PS5", address = "192.0.2.40", state = ConsoleState.Unknown)
     private val consoles = listOf(Ps5, Ps4, unknown)
     private val registered = setOf(Ps5.id, Ps4.id)
+    // The meta line's unlock label and the tiles' badges: unlocked, Remote Play only, not told yet.
+    private val unlocks = mapOf(Ps5.id to Unlock.Hen("GoldHEN", "2.4b18"), Ps4.id to Unlock.RemotePlayOnly)
+    private val long = Ps5.copy(name = "Consola da sala de estar ao pé da janela grande")
     private val played = { id: String -> if (id == Ps5.id) LastSession(System.currentTimeMillis() - 86_400_000, 4_320_000, 1080, 60) else null }
 
-    private fun screen(state: ConsolesUiState) = Scene("") { ConsolesScreen(state, events, lastSession = played) }
+    private fun screen(state: ConsolesUiState) = Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played) }
 
     private val scenes = listOf(
         "ready" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id))),
@@ -80,17 +86,21 @@ class ContrastTest {
         "search failed" to screen(ConsolesUiState(searchError = ConsolesError.DiscoveryFailed)),
         "store unreadable" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id), storeError = ConsolesError.StoreUnreadable)),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
+        "sheet ready" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5) },
         "forget confirm" to Scene("") { Sheet(SelectedConsole(Ps4.id, confirmingForget = true)) },
         "registration" to Scene("") {
             RegistrationPage(unknown, SelectedConsole(unknown.id, error = ConsolesError.WrongPin), emptyList(), remember { FocusRequester() }, remember { FocusRequester() }, events)
         },
-    ).map { (name, scene) -> Scene(name, scene.content) }
+        "long name large" to screen(ConsolesUiState(listOf(long, Ps4), registeredIds = setOf(long.id), selected = SelectedConsole(long.id))).let { Scene("", UiSize.Large, it.content) },
+        "error large" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps4.id, error = ConsolesError.NoAnswer))).let { Scene("", UiSize.Large, it.content) },
+        "search failed large" to screen(ConsolesUiState(searchError = ConsolesError.DiscoveryFailed)).let { Scene("", UiSize.Large, it.content) },
+    ).map { (name, scene) -> Scene(name, scene.size, scene.content) }
 
     @Composable
-    private fun Sheet(selected: SelectedConsole) {
-        val state = ConsolesUiState(consoles, registeredIds = registered, selected = selected, accountIds = mapOf(Ps4.id to "AQIDBAUGBwg="))
+    private fun Sheet(selected: SelectedConsole, console: Console = Ps4) {
+        val state = ConsolesUiState(consoles, registeredIds = registered, selected = selected, accountIds = mapOf(Ps4.id to "AQIDBAUGBwg="), unlocks = unlocks)
         ConsolesScreen(state, events, lastSession = played)
-        ConsoleSheet(Ps4, state, remember { BillboardFocus() }, {}, {}, {}, {}, {})
+        ConsoleSheet(console, state, remember { BillboardFocus() }, {}, {}, {}, {}, {})
     }
 
     private class Fixture(val name: String, val pixels: IntArray?, val veil: Float)
@@ -113,7 +123,7 @@ class ContrastTest {
         )
         var scene by mutableStateOf(scenes.first())
         rule.setContent {
-            OrbisLinkTvTheme(appearance = Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Graphite, intensity = Intensity.High)) {
+            OrbisLinkTvTheme(size = scene.size, appearance = Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Graphite, intensity = Intensity.High)) {
                 // As the app shell: white content on a transparent surface, inside the overscan margins.
                 Surface(colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
                     CompositionLocalProvider(LocalTopInset provides 72.dp) {
