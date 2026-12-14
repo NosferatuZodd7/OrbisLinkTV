@@ -63,9 +63,9 @@ class UiSizeTest {
             }
             assertTrue("$size", FocusTargetHeight.value * size.factor >= 40f)
         }
-        assertEquals(12f, typography(UiSize.Large).labelSmall.fontSize.value, 0f) // the plan's smallest style, unchanged at Large
-        // Medium, the default, is smaller than Large: body text and targets shrink with it.
-        assertTrue(typography(UiSize.Medium).bodyMedium.fontSize.value * UiSize.Medium.factor < typography(UiSize.Large).bodyMedium.fontSize.value)
+        assertEquals(14f, typography(UiSize.Medium).labelSmall.fontSize.value, 0f) // the caption floor, unchanged at Medium
+        // Medium, the default, is smaller than Large on screen: body text and targets grow with it.
+        assertTrue(typography(UiSize.Medium).bodyMedium.fontSize.value * UiSize.Medium.factor < typography(UiSize.Large).bodyMedium.fontSize.value * UiSize.Large.factor)
     }
 
     @Test

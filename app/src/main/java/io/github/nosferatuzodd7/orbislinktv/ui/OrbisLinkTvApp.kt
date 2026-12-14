@@ -1,14 +1,32 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.annotation.StringRes
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.tv.material3.Glow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,13 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -38,7 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -102,9 +118,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesViewModel
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusScale
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
@@ -153,10 +169,14 @@ private fun topLevelOf(route: String?) = when (route) {
 private val subRoutes =
     setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
 
+/** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
+internal const val TAB_DEBOUNCE_MS = 250L
+
 /**
- * App shell: the side rail plus the screen of the selected section. Focusing a rail item opens it (TV convention).
- * Top-level screens sit right above Consoles in the back stack. Back on a screen goes to the side menu; on the menu it
- * returns to Consoles and, from Consoles, goes to the system, which leaves the app.
+ * App shell: the top bar plus the screen of the selected section. A tab that keeps the focus for [TAB_DEBOUNCE_MS] opens
+ * (TV convention); Down on it opens it at once and enters the screen. Top-level screens sit right above Consoles in the
+ * back stack. Back on a screen goes to the top bar; on the bar it returns to Consoles and, from Consoles, goes to the
+ * system, which leaves the app.
  */
 @Composable
 fun OrbisLinkTvApp(
@@ -174,16 +194,43 @@ fun OrbisLinkTvApp(
     val route = navController.currentBackStackEntryAsState().value?.destination?.route
     val selected = topLevelOf(route)
     val tabFocus = remember { TopLevel.entries.map { FocusRequester() } }
-    // Right from the rail goes into the screen at its first control (or where it was left), not the nearest one.
+    // Down from the bar goes into the screen at its first control (or where it was left), not the nearest one.
     val screenFocus = remember { FocusRequester() }
 
     var screenHasFocus by remember { mutableStateOf(false) }
+    // The bar steps aside while the focus is below the screen's top row: the highest control focused on this screen.
+    var focusedTop by remember { mutableFloatStateOf(0f) }
+    var topRow by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val rowTolerance = with(LocalDensity.current) { 24.dp.toPx() }
+    val barHidden = screenHasFocus && focusedTop > topRow + rowTolerance
+    val focusedTopReader = remember { FocusedTop() }
+    val frames = rememberCoroutineScope()
+    // After the frame that placed it: a control focused by a request (a page opening, Back) may not be placed yet.
+    fun readFocusedTop() {
+        frames.launch {
+            withFrameNanos {}
+            val top = focusedTopReader.read() ?: return@launch
+            focusedTop = top
+            topRow = minOf(topRow, top)
+        }
+    }
+    // Down on a tab whose section is not built yet: build it now, then enter it.
+    val enterAfterOpen = remember { booleanArrayOf(false) }
     // Back from a page below a tab lands in that tab's screen, where it was left (the button that opened the page);
     // anything else that shows a tab's screen ends on the tab, so focus is never lost with a removed screen.
     val previousRoute = remember { arrayOfNulls<String>(1) }
     LaunchedEffect(route) {
         val backFromSubRoute = previousRoute[0] in subRoutes && topLevelOf(previousRoute[0]) == selected
         previousRoute[0] = route
+        topRow = Float.MAX_VALUE
+        if (enterAfterOpen[0] && route !in subRoutes) {
+            enterAfterOpen[0] = false
+            // The new screen replaces the old one and places its controls over the next frames.
+            repeat(3) { withFrameNanos {} }
+            screenFocus.requestFocus()
+            withFrameNanos {}
+            if (screenHasFocus) return@LaunchedEffect
+        }
         if (route !in subRoutes) {
             // A screen puts the focus back on the control that opened the page itself (rememberOpeners), a frame after
             // it is composed; one without (Consoles) is entered at its own entry point.
@@ -192,13 +239,17 @@ fun OrbisLinkTvApp(
         }
     }
 
-    // On a tab's own screen Back goes to the side menu first; from the menu, the NavHost takes it back to Consoles,
+    // On a tab's own screen Back goes to the top bar first; from the bar, the NavHost takes it back to Consoles,
     // and on Consoles the system leaves the app. Called inside each tab's destination: after the NavHost's handler, so
     // it comes first, and before the screen's own (a form, a console's page), which still come before it.
     @Composable
     fun BackToMenu(tab: TopLevel) = BackHandler(enabled = screenHasFocus) { tabFocus[tab.ordinal].requestFocus() }
 
+    val scope = rememberCoroutineScope()
+    val pendingTab = remember { arrayOfNulls<Job>(1) }
+
     fun open(destination: TopLevel) {
+        pendingTab[0]?.cancel()
         if (!tabFocusNavigates(navController.currentDestination?.route, destination.route)) return
         navController.navigate(destination.route) {
             popUpTo(navController.graph.startDestinationId)
@@ -206,12 +257,31 @@ fun OrbisLinkTvApp(
         }
     }
 
+    fun focusTab(destination: TopLevel) {
+        pendingTab[0]?.cancel()
+        if (!tabFocusNavigates(navController.currentDestination?.route, destination.route)) return
+        // Counted in frames, not with delay(): the wait is the frame clock's, like every other motion on screen.
+        pendingTab[0] = scope.launch {
+            val start = withFrameMillis { it }
+            while (withFrameMillis { it } - start < TAB_DEBOUNCE_MS) Unit
+            open(destination)
+        }
+    }
+
+    // Down before the tab's section was built: build it at once, and the screen takes the focus when it is there.
+    fun enterTab(destination: TopLevel): Boolean {
+        if (pendingTab[0]?.isActive != true) return false
+        enterAfterOpen[0] = true
+        open(destination)
+        return true
+    }
+
     val context = LocalContext.current.applicationContext
     val controllers = remember { RemotePlaySession.controllers(context) }
     val padLayouts = remember { RemotePlaySession.padLayouts(context) }
 
-    // Gamepad shoulder buttons: L1/R1 open the previous/next tab, like Up and Down on the rail; read with the pad's
-    // layout, as MainActivity reads Cross and Circle.
+    // Gamepad shoulder buttons: L1/R1 open the previous/next tab at once; read with the pad's layout, as MainActivity
+    // reads Cross and Circle. Never printed on screen.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
         if (route == STREAM_ROUTE) return@onPreviewKeyEvent false // L1/R1 belong to the game there
         val step = when (controllers.buttonOf(event.nativeKeyEvent)) {
@@ -229,22 +299,27 @@ fun OrbisLinkTvApp(
         Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance).then(shoulderTabs),
         colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text),
     ) {
-        // The stream is full screen: no rail, no overscan margins (the console's picture is already TV-safe).
+        // The stream is full screen: no bar, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
         // Orbit's video needs a decoder: it stops before a session starts and is not drawn under the stream at all.
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = route != SESSION_ROUTE)
+        if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
         Box(Modifier.fillMaxSize().padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding())) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(start = if (fullScreen) 0.dp else RailWidth + Spacing.XLarge)
-                    .onFocusChanged { screenHasFocus = it.hasFocus }
+                    .padding(top = if (fullScreen) 0.dp else TopBarHeight + Spacing.XLarge)
+                    .onFocusChanged { screenHasFocus = it.hasFocus; readFocusedTop() }
+                    // A D-pad move is done by the time its key comes up.
+                    .onPreviewKeyEvent { if (it.type == KeyEventType.KeyUp) readFocusedTop(); false }
                     .focusRequester(screenFocus)
                     .focusRestorer()
-                    .focusGroup(),
+                    .focusGroupReading(focusedTopReader),
             ) {
+                // A focused control that would land in the bottom fifth of a scrolling screen comes up to about a third.
+                CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
                 NavHost(
                     navController,
                     startDestination = TopLevel.Consoles.route,
@@ -407,89 +482,118 @@ fun OrbisLinkTvApp(
                         AssetText { read -> noticesText(credits, context::getString, read) }
                     }
                 }
+                }
             }
-            if (!fullScreen) SideRail(selected, tabFocus, screenFocus, ::open)
+            if (!fullScreen) TopBar(selected, tabFocus, screenFocus, barHidden, ::focusTab, ::enterTab, ::open)
             CalibrationBanner(controllers, padLayouts, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
-private val RailWidth = 56.dp
+private val TopBarHeight = 48.dp
 
 /**
- * The sections, as icons; while the rail has the focus it widens over the screen and shows their names. Entering it
- * lands on the open section (focusRestorer), so coming back from a screen never opens another one.
+ * Scrolls a focused control that would sit above the view or in its bottom fifth (the overscan) up to 30% from the
+ * top, the TV pivot; one that fits elsewhere does not move the page. Taller than the view: its top edge.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private object PivotBringIntoView : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+        size >= containerSize -> offset
+        offset < 0 || offset + size > containerSize * 0.8f -> offset - containerSize * 0.3f
+        else -> 0f
+    }
+}
+private val TabHeight = 44.dp
+
+/**
+ * The logo and the sections across the top: Consoles and Settings as words, About as an icon at the right that shows
+ * its name while focused. The focused tab is the white fill; the open one, unfocused, has white text over a short bar
+ * in the accent; the others are muted. Entering the bar lands on the open section (focusRestorer). While [hidden] it
+ * slides up and fades out, and its tabs still take the focus from Up and Back.
  */
 @Composable
-private fun SideRail(selected: TopLevel, itemFocus: List<FocusRequester>, screenFocus: FocusRequester, open: (TopLevel) -> Unit) {
-    val colors = OrbisTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-    Column(
+private fun TopBar(
+    selected: TopLevel,
+    tabFocus: List<FocusRequester>,
+    screenFocus: FocusRequester,
+    hidden: Boolean,
+    onFocusTab: (TopLevel) -> Unit,
+    onEnterTab: (TopLevel) -> Boolean,
+    onOpen: (TopLevel) -> Unit,
+) {
+    val shown by animateFloatAsState(if (hidden) 0f else 1f, tween(200), label = "top bar")
+    Row(
         Modifier
-            .fillMaxHeight()
-            .width(if (expanded) RailWidth * 3.6f else RailWidth)
-            .onFocusChanged { expanded = it.hasFocus }
-            // Opaque, so open over the screen's edge the names never mix with the text behind.
-            .panel(colors, MaterialTheme.shapes.large, raised = expanded)
-            .focusRestorer()
-            .focusGroup()
-            .padding(4.dp, 12.dp),
-        horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .fillMaxWidth()
+            .height(TopBarHeight)
+            .graphicsLayer { alpha = shown; translationY = -(1 - shown) * size.height }
+            .focusRestorer(tabFocus[selected.ordinal])
+            .focusGroup(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The About logo cropped round its symbols: whole, they were too small to read at this size.
         Image(
             painterResource(R.drawable.orbislinktv_rail_logo),
             contentDescription = "OrbisLink TV",
-            Modifier
-                .padding(start = if (expanded) 8.dp else 0.dp, bottom = 12.dp)
-                .size(32.dp)
-                .clip(CircleShape),
+            Modifier.size(32.dp).clip(CircleShape),
         )
+        Text("OrbisLink", Modifier.padding(start = Spacing.Medium, end = 40.dp), style = MaterialTheme.typography.titleMedium)
         TopLevel.entries.forEach { destination ->
-            val label = stringResource(destination.label)
-            val isSelected = destination == selected
-            Surface(
-                onClick = { open(destination) },
+            if (destination == TopLevel.About) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(Spacing.Small))
+            TopTab(
+                destination,
+                current = destination == selected,
                 modifier = Modifier
-                    .height(FocusTargetHeight)
-                    .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(FocusTargetHeight))
-                    .focusRequester(itemFocus[destination.ordinal])
-                    .onFocusChanged { if (it.isFocused) open(destination) }
+                    .focusRequester(tabFocus[destination.ordinal])
+                    .onFocusChanged { if (it.isFocused) onFocusTab(destination) }
+                    .onPreviewKeyEvent { it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown && onEnterTab(destination) }
                     .focusProperties {
-                        right = screenFocus
-                        if (destination == TopLevel.entries.first()) up = FocusRequester.Cancel
-                        if (destination == TopLevel.entries.last()) down = FocusRequester.Cancel
+                        down = screenFocus
+                        up = FocusRequester.Cancel
+                        if (destination == TopLevel.entries.first()) left = FocusRequester.Cancel
+                        if (destination == TopLevel.entries.last()) right = FocusRequester.Cancel
                     },
-                shape = ClickableSurfaceDefaults.shape(CircleShape),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = if (isSelected) colors.accent.copy(alpha = 0.16f) else Color.Transparent,
-                    contentColor = if (isSelected) colors.accent else colors.textMuted,
-                    focusedContainerColor = colors.accent.copy(alpha = 0.22f),
-                    focusedContentColor = colors.text,
-                ),
-                border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent))),
-                glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 13.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Folded, the icon is all there is: it carries the name for TalkBack.
-                    Icon(destination.icon, contentDescription = if (expanded) null else label, Modifier.size(22.dp))
-                    if (expanded) Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                }
-            }
+                onClick = { onOpen(destination) },
+            )
         }
-        Spacer(Modifier.weight(1f))
-        Text(
-            "L1 R1",
-            Modifier.align(Alignment.CenterHorizontally),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textMuted,
-        )
+    }
+}
+
+@Composable
+private fun TopTab(destination: TopLevel, current: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = OrbisTheme.colors
+    val label = stringResource(destination.label)
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val iconOnly = destination == TopLevel.About
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(TabHeight).focusScale(interactions, 1.05f),
+        shape = ClickableSurfaceDefaults.shape(PillShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = if (current) colors.text else colors.textMuted,
+            focusedContainerColor = colors.focus,
+            focusedContentColor = colors.onFocus,
+            pressedContainerColor = colors.focus,
+            pressedContentColor = colors.onFocus,
+        ),
+        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
+        glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
+        interactionSource = interactions,
+    ) {
+        Row(
+            Modifier.fillMaxHeight().padding(horizontal = if (iconOnly && !focused) 10.dp else 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Folded, the icon is all there is: it carries the name for TalkBack.
+            if (iconOnly) Icon(destination.icon, contentDescription = if (focused) null else label, Modifier.size(24.dp))
+            if (!iconOnly || focused) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        if (current && !focused) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(16.dp, 3.dp).background(colors.accent, PillShape))
+        }
     }
 }
 

@@ -51,7 +51,7 @@ class GamepadConsoleTest {
         rule.onNode(isFocused()).assertTextEquals(string(R.string.nav_consoles))
         // Discovery runs off the main thread.
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNode(isFocused()).assert(hasText(Ps5.name))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
@@ -70,7 +70,7 @@ class GamepadConsoleTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
 
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNode(isFocused()).assertTextEquals(string(R.string.nav_settings))
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.settings_accounts)).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText(string(R.string.settings_tv_name)).fetchSemanticsNodes().isEmpty())

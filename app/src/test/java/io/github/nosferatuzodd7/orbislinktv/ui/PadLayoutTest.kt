@@ -113,7 +113,7 @@ class PadLayoutTest {
         tap(KeyEvent.KEYCODE_BUTTON_Y) // L1
         assertFocused(R.string.nav_consoles)
         tap(KeyEvent.KEYCODE_BUTTON_Z)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(R.string.settings_accounts)
 
         // Square, Triangle, R3, the touchpad and Mute: taken, nothing opens.
@@ -140,7 +140,7 @@ class PadLayoutTest {
         assertTrue(shown(string(R.string.calibration_not_recognised)))
 
         // The TV remote keeps working meanwhile.
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.nav_settings)
 
         tap(KeyEvent.KEYCODE_BUTTON_B)
@@ -163,8 +163,8 @@ class PadLayoutTest {
     @Test
     fun controllerTestShowsEachKeyAndTakesThePad() {
         choose(LayoutChoice.Generic)
-        press(Key.DirectionDown)
         press(Key.DirectionRight)
+        press(Key.DirectionDown)
         repeat(2) { press(Key.DirectionDown) }
         assertFocused(R.string.settings_controller_test)
         press(Key.DirectionCenter)

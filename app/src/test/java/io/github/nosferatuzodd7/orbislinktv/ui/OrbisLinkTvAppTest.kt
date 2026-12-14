@@ -97,20 +97,21 @@ class OrbisLinkTvAppTest {
         press(Key.DirectionUp)
         assertFocused(R.string.nav_consoles)
 
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.nav_settings)
         rule.onNodeWithText(string(R.string.settings_controllers)).assertIsDisplayed()
 
+        press(Key.DirectionRight)
+        assertFocused(R.string.nav_about)
+        press(Key.DirectionRight) // the last section: Right stays on the bar
+        assertFocused(R.string.nav_about)
         press(Key.DirectionDown)
-        assertFocused(R.string.nav_about)
-        press(Key.DirectionDown) // the last section: Down stays on the rail
-        assertFocused(R.string.nav_about)
-        press(Key.DirectionRight)
         assertFocused(R.string.updates_check)
-        press(Key.DirectionLeft)
+        // Up from the page's top row goes back to the bar, onto the open section.
+        repeat(3) { if (focusedText() != string(R.string.nav_about)) press(Key.DirectionUp) }
         assertFocused(R.string.nav_about)
-        press(Key.DirectionRight)
-        back() // from the About page: to the side menu, still on About
+        press(Key.DirectionDown)
+        back() // from the About page: to the top bar, still on About
         assertFocused(R.string.nav_about)
         rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
 
@@ -121,10 +122,48 @@ class OrbisLinkTvAppTest {
         assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
+    // Passing over a tab builds nothing: only the one that keeps the focus for TAB_DEBOUNCE_MS opens its section.
+    @Test
+    fun passingOverATabDoesNotBuildItsSection() {
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        val settingsShown = { rule.onAllNodesWithText(string(R.string.settings_controllers)).fetchSemanticsNodes().isNotEmpty() }
+        press(Key.DirectionRight) // Settings
+        rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS / 2)
+        assertFalse(settingsShown())
+        press(Key.DirectionRight) // About, before Settings was built
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS / 2)
+            assertFalse("Settings was built while passing over it", settingsShown())
+        }
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText(string(R.string.updates_check)).assertExists()
+        assertFocused(R.string.nav_about)
+    }
+
+    // Down on a tab whose section is not built yet builds it at once and enters it.
+    @Test
+    fun downOnAFreshTabEntersItsSection() {
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        press(Key.DirectionRight) // Settings
+        press(Key.DirectionDown)
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(5_000) { focusedText() == string(R.string.settings_accounts) }
+    }
+
+    // The shoulder buttons switch sections, but the bar never prints them.
+    @Test
+    fun shoulderButtonsAreNeverPrinted() {
+        assertConsolesEmptyShown()
+        assertTrue(rule.onAllNodesWithText("L1", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("R1", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun aboutShowsVersionAndSourceLink() {
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
 
         rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
         // At the foot of the page, as plain text: a TV may have no browser.
@@ -133,9 +172,9 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun creditCardsTakeTheFocusInViewAndBackGoesToTheMenu() {
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
         press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(R.string.updates_check)
         repeat(8) { if (focusedText()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
         assertTrue("focus: ${focusedText()}", focusedText()!!.startsWith("chiaki-ng"))
@@ -158,9 +197,9 @@ class OrbisLinkTvAppTest {
     // and tags above it still scrolled out of view.
     @Test
     fun aboutScrolledToTheFootAndBackShowsTheWholeHero() {
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
         press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(R.string.updates_check)
         repeat(15) { press(Key.DirectionDown) }
         rule.waitForIdle()
@@ -180,9 +219,9 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun fullLicenseScrollsWithDpadAndBackReturnsToAbout() {
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
         press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         press(Key.DirectionRight)
         assertFocused(R.string.about_full_license)
         press(Key.DirectionCenter)
@@ -207,7 +246,7 @@ class OrbisLinkTvAppTest {
     // button that opened it; only on the tab's own screen does it open the menu.
     @Test
     fun backGoesOnePageUpAndOpensTheMenuOnlyFromTheTabsScreen() {
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         pressButton(R.string.settings_controllers)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.controllers_title)).fetchSemanticsNodes().isNotEmpty() }
 
@@ -219,7 +258,7 @@ class OrbisLinkTvAppTest {
         assertFocused(R.string.nav_consoles)
 
         // Consoles' own screen: Back opens the menu too, and from the menu the system leaves the app.
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFalse(focusedText() == string(R.string.nav_consoles))
         back()
         assertFocused(R.string.nav_consoles)
@@ -247,7 +286,7 @@ class OrbisLinkTvAppTest {
     fun gamepadAClicksTheFocusedButton() {
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
         gamepad(KeyEvent.KEYCODE_BUTTON_R1)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         press(Key.DirectionRight)
         assertFocused(R.string.about_full_license)
 
@@ -260,12 +299,12 @@ class OrbisLinkTvAppTest {
     private fun focusedText() =
         rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
 
-    // Moves focus with the D-pad to the button, as the user does, and presses OK through the window. Never Left, and
-    // Right first: on the rail, Up and Down open other sections.
+    // Moves focus with the D-pad to the button, as the user does, and presses OK through the window. Never Up, and
+    // Down first: on the top bar, Left and Right open other sections.
     private fun pressButton(@StringRes id: Int) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
-        for (key in listOf(Key.DirectionRight, Key.DirectionDown, Key.DirectionUp, Key.DirectionRight)) {
+        for (key in listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionDown, Key.DirectionRight)) {
             repeat(6) {
                 if (focusedText() == string(id)) return@repeat
                 press(key)
@@ -309,7 +348,7 @@ class OrbisLinkTvAppTest {
 
     @Test
     fun addingAPsnAccountStaysOnTheForm() {
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         pressButton(R.string.settings_accounts)
         pressButton(R.string.accounts_add)
         assertStaysOn(R.string.accounts_name_label)
@@ -342,7 +381,7 @@ class OrbisLinkTvAppTest {
         val updates = FakeUpdates().apply { offer = offer("v0.2.0") }
         updatesFactory = { updates }
         try {
-            press(Key.DirectionDown)
+            press(Key.DirectionRight)
             pressButton(R.string.settings_updates)
             pressButton(R.string.updates_check)
             pressButton(R.string.updates_install)
@@ -362,7 +401,7 @@ class OrbisLinkTvAppTest {
             val prefs = rule.activity.getSharedPreferences("updates", 0)
             // Saved, not the build's default: a -dev.N release build starts on Beta (UpdateChannelStoreTest covers both).
             UpdateChannelStore.create(rule.activity).save(Channel.STABLE)
-            press(Key.DirectionDown)
+            press(Key.DirectionRight)
             pressButton(R.string.settings_updates)
             val beta = string(R.string.updates_channel, string(R.string.updates_channel_beta))
             rule.waitUntil(5_000) { focusedText() == string(R.string.updates_channel, string(R.string.updates_channel_stable)) }
@@ -372,17 +411,17 @@ class OrbisLinkTvAppTest {
 
             back() // to Settings, on Updates
             rule.waitUntil(5_000) { focusedText() == string(R.string.settings_updates) }
-            press(Key.DirectionLeft)
+            repeat(6) { if (focusedText() != string(R.string.nav_settings)) press(Key.DirectionUp) }
             assertFocused(R.string.nav_settings)
-            press(Key.DirectionDown)
             press(Key.DirectionRight)
+            press(Key.DirectionDown)
             assertFocused(R.string.updates_check)
             press(Key.DirectionUp)
             assertFocused(R.string.about_channel_beta)
             gamepad(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { focusedText() == string(R.string.about_channel_stable) }
             assertEquals("STABLE", prefs.getString("channel", null))
-            // Back still goes to the side menu from there.
+            // Back still goes to the top bar from there.
             back()
             assertFocused(R.string.nav_about)
         } finally {

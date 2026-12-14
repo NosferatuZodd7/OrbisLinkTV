@@ -56,7 +56,8 @@ val credits = listOf(
     Credit("Kotlin · kotlinx.coroutines", R.string.credit_kotlin, "Apache-2.0", "2.5.0 · 1.11.0", listOf("notices/apache-2.0.txt")),
     Credit("OkHttp · Okio", R.string.credit_okhttp, "Apache-2.0", "4.12.0 · 3.6.0", listOf("notices/apache-2.0.txt")),
     Credit(
-        "Figtree · JetBrains Mono", R.string.credit_fonts, "OFL-1.1", notices = listOf("notices/figtree.txt", "notices/jetbrains-mono.txt"),
+        "Archivo · Figtree · JetBrains Mono", R.string.credit_fonts, "OFL-1.1",
+        notices = listOf("notices/archivo.txt", "notices/figtree.txt", "notices/jetbrains-mono.txt"),
     ),
     Credit("Lucide", R.string.credit_lucide, "ISC", notices = listOf("notices/lucide.txt")),
     Credit("OrbisLink", R.string.credit_orbislink, "AGPL-3.0-or-later", notices = listOf("LICENSE")),

@@ -1,10 +1,11 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +19,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -33,10 +32,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -45,11 +42,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -62,7 +55,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
@@ -71,9 +63,6 @@ import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -83,16 +72,13 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
-import java.util.Locale
 
 /** What the Consoles screen asks for; [ConsolesViewModel] does it. Defaults do nothing, for previews. */
 interface ConsolesEvents {
@@ -291,15 +277,6 @@ fun ConsolesScreen(
             // found yet, so with a key the consoles found later landed above the view (seen in the screenshots).
             item { AddCard(onClick = openForm, modifier = Modifier.focusRequester(addFocus)) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val muted = OrbisTheme.colors.textMuted
-            if (state.consoles.isNotEmpty()) {
-                Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(14.dp), tint = muted)
-                Text(stringResource(R.string.consoles_footer), style = MaterialTheme.typography.labelSmall, color = muted)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.consoles_keys), style = MaterialTheme.typography.labelSmall, color = muted)
-        }
     }
 }
 
@@ -392,11 +369,11 @@ private fun ConsoleCard(console: Console, isRegistered: Boolean, onClick: () -> 
     }
 }
 
-/** Plain text, no pill: whether this TV is registered on the console; the accent says it is. */
+/** Plain text, no pill: whether this TV is registered on the console, as an icon and a word. */
 @Composable
 private fun RegistrationMark(isRegistered: Boolean) {
     val colors = OrbisTheme.colors
-    val tint = if (isRegistered) colors.accent else colors.textMuted
+    val tint = if (isRegistered) colors.text else colors.textMuted
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (isRegistered) Icon(OrbisIcons.Link, contentDescription = null, Modifier.size(14.dp), tint = tint)
         Text(
@@ -408,34 +385,11 @@ private fun RegistrationMark(isRegistered: Boolean) {
     }
 }
 
-/** The last card of the grid, dashed until focused: for a console the search did not find. */
+/** The last card of the grid: for a console the search did not find. */
 @Composable
 private fun AddCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .height(CardHeight)
-            .onFocusChanged { focused = it.isFocused }
-            .drawBehind {
-                if (!focused) drawRoundRect(
-                    colors.line,
-                    cornerRadius = CornerRadius(14.dp.toPx()),
-                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
-                )
-            },
-        shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = colors.panelAlt,
-            contentColor = colors.textMuted,
-            focusedContentColor = colors.text,
-        ),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent))),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-    ) {
+    OrbisCard(onClick = onClick, modifier = modifier.height(CardHeight)) {
         Column(
             Modifier.fillMaxSize().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -460,7 +414,7 @@ private fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
 }
 
 // Fits the add card's three lines at every interface size.
-private val CardHeight = 132.dp
+private val CardHeight = 160.dp
 // Each card spans 3 of the 12 columns: 4 a row at every interface size (docs/design.md).
 private const val CardColumns = 4
 private val AddressStyle = TextStyle(fontFamily = MonoFamily, fontSize = 13.sp)

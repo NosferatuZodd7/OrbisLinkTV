@@ -163,7 +163,7 @@ class StreamNavigationTest {
     /** As [openStream], but the console has not answered yet (still CONNECTING). */
     private fun openStreamConnecting() {
         waitForText(Ps5.name)
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
         waitForText(string(R.string.console_connect))
         rule.onNode(isFocused()).assertTextEquals(string(R.string.console_connect))

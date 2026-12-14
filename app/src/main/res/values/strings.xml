@@ -38,8 +38,6 @@
         <item quantity="other">%d registered on this TV</item>
     </plurals>
     <string name="consoles_add_hint">For a console the search did not find</string>
-    <string name="consoles_footer">Press OK to open the console.</string>
-    <string name="consoles_keys">◀ ▶ move · OK open · L1/R1 section</string>
     <string name="console_registered_info">This TV is registered on this console.</string>
     <string name="console_wake">Wake</string>
     <string name="console_forget">Forget on this TV</string>

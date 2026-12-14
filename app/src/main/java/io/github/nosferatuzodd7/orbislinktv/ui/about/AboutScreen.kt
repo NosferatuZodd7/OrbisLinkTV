@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -10,7 +12,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,23 +28,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -54,7 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
@@ -76,16 +73,13 @@ import androidx.compose.ui.text.withStyle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusGlow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 private val Pill = PillShape
@@ -126,11 +120,15 @@ fun AboutScreen(
     }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    // Entering the page from the top bar lands on its main action, not on the channel tag above it.
+    val checkFocus = remember { FocusRequester() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Column(
             modifier
                 .fillMaxSize()
                 .onFocusChanged { hasFocus = it.hasFocus }
+                .focusRestorer(checkFocus)
+                .focusGroup()
                 .verticalScroll(scroll)
                 .padding(top = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.XLarge),
@@ -138,11 +136,10 @@ fun AboutScreen(
             // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
             // it out of view: focus anywhere in the hero shows the page from the top.
             Hero(
-                version, updates, onCheckForUpdates, onToggleChannel, openers,
+                version, updates, onCheckForUpdates, onToggleChannel, openers, checkFocus,
                 openers.open(0, onOpenLicense), openers.open(1, onOpenNotices),
                 Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
             )
-            EngravedRule()
             MadeBy()
             Credits()
             Footer()
@@ -158,6 +155,7 @@ private fun Hero(
     onCheck: () -> Unit,
     onToggleChannel: () -> Unit,
     openers: Openers,
+    checkFocus: FocusRequester,
     onOpenLicense: () -> Unit,
     onOpenNotices: () -> Unit,
     modifier: Modifier = Modifier,
@@ -168,14 +166,7 @@ private fun Hero(
         Image(
             painterResource(R.drawable.orbislinktv_logo),
             contentDescription = null,
-            Modifier
-                .size(80.dp)
-                .drawBehind {
-                    drawCircle(
-                        Brush.radialGradient(listOf(colors.accent.copy(alpha = 0.28f), Color.Transparent), center, size.minDimension * 0.75f),
-                        radius = size.minDimension * 0.75f,
-                    )
-                },
+            Modifier.size(80.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Text(stringResource(R.string.app_name), style = type.displaySmall, color = colors.text)
@@ -193,8 +184,8 @@ private fun Hero(
                         focusedContainerColor = Color.Transparent,
                         pressedContainerColor = Color.Transparent,
                     ),
-                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.accent), shape = Pill)),
-                    glow = ClickableSurfaceDefaults.glow(focusedGlow = focusGlow()),
+                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.focus), shape = Pill)),
+                    glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                 ) {
                     if (updates.channel == Channel.BETA) {
@@ -210,7 +201,7 @@ private fun Hero(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
             ) {
-                OrbisButton(onClick = { if (updates.enabled) onCheck() else askedWhileDisabled = true }, primary = true) {
+                OrbisButton(onClick = { if (updates.enabled) onCheck() else askedWhileDisabled = true }, Modifier.focusRequester(checkFocus), primary = true) {
                     Text(stringResource(R.string.updates_check))
                 }
                 OrbisButton(onClick = onOpenLicense, modifier = Modifier.focusRequester(openers.requester(0))) { Text(stringResource(R.string.about_full_license)) }
@@ -231,10 +222,6 @@ private fun Hero(
         }
     }
 }
-
-/** A hairline across the page. */
-@Composable
-private fun EngravedRule() = Box(Modifier.fillMaxWidth().height(1.dp).background(OrbisTheme.colors.line))
 
 @Composable
 private fun MadeBy() {
@@ -325,7 +312,7 @@ private fun Footer() {
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .border(FocusBorderWidth, if (focused) colors.accent else Color.Transparent, shape)
+            .border(FocusBorderWidth, if (focused) colors.focus else Color.Transparent, shape)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {

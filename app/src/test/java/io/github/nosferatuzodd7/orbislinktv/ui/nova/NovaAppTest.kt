@@ -43,11 +43,11 @@ private fun AppRule.focusedText() =
 
 private fun AppRule.press(key: Key) = onNode(isFocused()).performKeyInput { pressKey(key) }
 
-/** From the rail into the grid, onto the registered console, and open its page (Connect takes the focus). */
+/** From the top bar into the grid, onto the registered console, and open its page (Connect takes the focus). */
 private fun AppRule.openConsolePage() {
     waitUntil(5_000) { onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
     waitUntil(5_000) { onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isNotEmpty() }
-    press(Key.DirectionRight)
+    press(Key.DirectionDown)
     press(Key.DirectionCenter)
     waitUntil(5_000) { focusedText() == string(R.string.console_connect) }
 }

@@ -38,8 +38,6 @@
         <item quantity="other">%d registadas nesta TV</item>
     </plurals>
     <string name="consoles_add_hint">Para uma consola que a procura não encontrou</string>
-    <string name="consoles_footer">Prime OK para abrir a consola.</string>
-    <string name="consoles_keys">◀ ▶ mover · OK abrir · L1/R1 secção</string>
     <string name="console_registered_info">Esta TV está registada nesta consola.</string>
     <string name="console_wake">Acordar</string>
     <string name="console_forget">Esquecer nesta TV</string>

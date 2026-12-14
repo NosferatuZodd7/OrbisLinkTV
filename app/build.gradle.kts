@@ -38,6 +38,7 @@ val bundledNotices = mapOf(
     // From the OpenSSL 1.1.1w release tarball remoteplay's CMake checks against its SHA-256.
     "openssl.txt" to "third-party/notices/OpenSSL-1.1.1w-LICENSE.txt",
     "apache-2.0.txt" to "third-party/notices/Apache-2.0.txt",
+    "archivo.txt" to "app/third-party-notices/Archivo-OFL.txt",
     "figtree.txt" to "third-party/fonts/Figtree-OFL.txt",
     "jetbrains-mono.txt" to "third-party/fonts/JetBrainsMono-OFL.txt",
     "lucide.txt" to "third-party/icons/Lucide-LICENSE.txt",

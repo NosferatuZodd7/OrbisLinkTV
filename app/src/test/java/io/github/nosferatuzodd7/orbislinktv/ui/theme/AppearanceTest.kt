@@ -27,8 +27,8 @@ class AppearanceTest {
     private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("appearance-test", Context.MODE_PRIVATE)
 
     @Test
-    fun defaultsAreAuroraAuroraMedium() {
-        assertEquals(Appearance(Accent.Aurora, Backdrop.Aurora, Intensity.Medium), AppearanceStore(prefs).load())
+    fun defaultsAreAuroraOnOrbitMedium() {
+        assertEquals(Appearance(Accent.Aurora, Backdrop.Orbit, Intensity.Medium), AppearanceStore(prefs).load())
     }
 
     @Test
@@ -97,7 +97,7 @@ class AppearanceTest {
 
     @Test
     fun choosingOrbitShowsItsPaletteAndMotion() {
-        var appearance by mutableStateOf(Appearance())
+        var appearance by mutableStateOf(Appearance(backdrop = Backdrop.Aurora))
         rule.setContent {
             OrbisLinkTvTheme(appearance = appearance) {
                 SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it })

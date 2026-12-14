@@ -34,6 +34,7 @@ object OrbisIcons {
             "A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z M20.054 15.987H3.946",
     )
     val Plus = lucide("M5 12h14 M12 5v14")
+    val Check = lucide("M20 6 9 17l-5-5")
     val Link = lucide(
         "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
     )

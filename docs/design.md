@@ -4,6 +4,33 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
+## Premiere (2026-12-14, foundation)
+
+Replaces Night aurora's colours, focus, type and navigation; where it disagrees with any section below, it wins. The
+full description comes with the redesign's last step.
+
+- Colours (`ui/theme/Theme.kt`): canvas black; resting controls are white glass at 22% (`glass`; 26% `glassRaised`
+  for sheets), cards and panels whose backdrop may be bright are opaque `#1C1C20` (`panel`, raised `#26262B`); text
+  white and white at 72%, nothing dimmer; state only: ready `#3DD68C`, standby `#F5B83D`, error `#FF5D6C`, always
+  with a word. The accent presets stay (Settings > Appearance) as decoration only: the open tab's underline and small
+  detail, never focus, never a large fill, never the only sign of a state.
+- One white: the focused control is the only white fill on screen (`#F0F0F0`, black content, 5% larger in 120 ms;
+  no scale with the system's animations off). Tiles and cards keep their fill and get a 3 dp white ring 2 dp outside
+  them, 6% larger. No glow or shadow anywhere, no 1 dp lines.
+- Type: Archivo SemiCondensed ExtraBold (OFL, `res/font/archivo_semicondensed_extrabold.ttf`, licence in
+  `app/third-party-notices/`) for page titles (40 sp) and the hero (56 sp); Figtree for the rest: row titles 24,
+  buttons 18, body 17, captions 14. Interface sizes Small 0.85, Medium 1.0, Large 1.15.
+- Navigation: a top bar (the logo and "OrbisLink", Consoles, Settings, and About as an icon at the right that shows
+  its name while focused). A tab opens 250 ms after it takes the focus, so passing over one builds nothing; Down on a
+  tab opens it at once and enters it. The bar slides away while the focus is below the screen's top row and comes
+  back with it or with Back. L1/R1 still switch sections and are not printed anywhere; there is no key-hint footer.
+- Backdrop: Orbit is the default. Its video plays in a SurfaceView (its own hardware layer: the interface is not drawn
+  again per video frame), the still above it until the first frame; the scene is composed to the right (zoomed 1.24×
+  from its left edge, the cluster at about 62% of the width). Black scrims baked as dithered tiles
+  (`scripts/make-scrims.py`): from the left (92% to 40% of the width, nothing at 75%), from the bottom (over 45%), and
+  under the top bar (70% over 120 dp), over every backdrop. The veil over the video stays 0.70–0.78 until the screens
+  keep their text where the scrims are.
+
 ## Night aurora redesign (2026-12-13)
 
 Replaces the Graphite look (brass, cream and warm lights are gone). The owner's brief: minimalist and modern, smaller

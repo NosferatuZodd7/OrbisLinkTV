@@ -43,6 +43,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +92,9 @@ class ScreenshotTest {
         rule.setContent {
             OrbisLinkTvTheme {
                 Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    // The backdrop as the app draws it (Orbit's still: no video decoder on the JVM) under the screen.
+                    if (OrbisTheme.appearance.backdrop == Backdrop.Orbit) OrbitBackground(OrbisTheme.appearance, videoAllowed = false)
+                    Scrims()
                     Box(Modifier.padding(overscanPadding())) { content() }
                 }
             }
@@ -106,7 +111,7 @@ class ScreenshotTest {
 
     /**
      * The whole app on Consoles, with fictitious consoles, at each interface size: consoles-<size>-<resolution>.png, and
-     * consoles-rail-medium-<resolution>.png with the rail open. docs/screenshots keeps the 1080p ones only.
+     * consoles-topbar-medium-<resolution>.png with the focus on the top bar. docs/screenshots keeps the 1080p ones only.
      */
     @OptIn(ExperimentalTestApi::class)
     private fun consoles(resolution: String) {
@@ -118,8 +123,9 @@ class ScreenshotTest {
             var look by mutableStateOf(Appearance())
             rule.setContent { OrbisLinkTvTheme(size, look) { OrbisLinkTvApp(uiSize = size, appearance = look) } }
             rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[0].name).fetchSemanticsNodes().isNotEmpty() }
-            // From the rail onto the first card; a key press also leaves touch mode, as a remote does, so the focus shows.
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            // From the top bar into the screen; a key press also leaves touch mode, as a remote does, so the focus shows.
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            repeat(2) { if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()?.contains(SampleConsoles[0].name) != true) rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) } }
             for (each in UiSize.entries) {
                 size = each
                 save("consoles-${each.name.lowercase()}-$resolution")
@@ -136,8 +142,9 @@ class ScreenshotTest {
                 save("consoles-orbit-${palette.name.lowercase()}-medium-$resolution")
             }
             look = Appearance()
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } // back onto the rail, which opens
-            save("consoles-rail-medium-$resolution")
+            repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) } } // up onto the top bar
+            rule.waitForIdle()
+            save("consoles-topbar-medium-$resolution")
         } finally {
             remotePlayRepositoryFactory = previous
         }
@@ -154,7 +161,8 @@ class ScreenshotTest {
         rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
         val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
         val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
-        listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight).forEach(press)
+        // Along the top bar to About, then down into it: the focus lands on its first button.
+        listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionDown).forEach(press)
         for (each in UiSize.entries) {
             size = each
             save("about-${each.name.lowercase()}-$resolution")
@@ -188,8 +196,12 @@ class ScreenshotTest {
             rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
             rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[1].name).fetchSemanticsNodes().isNotEmpty() }
             val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
-            // The PS5 (unregistered), "Nova conta", a fictitious decimal account id, OK: the PIN step, then two digits.
-            listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter, Key.DirectionCenter, Key.Five).forEach(press)
+            // From the top bar down to the first console, then the PS5 (unregistered), "Nova conta", a fictitious decimal
+            // account id, OK: the PIN step, then two digits.
+            press(Key.DirectionDown)
+            val first = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()?.contains(SampleConsoles[0].name) == true }
+            repeat(2) { if (!first()) press(Key.DirectionDown) }
+            listOf(Key.DirectionRight, Key.DirectionCenter, Key.DirectionCenter, Key.Five).forEach(press)
             listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter).forEach(press)
             listOf(Key.One, Key.Two).forEach(press)
             for (each in UiSize.entries) {
@@ -205,6 +217,7 @@ class ScreenshotTest {
      * The stream's own screens over a stand-in for the video, at each interface size: stream-menu-<size>-<resolution>.png
      * (Back during Remote Play) and login-pin-<size>-<resolution>.png (the console's 4-digit sign-in passcode).
      */
+    @OptIn(ExperimentalTestApi::class)
     private fun stream(resolution: String) {
         var size by mutableStateOf(UiSize.Medium)
         var pin by mutableStateOf(false)
@@ -221,6 +234,8 @@ class ScreenshotTest {
                 }
             }
         }
+        // Resume has the focus from the start, but the test's first frame does not draw it; over and back, as a remote would.
+        listOf(Key.DirectionRight, Key.DirectionLeft).forEach { key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
         for (each in UiSize.entries) {
             size = each
             save("stream-menu-${each.name.lowercase()}-$resolution")
@@ -241,7 +256,7 @@ class ScreenshotTest {
         rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
         val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
         val focused = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() }
-        listOf(Key.DirectionDown, Key.DirectionRight).forEach(press)
+        listOf(Key.DirectionRight, Key.DirectionDown).forEach(press)
         // Down lands on the accent nearest the column it comes from, not always the first one.
         val accents = setOf("Aurora", "Orbis", "NOVA", "SDK", "Mono")
         repeat(12) { if (focused() !in accents) press(Key.DirectionDown) }

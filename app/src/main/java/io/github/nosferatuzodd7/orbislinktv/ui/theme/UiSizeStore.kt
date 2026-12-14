@@ -21,7 +21,7 @@ class UiSizeStore(private val prefs: SharedPreferences) {
 class AppearanceStore(private val prefs: SharedPreferences) {
     fun load() = Appearance(
         accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
-        backdrop = read(BACKDROP, Backdrop.entries) ?: Backdrop.Aurora,
+        backdrop = read(BACKDROP, Backdrop.entries) ?: Backdrop.Orbit,
         intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
         orbit = read(ORBIT, OrbitPalette.entries) ?: OrbitPalette.Graphite,
         motion = read(MOTION, Motion.entries) ?: Motion.Video,

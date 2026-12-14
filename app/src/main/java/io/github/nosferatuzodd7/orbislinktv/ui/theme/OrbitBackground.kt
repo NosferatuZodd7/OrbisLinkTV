@@ -3,13 +3,11 @@ package io.github.nosferatuzodd7.orbislinktv.ui.theme
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.compose.foundation.Image
@@ -22,7 +20,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -30,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.nosferatuzodd7.orbislinktv.R
+import kotlin.math.roundToInt
 
 /** What the Orbit backdrop shows. */
 enum class OrbitLayer { Video, Still, None }
@@ -46,8 +49,8 @@ fun orbitLayer(motion: Motion, animationsOn: Boolean, videoAllowed: Boolean, fai
 }
 
 /**
- * A night veil over the picture: the stronger the chosen intensity, the thinner the veil. Never under 0.70, where
- * text keeps 6:1 and the Orbit muted tone 4.5:1 over the brightest pixel of either video (docs/design.md, "Orbit").
+ * A black veil over the picture: the stronger the chosen intensity, the thinner the veil. Never under 0.70, where
+ * text keeps 6:1 over the brightest pixel of either video even where no scrim reaches (docs/design.md, "Orbit").
  */
 fun orbitVeil(intensity: Intensity) = when (intensity) {
     Intensity.Low -> 0.78f
@@ -67,10 +70,35 @@ private fun OrbitPalette.still() = when (this) {
     OrbitPalette.Indigo -> R.drawable.orbit_indigo_still
 }
 
+/** Both videos and stills are 16:9 (1280×720). */
+private const val ORBIT_ASPECT = 16f / 9f
+
 /**
- * The Orbit backdrop: the palette's first frame, and over it the 16 s loop once its first frame is drawn. The player
- * exists only while the app is started and [videoAllowed]; leaving either releases the decoder, coming back starts a
- * new one. Night shows through where nothing is drawn.
+ * The scene composed to the right: the picture fills the screen, then grows by this much from its left edge, so the
+ * cluster at its centre sits at about 62% of the width, away from the left-aligned text.
+ */
+private const val ORBIT_ZOOM = 1.24f
+
+/**
+ * Lays the picture out at the cover size times [ORBIT_ZOOM], its left edge where a centred cover crop puts it and
+ * centred vertically: the same frame for the still and the video, so the swap does not move anything.
+ */
+private fun Modifier.composedRight() = layout { measurable, constraints ->
+    val sw = constraints.maxWidth
+    val sh = constraints.maxHeight
+    val coverW = maxOf(sw.toFloat(), sh * ORBIT_ASPECT)
+    val coverH = coverW / ORBIT_ASPECT
+    val w = (coverW * ORBIT_ZOOM).roundToInt()
+    val h = (coverH * ORBIT_ZOOM).roundToInt()
+    val placeable = measurable.measure(Constraints.fixed(w, h))
+    layout(sw, sh) { placeable.place(((sw - coverW) / 2).roundToInt(), (sh - h) / 2) }
+}
+
+/**
+ * The Orbit backdrop: the palette's first frame, and the 16 s loop behind it in a SurfaceView (its own hardware layer:
+ * the interface is not drawn again for each video frame). The still is drawn above the video's hole until the first
+ * frame is out, so nothing flashes black. The player exists only while the app is started and [videoAllowed]; leaving
+ * either releases the decoder, coming back starts a new one. Black shows through where nothing is drawn.
  */
 @Composable
 fun OrbitBackground(appearance: Appearance, videoAllowed: Boolean, modifier: Modifier = Modifier) {
@@ -81,53 +109,52 @@ fun OrbitBackground(appearance: Appearance, videoAllowed: Boolean, modifier: Mod
     var failed by remember(appearance.orbit) { mutableStateOf(false) }
     val layer = orbitLayer(appearance.motion, animationsOn, videoAllowed && playing, failed)
     if (layer == OrbitLayer.None) return
-    val veil = OrbisTheme.colors.background.copy(alpha = orbitVeil(appearance.intensity))
-    Box(modifier.fillMaxSize().drawWithContent { drawContent(); drawRect(veil) }) {
-        Image(painterResource(appearance.orbit.still()), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val veil = Color.Black.copy(alpha = orbitVeil(appearance.intensity))
+    Box(modifier.fillMaxSize().clipToBounds().drawWithContent { drawContent(); drawRect(veil) }) {
+        var showing by remember(appearance.orbit, layer) { mutableStateOf(false) }
         if (layer == OrbitLayer.Video) key(appearance.orbit) {
             val video = appearance.orbit.video()
             AndroidView(
-                factory = { OrbitVideoView(it, video) { failed = true } },
-                modifier = Modifier.fillMaxSize(),
+                factory = { OrbitVideoView(it, video, onFirstFrame = { showing = true }, onFail = { failed = true }) },
+                modifier = Modifier.composedRight(),
                 onRelease = OrbitVideoView::release,
             )
         }
+        if (!showing) Image(painterResource(appearance.orbit.still()), null, Modifier.composedRight(), contentScale = ContentScale.FillBounds)
     }
 }
 
 /**
- * A muted MediaPlayer looping one raw video into a TextureView, cropped to fill the view. Invisible until the first
- * frame is drawn; an error, no first frame within [START_TIMEOUT_MS], or a decoder that falls behind calls [onFail]
- * once, after the player is released.
+ * A muted MediaPlayer looping one raw video into a SurfaceView behind the window. [onFirstFrame] once a frame is out;
+ * an error, no first frame within [START_TIMEOUT_MS], or a decoder that falls behind calls [onFail] once, after the
+ * player is released.
  */
 @SuppressLint("ViewConstructor") // made only in code, never inflated
-private class OrbitVideoView(context: Context, @RawRes private val video: Int, private val onFail: () -> Unit) :
-    TextureView(context), TextureView.SurfaceTextureListener {
+private class OrbitVideoView(
+    context: Context,
+    @RawRes private val video: Int,
+    private val onFirstFrame: () -> Unit,
+    private val onFail: () -> Unit,
+) : SurfaceView(context), SurfaceHolder.Callback {
     private var player: MediaPlayer? = null
-    private var surface: Surface? = null
-    private var videoWidth = 0
-    private var videoHeight = 0
     private val main = Handler(Looper.getMainLooper())
     private val timeout = Runnable { fail() }
 
     init {
-        alpha = 0f
         isFocusable = false
-        surfaceTextureListener = this
+        holder.addCallback(this)
     }
 
-    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-        val s = Surface(texture).also { surface = it }
+    override fun surfaceCreated(holder: SurfaceHolder) {
         val p = MediaPlayer().also { player = it }
         try {
             resources.openRawResourceFd(video).use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-            p.setSurface(s)
+            p.setDisplay(holder)
             p.isLooping = true
             p.setVolume(0f, 0f)
-            p.setOnVideoSizeChangedListener { _, w, h -> videoWidth = w; videoHeight = h; crop() }
             p.setOnInfoListener { _, what, _ ->
                 when (what) {
-                    MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> { main.removeCallbacks(timeout); alpha = 1f }
+                    MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> { main.removeCallbacks(timeout); onFirstFrame() }
                     MediaPlayer.MEDIA_INFO_VIDEO_TRACK_LAGGING -> fail()
                 }
                 false
@@ -141,21 +168,9 @@ private class OrbitVideoView(context: Context, @RawRes private val video: Int, p
         }
     }
 
-    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = crop()
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-        release()
-        return true
-    }
-
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-
-    /** Fills the view and cuts what overflows, like ContentScale.Crop, on a screen that is not 16:9. */
-    private fun crop() {
-        if (videoWidth == 0 || videoHeight == 0 || width == 0 || height == 0) return
-        val scale = maxOf(width.toFloat() / videoWidth, height.toFloat() / videoHeight)
-        setTransform(Matrix().apply { setScale(videoWidth * scale / width, videoHeight * scale / height, width / 2f, height / 2f) })
-    }
+    override fun surfaceDestroyed(holder: SurfaceHolder) = release()
 
     private fun fail() {
         if (player == null) return
@@ -167,9 +182,6 @@ private class OrbitVideoView(context: Context, @RawRes private val video: Int, p
         main.removeCallbacks(timeout)
         player?.release()
         player = null
-        surface?.release()
-        surface = null
-        alpha = 0f
     }
 
     private companion object {

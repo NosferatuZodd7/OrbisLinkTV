@@ -3,7 +3,6 @@ package io.github.nosferatuzodd7.orbislinktv.ui.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +34,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
@@ -131,7 +130,7 @@ fun SettingsScreen(
 /** A row that opens a page: 8 of the 12 columns, left-aligned. */
 @Composable
 private fun PageRow(@StringRes label: Int, focus: FocusRequester, onClick: () -> Unit) {
-    OrbisCard(onClick, Modifier.fillMaxWidth(RowWidth).heightIn(min = FocusTargetHeight).focusRequester(focus)) {
+    OrbisRow(onClick, Modifier.fillMaxWidth(RowWidth).heightIn(min = FocusTargetHeight).focusRequester(focus)) {
         Text(stringResource(label), Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
     }
 }
