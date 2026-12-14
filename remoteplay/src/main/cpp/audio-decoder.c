@@ -3,13 +3,16 @@
 // Adapted from chiaki-ng's android/app/src/main/cpp/audio-decoder.c (LicenseRef-AGPL-3.0-only-OpenSSL, the chiaki-ng and Chiaki authors; upstream licence kept).
 // Differences: the Opus header goes in as MediaCodec's csd-0/1/2 (the documented way) instead of as input frames,
 // no early return with the mutex held (upstream bug), the output thread polls with a shutdown flag, and PCM goes to
-// AAudio with non-blocking writes (a full buffer drops audio instead of adding latency).
+// AAudio with non-blocking writes (a full buffer drops audio instead of adding latency), and a stream disconnected by
+// an output device change (a Bluetooth headset) is reopened on the new default device.
 
 #include "audio-decoder.h"
+#include "audio-reopen.h"
 
 #include <media/NdkMediaFormat.h>
 
 #include <string.h>
+#include <time.h>
 
 #define INPUT_TIMEOUT_US 10000
 #define OUTPUT_TIMEOUT_US 50000
@@ -61,16 +64,22 @@ static AAudioStream *open_stream(OltvAudioDecoder *decoder, uint32_t channels, u
 	AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
 	AAudioStreamBuilder_setChannelCount(builder, (int32_t)channels);
 	AAudioStreamBuilder_setSampleRate(builder, (int32_t)rate);
-	AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
 	AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
+	// Low latency first; it is unreliable over Bluetooth A2DP on older Android, so then the default mode.
+	const aaudio_performance_mode_t modes[] = { AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, AAUDIO_PERFORMANCE_MODE_NONE };
 	AAudioStream *stream = NULL;
-	aaudio_result_t r = AAudioStreamBuilder_openStream(builder, &stream);
+	aaudio_result_t r = AAUDIO_ERROR_INTERNAL;
+	for(size_t i = 0; i < sizeof(modes) / sizeof(modes[0]) && r != AAUDIO_OK; i++)
+	{
+		AAudioStreamBuilder_setPerformanceMode(builder, modes[i]);
+		r = AAudioStreamBuilder_openStream(builder, &stream);
+		if(r != AAUDIO_OK)
+			CHIAKI_LOGW(decoder->log, "AAudio stream could not open in performance mode %d: %s",
+				(int)modes[i], AAudio_convertResultToText(r));
+	}
 	AAudioStreamBuilder_delete(builder);
 	if(r != AAUDIO_OK)
-	{
-		CHIAKI_LOGE(decoder->log, "AAudio stream could not open: %s", AAudio_convertResultToText(r));
 		return NULL;
-	}
 	r = AAudioStream_requestStart(stream);
 	if(r != AAUDIO_OK)
 	{
@@ -140,6 +149,7 @@ static void header_cb(ChiakiAudioHeader *header, void *user)
 	chiaki_mutex_lock(&decoder->mutex);
 	teardown(decoder); // a new header replaces the old pipeline
 	decoder->channels = header->channels;
+	decoder->rate = header->rate;
 	decoder->stream = open_stream(decoder, header->channels, header->rate);
 	if(decoder->stream)
 		decoder->codec = open_codec(decoder, header->channels, header->rate);
@@ -186,23 +196,54 @@ void oltv_audio_decoder_get_sink(OltvAudioDecoder *decoder, ChiakiAudioSink *sin
 	sink->frame_cb = frame_cb;
 }
 
+static int64_t now_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+// The output device changed (a Bluetooth headset came or went): AAudio disconnects the stream, and only a new one
+// plays on the new default device. The output thread reopens it.
+static void drop_lost_stream(OltvAudioDecoder *decoder)
+{
+	CHIAKI_LOGI(decoder->log, "Audio output device changed, reopening the stream");
+	AAudioStream_close(decoder->stream);
+	decoder->stream = NULL;
+}
+
 static void *output_thread_func(void *user)
 {
 	OltvAudioDecoder *decoder = user;
-	AMediaCodec *codec = decoder->codec; // both fixed for this thread's life: replaced only after it is joined
-	AAudioStream *stream = decoder->stream;
+	// The codec is fixed for this thread's life. decoder->stream belongs to this thread while it runs: header_cb
+	// and teardown touch it only before the thread starts or after it is joined, so no lock is needed here.
+	AMediaCodec *codec = decoder->codec;
 	const int32_t frame_bytes = (int32_t)(decoder->channels * sizeof(int16_t));
+	int64_t last_reopen_ns = -1;
 	while(!atomic_load(&decoder->shutdown))
 	{
+		if(decoder->stream && AAudioStream_getState(decoder->stream) == AAUDIO_STREAM_STATE_DISCONNECTED)
+			drop_lost_stream(decoder); // also seen while muted, when nothing is written
+		if(!decoder->stream && oltv_audio_reopen_due(now_ns(), last_reopen_ns))
+		{
+			last_reopen_ns = now_ns();
+			decoder->stream = open_stream(decoder, decoder->channels, decoder->rate);
+			if(decoder->stream)
+				CHIAKI_LOGI(decoder->log, "Audio stream reopened on the current output device");
+		}
 		AMediaCodecBufferInfo info;
 		ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, OUTPUT_TIMEOUT_US);
 		if(index < 0)
 			continue;
 		size_t size = 0;
 		uint8_t *pcm = AMediaCodec_getOutputBuffer(codec, (size_t)index, &size);
-		// Muted: still decoded (the codec keeps its state), just not played.
-		if(pcm && info.size > 0 && frame_bytes > 0 && !atomic_load(&decoder->muted))
-			AAudioStream_write(stream, pcm + info.offset, info.size / frame_bytes, 0); // non-blocking
+		// Muted or no stream: still decoded (the codec keeps its state), just not played.
+		if(decoder->stream && pcm && info.size > 0 && frame_bytes > 0 && !atomic_load(&decoder->muted))
+		{
+			aaudio_result_t r = AAudioStream_write(decoder->stream, pcm + info.offset, info.size / frame_bytes, 0); // non-blocking
+			if(r == AAUDIO_ERROR_DISCONNECTED)
+				drop_lost_stream(decoder);
+		}
 		AMediaCodec_releaseOutputBuffer(codec, (size_t)index, false);
 	}
 	return NULL;

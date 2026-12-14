@@ -21,10 +21,11 @@
 typedef struct oltv_audio_decoder_t
 {
 	ChiakiLog *log;
-	ChiakiMutex mutex; // guards codec, stream and timestamp
+	ChiakiMutex mutex; // guards codec, stream and timestamp; while the output thread runs, it alone uses stream
 	AMediaCodec *codec;
 	AAudioStream *stream;
 	uint32_t channels;
+	uint32_t rate;
 	uint64_t timestamp;
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
