@@ -105,6 +105,7 @@ static void reads_a_ready_console(ChiakiLog *log)
 		CHECK(strcmp(c->address, "127.0.0.1") == 0);
 		CHECK(strcmp(c->system_version, "09000000") == 0);
 		CHECK(strcmp(c->running_app_name, "Astro Bot") == 0);
+		CHECK(strcmp(c->running_app_titleid, "PPSA01325") == 0);
 	}
 	// What the console received must be a PS4-protocol SRCH (the test port replaces 987).
 	CHECK(strstr(console.last_request, "SRCH") != NULL);

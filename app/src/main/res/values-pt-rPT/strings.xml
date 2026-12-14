@@ -442,4 +442,7 @@
     <string name="promo_pc_qr_description">Código QR da página de versões do OrbisLink</string>
     <string name="promo_pc_screenshot_description">O OrbisLink num computador, com consolas de exemplo</string>
     <string name="promo_dont_show">Não mostrar novamente</string>
+    <string name="appearance_last_screen">Guardar o último ecrã jogado</string>
+    <string name="choice_on">Ligado</string>
+    <string name="choice_off">Desligado</string>
 </resources>

@@ -35,6 +35,7 @@ internal fun consolesFrom(fields: Array<ByteArray?>): List<Console> =
             isPs5 = text(4) == "1",
             systemVersion = text(5).orEmpty(),
             runningAppName = text(6)?.takeIf { it.isNotEmpty() },
+            runningTitleId = text(7)?.takeIf { it.isNotEmpty() },
         )
     }
 

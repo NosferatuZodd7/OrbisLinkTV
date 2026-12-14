@@ -26,6 +26,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         orbit = read(ORBIT, OrbitPalette.entries) ?: OrbitPalette.Graphite,
         motion = read(MOTION, Motion.entries) ?: Motion.Video,
         siblingTip = prefs.getBoolean(SIBLING_TIP, true),
+        saveLastScreen = prefs.getBoolean(LAST_SCREEN, true),
     )
 
     fun save(appearance: Appearance) = prefs.edit {
@@ -35,6 +36,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         putString(ORBIT, appearance.orbit.name)
         putString(MOTION, appearance.motion.name)
         putBoolean(SIBLING_TIP, appearance.siblingTip)
+        putBoolean(LAST_SCREEN, appearance.saveLastScreen)
     }
 
     private fun <E : Enum<E>> read(key: String, entries: List<E>) = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
@@ -46,6 +48,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         private const val ORBIT = "orbit_palette"
         private const val MOTION = "background_motion"
         private const val SIBLING_TIP = "show_sibling_tip"
+        private const val LAST_SCREEN = "save_last_screen"
 
         fun create(context: Context) = AppearanceStore(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
     }

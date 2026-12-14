@@ -26,6 +26,7 @@ typedef struct
 	char *address;
 	char *system_version;
 	char *running_app_name;
+	char *running_app_titleid;
 } OltvConsole;
 
 typedef struct

@@ -22,6 +22,7 @@ static void console_fini(OltvConsole *console)
 	free(console->address);
 	free(console->system_version);
 	free(console->running_app_name);
+	free(console->running_app_titleid);
 	memset(console, 0, sizeof(*console));
 }
 
@@ -68,6 +69,7 @@ static void collect(ChiakiDiscoveryHost *host, void *user)
 		slot->address = copy(host->host_addr);
 		slot->system_version = copy(host->system_version);
 		slot->running_app_name = copy(host->running_app_name);
+		slot->running_app_titleid = copy(host->running_app_titleid);
 	}
 	chiaki_cond_signal(&result->answered);
 	chiaki_mutex_unlock(&result->mutex);

@@ -84,5 +84,14 @@ class FakeRemotePlayRepository(
         return unlocks[console.id]?.let { Result.success(it) } ?: Result.failure(IOException("not probed"))
     }
 
+    /** What [gameIcon] answers per title id; one not here fails. */
+    val icons = mutableMapOf<String, ByteArray>()
+    val iconCalls = mutableListOf<String>()
+
+    override suspend fun gameIcon(console: Console, titleId: String): Result<ByteArray> {
+        iconCalls += titleId
+        return icons[titleId]?.let { Result.success(it) } ?: Result.failure(IOException("no icon"))
+    }
+
     private fun registration(consoleId: String) = Registration(consoleId, "OrbisLink TV", "AQIDBAUGBwg=", isPs5 = true)
 }

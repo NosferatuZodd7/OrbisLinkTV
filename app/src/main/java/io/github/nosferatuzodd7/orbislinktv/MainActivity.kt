@@ -14,6 +14,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputNormalizer
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.session.ControllerTestInput
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.ui.OrbisLinkTvApp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.AppearanceStore
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val store = remember { UiSizeStore.create(applicationContext) }
             val looks = remember { AppearanceStore.create(applicationContext) }
+            val previews = remember { PreviewStore.create(applicationContext) }
             var uiSize by remember { mutableStateOf(store.load()) }
             var appearance by remember { mutableStateOf(looks.load()) }
             OrbisLinkTvTheme(uiSize, appearance) {
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
                     uiSize = uiSize,
                     onUiSizeChange = { uiSize = it; store.save(it) },
                     appearance = appearance,
-                    onAppearanceChange = { appearance = it; looks.save(it) },
+                    onAppearanceChange = { previews.onAppearanceChange(appearance, it); appearance = it; looks.save(it) },
                 )
             }
         }

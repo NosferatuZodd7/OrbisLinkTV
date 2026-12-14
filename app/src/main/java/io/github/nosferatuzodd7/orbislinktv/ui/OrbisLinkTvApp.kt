@@ -80,6 +80,7 @@ import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.ControllerTestScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
@@ -340,7 +341,7 @@ fun OrbisLinkTvApp(
                         BackToMenu(TopLevel.Consoles)
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context)) }
+                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context)) }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
                         ConsolesRoute(

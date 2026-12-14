@@ -74,6 +74,17 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`). A GoldHEN,
   etaHEN or nexHEN folder (any case) names the HEN, its version from the greeting; any other FTP answer is "HEN";
   none is "Remote Play only". Nothing shows while it asks; the answer stays until the next discovery.
+- Previews (`session/PreviewStore.kt`), with no live connection: when the stream menu opens and when a session ends,
+  the stream's last picture is copied (PixelCopy from its SurfaceView, 640 px wide, WebP at quality 70) into the
+  app's private storage, one file per console; never when the console said the picture cannot be shown, now or in
+  the last 10 s, and nothing when the copy fails. Never uploaded or logged. Settings > Appearance > "Save the last
+  screen played" (`save_last_screen`, on by default); off deletes every one, Forget deletes that console's. An
+  unlocked console that names its running game (discovery's title id) gives its icon once per title id, over the
+  same FTP with short timeouts (`/user/appmeta/<TITLEID>/icon0.png`, PNG only, at most 1 MiB; `payloads/GameIcon.kt`);
+  a PS5 without it gives nothing. Never from the internet. A tile shows the game's icon, else the last screen, else
+  the atlas art, centre-cropped under the same grade and scrim; the hero's last screen is the backdrop under a black
+  veil (55%), the grade and the scrims, and under the hero's name a 40 dp icon square with the game's name, muted.
+  Screenshot: `consoles-previews-medium-1080p.png` (synthetic gradients, a fake game name).
 - Settings: two panes. The categories on the left (360 dp, rows without outlines, a choice's value under its name,
   a chevron for a page), the focused one's description and choices on the right (Right enters on the first choice,
   the chosen one with a check). About: logo, name, version, channel, Check for updates (primary), Licence, Notices,

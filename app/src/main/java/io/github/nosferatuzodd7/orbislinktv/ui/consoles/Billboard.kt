@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.ContentScale
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
+import io.github.nosferatuzodd7.orbislinktv.session.TilePicture
+import io.github.nosferatuzodd7.orbislinktv.session.tilePicture
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -228,6 +241,7 @@ internal fun Billboard(
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
     onOpenTip: (() -> Unit)? = null,
+    previews: PreviewStore? = null,
 ) {
     val scroll = rememberScrollState()
     ReportScroll(scroll)
@@ -290,6 +304,21 @@ internal fun Billboard(
             .fadeBottomEdge()
             .then(startOrMenu),
     ) {
+        // The hero's last screen played, when kept: under a black veil, the grade and the scrims again, up to the top.
+        val heroShot = rememberPreview(hero?.let { previews?.snapshot(it.id) }, state.previews)
+        Crossfade(heroShot, Modifier.matchParentSize(), animationSpec = tween(300), label = "hero snapshot") { shot ->
+            if (shot != null) Box(Modifier.fillMaxSize().growUp(overscanTop)) {
+                Image(shot, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        drawRect(Color.Black, alpha = SnapshotVeil)
+                        if (dim > 0f) drawRect(Color.Black, alpha = dim)
+                        if (warm > 0f) drawRect(amber, alpha = warm)
+                    },
+                )
+                Scrims()
+            }
+        }
         val contentWidth = screenWidth - edge * 2
         // The actions sit at the same share of the height at every interface size; the hero's text grows upwards.
         val actionsTop = pageHeight * 0.583f
@@ -300,7 +329,7 @@ internal fun Billboard(
                     Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
                         Crossfade(state.loading, animationSpec = tween(150), label = "hero loading") { loading ->
-                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f)
+                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews)
                         }
                     }
                 }
@@ -354,6 +383,7 @@ internal fun Billboard(
                         focus = focus,
                         edge = edge,
                         tileWidth = tileWidth,
+                        previews = previews,
                         onTileFocus = { id, focused ->
                             if (focused) {
                                 focusedTile = id
@@ -403,7 +433,7 @@ internal fun Billboard(
 
 /** The hero's text: a cross-fade between consoles (or the searching, empty and error states), bottom-aligned. */
 @Composable
-private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (String) -> LastSession?, maxWidth: Dp) {
+private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (String) -> LastSession?, maxWidth: Dp, previews: PreviewStore?) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     StateAnnouncer(hero)
@@ -434,6 +464,7 @@ private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (Strin
             } else {
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 HeroName(console.name)
+                RunningGame(console, gameIcon(console, state, previews))
                 lastSession(console.id)?.let {
                     Text(lastPlayed(it, System.currentTimeMillis()), style = type.bodyLarge, color = colors.textMuted)
                 }
@@ -747,6 +778,7 @@ private fun TileRow(
     focus: BillboardFocus,
     edge: Dp,
     tileWidth: Dp,
+    previews: PreviewStore?,
     onTileFocus: (String?, Boolean) -> Unit,
     onRowLeft: () -> Unit,
     onOpen: (Console) -> Unit,
@@ -789,6 +821,7 @@ private fun TileRow(
                     unlock = state.unlocks[console.id],
                     atlas = atlas,
                     scrim = scrim,
+                    picture = tileImage(console, state, previews),
                     words = wordsAlpha,
                     onClick = { onOpen(console) },
                     onLongClick = { onLongPress(console) },
@@ -853,6 +886,7 @@ private fun ConsoleTile(
     unlock: Unlock?,
     atlas: ImageBitmap,
     scrim: ImageBitmap,
+    picture: ImageBitmap?,
     words: () -> Float,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -869,7 +903,7 @@ private fun ConsoleTile(
     )
     val small = MaterialTheme.typography.labelSmall
     OrbisCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.semantics { contentDescription = description }) {
-        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, console.id, console.state, colors.warn))
+        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, picture, console.id, console.state, colors.warn))
         Row(Modifier.fillMaxWidth().padding(8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
             if (unlock is Unlock.Hen) CornerPill {
                 Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
@@ -940,10 +974,27 @@ private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
 }
 
 /**
- * One frame of the 4×2 atlas per console, cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two
- * tiles look alike; graded by state (standby darker and a little amber, unknown mostly black), then the bottom scrim.
+ * The console's [picture] (its game's icon or last screen) centre-cropped, else one frame of the 4×2 atlas per console,
+ * cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two tiles look alike; graded by state (standby
+ * darker and a little amber, unknown mostly black), then the bottom scrim.
  */
-private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, id: String, state: ConsoleState, amber: Color) = drawBehind {
+private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, amber: Color) = drawBehind {
+    val w = size.width.roundToInt()
+    val h = size.height.roundToInt()
+    if (picture != null) {
+        // The largest part of the picture with the tile's shape, from its centre.
+        val sw = minOf(picture.width, picture.height * w / h)
+        val sh = minOf(picture.height, picture.width * h / w)
+        drawImage(picture, IntOffset((picture.width - sw) / 2, (picture.height - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h))
+    } else drawAtlasFrame(atlas, id, w, h)
+    val (dim, warm) = grade(state)
+    if (dim > 0f) drawRect(Color.Black, alpha = dim)
+    if (warm > 0f) drawRect(amber, alpha = warm)
+    val top = (h * 0.3f).roundToInt()
+    drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
+}
+
+private fun DrawScope.drawAtlasFrame(atlas: ImageBitmap, id: String, w: Int, h: Int) {
     val hash = id.lowercase().hashCode()
     val frame = Math.floorMod(hash, 8)
     val zoom = TileZooms[Math.floorMod(hash / 8, TileZooms.size)]
@@ -952,14 +1003,56 @@ private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, id: String,
     val fh = atlas.height / 2
     val sw = (fw / zoom).roundToInt()
     val sh = (fh / zoom).roundToInt()
-    val w = size.width.roundToInt()
-    val h = size.height.roundToInt()
     drawImage(atlas, IntOffset(frame % 4 * fw + ((fw - sw) * across).roundToInt(), frame / 4 * fh + (fh - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h))
-    val (dim, warm) = grade(state)
-    if (dim > 0f) drawRect(Color.Black, alpha = dim)
-    if (warm > 0f) drawRect(amber, alpha = warm)
-    val top = (h * 0.3f).roundToInt()
-    drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
+}
+
+/** Over a last screen, under the grade and the scrims: the hero's text keeps its contrast over any game's picture. */
+private const val SnapshotVeil = 0.55f
+
+/** Taller by [px] at the top, drawn from there: the backdrop runs under the top bar, past the overscan margin. */
+private fun Modifier.growUp(px: Float) = layout { measurable, constraints ->
+    val top = px.roundToInt()
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight + top))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -top) }
+}
+
+/** A stored picture, decoded off the main thread; null while it decodes, or when there is none. [version] reads it again. */
+@Composable
+private fun rememberPreview(file: File?, version: Int): ImageBitmap? {
+    val picture by produceState<ImageBitmap?>(null, file, version) {
+        value = file?.let { f -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
+    }
+    return picture
+}
+
+/** The running game's icon: only from a console known to be unlocked, which is where it came from. */
+@Composable
+private fun gameIcon(console: Console, state: ConsolesUiState, previews: PreviewStore?): ImageBitmap? =
+    rememberPreview(previews?.icon(console.runningTitleId)?.takeIf { state.unlocks[console.id] is Unlock.Hen }, state.previews)
+
+/** What the tile shows ([tilePicture]): the game's icon, its last screen, or null for the art. */
+@Composable
+private fun tileImage(console: Console, state: ConsolesUiState, previews: PreviewStore?): ImageBitmap? {
+    val icon = gameIcon(console, state, previews)
+    val shot = rememberPreview(previews?.snapshot(console.id), state.previews)
+    return when (tilePicture(hasIcon = icon != null, hasLastScreen = shot != null)) {
+        TilePicture.GameIcon -> icon
+        TilePicture.LastScreen -> shot
+        TilePicture.Art -> null
+    }
+}
+
+/** Under the hero's name: the game the console is running, with its icon in a small square when there is one. */
+@Composable
+private fun RunningGame(console: Console, icon: ImageBitmap?) {
+    val name = console.runningAppName?.takeIf { it.isNotBlank() } ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Image(icon, contentDescription = null, Modifier.size(40.dp).clip(MaterialTheme.shapes.extraSmall), contentScale = ContentScale.Crop)
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(name, style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 private val TileZooms = listOf(1f, 1.6f, 2.2f)

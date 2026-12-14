@@ -10,7 +10,7 @@ import java.io.IOException
 
 class ChiakiRemotePlayRepositoryTest {
     private val ps5 = arrayOf<String?>(
-        "1122334455AA", "Sala", "", "ready", "1", "09000000", null,
+        "1122334455AA", "Sala", "", "ready", "1", "09000000", null, null,
     ).map { it?.toByteArray() }.toTypedArray()
 
     private class FakeNative(

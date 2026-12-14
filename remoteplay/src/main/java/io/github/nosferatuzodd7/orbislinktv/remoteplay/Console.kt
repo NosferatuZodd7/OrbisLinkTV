@@ -18,6 +18,8 @@ data class Console(
     /** e.g. "09000000"; tells chiaki which protocol version to speak. */
     val systemVersion: String,
     val runningAppName: String? = null,
+    /** The running game's title id (e.g. CUSA00001, PPSA01325), when the console says. */
+    val runningTitleId: String? = null,
 )
 
 /**
@@ -60,6 +62,12 @@ interface RemotePlayRepository {
      * caller's thread. A failure means it could not be told (show nothing), not that the console is not unlocked.
      */
     suspend fun unlock(console: Console): Result<Unlock> = unsupported()
+
+    /**
+     * The icon (PNG bytes) of the game [titleId] running on an unlocked [console], from its own FTP server
+     * ([io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.GameIcon]): short timeouts, never the internet.
+     */
+    suspend fun gameIcon(console: Console, titleId: String): Result<ByteArray> = unsupported()
 }
 
 private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("not implemented by this repository"))

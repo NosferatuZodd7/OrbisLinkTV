@@ -14,7 +14,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConsolesViewModelTest {
@@ -25,6 +28,40 @@ class ConsolesViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(repository: FakeRemotePlayRepository) = ConsolesViewModel(repository, dispatcher)
+
+    @get:Rule val temp = TemporaryFolder()
+
+    // An unlocked console running a game: its icon is asked of the console once per title id, then kept on disk.
+    @Test
+    fun theRunningGamesIconIsFetchedOnceFromAnUnlockedConsoleAndKept() {
+        val playing = Ps5.copy(runningTitleId = "PPSA01325", runningAppName = "Jogo de Exemplo")
+        val locked = Ps5.copy(id = "B1B2C3D4E5F6", runningTitleId = "CUSA00001")
+        val repository = FakeRemotePlayRepository(Result.success(listOf(playing, locked)))
+        repository.unlocks[playing.id] = Unlock.Hen("etaHEN", "1.9")
+        repository.icons["PPSA01325"] = byteArrayOf(1, 2, 3)
+        val previews = PreviewStore(temp.root)
+
+        val viewModel = ConsolesViewModel(repository, dispatcher, previews = previews)
+        assertEquals(listOf("PPSA01325"), repository.iconCalls) // never from the console not known to be unlocked
+        assertTrue(previews.icon("PPSA01325")!!.readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals(1, viewModel.state.value.previews)
+
+        viewModel.searchAgain()
+        assertEquals(1, repository.iconCalls.size)
+    }
+
+    @Test
+    fun forgettingAConsoleDeletesItsLastScreen() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id }
+        val previews = PreviewStore(temp.root)
+        previews.snapshot(Ps5.id).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val viewModel = ConsolesViewModel(repository, dispatcher, previews = previews)
+
+        viewModel.openConsole(Ps5.id)
+        viewModel.askForget()
+        viewModel.forget()
+        assertFalse(previews.snapshot(Ps5.id).exists())
+    }
 
     @Test
     fun discoversOnceWhenCreated() {

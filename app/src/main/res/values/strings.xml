@@ -445,4 +445,7 @@
     <string name="promo_pc_qr_description">QR code of the OrbisLink releases page</string>
     <string name="promo_pc_screenshot_description">OrbisLink on a computer, with example consoles</string>
     <string name="promo_dont_show">Don\'t show again</string>
+    <string name="appearance_last_screen">Save the last screen played</string>
+    <string name="choice_on">On</string>
+    <string name="choice_off">Off</string>
 </resources>

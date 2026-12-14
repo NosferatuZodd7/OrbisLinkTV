@@ -5,6 +5,9 @@ import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FirstAnsweringTransport
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.GameIcon
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +58,13 @@ class ChiakiRemotePlayRepository internal constructor(
 
     override suspend fun unlock(console: Console): Result<Unlock> =
         withContext(Dispatchers.IO) { runCatching { UnlockProbe().probe(console) } }
+
+    override suspend fun gameIcon(console: Console, titleId: String): Result<ByteArray> = withContext(Dispatchers.IO) {
+        val ftp = FirstAnsweringTransport(
+            UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it, connectTimeoutMs = 1_200, readTimeoutMs = 3_000)) },
+        )
+        GameIcon.fetch(ftp, titleId)?.let { Result.success(it) } ?: Result.failure(IOException("no icon for $titleId"))
+    }
 
     override suspend fun discoverConsoles(): Result<List<Console>> = call {
         consolesFrom(native.scan(SCAN_TIMEOUT_MS))

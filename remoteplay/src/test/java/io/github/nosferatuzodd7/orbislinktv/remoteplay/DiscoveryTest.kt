@@ -16,14 +16,14 @@ class DiscoveryTest {
     @Test
     fun `consoles keep any Unicode name, emoji included`() {
         val consoles = consolesFrom(
-            fields("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", "ready", "1", "09000000", "Astro Bot") +
-                fields("AABBCCDDEEFF", "Quarto", "192.0.2.21", "standby", "0", "08000000", null),
+            fields("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", "ready", "1", "09000000", "Astro Bot", "PPSA01325") +
+                fields("AABBCCDDEEFF", "Quarto", "192.0.2.21", "standby", "0", "08000000", null, null),
         )
 
         assertEquals(
             listOf(
-                Console("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", ConsoleState.Ready, true, "09000000", "Astro Bot"),
-                Console("AABBCCDDEEFF", "Quarto", "192.0.2.21", ConsoleState.Standby, false, "08000000", null),
+                Console("1122334455AA", "Sala 🎮 PS5", "192.0.2.20", ConsoleState.Ready, true, "09000000", "Astro Bot", "PPSA01325"),
+                Console("AABBCCDDEEFF", "Quarto", "192.0.2.21", ConsoleState.Standby, false, "08000000", null, null),
             ),
             consoles,
         )
@@ -31,14 +31,14 @@ class DiscoveryTest {
 
     @Test
     fun `missing or odd fields do not crash`() {
-        val console = consolesFrom(fields(null, null, null, "bogus", null, null, "")).single()
+        val console = consolesFrom(fields(null, null, null, "bogus", null, null, "", "")).single()
         assertEquals(ConsoleState.Unknown, console.state)
         assertEquals("", console.name)
         assertNull(console.runningAppName)
         // An incomplete trailing record is ignored, not read past the end.
-        assertEquals(1, consolesFrom(fields(null, null, null, null, null, null, null, "extra")).size)
+        assertEquals(1, consolesFrom(fields(null, null, null, null, null, null, null, null, "extra")).size)
         // Invalid UTF-8 becomes U+FFFD instead of throwing.
-        val bad = arrayOf<ByteArray?>(null, byteArrayOf(0xff.toByte()), null, null, null, null, null)
+        val bad = arrayOf<ByteArray?>(null, byteArrayOf(0xff.toByte()), null, null, null, null, null, null)
         assertEquals("�", consolesFrom(bad).single().name)
     }
 

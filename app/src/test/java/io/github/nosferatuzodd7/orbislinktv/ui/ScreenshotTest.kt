@@ -13,6 +13,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import android.graphics.Bitmap
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -454,6 +455,49 @@ class ScreenshotTest {
             press(Key.DirectionCenter)
             saveFocused("consoles-promo-details-medium-1080p", string(R.string.promo_pc_url))
         }
+    }
+
+    // Pictures kept from before (synthetic gradients here, never a real game): the first console runs "Jogo de Exemplo" and
+    // is unlocked, so its tile shows the game's icon, the hero has it beside the name, and its last screen is the backdrop;
+    // the second console's tile shows its last screen.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardPreviews1080p() {
+        val previews = PreviewStore.create(RuntimeEnvironment.getApplication())
+        previews.saveSnapshot(SampleConsoles[0].id, gradient(1280, 720, 0xFF1E3A8A.toInt(), 0xFFF97316.toInt()))
+        previews.saveSnapshot(SampleConsoles[1].id, gradient(1280, 720, 0xFF065F46.toInt(), 0xFFA78BFA.toInt()))
+        val icon = java.io.ByteArrayOutputStream().also { gradient(512, 512, 0xFFDB2777.toInt(), 0xFFFDE047.toInt()).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // A first decode here: the native runtime's JNI classes then load on this thread, not on the app's IO thread.
+        android.graphics.BitmapFactory.decodeFile(previews.snapshot(SampleConsoles[0].id).path)
+        val playing = SampleConsoles[0].copy(runningTitleId = "CUSA00001", runningAppName = "Jogo de Exemplo")
+        val consoles = listOf(playing) + SampleConsoles.drop(1)
+        val repository = FakeRemotePlayRepository(Result.success(consoles)).apply {
+            registered += consoles.take(2).map { it.id }
+            icons["CUSA00001"] = icon.toByteArray()
+        }
+        seed(repository)
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            rule.setContent { OrbisLinkTvTheme(UiSize.Medium) { OrbisLinkTvApp(uiSize = UiSize.Medium) } }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Jogo de Exemplo").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            press(Key.DirectionDown)
+            // The pictures decode off the main thread.
+            repeat(5) { Thread.sleep(100); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }
+            save("consoles-previews-medium-1080p", "Jogo de Exemplo")
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
+    }
+
+    private fun gradient(width: Int, height: Int, from: Int, to: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bitmap).drawPaint(
+            android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), from, to, android.graphics.Shader.TileMode.CLAMP)
+            },
+        )
+        return bitmap
     }
 
     // Before discovery answers: placeholders in the hero and the row, the focus on the top bar.

@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
@@ -104,7 +105,8 @@ fun ConsolesRoute(
     }
     val context = LocalContext.current.applicationContext
     val lastSessions = remember { LastSessionStore.create(context) }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip)
+    val previews = remember { PreviewStore.create(context) }
+    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip, previews)
 }
 
 /**
@@ -123,6 +125,8 @@ fun ConsolesScreen(
     lastSession: (String) -> LastSession? = { null },
     /** Turns the tip about OrbisLink for PC off; null: no tip at all. */
     onRemoveTip: (() -> Unit)? = null,
+    /** The consoles' last screens and game icons; null: the Orbit art only. */
+    previews: PreviewStore? = null,
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -258,6 +262,7 @@ fun ConsolesScreen(
                 onOpenPayloads = onOpenPayloads,
                 onOpenNova = onOpenNova,
                 onOpenTip = onRemoveTip?.let { { tipSheet = true } },
+                previews = previews,
             )
         }
         if (tipSheet && form == null && !showRegistration) {

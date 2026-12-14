@@ -98,6 +98,8 @@ data class Appearance(
     val motion: Motion = Motion.Video,
     /** The billboard's card about OrbisLink for PC: on until "Don't show again"; Settings > Appearance turns it back on. */
     val siblingTip: Boolean = true,
+    /** Keep the last screen of each console's stream as its picture (PreviewStore); off deletes them all. */
+    val saveLastScreen: Boolean = true,
 )
 
 fun orbisColors(accent: Accent) = OrbisColors(

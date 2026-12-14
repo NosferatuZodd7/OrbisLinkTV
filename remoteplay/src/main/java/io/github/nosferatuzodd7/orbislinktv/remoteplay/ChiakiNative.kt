@@ -4,7 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay
 /** Entry point to the native chiaki-lib build (libchiakijni.so). Every call here blocks: never on the main thread. */
 object ChiakiNative {
     /** How many entries [discoveryProbe] and [discoveryScan] return per console, in the order [consolesFrom] reads. */
-    internal const val FIELDS_PER_CONSOLE = 7
+    internal const val FIELDS_PER_CONSOLE = 8
 
     init {
         System.loadLibrary("chiakijni")

@@ -12,7 +12,7 @@
 #include <string.h>
 
 // Must match ChiakiNative.FIELDS_PER_CONSOLE and the order consolesFrom() reads.
-#define FIELDS_PER_CONSOLE 7
+#define FIELDS_PER_CONSOLE 8
 
 JNIEXPORT jstring JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_libInit(JNIEnv *env, jobject thiz)
@@ -67,7 +67,8 @@ static jobjectArray to_java(JNIEnv *env, OltvDiscoveryResult *result)
 			|| !put_bytes(env, array, at + 3, chiaki_discovery_host_state_string(c->state))
 			|| !put_bytes(env, array, at + 4, c->ps5 ? "1" : "0")
 			|| !put_bytes(env, array, at + 5, c->system_version)
-			|| !put_bytes(env, array, at + 6, c->running_app_name))
+			|| !put_bytes(env, array, at + 6, c->running_app_name)
+			|| !put_bytes(env, array, at + 7, c->running_app_titleid))
 		{
 			(*env)->DeleteLocalRef(env, array);
 			return NULL;

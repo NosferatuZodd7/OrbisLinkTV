@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
@@ -73,6 +74,8 @@ data class ConsolesUiState(
     val unlocks: Map<String, Unlock> = emptyMap(),
     /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
     val loading: Boolean = false,
+    /** Goes up each time a stored preview picture (a game icon) is added or removed, so the tiles read them again. */
+    val previews: Int = 0,
 )
 
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
@@ -90,6 +93,8 @@ class ConsolesViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     // The saved PSN accounts, for the registration form. Null in tests that do not exercise accounts.
     private val accounts: PsnAccountStore? = null,
+    // The consoles' stored pictures (last screens, game icons). Null in tests that do not exercise them.
+    private val previews: PreviewStore? = null,
 ) : ViewModel(), ConsolesEvents {
     private val _state = MutableStateFlow(ConsolesUiState(loading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
@@ -97,6 +102,8 @@ class ConsolesViewModel(
     private var search: Job? = null
     private var add: Job? = null
     private var probing: Job? = null
+    // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
+    private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
     private var storeAnswered = false
 
@@ -192,8 +199,15 @@ class ConsolesViewModel(
         val console = selectedConsole() ?: return
         if (_state.value.selected?.confirmingForget != true) return // only from the confirmation
         _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
-        runOnSelected(console, call = { repository.forgetConsole(console.id) }) { s, _ ->
-            s.copy(registeredIds = s.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet())
+        runOnSelected(
+            console,
+            call = { repository.forgetConsole(console.id) },
+            onSuccessIo = { withContext(ioDispatcher) { previews?.deleteSnapshot(console.id) } },
+        ) { s, _ ->
+            s.copy(
+                registeredIds = s.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
+                previews = s.previews + 1,
+            )
         }
     }
 
@@ -277,6 +291,19 @@ class ConsolesViewModel(
      * which enabler each ready console runs. A console keeps what was found before while it is asked again, so its
      * label never flickers; one in standby or not answering is not asked. Never on a hero swap.
      */
+    /** An unlocked console running a game: its icon, from the console, once per title id; kept for next time. */
+    private suspend fun fetchGameIcon(console: Console) {
+        val store = previews ?: return
+        val titleId = console.runningTitleId ?: return
+        val file = store.icon(titleId) ?: return
+        if (!iconsAsked.add(titleId)) return
+        val saved = withContext(ioDispatcher) {
+            if (file.exists()) return@withContext false
+            repository.gameIcon(console, titleId).getOrNull()?.let { store.saveIcon(titleId, it) } != null
+        }
+        if (saved) _state.update { it.copy(previews = it.previews + 1) }
+    }
+
     private fun probeUnlocks() {
         if (probing?.isActive == true) return
         probing = viewModelScope.launch {
@@ -287,6 +314,7 @@ class ConsolesViewModel(
                 asked += console.id
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: continue
                 _state.update { it.copy(unlocks = it.unlocks + (console.id to found)) }
+                if (found is Unlock.Hen) fetchGameIcon(console)
             }
         }
     }

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import io.github.nosferatuzodd7.orbislinktv.session.mayKeepFrame
+import io.github.nosferatuzodd7.orbislinktv.session.copyFrame
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import kotlin.math.roundToInt
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
@@ -228,7 +234,6 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
-    LaunchedEffect(state.isOver) { if (state.isOver) onEnded() }
     // Only while the menu (or the picture adjustment) is closed does input go to the console; opening it releases everything.
     DisposableEffect(menu || adjusting) {
         val input = if (menu || adjusting) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
@@ -253,6 +258,27 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             lastSessions.save(id, LastSession(now, now - start, lastStats.value?.height ?: 0, lastStats.value?.fps?.roundToInt() ?: 0))
         }
     }
+    // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session
+    // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
+    val previews = remember { PreviewStore.create(context.applicationContext) }
+    val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
+    val blockedAt = remember { arrayOfNulls<Long>(1) }
+    LaunchedEffect(stats?.contentBlocked) { if (stats?.contentBlocked == true) blockedAt[0] = SystemClock.elapsedRealtime() }
+    val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
+    suspend fun keepLastScreen() {
+        val id = streamed[0]?.first ?: return
+        val view = surfaceView[0] ?: return
+        if (!keepScreens || !mayKeepFrame(stats?.contentBlocked == true, blockedAt[0], SystemClock.elapsedRealtime())) return
+        val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
+        withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
+    }
+    LaunchedEffect(menu) { if (menu) keepLastScreen() }
+    LaunchedEffect(state.isOver) {
+        if (state.isOver) {
+            keepLastScreen()
+            onEnded()
+        }
+    }
     BackHandler { if (adjusting) endAdjust() else menu = !menu }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -269,6 +295,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             }.testTag(STREAM_SURFACE_TAG),
             factory = { context ->
                 SurfaceView(context).apply {
+                    surfaceView[0] = this
                     keepScreenOn = true
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
