@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Accent
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
@@ -148,6 +150,7 @@ fun SettingsScreen(
                     onFocused = { current = category },
                     // A page opens; a choice sends the focus into its options on the right.
                     onClick = if (page != null) openers.open(category.ordinal, page) else ({ current = category; focusManager.moveFocus(FocusDirection.Right); Unit }),
+                    modifier = if (category.ordinal == 0) Modifier.showsPageTop(listScroll) else Modifier,
                 )
             }
         }
@@ -161,12 +164,12 @@ fun SettingsScreen(
             Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(current.description), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
             when (current) {
-                Category.Size -> Choices(null, firstChoice) {
+                Category.Size -> Choices(null, firstChoice, paneScroll) {
                     UiSize.entries.forEach { size -> OrbisChip(stringResource(size.labelRes()), size == uiSize, { onUiSizeChange(size) }) }
                 }
                 Category.Controllers -> {
                     // How a PlayStation controller's buttons arrive depends on the TV's system (the controllers list shows it).
-                    Choices(R.string.settings_pad_layout, firstChoice) {
+                    Choices(R.string.settings_pad_layout, firstChoice, paneScroll) {
                         LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
                     }
                     Text(stringResource(R.string.settings_pad_layout_desc), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
@@ -178,7 +181,7 @@ fun SettingsScreen(
                         CategoryRow(label, null, false, openers.requester(index), null, {}, openers.open(index, page), Modifier.widthIn(max = 560.dp))
                     }
                 }
-                Category.Look -> AppearanceChoices(appearance, onAppearanceChange, firstChoice)
+                Category.Look -> AppearanceChoices(appearance, onAppearanceChange, firstChoice, paneScroll)
                 else -> Unit
             }
         }
@@ -220,8 +223,8 @@ private fun CategoryRow(
 }
 
 @Composable
-private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, first: FocusRequester) {
-    Choices(R.string.appearance_accent, first) {
+private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, first: FocusRequester, page: ScrollState) {
+    Choices(R.string.appearance_accent, first, page) {
         Accent.entries.forEach { accent ->
             OrbisChip(
                 stringResource(accent.labelRes()),
@@ -275,10 +278,12 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, chips: @Composable () -> Unit) {
+private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, page: ScrollState? = null, chips: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         if (label != null) Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-        FlowRow(if (first != null) Modifier.focusRequester(first).focusGroup() else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+        // [first]: the pane's first choices, under its heading and description, so they bring [page] back to its top.
+        val top = if (first != null) Modifier.focusRequester(first).then(if (page != null) Modifier.showsPageTop(page) else Modifier).focusGroup() else Modifier
+        FlowRow(top, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     }
 }
 

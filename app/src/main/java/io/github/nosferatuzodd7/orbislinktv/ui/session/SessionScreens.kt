@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -597,9 +598,10 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
     val doneFocus = remember { FocusRequester() }
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
+    val scroll = rememberScrollState()
     // Scrolls, so the D-pad brings every card into view; the top padding leaves room for a focused card's growth.
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
         Text(stringResource(R.string.controllers_title), style = type.headlineMedium)
@@ -609,7 +611,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
         pads.forEachIndexed { index, pad ->
             val shape = MaterialTheme.shapes.medium
             // A card: seven lines of text. Focusable only so the D-pad can reach and scroll to each entry; it opens nothing.
-            OrbisCard(onClick = {}, modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).fillMaxWidth(RowWidth)) {
+            OrbisCard(onClick = {}, modifier = (if (index == 0) Modifier.focusRequester(firstFocus).showsPageTop(scroll) else Modifier).fillMaxWidth(RowWidth)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val buttons = layouts[pad.id] ?: ButtonLayout.Android
                     Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.text)
