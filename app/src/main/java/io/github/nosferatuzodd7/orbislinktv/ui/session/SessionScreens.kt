@@ -81,6 +81,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
+import io.github.nosferatuzodd7.orbislinktv.session.CapturePointer
 import io.github.nosferatuzodd7.orbislinktv.session.PictureOffset
 import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
@@ -237,6 +238,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             input?.detach()
         }
     }
+    CapturePointer() // the Sony touchpad gives finger positions, not a cursor, for the whole stream
     // Leaving the screen any other way ends the session: it never runs on unseen.
     DisposableEffect(Unit) { onDispose { if (!coordinator.state.value.isOver) coordinator.stop() } }
     // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).

@@ -166,8 +166,11 @@ or mouse source, BUTTON_PRIMARY), taken only from that device and only during a 
 any driver as Create held, then Options (`TouchpadCombo`: both held send the touchpad alone, the one still held after
 is kept back until released); and as the stream menu's Touchpad left and right buttons (150 ms clicks). A click
 always carries one finger (`ControllerState.touch`, chiaki's `touches`, one id while held): where it is on the Sony
-touchpad device (its motion ranges mapped onto 1920 x 942), else the right half. PS2 classics on the PS4 read the left
-half as Select and the right as Start, and ignore a click without a finger. A disconnecting
+touchpad device (its motion ranges mapped onto 1920 x 942), else the right half. Android 14 turns that touchpad into a
+mouse with a cursor, so the stream and the controller test hold pointer capture (`session.CapturePointer`, asked again
+when the window regains focus): the cursor goes and the touchpad sends the finger's absolute position as
+SOURCE_TOUCHPAD; no other screen captures. Without capture the cursor's position is used. PS2 classics on the PS4 read
+the left half as Select and the right as Start, and ignore a click without a finger. A disconnecting
 controller releases everything it held. The stream menu opens with Back on the TV remote or, on a gamepad, Options held
 then Create.
 

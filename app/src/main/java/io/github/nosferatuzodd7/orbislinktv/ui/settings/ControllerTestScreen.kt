@@ -25,6 +25,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputNormalizer
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
+import io.github.nosferatuzodd7.orbislinktv.session.CapturePointer
 import io.github.nosferatuzodd7.orbislinktv.session.ControllerTestInput
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
@@ -72,6 +73,7 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
             controllers.releaseAll()
         }
     }
+    CapturePointer()
     LaunchedEffect(circleHeld) {
         if (circleHeld) {
             delay(HOLD_TO_LEAVE_MS)

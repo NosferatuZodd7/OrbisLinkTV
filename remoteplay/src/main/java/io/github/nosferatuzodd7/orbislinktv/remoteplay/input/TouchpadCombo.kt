@@ -51,3 +51,10 @@ fun touchpadPoint(x: Float, xMin: Float, xMax: Float, y: Float, yMin: Float, yMa
     fun scale(v: Float, min: Float, max: Float, to: Int) = (((v - min) / (max - min)).coerceIn(0f, 1f) * to).toInt()
     return ControllerState.Touch(scale(x, xMin, xMax, ControllerState.TOUCHPAD_MAX_X), scale(y, yMin, yMax, ControllerState.TOUCHPAD_MAX_Y))
 }
+
+/**
+ * Whether a captured pointer event (View.onCapturedPointerEvent) is a touchpad's: then its X/Y are the finger's
+ * absolute position in the device's motion ranges, so [touchpadPoint] gives the side the finger is on. A captured
+ * mouse (SOURCE_MOUSE_RELATIVE, such as a remote's air mouse) only moves by deltas and is not.
+ */
+fun isCapturedTouchpad(source: Int): Boolean = source and InputDevice.SOURCE_TOUCHPAD == InputDevice.SOURCE_TOUCHPAD

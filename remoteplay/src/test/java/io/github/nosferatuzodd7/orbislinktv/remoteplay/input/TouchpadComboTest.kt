@@ -83,4 +83,23 @@ class TouchpadComboTest {
         assertFalse(isSonyTouchpad(0x2717, InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_DPAD)) // a TV remote's pointer
         assertFalse(isSonyTouchpad(0x046D, InputDevice.SOURCE_TOUCHPAD)) // another vendor's touchpad
     }
+
+    @Test
+    fun onlyATouchpadSourceIsACapturedTouchpad() {
+        assertTrue(isCapturedTouchpad(InputDevice.SOURCE_TOUCHPAD))
+        assertFalse(isCapturedTouchpad(InputDevice.SOURCE_MOUSE_RELATIVE)) // a captured mouse or air mouse
+        assertFalse(isCapturedTouchpad(InputDevice.SOURCE_MOUSE)) // the cursor, without capture
+        assertFalse(isCapturedTouchpad(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK))
+    }
+
+    @Test
+    fun aCapturedFingerPicksItsSideNotTheCursors() {
+        // A DualSense touchpad as hid-playstation reports it once captured: X 0..1919, Y 0..1079.
+        fun side(x: Float) = touchpadPoint(x, 0f, 1919f, 540f, 0f, 1079f)!!.isLeft
+        assertTrue(side(200f))
+        assertTrue(side(950f))
+        assertFalse(side(1000f))
+        assertFalse(side(1800f))
+        assertEquals(941, touchpadPoint(0f, 0f, 1919f, 1079f, 0f, 1079f)!!.y) // Y is scaled onto the DS4 pad
+    }
 }
