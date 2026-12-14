@@ -310,6 +310,7 @@
 
     <!-- Controllers -->
     <string name="settings_controllers">Controllers</string>
+    <string name="settings_controllers_list">Connected controllers</string>
     <string name="settings_updates">Updates</string>
     <string name="updates_title">Updates</string>
     <string name="updates_disabled">This build cannot update itself: only official releases, built with a release tag and signed with the release key, can. Install those from the project\'s GitHub releases.</string>
@@ -369,7 +370,7 @@
     <string name="calibration_cross">PlayStation controller %1$s: press Cross (✕) to set up its buttons.</string>
     <string name="calibration_circle">Now press Circle (○).</string>
     <string name="calibration_not_recognised">Not recognised. Press Cross (✕), then Circle (○).</string>
-    <string name="settings_controller_test">Controller test</string>
+    <string name="settings_controller_test">Test controller</string>
     <string name="controller_test_title">Controller test</string>
     <string name="controller_test_hint">Press any button or move a stick or trigger. To leave: Back on the TV remote, or hold Circle (○) for 1 second.</string>
     <string name="controller_test_nothing">No button pressed yet.</string>
@@ -420,8 +421,7 @@
     <string name="sheet_unlock">Unlock</string>
     <string name="unlock_remote_play_only">Remote Play only</string>
     <string name="settings_accounts_desc">The PSN accounts saved on this TV, offered when a console is registered. Their IDs are kept encrypted.</string>
-    <string name="settings_controllers_desc">Each controller connected to the TV: how it reaches the console, its buttons and vibration.</string>
-    <string name="settings_controller_test_desc">Press any button or move a stick to see what the TV receives and what the console would get.</string>
+    <string name="settings_controllers_desc">The PlayStation buttons, the controllers connected to the TV, and a test of what each button sends.</string>
     <string name="settings_updates_desc">The update channel, and a check for a newer version of the app.</string>
     <string name="settings_tv_name_desc">The name the PC shows for this TV when it sends a registration.</string>
     <string name="settings_ui_size_desc">How large the whole interface is drawn. It applies at once.</string>

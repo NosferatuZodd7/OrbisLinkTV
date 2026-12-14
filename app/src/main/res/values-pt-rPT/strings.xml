@@ -307,6 +307,7 @@
 
     <!-- Comandos -->
     <string name="settings_controllers">Comandos</string>
+    <string name="settings_controllers_list">Comandos ligados</string>
     <string name="settings_updates">Atualizações</string>
     <string name="updates_title">Atualizações</string>
     <string name="updates_disabled">Esta versão não se pode atualizar sozinha: só as versões oficiais, compiladas com uma etiqueta de versão e assinadas com a chave de lançamento, o podem fazer. Instala-as a partir das versões do projeto no GitHub.</string>
@@ -366,7 +367,7 @@
     <string name="calibration_cross">Comando PlayStation %1$s: prima Cruz (✕) para configurar os botões.</string>
     <string name="calibration_circle">Agora prima Círculo (○).</string>
     <string name="calibration_not_recognised">Não reconhecido. Prima Cruz (✕) e depois Círculo (○).</string>
-    <string name="settings_controller_test">Teste do comando</string>
+    <string name="settings_controller_test">Testar o comando</string>
     <string name="controller_test_title">Teste do comando</string>
     <string name="controller_test_hint">Prima qualquer botão ou mova um analógico ou gatilho. Para sair: Voltar no comando da TV, ou mantenha Círculo (○) premido 1 segundo.</string>
     <string name="controller_test_nothing">Ainda nenhum botão premido.</string>
@@ -418,8 +419,7 @@
     <string name="sheet_unlock">Desbloqueio</string>
     <string name="unlock_remote_play_only">Só Remote Play</string>
     <string name="settings_accounts_desc">As contas PSN guardadas nesta TV, propostas ao registar uma consola. Os IDs ficam cifrados.</string>
-    <string name="settings_controllers_desc">Cada comando ligado à TV: como chega à consola, os botões e a vibração.</string>
-    <string name="settings_controller_test_desc">Prima qualquer botão ou mova um analógico para ver o que a TV recebe e o que a consola receberia.</string>
+    <string name="settings_controllers_desc">Os botões PlayStation, os comandos ligados à TV e um teste do que cada botão envia.</string>
     <string name="settings_updates_desc">O canal de atualizações e a procura de uma versão mais recente da aplicação.</string>
     <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
     <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>

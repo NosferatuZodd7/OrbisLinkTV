@@ -85,7 +85,8 @@ class PadLayouts(private val prefs: SharedPreferences) {
     private fun calibrated(descriptor: String): ButtonLayout? =
         prefs.getString(CALIBRATED + descriptor, null)?.let { name -> ButtonLayout.entries.firstOrNull { it.name == name } }
 
-    private fun loadChoice() = prefs.getString(CHOICE, null)?.let { name -> LayoutChoice.entries.firstOrNull { it.name == name } } ?: LayoutChoice.Auto
+    // Never chosen: Android (Cross = A), the AOSP Sony layout. A stored choice, Automatic included, is kept as it is.
+    private fun loadChoice() = prefs.getString(CHOICE, null)?.let { name -> LayoutChoice.entries.firstOrNull { it.name == name } } ?: LayoutChoice.Android
 
     companion object {
         private const val CHOICE = "choice"

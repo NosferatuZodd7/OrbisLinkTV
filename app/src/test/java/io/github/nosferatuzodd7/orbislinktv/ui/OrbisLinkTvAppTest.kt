@@ -237,11 +237,20 @@ class OrbisLinkTvAppTest {
     @Test
     fun backGoesOnePageUpAndOpensTheMenuOnlyFromTheTabsScreen() {
         press(Key.DirectionRight)
-        pressButton(R.string.settings_controllers)
+        settle()
+        // Settings > Controllers: OK enters its choices, then down to the row that opens the list.
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertTrue(focusedText()!!.startsWith(string(R.string.settings_controllers)))
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        repeat(3) { if (focusedText() != string(R.string.settings_controllers_list)) press(Key.DirectionDown) } // the chips may wrap
+        assertFocused(R.string.settings_controllers_list)
+        press(Key.DirectionCenter)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.controllers_title)).fetchSemanticsNodes().isNotEmpty() }
 
         back()
-        rule.waitUntil(5_000) { focusedText() == string(R.string.settings_controllers) }
+        rule.waitUntil(5_000) { focusedText() == string(R.string.settings_controllers_list) }
         back()
         assertFocused(R.string.nav_settings)
         back()

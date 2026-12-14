@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isFocused
@@ -81,6 +83,8 @@ class PadLayoutTest {
 
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
+
     private fun tagShown(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     /** One action of the pad's key through the window, as it arrives; returns whether the app handled it. */
@@ -130,6 +134,7 @@ class PadLayoutTest {
 
     @Test
     fun calibrationAsksForCrossThenCircleWithoutTakingTheFocus() {
+        choose(LayoutChoice.Auto) // no longer the default
         rule.waitUntil(5_000) { tagShown(CALIBRATION_BANNER_TAG) }
         assertTrue(shown(string(R.string.calibration_cross, "Wireless Controller")))
         rule.upToTopBar()
@@ -169,7 +174,10 @@ class PadLayoutTest {
         rule.upToTopBar()
         press(Key.DirectionRight)
         press(Key.DirectionDown)
-        repeat(2) { press(Key.DirectionDown) }
+        press(Key.DirectionDown) // Controllers
+        press(Key.DirectionCenter) // into its choices
+        // Past the chips (they may wrap) and the list's row, onto the test's.
+        repeat(4) { if (focusedText() != string(R.string.settings_controller_test)) press(Key.DirectionDown) }
         assertFocused(R.string.settings_controller_test)
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { tagShown(CONTROLLER_TEST_TAG) }

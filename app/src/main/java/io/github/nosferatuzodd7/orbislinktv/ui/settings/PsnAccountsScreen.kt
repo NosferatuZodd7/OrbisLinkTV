@@ -1,6 +1,16 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -92,12 +102,14 @@ fun PsnAccountsScreen(
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.accounts_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // About 64 characters a line at 17 sp.
+        Text(stringResource(R.string.accounts_help), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
         when {
-            state.confirmingReset -> ConfirmReset(entry, onCancelClear, onClear)
+            state.confirmingReset -> Confirm(R.string.accounts_clear_question, R.string.accounts_clear, entry, onCancelClear, onClear)
             state.error != null -> Banner(state.error, entry, onRetry, onAskClear)
-            state.confirmingDelete != null -> DeleteConfirm(entry, onCancelDelete, onDelete)
-            state.confirmingForgetPasscode != null -> ForgetPasscodeConfirm(entry, onCancelForgetPasscode, onForgetPasscode)
+            state.confirmingDelete != null -> Confirm(R.string.accounts_delete_question, R.string.accounts_delete, entry, onCancelDelete, onDelete)
+            state.confirmingForgetPasscode != null ->
+                Confirm(R.string.accounts_passcode_forget_question, R.string.accounts_passcode_forget, entry, onCancelForgetPasscode, onForgetPasscode)
             state.form != null -> AccountFormView(state, entry, onSubmit, onCloseForm)
             else -> AccountList(state, entry, onAdd, onEdit, onAskDelete, onAskForgetPasscode)
         }
@@ -120,13 +132,14 @@ private fun Banner(error: PsnAccountsError, retryFocus: FocusRequester, onRetry:
     }
 }
 
+/** A destructive step's confirmation, as the Consoles sheet's Forget: the question, Cancel focused, the action in red. */
 @Composable
-private fun ConfirmReset(cancelFocus: FocusRequester, onCancel: () -> Unit, onClear: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        Text(stringResource(R.string.accounts_clear_question))
+private fun Confirm(question: Int, action: Int, cancelFocus: FocusRequester, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Text(stringResource(question), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            OrbisButton(onClick = onClear) { Text(stringResource(R.string.accounts_clear)) }
+            OrbisButton(onClick = onConfirm, danger = true) { Text(stringResource(action)) }
         }
     }
 }
@@ -141,7 +154,7 @@ private fun AccountList(
     onAskForgetPasscode: (SavedPasscode) -> Unit,
 ) {
     val accounts = state.accounts
-    OrbisButton(onClick = onAdd, modifier = Modifier.focusRequester(addFocus)) { Text(stringResource(R.string.accounts_add)) }
+    OrbisButton(onClick = onAdd, modifier = Modifier.focusRequester(addFocus), primary = true) { Text(stringResource(R.string.accounts_add)) }
     state.passcodeResult?.let {
         val message = when (it) {
             PasscodeResult.Forgotten -> R.string.accounts_passcode_forgotten
@@ -150,37 +163,45 @@ private fun AccountList(
         if (it == PasscodeResult.Failed) ErrorText(stringResource(message)) else Text(stringResource(message))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        if (accounts.isEmpty()) item { Text(stringResource(R.string.accounts_empty)) }
+        if (accounts.isEmpty()) item { Text(stringResource(R.string.accounts_empty), color = OrbisTheme.colors.textMuted) }
         items(accounts, key = { it.accountId }) { account ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                val label = accountLabel(account)
-                Text(label, Modifier.semantics { contentDescription = label })
+            // Named: the name over "ID ending in 7201". Unnamed: that line is the name.
+            PanelRow(accountLabel(account), if (account.displayName != null) accountIdEnding(account) else null) {
                 OrbisButton(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
-                OrbisButton(onClick = { onAskDelete(account.accountId) }) { Text(stringResource(R.string.accounts_delete)) }
+                OrbisButton(onClick = { onAskDelete(account.accountId) }, danger = true) { Text(stringResource(R.string.accounts_delete)) }
             }
         }
         // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.
         if (state.passcodes.isNotEmpty()) {
-            item { Text(stringResource(R.string.accounts_passcodes_title), style = MaterialTheme.typography.titleMedium) }
+            item { Text(stringResource(R.string.accounts_passcodes_title), Modifier.padding(top = Spacing.Medium), style = MaterialTheme.typography.titleMedium) }
         }
         items(state.passcodes, key = { "passcode:" + it.hostId + "/" + it.accountId }) { saved ->
             val account = accountLabel(accounts.firstOrNull { it.accountId == saved.accountId } ?: PsnAccount(saved.accountId))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                Text(stringResource(R.string.accounts_passcode_for, saved.consoleName, account))
-                OrbisButton(onClick = { onAskForgetPasscode(saved) }) { Text(stringResource(R.string.accounts_passcode_forget)) }
+            PanelRow(stringResource(R.string.accounts_passcode_for, saved.consoleName, account), null) {
+                OrbisButton(onClick = { onAskForgetPasscode(saved) }, danger = true) { Text(stringResource(R.string.accounts_passcode_forget)) }
             }
         }
     }
 }
 
+/** A saved item: a raised panel row (26%) with its name (18 sp), a 72% line under it, and its actions on the right. */
 @Composable
-private fun ForgetPasscodeConfirm(cancelFocus: FocusRequester, onCancel: () -> Unit, onForget: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        Text(stringResource(R.string.accounts_passcode_forget_question))
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            OrbisButton(onClick = onForget) { Text(stringResource(R.string.accounts_passcode_forget)) }
+private fun PanelRow(title: String, detail: String?, actions: @Composable RowScope.() -> Unit) {
+    val colors = OrbisTheme.colors
+    val shape = MaterialTheme.shapes.medium
+    Row(
+        Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            .semantics { this[Underlay] = listOf(colors.glassRaised) }
+            .background(colors.glassRaised, shape)
+            .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
         }
+        actions()
     }
 }
 
@@ -230,22 +251,14 @@ private fun AccountFormView(
     }
 }
 
-@Composable
-private fun DeleteConfirm(cancelFocus: FocusRequester, onCancel: () -> Unit, onDelete: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        Text(stringResource(R.string.accounts_delete_question))
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            OrbisButton(onClick = onDelete) { Text(stringResource(R.string.accounts_delete)) }
-        }
-    }
-}
-
-/** A saved account reads as its name, or the decimal account number, never the opaque base64 stored form. */
 /** The account's name; without one, "ID ending in 7201": the account ID is never shown in full. */
 @Composable
-internal fun accountLabel(account: PsnAccount): String =
-    account.displayName ?: stringResource(R.string.account_id_ending, (AccountId.parse(account.accountId).getOrNull()?.decimal ?: account.accountId).takeLast(4))
+internal fun accountLabel(account: PsnAccount): String = account.displayName ?: accountIdEnding(account)
+
+/** "ID ending in 7201": the last four digits of the decimal account number, never the opaque base64 stored form. */
+@Composable
+internal fun accountIdEnding(account: PsnAccount): String =
+    stringResource(R.string.account_id_ending, (AccountId.parse(account.accountId).getOrNull()?.decimal ?: account.accountId).takeLast(4))
 
 /** The localized message for a refused account ID; the OpenPSID case keeps its own guidance (item-1 requirement). */
 @androidx.annotation.StringRes
@@ -261,7 +274,7 @@ private fun PsnAccountsPreview() {
         Surface {
             PsnAccountsScreen(
                 PsnAccountsUiState(
-                    accounts = listOf(PsnAccount("FYHpffQQIhE=", "Sala"), PsnAccount("EDJUdpi63P4=")),
+                    accounts = listOf(PsnAccount("FYHpffQQIhE=", "PlayerOne"), PsnAccount("EDJUdpi63P4=", "Sala"), PsnAccount("AAECAwQFBgc=")),
                 ),
             )
         }

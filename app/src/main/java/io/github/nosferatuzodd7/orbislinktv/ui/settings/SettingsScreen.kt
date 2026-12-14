@@ -66,17 +66,22 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 
-/** The categories of the left pane: the first five open a page, the last three show their choices on the right. */
+/**
+ * The categories of the left pane. Accounts, Updates and TV name open a page; the others show their choices on the
+ * right: Controllers the PlayStation buttons, then rows to the controllers list and the controller test.
+ */
 private enum class Category(@param:StringRes val label: Int, @param:StringRes val description: Int) {
     Accounts(R.string.settings_accounts, R.string.settings_accounts_desc),
     Controllers(R.string.settings_controllers, R.string.settings_controllers_desc),
-    ControllerTest(R.string.settings_controller_test, R.string.settings_controller_test_desc),
     Updates(R.string.settings_updates, R.string.settings_updates_desc),
     TvName(R.string.settings_tv_name, R.string.settings_tv_name_desc),
     Size(R.string.settings_ui_size, R.string.settings_ui_size_desc),
-    Buttons(R.string.settings_pad_layout, R.string.settings_pad_layout_desc),
     Look(R.string.settings_appearance, R.string.settings_appearance_desc),
 }
+
+// Openers past the categories': the Controllers pane's two rows.
+private val ControllersListOpener = Category.entries.size
+private val ControllerTestOpener = Category.entries.size + 1
 
 /**
  * Settings in two panes: the categories on the left (rows without outlines, the focused one the white fill; a choice
@@ -95,12 +100,12 @@ fun SettingsScreen(
     onOpenControllerTest: () -> Unit = {},
     uiSize: UiSize = UiSize.Medium,
     onUiSizeChange: (UiSize) -> Unit = {},
-    padLayout: LayoutChoice = LayoutChoice.Auto,
+    padLayout: LayoutChoice = LayoutChoice.Android,
     onPadLayoutChange: (LayoutChoice) -> Unit = {},
     appearance: Appearance = Appearance(),
     onAppearanceChange: (Appearance) -> Unit = {},
 ) {
-    val openers = rememberOpeners(5)
+    val openers = rememberOpeners(Category.entries.size + 2)
     val focusManager = LocalFocusManager.current
     var current by rememberSaveable { mutableStateOf(Category.Accounts) }
     val rows = remember { Category.entries.associateWith { FocusRequester() } }
@@ -108,8 +113,6 @@ fun SettingsScreen(
     ReportScroll(listScroll)
     val pages = mapOf(
         Category.Accounts to onOpenAccounts,
-        Category.Controllers to onOpenControllers,
-        Category.ControllerTest to onOpenControllerTest,
         Category.Updates to onOpenUpdates,
     ) + (onOpenTvName?.let { mapOf(Category.TvName to it) } ?: emptyMap())
     Row(modifier.fillMaxSize().padding(top = LocalTopInset.current + 8.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
@@ -128,16 +131,16 @@ fun SettingsScreen(
             Text(stringResource(R.string.nav_settings), Modifier.padding(bottom = Spacing.Small), style = MaterialTheme.typography.headlineMedium)
             Category.entries.forEach { category ->
                 val page = pages[category]
-                if (category.ordinal <= Category.TvName.ordinal && page == null) return@forEach
+                if (category == Category.TvName && page == null) return@forEach
                 val value = when (category) {
                     Category.Size -> stringResource(uiSize.labelRes())
-                    Category.Buttons -> stringResource(padLayout.labelRes())
+                    Category.Controllers -> stringResource(padLayout.labelRes())
                     Category.Look -> stringResource(appearance.accent.labelRes())
                     else -> null
                 }
                 val opener = category.ordinal.takeIf { page != null }
                 CategoryRow(
-                    category = category,
+                    label = category.label,
                     value = value,
                     open = category == current,
                     focus = rows.getValue(category),
@@ -161,9 +164,19 @@ fun SettingsScreen(
                 Category.Size -> Choices(null, firstChoice) {
                     UiSize.entries.forEach { size -> OrbisChip(stringResource(size.labelRes()), size == uiSize, { onUiSizeChange(size) }) }
                 }
-                // How a PlayStation controller's buttons arrive depends on the TV's system (Settings > Controllers shows it).
-                Category.Buttons -> Choices(null, firstChoice) {
-                    LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
+                Category.Controllers -> {
+                    // How a PlayStation controller's buttons arrive depends on the TV's system (the controllers list shows it).
+                    Choices(R.string.settings_pad_layout, firstChoice) {
+                        LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
+                    }
+                    Text(stringResource(R.string.settings_pad_layout_desc), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
+                    // The list is a card of seven lines per controller: too long to sit here, so a row opens it.
+                    listOf(
+                        Triple(R.string.settings_controllers_list, ControllersListOpener, onOpenControllers),
+                        Triple(R.string.settings_controller_test, ControllerTestOpener, onOpenControllerTest),
+                    ).forEach { (label, index, page) ->
+                        CategoryRow(label, null, false, openers.requester(index), null, {}, openers.open(index, page), Modifier.widthIn(max = 560.dp))
+                    }
                 }
                 Category.Look -> AppearanceChoices(appearance, onAppearanceChange, firstChoice)
                 else -> Unit
@@ -174,11 +187,20 @@ fun SettingsScreen(
 
 /** A category: its name and, for a choice, its value under it in the second tier; a page shows a chevron. */
 @Composable
-private fun CategoryRow(category: Category, value: String?, open: Boolean, focus: FocusRequester, opener: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun CategoryRow(
+    @StringRes label: Int,
+    value: String?,
+    open: Boolean,
+    focus: FocusRequester,
+    opener: FocusRequester?,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
     OrbisRow(
         onClick,
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .focusRequester(focus)
@@ -189,7 +211,7 @@ private fun CategoryRow(category: Category, value: String?, open: Boolean, focus
         if (open && !focused) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(category.label), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
                 if (value != null) Text(value, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.72f))
             }
             if (value == null) Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))

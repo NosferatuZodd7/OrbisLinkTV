@@ -82,6 +82,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
@@ -342,6 +346,7 @@ class ScreenshotTest {
 
     /**
      * Settings in two panes, in the whole app: settings-medium-<resolution>.png with the focus on the first category, and
+     * settings-controllers-medium-<resolution>.png with Controllers' pane, focus on Test controller,
      * settings-appearance-medium-<resolution>.png with Appearance's choices on the right, the focus on the Orbis accent
      * next to the chosen Aurora.
      */
@@ -355,6 +360,14 @@ class ScreenshotTest {
             openTab(R.string.nav_settings)
             press(Key.DirectionDown)
             saveFocused("settings-medium-$resolution", string(R.string.settings_accounts_desc))
+            // Controllers: the PlayStation buttons (Android checked), then its two rows, the focus on the test's.
+            press(Key.DirectionDown)
+            press(Key.DirectionCenter)
+            assertEquals(string(R.string.pad_layout_auto), focusedText())
+            repeat(4) { if (focusedText() != string(R.string.settings_controller_test)) press(Key.DirectionDown) } // the chips may wrap
+            assertEquals(string(R.string.settings_controller_test), focusedText())
+            saveFocused("settings-controllers-medium-$resolution", string(R.string.settings_controllers_list))
+            press(Key.DirectionLeft)
             val look = string(R.string.settings_appearance)
             repeat(10) { if (focusedText()?.startsWith(look) != true) press(Key.DirectionDown) }
             press(Key.DirectionRight) // into its choices, on the first: the chosen Aurora
@@ -558,6 +571,13 @@ class ScreenshotTest {
             GamepadInfo(3, "DualSense Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), sticks, hasRumble = false, guessGeneric = true),
         )
         ControllersScreen(pads, mapOf(3 to ButtonLayout.Generic), onDone = {})
+    }
+
+    // Settings > PSN accounts with two fictitious accounts and a saved passcode: raised rows, focus on Add account.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun settingsPsnAccountsMedium1080p() = shootFocused("settings-psn-accounts-medium-1080p", string(R.string.account_id_ending, "6789")) {
+        val accounts = listOf(PsnAccount("FYHpffQQIhE=", "PlayerOne"), PsnAccount("EDJUdpi63P4=", "Sala"))
+        PsnAccountsScreen(PsnAccountsUiState(accounts = accounts, passcodes = listOf(SavedPasscode("aabbccddeeff", "FYHpffQQIhE=", "PS5 da sala"))))
     }
 
     // NOVA (experimental, -dev.N only), logged in: what the Bridge reports and the latest events, focus on Refresh.

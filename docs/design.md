@@ -140,10 +140,14 @@ contrast, the D-pad order unchanged.
   registered in the accent or "Not registered") ending in the dashed "Add by IP address" card, and a key hint at the
   foot. Screenshots: `docs/screenshots/consoles-*`, with another accent and backdrop in
   `consoles-nova-gradient-medium-1080p.png` and `consoles-orbis-solid-medium-1080p.png`.
-- Settings: the title, rows that open a page (PSN accounts, Controllers, Controller test, Updates, TV name), then
-  choices as chips: Interface size, PlayStation buttons, and Appearance (Colour, Background, with Orbit its palette and
-  Animated background, Background intensity).
-  Screenshot: `docs/screenshots/settings-appearance-medium-1080p.png`. Settings > Controllers: one card per controller
+- Settings: the title, rows that open a page (PSN accounts, Updates, TV name), then categories whose choices sit on the
+  right: Controllers (the PlayStation buttons as chips, Android by default when never chosen, then a row to the
+  connected controllers and one to Test controller), Interface size, and Appearance (Colour, Background, with Orbit its
+  palette and Animated background, Background intensity). Screenshots:
+  `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
+  Settings > PSN accounts: Add account first, then one raised row (26%) per account, its name over "ID ending in
+  NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused. Screenshot:
+  `docs/screenshots/settings-psn-accounts-medium-1080p.png`. Connected controllers: one card per controller
   (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
   Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
 - About: a hero (the app logo with a soft accent halo, name, one line on what the app does, the version, the channel
@@ -214,7 +218,7 @@ contrast, the D-pad order unchanged.
 | Options (KEYCODE_BUTTON_START) | context menu where it applies (e.g. a registered console: Connect, Wake, Remove) |
 
 The TV remote keeps working everywhere (Center = ✕, Back = ○). Which key code a PlayStation button arrives as depends
-on the TV's system (Settings > PlayStation buttons): Cross is BUTTON_A with Android's Sony key layouts, BUTTON_B on
+on the TV's system (Settings > Controllers > PlayStation buttons): Cross is BUTTON_A with Android's Sony key layouts, BUTTON_B on
 a generic layout (Square = BUTTON_A, Circle = BUTTON_C, L1/R1 = BUTTON_Y/Z). Every other pad button is taken and does
 nothing while navigating, so the system's key fallbacks never act on it.
 
