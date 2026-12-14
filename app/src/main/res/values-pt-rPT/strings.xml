@@ -417,4 +417,14 @@
     <string name="sheet_registration">Registo</string>
     <string name="sheet_unlock">Desbloqueio</string>
     <string name="unlock_remote_play_only">Só Remote Play</string>
+    <string name="settings_accounts_desc">As contas PSN guardadas nesta TV, propostas ao registar uma consola. Os IDs ficam cifrados.</string>
+    <string name="settings_controllers_desc">Cada comando ligado à TV: como chega à consola, os botões e a vibração.</string>
+    <string name="settings_controller_test_desc">Prima qualquer botão ou mova um analógico para ver o que a TV recebe e o que a consola receberia.</string>
+    <string name="settings_updates_desc">O canal de atualizações e a procura de uma versão mais recente da aplicação.</string>
+    <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
+    <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>
+    <string name="settings_pad_layout_desc">Como o sistema da TV entrega os botões de um comando PlayStation. Automático pede Cruz e Círculo uma vez.</string>
+    <string name="settings_appearance_desc">A cor de destaque (só decoração), o fundo por trás dos ecrãs e a sua intensidade.</string>
+    <string name="about_credits_open">Créditos</string>
+    <string name="stream_stats">Estatísticas</string>
 </resources>

@@ -4,26 +4,44 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import androidx.annotation.StringRes
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -33,20 +51,35 @@ import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Accent
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 
+/** The categories of the left pane: the first five open a page, the last three show their choices on the right. */
+private enum class Category(@param:StringRes val label: Int, @param:StringRes val description: Int) {
+    Accounts(R.string.settings_accounts, R.string.settings_accounts_desc),
+    Controllers(R.string.settings_controllers, R.string.settings_controllers_desc),
+    ControllerTest(R.string.settings_controller_test, R.string.settings_controller_test_desc),
+    Updates(R.string.settings_updates, R.string.settings_updates_desc),
+    TvName(R.string.settings_tv_name, R.string.settings_tv_name_desc),
+    Size(R.string.settings_ui_size, R.string.settings_ui_size_desc),
+    Buttons(R.string.settings_pad_layout, R.string.settings_pad_layout_desc),
+    Look(R.string.settings_appearance, R.string.settings_appearance_desc),
+}
+
 /**
- * Settings. Stream settings live on the pre-session screen, next to Start, where they apply. The interface size and the
- * appearance apply to the whole app at once.
+ * Settings in two panes: the categories on the left (rows without outlines, the focused one the white fill; a choice
+ * shows its value under its name), and on the right the focused category's one plain description and, for a choice,
+ * its options (the chosen one with a check mark). Right enters the options, Left comes back to the category. Stream
+ * settings live on the pre-session screen, next to Start, where they apply. The interface size and the appearance
+ * apply to the whole app at once.
  */
 @Composable
 fun SettingsScreen(
@@ -64,92 +97,147 @@ fun SettingsScreen(
     onAppearanceChange: (Appearance) -> Unit = {},
 ) {
     val openers = rememberOpeners(5)
-    val scroll = rememberScrollState()
-    ReportScroll(scroll)
-    // Scrolls with the focus, under the top bar: the appearance choices are below the screen at every size.
-    Column(
-        modifier.fillMaxSize().fadeBottomEdge().verticalScroll(scroll).padding(top = LocalTopInset.current + 8.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-    ) {
-        Text(stringResource(R.string.nav_settings), Modifier.padding(bottom = Spacing.Small), style = MaterialTheme.typography.headlineMedium)
-        PageRow(R.string.settings_accounts, openers.requester(0), openers.open(0, onOpenAccounts))
-        PageRow(R.string.settings_controllers, openers.requester(1), openers.open(1, onOpenControllers))
-        PageRow(R.string.settings_controller_test, openers.requester(2), openers.open(2, onOpenControllerTest))
-        PageRow(R.string.settings_updates, openers.requester(3), openers.open(3, onOpenUpdates))
-        if (onOpenTvName != null) PageRow(R.string.settings_tv_name, openers.requester(4), openers.open(4, onOpenTvName))
-
-        Choices(R.string.settings_ui_size) {
-            UiSize.entries.forEach { size -> OrbisChip(stringResource(size.labelRes()), size == uiSize, { onUiSizeChange(size) }) }
-        }
-        // How a PlayStation controller's buttons arrive depends on the TV's system (Settings > Controllers shows it).
-        Choices(R.string.settings_pad_layout) {
-            LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
-        }
-
-        Text(
-            stringResource(R.string.settings_appearance),
-            Modifier.padding(top = Spacing.XLarge),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Choices(R.string.appearance_accent) {
-            Accent.entries.forEach { accent ->
-                OrbisChip(
-                    stringResource(accent.labelRes()),
-                    accent == appearance.accent,
-                    { onAppearanceChange(appearance.copy(accent = accent)) },
-                    swatch = Brush.linearGradient(listOf(accent.start, accent.end)),
+    val focusManager = LocalFocusManager.current
+    var current by rememberSaveable { mutableStateOf(Category.Accounts) }
+    val rows = remember { Category.entries.associateWith { FocusRequester() } }
+    val listScroll = rememberScrollState()
+    ReportScroll(listScroll)
+    val pages = mapOf(
+        Category.Accounts to onOpenAccounts,
+        Category.Controllers to onOpenControllers,
+        Category.ControllerTest to onOpenControllerTest,
+        Category.Updates to onOpenUpdates,
+    ) + (onOpenTvName?.let { mapOf(Category.TvName to it) } ?: emptyMap())
+    Row(modifier.fillMaxSize().padding(top = LocalTopInset.current + 8.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+        Column(
+            Modifier
+                .width(ListWidth)
+                .fillMaxHeight()
+                .fadeBottomEdge()
+                .focusRestorer(rows.getValue(current))
+                .focusGroup()
+                .verticalScroll(listScroll)
+                .padding(bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+        ) {
+            Text(stringResource(R.string.nav_settings), Modifier.padding(bottom = Spacing.Small), style = MaterialTheme.typography.headlineMedium)
+            Category.entries.forEach { category ->
+                val page = pages[category]
+                if (category.ordinal <= Category.TvName.ordinal && page == null) return@forEach
+                val value = when (category) {
+                    Category.Size -> stringResource(uiSize.labelRes())
+                    Category.Buttons -> stringResource(padLayout.labelRes())
+                    Category.Look -> stringResource(appearance.accent.labelRes())
+                    else -> null
+                }
+                val opener = category.ordinal.takeIf { page != null }
+                CategoryRow(
+                    category = category,
+                    value = value,
+                    focus = rows.getValue(category),
+                    opener = opener?.let(openers::requester),
+                    onFocused = { current = category },
+                    // A page opens; a choice sends the focus into its options on the right.
+                    onClick = if (page != null) openers.open(category.ordinal, page) else ({ current = category; focusManager.moveFocus(FocusDirection.Right); Unit }),
                 )
             }
         }
-        Choices(R.string.appearance_background) {
-            Backdrop.entries.forEach { backdrop ->
-                OrbisChip(stringResource(backdrop.labelRes()), backdrop == appearance.backdrop, { onAppearanceChange(appearance.copy(backdrop = backdrop)) })
-            }
-        }
-        if (appearance.backdrop == Backdrop.Orbit) {
-            Choices(R.string.appearance_orbit_palette) {
-                OrbitPalette.entries.forEach { palette ->
-                    OrbisChip(
-                        stringResource(palette.labelRes()),
-                        palette == appearance.orbit,
-                        { onAppearanceChange(appearance.copy(orbit = palette)) },
-                        swatch = Brush.linearGradient(listOf(palette.swatchStart, palette.swatchEnd)),
-                    )
+        val paneScroll = rememberScrollState()
+        Column(
+            Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().verticalScroll(paneScroll).padding(top = 64.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Large),
+        ) {
+            Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(current.description), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
+            when (current) {
+                Category.Size -> Choices(null) {
+                    UiSize.entries.forEach { size -> OrbisChip(stringResource(size.labelRes()), size == uiSize, { onUiSizeChange(size) }) }
                 }
-            }
-            Choices(R.string.appearance_motion) {
-                Motion.entries.forEach { motion ->
-                    OrbisChip(stringResource(motion.labelRes()), motion == appearance.motion, { onAppearanceChange(appearance.copy(motion = motion)) })
+                // How a PlayStation controller's buttons arrive depends on the TV's system (Settings > Controllers shows it).
+                Category.Buttons -> Choices(null) {
+                    LayoutChoice.entries.forEach { choice -> OrbisChip(stringResource(choice.labelRes()), choice == padLayout, { onPadLayoutChange(choice) }) }
                 }
-            }
-        }
-        // With a plain background there is nothing to make stronger.
-        if (appearance.backdrop != Backdrop.Solid) Choices(R.string.appearance_intensity) {
-            Intensity.entries.forEach { intensity ->
-                OrbisChip(stringResource(intensity.labelRes()), intensity == appearance.intensity, { onAppearanceChange(appearance.copy(intensity = intensity)) })
+                Category.Look -> AppearanceChoices(appearance, onAppearanceChange)
+                else -> Unit
             }
         }
     }
 }
 
-/** A row that opens a page: 8 of the 12 columns, left-aligned. */
+/** A category: its name and, for a choice, its value under it in the second tier; a page shows a chevron. */
 @Composable
-private fun PageRow(@StringRes label: Int, focus: FocusRequester, onClick: () -> Unit) {
-    OrbisRow(onClick, Modifier.fillMaxWidth(RowWidth).heightIn(min = FocusTargetHeight).focusRequester(focus)) {
-        Text(stringResource(label), Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
+private fun CategoryRow(category: Category, value: String?, focus: FocusRequester, opener: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
+    OrbisRow(
+        onClick,
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .focusRequester(focus)
+            .then(if (opener != null) Modifier.focusRequester(opener) else Modifier)
+            .onFocusChanged { if (it.isFocused) onFocused() },
+    ) {
+        Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(category.label), style = MaterialTheme.typography.titleSmall)
+                if (value != null) Text(value, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.72f))
+            }
+            if (value == null) Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
+    Choices(R.string.appearance_accent) {
+        Accent.entries.forEach { accent ->
+            OrbisChip(
+                stringResource(accent.labelRes()),
+                accent == appearance.accent,
+                { onAppearanceChange(appearance.copy(accent = accent)) },
+                swatch = Brush.linearGradient(listOf(accent.start, accent.end)),
+            )
+        }
+    }
+    Choices(R.string.appearance_background) {
+        Backdrop.entries.forEach { backdrop ->
+            OrbisChip(stringResource(backdrop.labelRes()), backdrop == appearance.backdrop, { onAppearanceChange(appearance.copy(backdrop = backdrop)) })
+        }
+    }
+    if (appearance.backdrop == Backdrop.Orbit) {
+        Choices(R.string.appearance_orbit_palette) {
+            OrbitPalette.entries.forEach { palette ->
+                OrbisChip(
+                    stringResource(palette.labelRes()),
+                    palette == appearance.orbit,
+                    { onAppearanceChange(appearance.copy(orbit = palette)) },
+                    swatch = Brush.linearGradient(listOf(palette.swatchStart, palette.swatchEnd)),
+                )
+            }
+        }
+        Choices(R.string.appearance_motion) {
+            Motion.entries.forEach { motion ->
+                OrbisChip(stringResource(motion.labelRes()), motion == appearance.motion, { onAppearanceChange(appearance.copy(motion = motion)) })
+            }
+        }
+    }
+    // With a plain background there is nothing to make stronger.
+    if (appearance.backdrop != Backdrop.Solid) Choices(R.string.appearance_intensity) {
+        Intensity.entries.forEach { intensity ->
+            OrbisChip(stringResource(intensity.labelRes()), intensity == appearance.intensity, { onAppearanceChange(appearance.copy(intensity = intensity)) })
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Choices(@StringRes label: Int, chips: @Composable () -> Unit) {
-    Column(Modifier.padding(top = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = OrbisTheme.colors.textMuted)
+private fun Choices(@StringRes label: Int?, chips: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+        if (label != null) Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     }
 }
 
-private const val RowWidth = 8f / 12f
+private val ListWidth = 360.dp
 
 private fun UiSize.labelRes() = when (this) {
     UiSize.Small -> R.string.ui_size_small

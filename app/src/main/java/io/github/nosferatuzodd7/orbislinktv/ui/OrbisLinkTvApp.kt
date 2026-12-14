@@ -101,6 +101,7 @@ import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.about.CreditsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.about.credits
 import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
@@ -143,6 +144,7 @@ private enum class TopLevel(val route: String, @param:StringRes val label: Int, 
 
 private const val LICENSE_ROUTE = "about/license"
 private const val NOTICES_ROUTE = "about/notices"
+private const val CREDITS_ROUTE = "about/credits"
 private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
@@ -162,14 +164,14 @@ private const val NOVA_ROUTE = "consoles/nova"
 internal fun tabFocusNavigates(currentRoute: String?, tabRoute: String): Boolean = topLevelOf(currentRoute).route != tabRoute
 
 private fun topLevelOf(route: String?) = when (route) {
-    LICENSE_ROUTE, NOTICES_ROUTE -> TopLevel.About
+    LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE -> TopLevel.About
     CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -481,10 +483,12 @@ fun OrbisLinkTvApp(
                             onToggleChannel = viewModel::toggleChannel,
                             onOpenLicense = { navController.navigate(LICENSE_ROUTE) },
                             onOpenNotices = { navController.navigate(NOTICES_ROUTE) },
+                            onOpenCredits = { navController.navigate(CREDITS_ROUTE) },
                             onBackToMenu = { tabFocus[TopLevel.About.ordinal].requestFocus() },
                         )
                     }
                     composable(LICENSE_ROUTE) { AssetText { it("LICENSE") } }
+                    composable(CREDITS_ROUTE) { CreditsScreen() }
                     composable(NOTICES_ROUTE) {
                         val context = LocalContext.current
                         AssetText { read -> noticesText(credits, context::getString, read) }

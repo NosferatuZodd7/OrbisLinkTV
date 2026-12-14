@@ -140,6 +140,12 @@ class StreamNavigationTest {
 
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
 
+    /** Right along the overlay's one row of actions to [id]. */
+    private fun moveTo(@StringRes id: Int) {
+        repeat(10) { if (rule.focusedLabel() != string(id)) press(Key.DirectionRight) }
+        rule.onNode(isFocused()).assertTextEquals(string(id))
+    }
+
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
     private fun waitForText(text: String) = rule.waitUntil(5_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -219,8 +225,7 @@ class StreamNavigationTest {
 
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionRight)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_disconnect))
+        moveTo(R.string.stream_disconnect) // the row's last action
         press(Key.DirectionCenter)
 
         // Back on the pre-session screen, which says how the session ended.
@@ -272,9 +277,7 @@ class StreamNavigationTest {
 
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture))
+        moveTo(R.string.stream_picture)
         press(Key.DirectionCenter)
         waitForTag(PICTURE_ADJUST_TAG)
         repeat(4) { press(Key.DirectionRight) } // 4 × 0.5 % of the width
@@ -287,10 +290,7 @@ class StreamNavigationTest {
 
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_reset))
+        moveTo(R.string.stream_picture_reset)
         press(Key.DirectionCenter)
         rule.waitForIdle()
         assertEquals(0, surfaceLeft())
@@ -305,10 +305,7 @@ class StreamNavigationTest {
 
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        press(Key.DirectionRight)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_picture_size))
+        moveTo(R.string.stream_picture_size)
         press(Key.DirectionCenter)
         waitForTag(PICTURE_ADJUST_TAG)
         repeat(5) { press(Key.DirectionDown) } // 5 × 1 %: 95 %
@@ -329,10 +326,8 @@ class StreamNavigationTest {
         val session = backend.sessions.single()
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionDown)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_mute))
-        press(Key.DirectionRight)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest))
+        moveTo(R.string.stream_mute)
+        moveTo(R.string.stream_rest)
         press(Key.DirectionCenter)
 
         // Cancel is focused; Back closes the question, the stream keeps running and focus returns to Rest mode.
@@ -362,8 +357,7 @@ class StreamNavigationTest {
         val session = backend.sessions.single()
         back()
         waitForTag(STREAM_MENU_TAG)
-        press(Key.DirectionDown)
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_mute))
+        moveTo(R.string.stream_mute)
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { session.muted.lastOrNull() == true }
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_unmute))

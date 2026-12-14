@@ -47,6 +47,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.tv.material3.Icon
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.paneTitle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -334,53 +346,60 @@ internal fun StreamMenu(
     }
     // Coming back from the confirmation (this runs each time the menu reappears) focus lands on Rest mode again.
     LaunchedEffect(Unit) { if (restAsked) (if (onRest != null) restFocus else resumeFocus).requestFocus() }
-    val unavailable = stringResource(R.string.stat_unavailable)
-    val type = MaterialTheme.typography
-    val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    // Compact (seen too big on a 1080p TV): one small line per number, short buttons; every action and the focus order stay.
-    @Composable fun Stat(text: String) = Text(text, style = type.labelMedium.copy(fontWeight = FontWeight.Normal), color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.TopEnd) {
-        Column(
-            Modifier.width(400.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large)
-                .padding(Spacing.Large).testTag(STREAM_MENU_TAG),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(stringResource(R.string.stream_menu_title), Modifier.padding(bottom = 6.dp), style = type.titleMedium)
-            Stat(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
-            Stat(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
-            Stat(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
-            Stat(stringResource(R.string.stat_packet_loss, stats?.packetLoss?.let { "%.1f %%".format(it * 100) } ?: unavailable))
-            Stat(stringResource(R.string.stat_rtt, stats?.connectRttMs?.let { "%.0f ms".format(it) } ?: unavailable))
-            Stat(
-                if (pads.isEmpty()) stringResource(R.string.session_no_controller)
-                else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
-            )
-            Text(stringResource(R.string.stat_latency_unavailable), style = type.labelSmall, color = dim)
-            Column(Modifier.padding(top = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                    OrbisButton(onClick = onResume, modifier = Modifier.focusRequester(resumeFocus), primary = true, compact = true) { Text(stringResource(R.string.stream_resume)) }
-                    OrbisButton(onClick = onDisconnect, compact = true) { Text(stringResource(R.string.stream_disconnect)) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                    OrbisButton(onClick = onToggleMute, compact = true) {
-                        Text(stringResource(if (muted) R.string.stream_unmute else R.string.stream_mute))
-                    }
-                    if (onRest != null) {
-                        OrbisButton(onClick = { confirmRest = true; restAsked = true }, modifier = Modifier.focusRequester(restFocus), compact = true) {
-                            Text(stringResource(R.string.stream_rest))
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                    OrbisButton(onClick = onAdjustPicture, compact = true) { Text(stringResource(R.string.stream_picture)) }
-                    OrbisButton(onClick = onResizePicture, compact = true) { Text(stringResource(R.string.stream_picture_size)) }
-                }
-                onResetPicture?.let { OrbisButton(onClick = it, compact = true) { Text(stringResource(R.string.stream_picture_reset)) } }
+    var showStats by rememberSaveable { mutableStateOf(false) }
+    val overscan = overscanPadding()
+    // A player overlay: a bottom scrim with one row of actions over the paused picture, Resume focused; the numbers in a
+    // small panel at the top right, only when asked for.
+    val title = stringResource(R.string.stream_menu_title)
+    Box(Modifier.fillMaxSize().semantics { paneTitle = title }.testTag(STREAM_MENU_TAG)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))))
+        if (showStats) StreamStatsPanel(stats, pads, Modifier.align(Alignment.TopEnd).padding(overscan))
+        Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus), primary = true)
+                OverlayButton(if (muted) OrbisIcons.VolumeOff else OrbisIcons.VolumeOn, if (muted) R.string.stream_unmute else R.string.stream_mute, onToggleMute)
+                OverlayButton(OrbisIcons.Move, R.string.stream_picture, onAdjustPicture)
+                OverlayButton(OrbisIcons.Scale, R.string.stream_picture_size, onResizePicture)
+                onResetPicture?.let { OverlayButton(OrbisIcons.Reset, R.string.stream_picture_reset, it) }
+                if (onRest != null) OverlayButton(OrbisIcons.Moon, R.string.stream_rest, { confirmRest = true; restAsked = true }, Modifier.focusRequester(restFocus))
+                OverlayButton(OrbisIcons.Stats, R.string.stream_stats, { showStats = !showStats })
+                OverlayButton(OrbisIcons.Exit, R.string.stream_disconnect, onDisconnect)
             }
-            if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }
+
+@Composable
+private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
+    OrbisButton(onClick = onClick, modifier = modifier, primary = primary) {
+        Icon(icon, contentDescription = null, Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(label), maxLines = 1)
+    }
+}
+
+/** The stream's numbers, one short line each in tabular figures, in a raised panel no wider than 280 dp. */
+@Composable
+private fun StreamStatsPanel(stats: StreamStats?, pads: List<GamepadInfo>, modifier: Modifier = Modifier) {
+    val unavailable = stringResource(R.string.stat_unavailable)
+    val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    @Composable fun Stat(text: String) = Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+        modifier.widthIn(max = 280.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(Spacing.Large).testTag(STREAM_STATS_TAG),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Stat(stringResource(R.string.stat_resolution, stats?.let { "${it.width}×${it.height}" } ?: unavailable))
+        Stat(stringResource(R.string.stat_fps, stats?.fps?.let { "%.0f".format(it) } ?: unavailable))
+        Stat(stringResource(R.string.stat_bitrate, stats?.bitrateMbps?.let { "%.1f Mbit/s".format(it) } ?: unavailable))
+        Stat(stringResource(R.string.stat_packet_loss, stats?.packetLoss?.let { "%.1f %%".format(it * 100) } ?: unavailable))
+        Stat(stringResource(R.string.stat_rtt, stats?.connectRttMs?.let { "%.0f ms".format(it) } ?: unavailable))
+        Stat(if (pads.isEmpty()) stringResource(R.string.session_no_controller) else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }))
+        Text(stringResource(R.string.stat_latency_unavailable), style = MaterialTheme.typography.labelSmall, color = OrbisTheme.colors.textMuted)
+    }
+}
+
+internal const val STREAM_STATS_TAG = "stream_stats"
 
 /**
  * Moving the picture with the D-pad, over the live stream: each press moves it by [PictureOffset.STEP] thousandths.

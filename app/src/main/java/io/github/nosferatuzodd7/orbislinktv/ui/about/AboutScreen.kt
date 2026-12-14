@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,8 +89,8 @@ import kotlinx.coroutines.launch
 private val Pill = PillShape
 
 /**
- * About (ADR-0002), laid out like the PC app's About page without its links: a TV may have no browser, so nothing here
- * opens anything outside the app. The credit cards take the focus only so the D-pad can scroll through them.
+ * About (ADR-0002), lean: the logo, the name, the version, the channel, Check for updates in the first slot, the
+ * licences, and Credits, a page of its own. Nothing here opens anything outside the app: a TV may have no browser.
  */
 @Composable
 fun AboutScreen(
@@ -101,12 +102,34 @@ fun AboutScreen(
     onBackToMenu: () -> Unit,
     modifier: Modifier = Modifier,
     onToggleChannel: () -> Unit = {},
+    onOpenCredits: () -> Unit = {},
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    val openers = rememberOpeners(2)
-    // Back from anywhere on the page goes to the side menu, as Left does from its first column.
+    val openers = rememberOpeners(3)
+    // Back from anywhere on the page goes to the top bar.
     BackHandler(enabled = hasFocus, onBack = onBackToMenu)
-    // A focused card grows 6% and glows: scrolled to with a margin, so its edge is not cut off at the top or bottom.
+    // Entering the page from the top bar lands on its main action, not on the channel tag above it.
+    val checkFocus = remember { FocusRequester() }
+    Column(
+        modifier
+            .fillMaxSize()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .focusRestorer(checkFocus)
+            .focusGroup()
+            .padding(top = LocalTopInset.current + 48.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.XLarge),
+    ) {
+        Hero(
+            version, updates, onCheckForUpdates, onToggleChannel, openers, checkFocus,
+            openers.open(0, onOpenLicense), openers.open(1, onOpenNotices), openers.open(2, onOpenCredits),
+        )
+    }
+}
+
+/** Credits, under About: who made the app and what it is built on (one card each), then the legal text. */
+@Composable
+fun CreditsScreen(modifier: Modifier = Modifier) {
+    // A focused card grows 6%: scrolled to with a margin, so its edge is not cut off at the top or bottom.
     val margin = with(LocalDensity.current) { 24.dp.toPx() }
     val spec = remember(margin) {
         object : BringIntoViewSpec {
@@ -122,29 +145,14 @@ fun AboutScreen(
         }
     }
     val scroll = rememberScrollState()
-    ReportScroll(scroll)
-    val scope = rememberCoroutineScope()
-    // Entering the page from the top bar lands on its main action, not on the channel tag above it.
-    val checkFocus = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocus() } // the page opens on its first card
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Column(
-            modifier
-                .fillMaxSize()
-                .onFocusChanged { hasFocus = it.hasFocus }
-                .focusRestorer(checkFocus)
-                .focusGroup()
-                .fadeBottomEdge()
-                .verticalScroll(scroll)
-                .padding(top = LocalTopInset.current + 16.dp, bottom = 48.dp),
+            modifier.fillMaxSize().focusRequester(first).focusGroup().fadeBottomEdge().verticalScroll(scroll).padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.XLarge),
         ) {
-            // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
-            // it out of view: focus anywhere in the hero shows the page from the top.
-            Hero(
-                version, updates, onCheckForUpdates, onToggleChannel, openers, checkFocus,
-                openers.open(0, onOpenLicense), openers.open(1, onOpenNotices),
-                Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
-            )
+            Text(stringResource(R.string.about_credits_open), style = MaterialTheme.typography.headlineMedium)
             MadeBy()
             Credits()
             Footer()
@@ -163,18 +171,18 @@ private fun Hero(
     checkFocus: FocusRequester,
     onOpenLicense: () -> Unit,
     onOpenNotices: () -> Unit,
-    modifier: Modifier = Modifier,
+    onOpenCredits: () -> Unit,
 ) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
         Image(
             painterResource(R.drawable.orbislinktv_logo),
             contentDescription = null,
             Modifier.size(80.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(stringResource(R.string.app_name), style = type.displaySmall, color = colors.text)
+            Text(stringResource(R.string.app_name), style = type.displayMedium, color = colors.text)
             Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
@@ -213,6 +221,7 @@ private fun Hero(
                 }
                 OrbisButton(onClick = onOpenLicense, modifier = Modifier.focusRequester(openers.requester(0))) { Text(stringResource(R.string.about_full_license)) }
                 OrbisButton(onClick = onOpenNotices, modifier = Modifier.focusRequester(openers.requester(1))) { Text(stringResource(R.string.about_notices)) }
+                OrbisButton(onClick = onOpenCredits, modifier = Modifier.focusRequester(openers.requester(2))) { Text(stringResource(R.string.about_credits_open)) }
             }
             val status: Pair<String, Color>? = when {
                 !updates.enabled -> if (askedWhileDisabled) stringResource(R.string.updates_disabled) to colors.textMuted else null
@@ -226,6 +235,12 @@ private fun Hero(
                 }
             }
             status?.let { (text, color) -> Text(text, style = type.bodySmall, color = color) }
+            Text(
+                stringResource(R.string.about_source, stringResource(R.string.source_url).removePrefix("https://")),
+                Modifier.padding(top = Spacing.Small),
+                style = type.bodySmall,
+                color = colors.textMuted,
+            )
         }
     }
 }

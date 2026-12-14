@@ -21,7 +21,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
@@ -121,7 +120,7 @@ class OrbisLinkTvAppTest {
         press(Key.DirectionDown)
         back() // from the About page: to the top bar, still on About
         assertFocused(R.string.nav_about)
-        rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
+        rule.onNodeWithText(string(R.string.about_credits_open)).assertExists()
 
         back()
         assertFocused(R.string.nav_consoles)
@@ -175,55 +174,37 @@ class OrbisLinkTvAppTest {
         settle()
 
         rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
-        // At the foot of the page, as plain text: a TV may have no browser.
-        rule.onNodeWithText(string(R.string.source_url).removePrefix("https://"), substring = true).performScrollTo().assertIsDisplayed()
+        // On the page, as plain text: a TV may have no browser.
+        rule.onNodeWithText(string(R.string.source_url).removePrefix("https://"), substring = true).assertIsDisplayed()
     }
 
+    // About is lean: Credits is a page of its own, its cards take the focus in view, and Back returns to its button.
     @Test
-    fun creditCardsTakeTheFocusInViewAndBackGoesToTheMenu() {
+    fun creditsIsAPageWhoseCardsTakeTheFocusInViewAndBackReturnsToAbout() {
         press(Key.DirectionRight)
         press(Key.DirectionRight)
         press(Key.DirectionDown)
         assertFocused(R.string.updates_check)
+        repeat(3) { if (focusedText() != string(R.string.about_credits_open)) press(Key.DirectionRight) }
+        assertFocused(R.string.about_credits_open)
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.about_credits_title)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { focusedText() != null && focusedText() != string(R.string.about_credits_open) }
         repeat(8) { if (focusedText()?.startsWith("chiaki-ng") != true) press(Key.DirectionDown) }
         assertTrue("focus: ${focusedText()}", focusedText()!!.startsWith("chiaki-ng"))
         rule.onNode(isFocused()).assertIsDisplayed()
-        // Down again goes on through the cards, the page scrolling with it.
-        press(Key.DirectionDown)
+        // Down again goes on through the cards, the page scrolling with it, to the foot.
+        repeat(12) { press(Key.DirectionDown) }
         rule.waitForIdle()
         rule.onNode(isFocused()).assertIsDisplayed()
-
         press(Key.DirectionCenter) // a card opens nothing
-        rule.onNodeWithText(string(R.string.about_credits_title)).assertExists()
-        back()
-        assertFocused(R.string.nav_about)
-    }
 
-    private fun aboutScroll() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-        .fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange].value()
-
-    // Regression (seen on a TV): back up from the foot of About, focus stopped on Check for updates with the logo, title
-    // and tags above it still scrolled out of view.
-    @Test
-    fun aboutScrolledToTheFootAndBackShowsTheWholeHero() {
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
-        press(Key.DirectionDown)
-        assertFocused(R.string.updates_check)
-        repeat(15) { press(Key.DirectionDown) }
-        rule.waitForIdle()
-        assertTrue(aboutScroll() > 0f)
-        rule.onNodeWithText(string(R.string.about_tagline)).assertIsNotDisplayed()
-
-        // Up to the hero's buttons (the one under the last card), as on the TV.
-        val buttons = listOf(R.string.updates_check, R.string.about_full_license, R.string.about_notices).map(::string)
-        repeat(20) { if (focusedText() !in buttons) press(Key.DirectionUp) }
-        assertTrue("focus: ${focusedText()}", focusedText() in buttons)
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
-        assertEquals(0f, aboutScroll())
+        back() // to About, on Credits, the whole page in view
+        rule.waitUntil(5_000) { focusedText() == string(R.string.about_credits_open) }
         rule.onNodeWithText(string(R.string.about_tagline)).assertIsDisplayed()
         rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
+        back()
+        assertFocused(R.string.nav_about)
     }
 
     @Test

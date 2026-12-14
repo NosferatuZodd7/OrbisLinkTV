@@ -419,4 +419,14 @@
     <string name="sheet_registration">Registration</string>
     <string name="sheet_unlock">Unlock</string>
     <string name="unlock_remote_play_only">Remote Play only</string>
+    <string name="settings_accounts_desc">The PSN accounts saved on this TV, offered when a console is registered. Their IDs are kept encrypted.</string>
+    <string name="settings_controllers_desc">Each controller connected to the TV: how it reaches the console, its buttons and vibration.</string>
+    <string name="settings_controller_test_desc">Press any button or move a stick to see what the TV receives and what the console would get.</string>
+    <string name="settings_updates_desc">The update channel, and a check for a newer version of the app.</string>
+    <string name="settings_tv_name_desc">The name the PC shows for this TV when it sends a registration.</string>
+    <string name="settings_ui_size_desc">How large the whole interface is drawn. It applies at once.</string>
+    <string name="settings_pad_layout_desc">How the TV\'s system delivers a PlayStation controller\'s buttons. Automatic asks for Cross and Circle once.</string>
+    <string name="settings_appearance_desc">The accent colour (decoration only), the backdrop behind the screens and its strength.</string>
+    <string name="about_credits_open">Credits</string>
+    <string name="stream_stats">Stats</string>
 </resources>

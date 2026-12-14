@@ -26,6 +26,13 @@ class AppearanceTest {
 
     private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("appearance-test", Context.MODE_PRIVATE)
 
+    // Its choices show on the right while the row has the focus. The first request enters the list, which restores
+    // its remembered row (the first); the second lands on Appearance.
+    private fun focusAppearance() = repeat(2) {
+        rule.onNodeWithText("Appearance").performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+    }
+
     @Test
     fun defaultsAreAuroraOnOrbitMedium() {
         assertEquals(Appearance(Accent.Aurora, Backdrop.Orbit, Intensity.Medium), AppearanceStore(prefs).load())
@@ -63,6 +70,7 @@ class AppearanceTest {
             }
         }
         assertEquals(Accent.Aurora.start, accent)
+        focusAppearance()
         rule.onNodeWithText("NOVA").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(Accent.Nova, appearance.accent)
@@ -103,6 +111,7 @@ class AppearanceTest {
                 SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it })
             }
         }
+        focusAppearance()
         rule.onNodeWithText("Indigo").assertDoesNotExist()
         rule.onNodeWithText("Orbit").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
