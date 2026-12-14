@@ -74,6 +74,8 @@ data class ConsolesUiState(
     val unlocks: Map<String, Unlock> = emptyMap(),
     /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
     val loading: Boolean = false,
+    /** Only the stored registrations: the hero's text placeholders end then, while the row may still wait for discovery. */
+    val heroLoading: Boolean = false,
     /** Goes up each time a stored preview picture (a game icon) is added or removed, so the tiles read them again. */
     val previews: Int = 0,
 )
@@ -96,7 +98,7 @@ class ConsolesViewModel(
     // The consoles' stored pictures (last screens, game icons). Null in tests that do not exercise them.
     private val previews: PreviewStore? = null,
 ) : ViewModel(), ConsolesEvents {
-    private val _state = MutableStateFlow(ConsolesUiState(loading = true))
+    private val _state = MutableStateFlow(ConsolesUiState(loading = true, heroLoading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
 
     private var search: Job? = null
@@ -108,7 +110,7 @@ class ConsolesViewModel(
     private var storeAnswered = false
 
     /** Done loading once both the first discovery and the stored registrations have answered, whatever they said. */
-    private fun ConsolesUiState.answered() = copy(loading = !(discoveryAnswered && storeAnswered))
+    private fun ConsolesUiState.answered() = copy(loading = !(discoveryAnswered && storeAnswered), heroLoading = !storeAnswered)
 
     init {
         searchAgain()

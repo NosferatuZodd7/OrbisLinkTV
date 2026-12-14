@@ -196,8 +196,6 @@ Open points:
   contrast test.
 - The NOVA interop test `sessionExpiryEndsTheSessionKeepsTheCredentialAndLoginWorksAgain` races its 1.5 s TTL in CI:
   give it a more generous TTL.
-- Consoles skeleton: the hero's text placeholders wait for console discovery. They must end on their own, as soon as
-  the hero text is known, whatever the tiles below are still doing.
 
 ## Risks
 See `docs/audit.md` §9. The main ones:

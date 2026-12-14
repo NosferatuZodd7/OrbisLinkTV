@@ -121,6 +121,7 @@ class ConsolesViewModelTest {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
         val viewModel = viewModel(repository)
         assertTrue(viewModel.state.value.loading) // the stored registrations answered, discovery not yet
+        assertFalse(viewModel.state.value.heroLoading) // the hero's text does not wait for discovery
 
         repository.discoveryGate!!.complete(Unit)
         assertFalse(viewModel.state.value.loading)

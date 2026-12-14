@@ -284,7 +284,7 @@ internal fun Billboard(
     val amber = OrbisTheme.colors.warn
     val overscanTop = with(density) { overscan.calculateTopPadding().toPx() }
     // While loading: one slow sweep over every placeholder, none with the system's animations or the app's motion off.
-    val shimmer = state.loading && remember { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
+    val shimmer = (state.loading || state.heroLoading) && remember { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
     val sweep = if (shimmer) {
         rememberInfiniteTransition(label = "shimmer").animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "sweep")
     } else {
@@ -328,7 +328,7 @@ internal fun Billboard(
                 Box(Modifier.padding(horizontal = edge).fillMaxWidth().heightIn(min = actionsTop - 24.dp)) {
                     Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
-                        Crossfade(state.loading, animationSpec = tween(150), label = "hero loading") { loading ->
+                        Crossfade(state.heroLoading, animationSpec = tween(150), label = "hero loading") { loading ->
                             if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews)
                         }
                     }
@@ -505,12 +505,12 @@ private fun HeroSkeleton(screenWidth: Dp, sweep: State<Float>?) {
 }
 
 /**
- * One placeholder in the raised panel tone. [sweep] (0..1, or null for none) is a soft light band crossing the whole
+ * One placeholder, a little darker than a panel. [sweep] (0..1, or null for none) is a soft light band crossing the whole
  * window, so every placeholder shows the same single shimmer at its own place.
  */
 @Composable
 private fun Placeholder(modifier: Modifier, shape: Shape, sweep: State<Float>?) {
-    val tone = OrbisTheme.colors.glassRaised
+    val tone = PlaceholderTone
     val window = LocalWindowInfo.current.containerSize.width.toFloat()
     val left = remember { floatArrayOf(0f) }
     Box(
@@ -527,7 +527,9 @@ private fun Placeholder(modifier: Modifier, shape: Shape, sweep: State<Float>?) 
     )
 }
 
-private val ShimmerLight = Color.White.copy(alpha = 0.08f)
+// Quieter than a panel: a projector or a bright TV turns the panel tone near white on a dark page.
+private val PlaceholderTone = Color.White.copy(alpha = 0.14f)
+private val ShimmerLight = Color.White.copy(alpha = 0.06f)
 
 /**
  * The hero's state for TalkBack, outside the cross-fade: a polite live region that speaks only when the same console's

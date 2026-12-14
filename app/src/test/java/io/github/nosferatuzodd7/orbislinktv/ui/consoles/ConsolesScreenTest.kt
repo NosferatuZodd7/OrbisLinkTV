@@ -31,7 +31,6 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
@@ -309,8 +308,9 @@ class ConsolesScreenTest {
     fun placeholdersShowUntilTheConsolesAnswerThenTheFocusLandsOnThePrimarySlot() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
         show(repository)
-        assertEquals(3, rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().size) // hero, primary slot, row
-        rule.onNodeWithContentDescription(string(R.string.hero_searching)).assertIsDisplayed()
+        // The stored registrations answered: the hero's text is real, only the primary slot and the row wait for discovery.
+        assertEquals(2, rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().size)
+        rule.onNodeWithText(string(R.string.hero_searching)).assertIsDisplayed()
         press(Key.DirectionRight) // nothing there takes the focus: it stays where it was
         rule.onNode(isFocused()).assertTextEquals("Tab")
 

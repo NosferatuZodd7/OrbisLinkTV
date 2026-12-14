@@ -500,7 +500,7 @@ class ScreenshotTest {
         return bitmap
     }
 
-    // Before discovery answers: placeholders in the hero and the row, the focus on the top bar.
+    // Before discovery answers: the hero says it is searching, placeholders in the actions and the row, the focus on the top bar.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardLoading1080p() {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
