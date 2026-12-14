@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -550,9 +548,10 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painterResource(R.drawable.orbislinktv_rail_logo),
+            // The whole disc, not a crop round the shapes: the crop left them off-centre in its circle.
+            painterResource(R.drawable.orbislinktv_logo),
             contentDescription = "OrbisLink TV",
-            Modifier.size(32.dp).clip(CircleShape),
+            Modifier.size(36.dp),
         )
         // The wordmark in the display face, well clear of the first tab, so it never reads as one.
         Text(

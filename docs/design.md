@@ -132,8 +132,8 @@ contrast, the D-pad order unchanged.
   Screenshots: `docs/screenshots/about-*`.
 - Logo ("aurora"): a gradient disc with the four controller shapes and a "TV" tab; the accent presets' default comes
   from it. The launcher icon is the whole disc just over the launcher's 72 dp mask on the navy background, the
-  monochrome layer is the white symbol, the banner is the disc beside "OrbisLink TV" in Figtree Bold. The rail's logo
-  (`orbislinktv_rail_logo.png`) is the same source cropped round the symbols and clipped to a circle.
+  monochrome layer is the white symbol, the banner is the disc beside "OrbisLink TV" in Figtree Bold. The top bar shows the
+  whole disc at 36 dp.
 - Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
   (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
   (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
