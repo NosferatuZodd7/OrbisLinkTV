@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
+import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +54,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
@@ -77,6 +78,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
@@ -119,6 +122,7 @@ fun AboutScreen(
         }
     }
     val scroll = rememberScrollState()
+    ReportScroll(scroll)
     val scope = rememberCoroutineScope()
     // Entering the page from the top bar lands on its main action, not on the channel tag above it.
     val checkFocus = remember { FocusRequester() }
@@ -129,8 +133,9 @@ fun AboutScreen(
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .focusRestorer(checkFocus)
                 .focusGroup()
+                .fadeBottomEdge()
                 .verticalScroll(scroll)
-                .padding(top = 16.dp, bottom = 12.dp),
+                .padding(top = LocalTopInset.current + 16.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.XLarge),
         ) {
             // The spec scrolls only enough to show the focused control, which would leave the logo, title and tags above
@@ -170,29 +175,31 @@ private fun Hero(
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Text(stringResource(R.string.app_name), style = type.displaySmall, color = colors.text)
-            Text(stringResource(R.string.about_tagline), style = type.bodyMedium, color = colors.textMuted)
+            Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 Tag("v$version", colors.textMuted, mono = true)
                 // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
+                val tagFocused = rememberFocused()
                 Surface(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
+                    modifier = Modifier.focusLook(tagFocused, 1.05f),
                     shape = ClickableSurfaceDefaults.shape(Pill),
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        pressedContainerColor = Color.Transparent,
+                        containerColor = if (tagFocused.value) colors.focus else Color.Transparent,
+                        focusedContainerColor = colors.focus,
+                        pressedContainerColor = colors.focus,
                     ),
-                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusBorderWidth, colors.focus), shape = Pill)),
                     glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
                 ) {
-                    if (updates.channel == Channel.BETA) {
-                        Tag(stringResource(R.string.about_channel_beta), colors.warn, pill = true)
-                    } else {
-                        Tag(stringResource(R.string.about_channel_stable), colors.textMuted, pill = true)
-                    }
+                    val beta = updates.channel == Channel.BETA
+                    Tag(
+                        stringResource(if (beta) R.string.about_channel_beta else R.string.about_channel_stable),
+                        if (tagFocused.value) colors.onFocus else if (beta) colors.warn else colors.textMuted,
+                        pill = true,
+                    )
                 }
                 Tag("AGPL-3.0-or-later", colors.textMuted)
             }

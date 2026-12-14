@@ -10,20 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -34,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -43,39 +36,31 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -115,13 +100,15 @@ fun ConsolesRoute(
             override fun connect(console: Console) = onConnect(console)
         }
     }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova)
+    val context = LocalContext.current.applicationContext
+    val lastSessions = remember { LastSessionStore.create(context) }
+    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load)
 }
 
 /**
- * Home screen: the consoles as a grid of cards ending in the add-by-address card, the add-by-address form, or one
- * console's page. The header's Search again stays on screen in every state but the page, so focus always has somewhere to
- * stay while the content changes. Consoles are never removed while the screen lives.
+ * Home screen: the billboard (the hero console over the backdrop and the row of consoles under it), the registration
+ * page of an unregistered console, or the add-by-address form. The VM's selected console is the hero: what Play, Wake,
+ * Register and Forget act on. Consoles are never removed while the screen lives.
  */
 @Composable
 fun ConsolesScreen(
@@ -131,200 +118,142 @@ fun ConsolesScreen(
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
     onOpenNova: ((Console) -> Unit)? = null,
+    lastSession: (String) -> LastSession? = { null },
 ) {
-    val searchFocus = remember { FocusRequester() }
-    val addFocus = remember { FocusRequester() }
-    val firstConsoleFocus = remember { FocusRequester() }
+    val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
-    val consoleFocus = remember { FocusRequester() }
+    val receiveFocus = remember { FocusRequester() }
     // Tracks the current registration step's primary control, so a step change restores focus into the form.
-    val consoleFormFocus = remember { FocusRequester() }
-    val returnFocus = remember { FocusRequester() }
+    val formFocus = remember { FocusRequester() }
     val cancelForgetAllFocus = remember { FocusRequester() }
     val form = state.addForm
     val selected = state.selected
-    val selectedConsole = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
-    // The console whose page was last closed: focus goes back to its row.
-    var returnToId by remember { mutableStateOf<String?>(null) }
+    val hero = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
+    var registering by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    val showRegistration = registering && hero != null && !state.isRegistered(hero.id)
+    // Where the focus goes back to when a page or the sheet closes; null: the primary slot.
+    var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
+    // The address last submitted in the add form, until the form closes.
+    var added by remember { mutableStateOf<String?>(null) }
 
-    // Both set only by the user's own action, so coming back to the tab with the form open does not pull focus off the tabs.
-    var focusFieldWhenOpen by remember { mutableStateOf(false) }
-    var refocusWhenClosed by remember { mutableStateOf(false) }
-    var focusAddWhenClosed by remember { mutableStateOf(false) }
-    LaunchedEffect(form != null, focusFieldWhenOpen, refocusWhenClosed, focusAddWhenClosed) {
-        if (form != null && focusFieldWhenOpen) {
-            fieldFocus.requestFocus()
-            focusFieldWhenOpen = false
-        }
-        // A successful add closes the form by itself, under the focus: move it to the console that was just added or found.
-        if (form == null && refocusWhenClosed) {
-            if (state.consoles.isNotEmpty()) firstConsoleFocus.requestFocus() else addFocus.requestFocus()
-            refocusWhenClosed = false
-        }
-        if (form == null && focusAddWhenClosed) {
-            addFocus.requestFocus()
-            focusAddWhenClosed = false
-        }
+    // The first hero: the console most likely to be played (ready and registered, else the last one played, else the first).
+    LaunchedEffect(state.consoles, state.registeredIds, selected == null) {
+        if (selected == null && state.consoles.isNotEmpty()) events.openConsole(launchHero(state, lastSession).id)
     }
-    // Opening and closing the form swap the grid and the form under the focus: hold it on Search again (on screen in
-    // both) until the new content is there, so it never sits on a removed node.
-    val openForm = {
-        searchFocus.requestFocus()
-        focusFieldWhenOpen = true
+
+    val openForm = { from: FocusRequester ->
+        returnTo = from
         events.openAddForm()
     }
     val closeForm = {
-        searchFocus.requestFocus()
-        focusAddWhenClosed = true
+        added = null
         events.closeAddForm()
     }
-    val closeConsole = {
-        returnToId = selected?.consoleId
-        events.closeConsole()
+    // A successful add closes the form by itself: the console just added (or found again) becomes the hero.
+    LaunchedEffect(form == null) {
+        val address = added ?: return@LaunchedEffect
+        if (form != null) return@LaunchedEffect
+        added = null
+        state.consoles.firstOrNull { it.address == address }?.let { events.openConsole(it.id) }
+    }
+    val openSheet = { consoleId: String, from: FocusRequester ->
+        if (selected?.consoleId != consoleId) events.openConsole(consoleId)
+        returnTo = from
+        sheet = true
+    }
+    val closeSheet = {
+        if (selected?.confirmingForget == true) events.cancelForget()
+        sheet = false
     }
     BackHandler(enabled = form != null, onBack = closeForm)
-    BackHandler(enabled = selected != null, onBack = closeConsole)
+    BackHandler(enabled = showRegistration) {
+        returnTo = hero?.let { focus.tile(it.id) }
+        registering = false
+    }
+    // One level at a time: the confirmation goes back to the sheet, the sheet to the billboard.
+    BackHandler(enabled = sheet) { if (selected?.confirmingForget == true) events.cancelForget() else closeSheet() }
 
-    // Where focus belongs now. Entering the screen with the D-pad lands here, and so does a request for a node whose
-    // focused neighbour was just removed (the restorer redirects it), so each user-driven change below aims at it.
+    val onBillboard = !state.confirmingForgetAll && !sheet && !showRegistration && form == null
     val entry = when {
         state.confirmingForgetAll -> cancelForgetAllFocus
-        // Without the "receive from PC" button, an unregistered console's page opens on its registration form.
-        selectedConsole != null && onReceiveFromPc == null && !state.isRegistered(selectedConsole.id) -> consoleFormFocus
-        selectedConsole != null -> consoleFocus
+        sheet && selected?.confirmingForget == true -> focus.sheetCancel
+        sheet -> focus.sheet
+        showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
         form != null -> fieldFocus
-        returnToId != null && state.consoles.any { it.id == returnToId } -> returnFocus
-        state.consoles.isNotEmpty() -> firstConsoleFocus
-        else -> searchFocus
+        else -> returnTo ?: focus.primary
     }
-    // Restore fallback used when a focused node is removed. On an unregistered console a registration step change
-    // removes the focused control; aim the fallback into the form (consoleFormFocus) so focus stays there instead of
-    // jumping to the recommended "receive from PC" button (consoleFocus), which persists across steps.
-    val restoreFallback =
-        if (selectedConsole != null && !state.isRegistered(selectedConsole.id)) consoleFormFocus else entry
-    val pageKey = listOf(
-        state.confirmingForgetAll,
-        selected?.consoleId,
-        selected?.consoleId?.let { state.isRegistered(it) },
-        selected?.confirmingForget,
-        returnToId,
-    )
+    val pageKey = listOf(state.confirmingForgetAll, sheet, selected?.confirmingForget == true, showRegistration, form != null)
     var composedBefore by remember { mutableStateOf(false) }
     LaunchedEffect(pageKey) {
+        if (!showRegistration) registering = false
         // Not on the first composition: coming back to the tab must leave the focus on the tabs.
-        if (composedBefore) entry.requestFocus()
+        if (composedBefore) {
+            // A request from outside the screen is sent to the restorer's fallback (the form), so step in first.
+            if (entry == receiveFocus) formFocus.requestFocus()
+            entry.requestFocus()
+            if (onBillboard) returnTo = null
+        }
         composedBefore = true
     }
 
-    Column(modifier.fillMaxSize().focusRestorer(restoreFallback).focusGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        state.storeError?.let { StoreBanner(it, state.confirmingForgetAll, cancelForgetAllFocus, events) }
-        if (selectedConsole != null) {
-            ConsolePage(
-                console = selectedConsole,
-                selected = selected,
-                isRegistered = state.isRegistered(selectedConsole.id),
-                savedAccounts = state.savedAccounts,
-                primaryFocus = consoleFocus,
-                formFocus = consoleFormFocus,
-                events = events,
-                onReceiveFromPc = onReceiveFromPc,
-                onOpenPayloads = onOpenPayloads,
-                onOpenNova = onOpenNova,
-            )
-            return@Column
-        }
-        ConsolesHeader(state, searchFocus, events::searchAgain, onReceiveFromPc)
-        if (form != null) {
-            AddConsoleFormContent(
-                form = form,
-                fieldFocus = fieldFocus,
+    Box(modifier.fillMaxSize().focusRestorer(if (showRegistration) formFocus else entry).focusGroup()) {
+        when {
+            form != null -> AddConsolePage(
+                form,
+                fieldFocus,
                 onSubmit = {
-                    refocusWhenClosed = true
+                    added = it.trim()
                     events.submitAddress(it)
                 },
                 onCancel = closeForm,
             )
-            return@Column
+            showRegistration && hero != null -> RegistrationPage(
+                console = hero,
+                selected = selected,
+                savedAccounts = state.savedAccounts,
+                primaryFocus = receiveFocus,
+                formFocus = formFocus,
+                events = events,
+                onReceiveFromPc = onReceiveFromPc,
+            )
+            else -> Billboard(
+                state = state,
+                hero = hero,
+                focus = focus,
+                events = events,
+                lastSession = lastSession,
+                storeBanner = state.storeError?.let { error ->
+                    { StoreBanner(error, state.confirmingForgetAll, cancelForgetAllFocus, events) }
+                },
+                onRegister = { registering = true },
+                onOpenForm = openForm,
+                onOpenSheet = openSheet,
+                onReceiveFromPc = onReceiveFromPc,
+                onOpenPayloads = onOpenPayloads,
+                onOpenNova = onOpenNova,
+            )
         }
-        when {
-            state.consoles.isNotEmpty() -> {
-                if (state.isSearching) Text(stringResource(R.string.consoles_searching))
-                state.searchError?.let { ErrorText(it.message(address = "")) }
-            }
-            state.isSearching -> Message(stringResource(R.string.consoles_searching))
-            state.searchError != null -> Message(state.searchError.message(address = ""), isError = true)
-            else -> Message(stringResource(R.string.consoles_empty))
-        }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(CardColumns),
-            modifier = Modifier.weight(1f),
-            // Room above and below for a focused card's growth: the grid clips only along its scroll axis.
-            contentPadding = PaddingValues(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.Large),
-            verticalArrangement = Arrangement.spacedBy(Spacing.Large),
-        ) {
-            itemsIndexed(state.consoles, key = { _, console -> console.id }) { index, console ->
-                ConsoleCard(
-                    console,
-                    isRegistered = state.isRegistered(console.id),
-                    onClick = { events.openConsole(console.id) },
-                    modifier = Modifier
-                        .then(if (index == 0) Modifier.focusRequester(firstConsoleFocus) else Modifier)
-                        .then(if (console.id == returnToId) Modifier.focusRequester(returnFocus) else Modifier),
-                )
-            }
-            // No key: the grid keeps its first visible item's key at the top, and the add card is first while nothing is
-            // found yet, so with a key the consoles found later landed above the view (seen in the screenshots).
-            item { AddCard(onClick = openForm, modifier = Modifier.focusRequester(addFocus)) }
-        }
-    }
-}
-
-/** Title and a one-line summary; the actions sit at its right, or under it when they do not fit beside. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ConsolesHeader(state: ConsolesUiState, searchFocus: FocusRequester, onSearch: () -> Unit, onReceiveFromPc: (() -> Unit)?) {
-    val colors = OrbisTheme.colors
-    val type = MaterialTheme.typography
-    FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.padding(end = Spacing.Medium)) {
-            Text(stringResource(R.string.consoles_title), style = type.headlineMedium, color = colors.text)
-            if (state.consoles.isNotEmpty()) {
-                val ready = state.consoles.count { it.state == ConsoleState.Ready }
-                val registered = state.consoles.count { state.isRegistered(it.id) }
-                Text(
-                    listOf(
-                        pluralStringResource(R.plurals.consoles_count, state.consoles.size, state.consoles.size),
-                        pluralStringResource(R.plurals.consoles_ready_count, ready, ready),
-                        pluralStringResource(R.plurals.consoles_registered_count, registered, registered),
-                    ).joinToString(", "),
-                    style = type.bodySmall,
-                    color = colors.textMuted,
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            OrbisButton(onClick = onSearch, modifier = Modifier.focusRequester(searchFocus)) {
-                HeaderAction(OrbisIcons.Refresh, stringResource(R.string.consoles_search_again))
-            }
-            if (onReceiveFromPc != null) OrbisButton(onClick = onReceiveFromPc) {
-                HeaderAction(OrbisIcons.Laptop, stringResource(R.string.receive_from_pc))
-            }
+        if (sheet && hero != null && form == null && !showRegistration) {
+            ConsoleSheet(
+                console = hero,
+                state = state,
+                focus = focus,
+                onWake = { events.wake(); closeSheet() },
+                onRegister = { closeSheet(); registering = true },
+                onAskForget = events::askForget,
+                onCancelForget = events::cancelForget,
+                onForget = { events.forget(); returnTo = focus.primary; sheet = false },
+            )
         }
     }
 }
 
-@Composable
-private fun HeaderAction(icon: ImageVector, label: String) {
-    Icon(icon, contentDescription = null, Modifier.size(18.dp))
-    Spacer(Modifier.width(8.dp))
-    Text(label)
-}
+/** The console the billboard opens on: ready and registered, else the one played last, else the first found. */
+internal fun launchHero(state: ConsolesUiState, lastSession: (String) -> LastSession?): Console =
+    state.consoles.firstOrNull { it.state == ConsoleState.Ready && state.isRegistered(it.id) }
+        ?: state.consoles.maxByOrNull { lastSession(it.id)?.endedAt ?: Long.MIN_VALUE }?.takeIf { lastSession(it.id) != null }
+        ?: state.consoles.first()
 
 /** Store failures: unreadable offers to forget every registration, after a confirmation; unavailable offers retry only. */
 @Composable
@@ -347,77 +276,14 @@ private fun StoreBanner(error: ConsolesError, confirming: Boolean, cancelFocus: 
     }
 }
 
-/** One focus target: the console's kind, state, name, address and whether this TV is registered on it. OK opens its page. */
+/** The add-by-address form, as a page of its own under the top bar. */
 @Composable
-private fun ConsoleCard(console: Console, isRegistered: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = OrbisTheme.colors
-    val type = MaterialTheme.typography
-    OrbisCard(onClick = onClick, modifier = modifier.height(CardHeight)) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (console.isPs5) "PS5" else "PS4", Modifier.weight(1f), style = type.headlineSmall, color = colors.text)
-                Box(Modifier.size(8.dp).background(console.state.dotColor(colors), CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(console.state.labelRes()), style = type.labelSmall, color = colors.textMuted, maxLines = 1)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(console.name, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(console.address, style = AddressStyle, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
-            RegistrationMark(isRegistered)
-        }
+private fun AddConsolePage(form: AddConsoleForm, fieldFocus: FocusRequester, onSubmit: (String) -> Unit, onCancel: () -> Unit) {
+    Column(Modifier.padding(top = LocalTopInset.current), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        Text(stringResource(R.string.consoles_add_by_address), style = MaterialTheme.typography.headlineMedium)
+        AddConsoleFormContent(form, fieldFocus, onSubmit, onCancel)
     }
 }
-
-/** Plain text, no pill: whether this TV is registered on the console, as an icon and a word. */
-@Composable
-private fun RegistrationMark(isRegistered: Boolean) {
-    val colors = OrbisTheme.colors
-    val tint = if (isRegistered) colors.text else colors.textMuted
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (isRegistered) Icon(OrbisIcons.Link, contentDescription = null, Modifier.size(14.dp), tint = tint)
-        Text(
-            stringResource(if (isRegistered) R.string.console_registered else R.string.console_unregistered),
-            style = MaterialTheme.typography.labelMedium,
-            color = tint,
-            maxLines = 1,
-        )
-    }
-}
-
-/** The last card of the grid: for a console the search did not find. */
-@Composable
-private fun AddCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = OrbisTheme.colors
-    OrbisCard(onClick = onClick, modifier = modifier.height(CardHeight)) {
-        Column(
-            Modifier.fillMaxSize().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(OrbisIcons.Plus, contentDescription = null, Modifier.size(22.dp))
-            Text(stringResource(R.string.consoles_add_by_address), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
-            Text(
-                stringResource(R.string.consoles_add_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-private fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
-    ConsoleState.Ready -> c.ok
-    ConsoleState.Standby -> c.warn
-    ConsoleState.Unknown -> c.textMuted
-}
-
-// Fits the add card's three lines at every interface size.
-private val CardHeight = 160.dp
-// Each card spans 3 of the 12 columns: 4 a row at every interface size (docs/design.md).
-private const val CardColumns = 4
-private val AddressStyle = TextStyle(fontFamily = MonoFamily, fontSize = 13.sp)
 
 internal fun ConsoleState.labelRes() = when (this) {
     ConsoleState.Ready -> R.string.console_ready
@@ -425,7 +291,7 @@ internal fun ConsoleState.labelRes() = when (this) {
     ConsoleState.Unknown -> R.string.console_unknown
 }
 
-internal fun Console.details() = "${if (isPs5) "PS5" else "PS4"} · $address"
+internal val Console.kind get() = if (isPs5) "PS5" else "PS4"
 
 @Composable
 private fun AddConsoleFormContent(
@@ -529,8 +395,15 @@ internal fun Message(text: String, isError: Boolean = false) {
     )
 }
 
+/** An error: a red dot and the message in white (a state colour marks the state, it does not carry the text). */
 @Composable
-internal fun ErrorText(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
+internal fun ErrorText(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 8.dp).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Text(text)
+    }
+}
 
 @Composable
 internal fun ConsolesError.message(address: String): String =
@@ -587,17 +460,12 @@ private fun ConsolesAddFormPreview() =
 
 @Preview(device = Devices.TV_1080p)
 @Composable
-private fun ConsolesRegisteredMarkPreview() = Preview(ConsolesUiState(consoles = SampleConsoles, registeredIds = setOf(SampleConsoles[0].id)))
+private fun ConsolesRegisteredHeroPreview() =
+    Preview(ConsolesUiState(consoles = SampleConsoles, registeredIds = setOf(SampleConsoles[0].id), selected = SelectedConsole(SampleConsoles[0].id)))
 
 @Preview(device = Devices.TV_1080p)
 @Composable
-private fun ConsolePageUnregisteredPreview() = Preview(
-    ConsolesUiState(consoles = SampleConsoles, selected = SelectedConsole(SampleConsoles[0].id, error = ConsolesError.WrongPin)),
-)
-
-@Preview(device = Devices.TV_1080p)
-@Composable
-private fun ConsolePageRegisteredPreview() = Preview(
+private fun ConsolesStandbyHeroPreview() = Preview(
     ConsolesUiState(
         consoles = SampleConsoles,
         registeredIds = setOf(SampleConsoles[1].id),

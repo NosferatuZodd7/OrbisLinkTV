@@ -139,6 +139,8 @@ android {
         debug {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
+            // en-XA and ar-XB, for checking long and mirrored text (ScreenshotTest).
+            isPseudoLocalesEnabled = true
             signingConfigs.findByName("ciTest")?.let { signingConfig = it }
             buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
             buildConfigField("boolean", "NOVA_ENABLED", experimentalTransfer.toString())

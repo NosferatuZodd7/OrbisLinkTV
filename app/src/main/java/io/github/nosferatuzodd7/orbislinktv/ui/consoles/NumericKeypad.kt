@@ -1,10 +1,12 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 /**
@@ -38,7 +42,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
  * keyboard's digits and backspace work too; a gamepad's A/Center presses the focused key and its B/Back is left to
  * the screen. A remote whose OK sends Enter presses the focused key as well: Enter on a digit or backspace key acts
  * on that key, and only confirms when the focus is on OK (or off the grid). [firstKeyFocus] lands on "1" when the
- * step opens; [mask] shows the value as dots, for a PIN.
+ * step opens; [mask] shows the value as dots, for a PIN; [slots] shows one box per digit of [maxLength].
  */
 @Composable
 internal fun NumericKeypad(
@@ -50,6 +54,7 @@ internal fun NumericKeypad(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     mask: Boolean = false,
+    slots: Boolean = false,
 ) {
     val append = { c: Char -> if (value.length < maxLength) onValueChange(value + c) }
     val backspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) }
@@ -79,7 +84,7 @@ internal fun NumericKeypad(
             mask -> "•".repeat(value.length)
             else -> value
         }
-        Text(shown, style = MaterialTheme.typography.headlineSmall)
+        if (slots) Slots(value.length, maxLength, mask, value) else Text(shown, style = MaterialTheme.typography.headlineSmall)
         val rows = listOf("123", "456", "789")
         rows.forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -96,6 +101,26 @@ internal fun NumericKeypad(
             val zero = { append('0') }
             Key("0", enabled, onClick = zero, onFocusGained = { focusedAction = zero })
             Key(stringResource(R.string.keypad_ok), enabled, onClick = onConfirm, onFocusGained = { focusedAction = onConfirm })
+        }
+    }
+}
+
+/** One box per digit: filled boxes show a dot (or the digit), so how many are left is plain. Read out as the masked value. */
+@Composable
+private fun Slots(filled: Int, count: Int, mask: Boolean, value: String) {
+    val colors = OrbisTheme.colors
+    val spoken = if (mask) "•".repeat(filled) else value
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = spoken.ifEmpty { "—" } },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(count) { i ->
+            Box(
+                Modifier.size(28.dp, 40.dp).background(if (i < filled) colors.glassRaised else colors.glass, MaterialTheme.shapes.extraSmall),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (i < filled) Text(if (mask) "•" else value[i].toString(), style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }

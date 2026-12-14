@@ -43,6 +43,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -153,7 +154,7 @@ class StreamNavigationTest {
 
     private fun coordinatorState() = RemotePlaySession.coordinator(rule.activity).state.value
 
-    /** Console list → registered console → Connect → pre-session → Start → stream, connected. */
+    /** Launch (focus on Play) → pre-session → Start → stream, connected. */
     private fun openStream() {
         openStreamConnecting()
         backend.sessions.last().events.onConnected()
@@ -163,10 +164,8 @@ class StreamNavigationTest {
     /** As [openStream], but the console has not answered yet (still CONNECTING). */
     private fun openStreamConnecting() {
         waitForText(Ps5.name)
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-        waitForText(string(R.string.console_connect))
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.console_connect))
+        // The app opens with the focus on the registered console's Play.
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         press(Key.DirectionCenter)
         waitForText(string(R.string.session_start))
         rule.onNode(isFocused()).assertTextEquals(string(R.string.session_start))

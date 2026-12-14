@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
+import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
@@ -148,7 +152,7 @@ fun PreSessionScreen(
     val startFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { startFocus.requestFocus() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(console.name, style = MaterialTheme.typography.headlineSmall)
+        Text(console.name, style = MaterialTheme.typography.headlineMedium)
         Text(
             if (pads.isEmpty()) stringResource(R.string.session_no_controller)
             else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
@@ -216,6 +220,18 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     }
     // Leaving the screen any other way ends the session: it never runs on unseen.
     DisposableEffect(Unit) { onDispose { if (!coordinator.state.value.isOver) coordinator.stop() } }
+    // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).
+    val lastSessions = remember { LastSessionStore.create(context.applicationContext) }
+    val streamed = remember { arrayOfNulls<Pair<String, Long>>(1) }
+    val lastStats = rememberUpdatedState(stats)
+    LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            val (id, start) = streamed[0] ?: return@onDispose
+            val now = System.currentTimeMillis()
+            lastSessions.save(id, LastSession(now, now - start, lastStats.value?.height ?: 0, lastStats.value?.fps?.roundToInt() ?: 0))
+        }
+    }
     BackHandler { if (adjusting) endAdjust() else menu = !menu }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {

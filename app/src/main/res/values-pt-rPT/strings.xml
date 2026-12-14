@@ -5,7 +5,6 @@
     <string name="nav_about">Acerca</string>
 
     <string name="consoles_empty">Nenhuma consola encontrada</string>
-    <string name="consoles_searching">A procurar consolas…</string>
     <string name="consoles_search_again">Procurar novamente</string>
     <string name="consoles_add_by_address">Adicionar por endereço IP</string>
     <string name="consoles_error_discovery">Não foi possível procurar na rede local</string>
@@ -19,26 +18,8 @@
     <string name="console_standby">Em repouso</string>
     <string name="console_unknown">Desconhecido</string>
 
-    <string name="console_registered">Registada</string>
     <string name="console_unregistered">Por registar</string>
     <string name="consoles_title">As tuas consolas</string>
-    <plurals name="consoles_count">
-        <item quantity="one">%d consola</item>
-        <item quantity="many">%d consolas</item>
-        <item quantity="other">%d consolas</item>
-    </plurals>
-    <plurals name="consoles_ready_count">
-        <item quantity="one">%d pronta</item>
-        <item quantity="many">%d prontas</item>
-        <item quantity="other">%d prontas</item>
-    </plurals>
-    <plurals name="consoles_registered_count">
-        <item quantity="one">%d registada nesta TV</item>
-        <item quantity="many">%d registadas nesta TV</item>
-        <item quantity="other">%d registadas nesta TV</item>
-    </plurals>
-    <string name="consoles_add_hint">Para uma consola que a procura não encontrou</string>
-    <string name="console_registered_info">Esta TV está registada nesta consola.</string>
     <string name="console_wake">Acordar</string>
     <string name="console_forget">Esquecer nesta TV</string>
     <string name="console_forget_explain">Esquecer só remove a cópia guardada nesta TV. Para revogar o acesso, remova o dispositivo da lista de dispositivos de Reprodução Remota da consola. Se este registo também veio do PC, revogá-lo na consola corta tanto o PC como a TV.</string>
@@ -161,7 +142,7 @@
     <string name="accent_nova">NOVA</string>
     <string name="accent_sdk">SDK</string>
     <string name="accent_mono">Mono</string>
-    <string name="background_aurora">Aurora</string>
+    <string name="background_aurora">Brilho</string>
     <string name="background_gradient">Gradiente</string>
     <string name="background_solid">Liso</string>
     <string name="background_orbit">Orbit</string>
@@ -246,7 +227,6 @@
     <string name="license_loading">A carregar…</string>
 
     <!-- Sessão Remote Play -->
-    <string name="console_connect">Ligar</string>
     <string name="session_start">Iniciar Remote Play</string>
     <string name="session_settings">Definições de transmissão</string>
     <string name="session_no_controller">Nenhum comando ligado. Emparelhe um nas definições de Bluetooth da TV: o comando da TV não controla jogos.</string>
@@ -403,4 +383,34 @@
     <string name="pad_dpad_down">Direcional baixo</string>
     <string name="pad_dpad_left">Direcional esquerda</string>
     <string name="pad_dpad_right">Direcional direita</string>
+    <!-- Consoles billboard -->
+    <string name="hero_play">Jogar</string>
+    <string name="hero_register">Registar esta TV</string>
+    <string name="hero_more">Mais</string>
+    <string name="hero_more_for">Mais opções para %1$s</string>
+    <string name="hero_searching">À procura de consolas na tua rede</string>
+    <string name="hero_empty_hint">Procura novamente, ou adiciona uma consola pelo endereço se estiver noutra rede.</string>
+    <string name="hero_error_hint">Confirma que esta TV está na mesma rede que a consola e procura novamente.</string>
+    <string name="hero_last_played">Jogaste %1$s</string>
+    <string name="when_today">hoje</string>
+    <string name="when_yesterday">ontem</string>
+    <plurals name="when_days_ago">
+        <item quantity="one">há %d dia</item>
+        <item quantity="many">há %d dias</item>
+        <item quantity="other">há %d dias</item>
+    </plurals>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="picture_lines_fps">%1$dp %2$d fps</string>
+    <string name="picture_lines">%1$dp</string>
+    <string name="tile_description">%1$s, %2$s, %3$s</string>
+    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, por registar</string>
+    <string name="sheet_details">Detalhes</string>
+    <string name="sheet_kind">Consola: %1$s</string>
+    <string name="sheet_address">Endereço</string>
+    <string name="sheet_registered">Esta TV está registada nela.</string>
+    <string name="sheet_account">Conta PSN: %1$s</string>
+    <string name="forget_question">Esquecer %1$s nesta TV?</string>
+    <string name="register_step">Passo %1$d de %2$d</string>
+    <string name="register_title">Registar esta TV</string>
 </resources>

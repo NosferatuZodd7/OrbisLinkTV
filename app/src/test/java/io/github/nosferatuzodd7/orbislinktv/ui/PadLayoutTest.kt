@@ -105,6 +105,7 @@ class PadLayoutTest {
     @Test
     fun genericLayoutNavigatesWithCrossCircleAndShoulders() {
         choose(LayoutChoice.Generic)
+        rule.upToTopBar()
         assertFocused(R.string.nav_consoles)
         tap(KeyEvent.KEYCODE_BUTTON_Z) // R1
         assertFocused(R.string.nav_settings)
@@ -131,6 +132,7 @@ class PadLayoutTest {
     fun calibrationAsksForCrossThenCircleWithoutTakingTheFocus() {
         rule.waitUntil(5_000) { tagShown(CALIBRATION_BANNER_TAG) }
         assertTrue(shown(string(R.string.calibration_cross, "Wireless Controller")))
+        rule.upToTopBar()
         assertFocused(R.string.nav_consoles)
 
         // A wrong second button: asked again, nothing stored.
@@ -142,6 +144,7 @@ class PadLayoutTest {
         // The TV remote keeps working meanwhile.
         press(Key.DirectionRight)
         assertFocused(R.string.nav_settings)
+        rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS) // Settings opens once its tab has kept the focus
 
         tap(KeyEvent.KEYCODE_BUTTON_B)
         tap(KeyEvent.KEYCODE_BUTTON_C)
@@ -163,6 +166,7 @@ class PadLayoutTest {
     @Test
     fun controllerTestShowsEachKeyAndTakesThePad() {
         choose(LayoutChoice.Generic)
+        rule.upToTopBar()
         press(Key.DirectionRight)
         press(Key.DirectionDown)
         repeat(2) { press(Key.DirectionDown) }

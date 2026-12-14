@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -48,19 +49,18 @@ class GamepadConsoleTest {
 
     @Test
     fun aOpensTheConsoleAndBReturnsToTheList() {
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.nav_consoles))
-        // Discovery runs off the main thread.
+        // Discovery runs off the main thread; the unregistered console becomes the hero, its Register this TV focused.
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_register) }
 
         gamepad(KeyEvent.KEYCODE_BUTTON_A)
-        // On an unregistered console the registration form is the focused primary action (the experimental "receive
-        // from PC" button is off by default).
+        // The registration page: its form is the focused primary action (the experimental "receive from PC" button is
+        // off by default).
         rule.onNode(isFocused()).assert(hasText(string(R.string.register_account_new)))
 
         gamepad(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        // Back on the billboard, on the console's tile.
+        rule.onNode(isFocused()).assert(hasContentDescription(Ps5.name, substring = true))
     }
 
     // Receiving a registration from a PC is experimental: a default build offers it nowhere.
@@ -70,6 +70,7 @@ class GamepadConsoleTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
 
+        rule.upToTopBar()
         rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNode(isFocused()).assertTextEquals(string(R.string.nav_settings))
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.settings_accounts)).fetchSemanticsNodes().isNotEmpty() }

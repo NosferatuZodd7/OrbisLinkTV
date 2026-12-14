@@ -53,13 +53,18 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEventLine
@@ -67,6 +72,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +95,11 @@ class ScreenshotTest {
 
     private val dir: String = checkNotNull(System.getProperty("orbislinktv.screenshots")) { "run with -PscreenshotDir" }
 
+    private fun shootFocused(name: String, content: @Composable () -> Unit) {
+        shoot(name, content)
+        assertEquals("$name: control-sized near-white regions", 1, whiteControls(save(name)))
+    }
+
     private fun shoot(name: String, content: @Composable () -> Unit) {
         rule.setContent {
             OrbisLinkTvTheme {
@@ -102,11 +114,53 @@ class ScreenshotTest {
         save(name)
     }
 
-    private fun save(name: String) {
+    private fun save(name: String): Bitmap {
         rule.waitForIdle()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bitmap
+    }
+
+    /** Saves the screen and checks the focus shows: exactly one control-sized near-white region, the focused control. */
+    private fun saveFocused(name: String) {
+        val regions = whiteControls(save(name))
+        assertEquals("$name: control-sized near-white regions", 1, regions)
+    }
+
+    private fun press(key: Key) {
+        rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
+
+    /** The whole app over [consoles], [registered] ones registered, once the first is listed and has the launch focus. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun app(consoles: Result<List<Console>>, registered: Set<String> = emptySet(), size: UiSize = UiSize.Medium, ready: () -> Boolean, shots: () -> Unit) {
+        val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered }
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            rule.waitUntil(5_000) { ready() }
+            rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            shots()
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
+    }
+
+    private fun listed(name: String) = { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+
+    /** From the primary slot down to the row, to tile [index]; OK makes it the hero and focuses its primary slot. */
+    private fun openTile(index: Int) {
+        press(Key.DirectionDown)
+        repeat(4) { press(Key.DirectionLeft) } // the first tile: the row does not wrap
+        repeat(index) { press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
     }
 
     /**
@@ -123,12 +177,11 @@ class ScreenshotTest {
             var look by mutableStateOf(Appearance())
             rule.setContent { OrbisLinkTvTheme(size, look) { OrbisLinkTvApp(uiSize = size, appearance = look) } }
             rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[0].name).fetchSemanticsNodes().isNotEmpty() }
-            // From the top bar into the screen; a key press also leaves touch mode, as a remote does, so the focus shows.
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-            repeat(2) { if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()?.contains(SampleConsoles[0].name) != true) rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) } }
+            // The app opens with the focus on the hero's Play, white from the first frame it is drawn in.
+            rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
             for (each in UiSize.entries) {
                 size = each
-                save("consoles-${each.name.lowercase()}-$resolution")
+                saveFocused("consoles-${each.name.lowercase()}-$resolution")
             }
             size = UiSize.Medium
             // Two other looks from Settings > Appearance: another accent on the diagonal wash, and one on plain night.
@@ -136,13 +189,11 @@ class ScreenshotTest {
             save("consoles-nova-gradient-medium-$resolution")
             look = Appearance(Accent.Orbis, Backdrop.Solid)
             save("consoles-orbis-solid-medium-$resolution")
-            // Orbit in each palette: the first frame here (no video decoder on the JVM), under the veil.
-            for (palette in OrbitPalette.entries) {
-                look = Appearance(backdrop = Backdrop.Orbit, orbit = palette)
-                save("consoles-orbit-${palette.name.lowercase()}-medium-$resolution")
-            }
+            // Orbit in Indigo (Graphite is the default, above): the first frame here (no video decoder on the JVM).
+            look = Appearance(backdrop = Backdrop.Orbit, orbit = OrbitPalette.Indigo)
+            save("consoles-orbit-indigo-medium-$resolution")
             look = Appearance()
-            repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) } } // up onto the top bar
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) } // up onto the top bar
             rule.waitForIdle()
             save("consoles-topbar-medium-$resolution")
         } finally {
@@ -194,16 +245,16 @@ class ScreenshotTest {
         try {
             var size by mutableStateOf(UiSize.Medium)
             rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
-            rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[1].name).fetchSemanticsNodes().isNotEmpty() }
-            val press = { key: Key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
-            // From the top bar down to the first console, then the PS5 (unregistered), "Nova conta", a fictitious decimal
-            // account id, OK: the PIN step, then two digits.
-            press(Key.DirectionDown)
-            val first = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()?.contains(SampleConsoles[0].name) == true }
-            repeat(2) { if (!first()) press(Key.DirectionDown) }
-            listOf(Key.DirectionRight, Key.DirectionCenter, Key.DirectionCenter, Key.Five).forEach(press)
-            listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter).forEach(press)
-            listOf(Key.One, Key.Two).forEach(press)
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(SampleConsoles[0].name).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            // The launch hero (the first console, not registered) offers Register this TV: its page opens on step 1,
+            // "Nova conta" focused; a fictitious decimal account id, OK: step 2, the PIN, then two digits.
+            press(Key.DirectionCenter)
+            if (resolution == "1080p") saveFocused("register-account-medium-$resolution")
+            listOf(Key.DirectionCenter, Key.Five).forEach(::press)
+            listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter).forEach(::press)
+            listOf(Key.One, Key.Two).forEach(::press)
+            rule.onNodeWithText("Passo 2 de 2").assertExists()
             for (each in UiSize.entries) {
                 size = each
                 save("register-pin-${each.name.lowercase()}-$resolution")
@@ -234,11 +285,10 @@ class ScreenshotTest {
                 }
             }
         }
-        // Resume has the focus from the start, but the test's first frame does not draw it; over and back, as a remote would.
-        listOf(Key.DirectionRight, Key.DirectionLeft).forEach { key -> rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+        // Resume has the focus from the start, drawn white from the first frame.
         for (each in UiSize.entries) {
             size = each
-            save("stream-menu-${each.name.lowercase()}-$resolution")
+            saveFocused("stream-menu-${each.name.lowercase()}-$resolution")
         }
         pin = true
         for (each in UiSize.entries) {
@@ -298,6 +348,81 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xxxhdpi")
     fun consoles4k() = consoles("4k")
 
+    // The billboard's other states, ⋯ sheet and forget confirmation (fictitious consoles, 1080p, Medium).
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardStates1080p() {
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), ready = listed(SampleConsoles[0].name)) {
+            // Ready is consoles-medium-1080p.
+            openTile(1)
+            saveFocused("consoles-standby-medium-1080p")
+            openTile(2)
+            saveFocused("consoles-unregistered-medium-1080p")
+            press(Key.DirectionDown) // the row in full, its words shown, the hero's tile focused
+            rule.mainClock.advanceTimeBy(400)
+            save("consoles-row-medium-1080p")
+            openTile(0)
+            press(Key.Menu) // the ⋯ sheet of the hero: details, then Forget focused (a ready console)
+            saveFocused("consoles-sheet-medium-1080p")
+            press(Key.DirectionCenter)
+            saveFocused("consoles-forget-confirm-medium-1080p")
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardEmpty1080p() = app(Result.success(emptyList()), ready = { focusedText() != null }) {
+        saveFocused("consoles-empty-medium-1080p")
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardSearchFailed1080p() = app(Result.failure(IllegalStateException("no network")), ready = { focusedText() != null }) {
+        saveFocused("consoles-error-medium-1080p")
+    }
+
+    // A 40-character name at Large: the hero steps down and keeps two lines; the tiles ellipsize without overlap.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardLongNameLarge1080p() {
+        val long = SampleConsoles[0].copy(name = "Consola da sala de estar ao pé da janela")
+        app(Result.success(listOf(long) + SampleConsoles.drop(1)), setOf(long.id), UiSize.Large, ready = listed(long.name)) {
+            saveFocused("consoles-long-name-large-1080p")
+            val hero = rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode()
+            val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            hero.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertTrue(layout.single().lineCount <= 2)
+            assertTrue(!layout.single().hasVisualOverflow)
+        }
+    }
+
+    // A name too long for two lines at 56 sp steps down (needs real text measuring, so here and not in ConsolesScreenTest).
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun heroNameStepsDown() {
+        val long = SampleConsoles[0].copy(name = "Consola da sala de estar ao pé da janela grande, a do meio")
+        rule.setContent {
+            OrbisLinkTvTheme {
+                ConsolesScreen(ConsolesUiState(listOf(long), registeredIds = setOf(long.id), selected = SelectedConsole(long.id)), object : ConsolesEvents {})
+            }
+        }
+        val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        assertTrue("${layout.single().layoutInput.style.fontSize}", layout.single().layoutInput.style.fontSize.value < 56f)
+        assertTrue(layout.single().lineCount <= 2)
+    }
+
+    // Pseudo-locale (longer strings, accented glyphs) at Large.
+    @Test @Config(qualifiers = "en-rXA-w960dp-h540dp-land-television-xhdpi")
+    fun billboardPseudoLocaleLarge1080p() =
+        app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), UiSize.Large, ready = listed(SampleConsoles[0].name)) {
+            saveFocused("consoles-en-xa-large-1080p")
+        }
+
+    // The viewer's larger system text (font scale 1.15): the hero name keeps its size, the rest grows.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardFontScale1080p() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.15f)
+        app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), ready = listed(SampleConsoles[0].name)) {
+            saveFocused("consoles-font-scale-115-medium-1080p")
+        }
+    }
+
     private fun item(name: String, folder: String, port: Int?, description: String = "") = PayloadItem(
         name = name, path = "$folder/$name", folderId = "nexhen-payloads", size = 1, version = "", description = description,
         source = "", port = port, critical = false, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
@@ -325,7 +450,7 @@ class ScreenshotTest {
         // shoot()'s plain rule gives no window focus (no focus ring here either), so the card's click action stands in for OK.
         rule.onNode(androidx.compose.ui.test.hasText("game_patch.prx", substring = true) and androidx.compose.ui.test.hasClickAction())
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        save("payloads-dialog")
+        saveFocused("payloads-dialog")
     }
 
     @Composable
@@ -383,7 +508,7 @@ class ScreenshotTest {
 
     // NOVA (experimental, -dev.N only), logged in: what the Bridge reports and the latest events, focus on Refresh.
     @Test
-    fun novaStatus() = shoot("nova-status") {
+    fun novaStatus() = shootFocused("nova-status") {
         val status = NovaStatus("11.00", "ps4", "1.2.3", "NOVA 0.1.1", "ok", 5_400_000, 2)
         val events = listOf(
             NovaEventLine("10:16:05", "system.health_changed", ""),
@@ -412,3 +537,40 @@ private val SampleConsoles = listOf(
     // A third console: Small fits it and the add card on the first row, Medium and Large move the add card down.
     Console("1A2B3C4D5E6F", "Escritório PS5", "192.0.2.31", ConsoleState.Unknown, isPs5 = true, systemVersion = "08000000"),
 )
+
+/**
+ * Near-white regions (every channel at least 0xE0) big enough and solid enough to be a control's fill: a focused
+ * button, chip or row is white; text, also near-white, is thin strokes and never fills its bounds.
+ */
+internal fun whiteControls(bitmap: Bitmap): Int {
+    val w = bitmap.width
+    val h = bitmap.height
+    val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+    val white = BooleanArray(w * h) { px[it].let { c -> (c shr 16 and 255) >= 0xE0 && (c shr 8 and 255) >= 0xE0 && (c and 255) >= 0xE0 } }
+    val dp = w / 960f
+    val stack = IntArray(w * h)
+    var count = 0
+    for (start in 0 until w * h) {
+        if (!white[start]) continue
+        var top = 0
+        stack[top++] = start
+        white[start] = false
+        var n = 0
+        var x0 = w; var x1 = 0; var y0 = h; var y1 = 0
+        while (top > 0) {
+            val i = stack[--top]
+            n++
+            val x = i % w
+            val y = i / w
+            x0 = minOf(x0, x); x1 = maxOf(x1, x); y0 = minOf(y0, y); y1 = maxOf(y1, y)
+            if (x > 0 && white[i - 1]) { white[i - 1] = false; stack[top++] = i - 1 }
+            if (x < w - 1 && white[i + 1]) { white[i + 1] = false; stack[top++] = i + 1 }
+            if (y > 0 && white[i - w]) { white[i - w] = false; stack[top++] = i - w }
+            if (y < h - 1 && white[i + w]) { white[i + w] = false; stack[top++] = i + w }
+        }
+        val bw = x1 - x0 + 1
+        val bh = y1 - y0 + 1
+        if (bw >= 40 * dp && bh >= 18 * dp && n >= 0.8f * bw * bh) count++
+    }
+    return count
+}

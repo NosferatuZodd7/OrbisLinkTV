@@ -1,5 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
+import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,9 +64,11 @@ fun SettingsScreen(
     onAppearanceChange: (Appearance) -> Unit = {},
 ) {
     val openers = rememberOpeners(5)
-    // Scrolls with the focus: the appearance choices are below the screen at every size.
+    val scroll = rememberScrollState()
+    ReportScroll(scroll)
+    // Scrolls with the focus, under the top bar: the appearance choices are below the screen at every size.
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        modifier.fillMaxSize().fadeBottomEdge().verticalScroll(scroll).padding(top = LocalTopInset.current + 8.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
         Text(stringResource(R.string.nav_settings), Modifier.padding(bottom = Spacing.Small), style = MaterialTheme.typography.headlineMedium)

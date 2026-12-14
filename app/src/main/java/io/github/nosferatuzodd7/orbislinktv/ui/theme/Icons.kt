@@ -35,6 +35,10 @@ object OrbisIcons {
     )
     val Plus = lucide("M5 12h14 M12 5v14")
     val Check = lucide("M20 6 9 17l-5-5")
+    val Power = lucide("M12 2v10 M18.4 6.6a9 9 0 1 1-12.79 0")
+    val Play = lucide("M6 3l14 9-14 9Z")
+    val More = lucide("M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z")
+    val Search = lucide("m21 21-4.34-4.34 M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z")
     val Link = lucide(
         "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
     )

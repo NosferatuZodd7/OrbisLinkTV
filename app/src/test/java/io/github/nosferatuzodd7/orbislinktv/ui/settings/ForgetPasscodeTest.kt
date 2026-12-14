@@ -19,10 +19,14 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialSto
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.RegisteredConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.upToTopBar
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +72,7 @@ class ForgetPasscodeTest {
         RegisteredConsole("aabbccddeeff", "PS5-123", "FYHpffQQIhE=", true, 1000100, ByteArray(16) { it.toByte() }, ByteArray(16) { (it + 16).toByte() }, 2, passcode)
 
     private fun openAccounts() {
+        rule.upToTopBar()
         assertFocused(string(R.string.nav_consoles))
         press(Key.DirectionRight)
         assertFocused(string(R.string.nav_settings))
@@ -105,6 +110,7 @@ class ForgetPasscodeTest {
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { shown(string(R.string.accounts_passcode_forget_question)) }
         assertFocused(string(R.string.consoles_add_cancel)) // Cancel is the safe default
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(FocusShown, true)) // and drawn focused from the start
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { shown(string(R.string.accounts_add)) }
         assertEquals("0472", registrations.all().single().passcode) // cancelled: nothing removed

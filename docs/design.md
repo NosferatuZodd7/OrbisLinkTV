@@ -9,8 +9,8 @@ not here follows the brief.
 Replaces Night aurora's colours, focus, type and navigation; where it disagrees with any section below, it wins. The
 full description comes with the redesign's last step.
 
-- Colours (`ui/theme/Theme.kt`): canvas black; resting controls are white glass at 22% (`glass`; 26% `glassRaised`
-  for sheets), cards and panels whose backdrop may be bright are opaque `#1C1C20` (`panel`, raised `#26262B`); text
+- Colours (`ui/theme/Theme.kt`): canvas black; resting controls are white glass at 24% (`glass`; 26% `glassRaised`
+  for filled PIN slots), cards and panels whose backdrop may be bright are opaque `#1C1C20` (`panel`, raised `#26262B`); text
   white and white at 72%, nothing dimmer; state only: ready `#3DD68C`, standby `#F5B83D`, error `#FF5D6C`, always
   with a word. The accent presets stay (Settings > Appearance) as decoration only: the open tab's underline and small
   detail, never focus, never a large fill, never the only sign of a state.
@@ -28,8 +28,23 @@ full description comes with the redesign's last step.
   again per video frame), the still above it until the first frame; the scene is composed to the right (zoomed 1.24×
   from its left edge, the cluster at about 62% of the width). Black scrims baked as dithered tiles
   (`scripts/make-scrims.py`): from the left (92% to 40% of the width, nothing at 75%), from the bottom (over 45%), and
-  under the top bar (70% over 120 dp), over every backdrop. The veil over the video stays 0.70–0.78 until the screens
-  keep their text where the scrims are.
+  under the top bar (70% over 120 dp), over every backdrop. The veil over the video is 0.40–0.55 on Consoles (Low
+  0.55 / Medium 0.45 / High 0.40), where the text stays on the scrims; elsewhere it stays 0.70–0.78 for now.
+  `ContrastTest` checks every text of Consoles' states, its sheet and the registration page over the brightest pixel of
+  each backdrop (`scripts/make-contrast-fixtures.py`, fixtures in `app/src/test/resources/contrast/`): 4.5:1, 7:1 up
+  to 20 sp.
+- Billboard (Consoles): the hero console bottom-weighted on the left (state, kind and "Not registered" in one small
+  line, the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
+  1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play, Wake, Register this TV; Add by IP address with no console) that keeps its
+  place and size in every state, Payloads and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
+  16:9 tiles (atlas art graded by state, name, state and kind; no address) and the row's own tiles (Add by IP
+  address, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
+  backdrop is graded by the hero's state too (standby darker and a little amber, unknown mostly black). A tile
+  becomes the hero 250 ms after it takes the focus; OK makes it the hero at once and focuses Play. ⋯, Start/Menu or a
+  long OK opens a side sheet with the details (address only here) and Wake, Register or Forget (red text); Forget asks
+  first, naming the console, on Cancel. Back leaves one level at a time. The app opens with the focus on the primary
+  slot. Screenshots: `consoles-*-1080p.png` (standby, unregistered, empty, error, row, sheet, forget-confirm,
+  long-name-large, en-xa-large, font-scale-115) and `register-account-medium-1080p.png`.
 
 ## Night aurora redesign (2026-12-13)
 
@@ -69,7 +84,7 @@ contrast, the D-pad order unchanged.
   The player is released when the app stops and made again when it comes back. Background intensity is a night veil
   over it, Low 0.78 / Medium 0.74 / High 0.70: at 0.70, over the brightest pixel of either video, text keeps 6:1 and
   the muted tone, `#C5C9E2` with Orbit instead of `#8E94B8`, 4.5:1. Theme colours of its own (buttons, text) come
-  later. Screenshots (the still; the JVM has no decoder): `consoles-orbit-graphite-medium-1080p.png`,
+  later. Screenshots (the still; the JVM has no decoder): `consoles-medium-1080p.png` (Graphite, the default),
   `consoles-orbit-indigo-medium-1080p.png`. Its cost on a Mi Box is not measured yet.
 - Type: Figtree only, sentence case everywhere (no tracked ALL-CAPS eyebrows). At Large on the 960×540 dp canvas:
   display 28 SemiBold, headline 22, section 19, title 17, title small 15 SemiBold, body 15, body small 13, label 14/13
@@ -125,8 +140,8 @@ contrast, the D-pad order unchanged.
   `docs/screenshots/stream-menu-*`.
 - Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
   card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
-  loader port, Start at boot / Starts at boot. A payload that starts at boot keeps a soft accent-gradient edge and glow
-  and its tag in the accent, so it stands out at a glance. OK opens a dialog (raised panel, 22 dp) with the full name
+  loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in
+  white; only the focus has a ring. OK opens a dialog (raised panel, 22 dp) with the full name
   and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).

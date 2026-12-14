@@ -40,6 +40,7 @@ import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,11 +67,17 @@ class OrbisLinkTvAppTest {
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
+    // The app opens on the billboard's primary slot (BillboardAppTest); these tests start from the top bar, one Up away.
+    @Before fun startOnTheTopBar() = rule.upToTopBar()
+
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
 
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
+
+    // A tab opens its section once it has kept the focus for TAB_DEBOUNCE_MS (a delay, which waitForIdle does not wait out).
+    private fun settle() = rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS)
 
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
@@ -99,6 +106,7 @@ class OrbisLinkTvAppTest {
 
         press(Key.DirectionRight)
         assertFocused(R.string.nav_settings)
+        settle()
         rule.onNodeWithText(string(R.string.settings_controllers)).assertIsDisplayed()
 
         press(Key.DirectionRight)
@@ -164,6 +172,7 @@ class OrbisLinkTvAppTest {
     fun aboutShowsVersionAndSourceLink() {
         press(Key.DirectionRight)
         press(Key.DirectionRight)
+        settle()
 
         rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertIsDisplayed()
         // At the foot of the page, as plain text: a TV may have no browser.
@@ -362,18 +371,17 @@ class OrbisLinkTvAppTest {
         repository.discovered = Result.success(listOf(Ps5))
         pressButton(R.string.consoles_search_again)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(Ps5.name, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(rule.onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText(string(R.string.hero_register)).assertExists() // not registered yet
 
-        // Search again kept the focus while the list came; Receive is next to it.
-        assertEquals(string(R.string.consoles_search_again), focusedText())
-        press(Key.DirectionRight)
-        ok(R.string.receive_from_pc)
+        // The button under the focus became the console's More; Receive from PC ends the row of tiles below.
+        pressButton(R.string.receive_from_pc)
         repository.registered += Ps5.id // what Receive from PC saves in the credential store
         // Leave as the user does once the window ends: Cancel, or Done on the last step.
         back()
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.receive_done)).fetchSemanticsNodes().isNotEmpty() }
         ok(R.string.receive_done)
-        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isNotEmpty() }
+        // Registered now: the primary slot offers Play.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.hero_play)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

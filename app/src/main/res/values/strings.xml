@@ -8,7 +8,6 @@
     <string name="nav_about">About</string>
 
     <string name="consoles_empty">No consoles found</string>
-    <string name="consoles_searching">Searching for consoles…</string>
     <string name="consoles_search_again">Search again</string>
     <string name="consoles_add_by_address">Add by IP address</string>
     <string name="consoles_error_discovery">Could not search the local network</string>
@@ -22,23 +21,8 @@
     <string name="console_standby">Standby</string>
     <string name="console_unknown">Unknown</string>
 
-    <string name="console_registered">Registered</string>
     <string name="console_unregistered">Not registered</string>
     <string name="consoles_title">Your consoles</string>
-    <plurals name="consoles_count">
-        <item quantity="one">%d console</item>
-        <item quantity="other">%d consoles</item>
-    </plurals>
-    <plurals name="consoles_ready_count">
-        <item quantity="one">%d ready</item>
-        <item quantity="other">%d ready</item>
-    </plurals>
-    <plurals name="consoles_registered_count">
-        <item quantity="one">%d registered on this TV</item>
-        <item quantity="other">%d registered on this TV</item>
-    </plurals>
-    <string name="consoles_add_hint">For a console the search did not find</string>
-    <string name="console_registered_info">This TV is registered on this console.</string>
     <string name="console_wake">Wake</string>
     <string name="console_forget">Forget on this TV</string>
     <string name="console_forget_explain">Forgetting only removes the copy stored on this TV. To revoke access, remove the device from the console\'s Remote Play device list. If this registration also came from the PC, revoking it on the console cuts off both the PC and the TV.</string>
@@ -161,7 +145,7 @@
     <string name="accent_nova">NOVA</string>
     <string name="accent_sdk">SDK</string>
     <string name="accent_mono">Mono</string>
-    <string name="background_aurora">Aurora</string>
+    <string name="background_aurora">Glow</string>
     <string name="background_gradient">Gradient</string>
     <string name="background_solid">Solid</string>
     <string name="background_orbit">Orbit</string>
@@ -246,7 +230,6 @@
     <string name="license_loading">Loading…</string>
 
     <!-- Remote Play session -->
-    <string name="console_connect">Connect</string>
     <string name="session_start">Start Remote Play</string>
     <string name="session_settings">Stream settings</string>
     <string name="session_no_controller">No controller connected. Pair one in the TV\'s Bluetooth settings: the TV remote does not control games.</string>
@@ -403,4 +386,33 @@
     <string name="pad_dpad_down">D-pad down</string>
     <string name="pad_dpad_left">D-pad left</string>
     <string name="pad_dpad_right">D-pad right</string>
+    <!-- Consoles billboard -->
+    <string name="hero_play">Play</string>
+    <string name="hero_register">Register this TV</string>
+    <string name="hero_more">More</string>
+    <string name="hero_more_for">More options for %1$s</string>
+    <string name="hero_searching">Looking for consoles on your network</string>
+    <string name="hero_empty_hint">Search again, or add a console by its address if it is on another network.</string>
+    <string name="hero_error_hint">Check that this TV is on the same network as the console, then search again.</string>
+    <string name="hero_last_played">Last played %1$s</string>
+    <string name="when_today">today</string>
+    <string name="when_yesterday">yesterday</string>
+    <plurals name="when_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="picture_lines_fps">%1$dp %2$d fps</string>
+    <string name="picture_lines">%1$dp</string>
+    <string name="tile_description">%1$s, %2$s, %3$s</string>
+    <string name="tile_description_unregistered">%1$s, %2$s, %3$s, not registered</string>
+    <string name="sheet_details">Details</string>
+    <string name="sheet_kind">Console: %1$s</string>
+    <string name="sheet_address">Address</string>
+    <string name="sheet_registered">This TV is registered on it.</string>
+    <string name="sheet_account">PSN account: %1$s</string>
+    <string name="forget_question">Forget %1$s on this TV?</string>
+    <string name="register_step">Step %1$d of %2$d</string>
+    <string name="register_title">Register this TV</string>
 </resources>

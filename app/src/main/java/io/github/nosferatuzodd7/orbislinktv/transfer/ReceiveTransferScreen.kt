@@ -82,7 +82,7 @@ internal fun ReceiveTransferScreen(
 private fun Waiting(state: ReceiveState.Waiting, onCancel: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
-    Text(stringResource(R.string.receive_waiting_title), style = MaterialTheme.typography.headlineSmall)
+    Text(stringResource(R.string.receive_waiting_title), style = MaterialTheme.typography.headlineMedium)
     OneLine(stringResource(R.string.receive_waiting_tv_name, iso(state.tvName)))
     Text(stringResource(R.string.receive_waiting_body))
     state.addresses.forEach { Text(stringResource(R.string.receive_address, it, state.port), style = MaterialTheme.typography.titleMedium) }

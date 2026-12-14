@@ -45,7 +45,7 @@ data class OrbisColors(
     val panel: Color,
     /** A raised opaque surface: dialogs, menus. */
     val panelAlt: Color,
-    /** A resting control (button, chip, list row) on a dark scrim: white at 22%. */
+    /** A resting control (button, chip, list row) on a dark scrim: white at 24%. */
     val glass: Color,
     /** A raised panel or sheet over a dimmed screen: white at 26%. */
     val glassRaised: Color,
@@ -102,7 +102,7 @@ fun orbisColors(accent: Accent) = OrbisColors(
     background = Color.Black,
     panel = Color(0xFF1C1C20),
     panelAlt = Color(0xFF26262B),
-    glass = Color.White.copy(alpha = 0.22f),
+    glass = Color.White.copy(alpha = 0.24f),
     glassRaised = Color.White.copy(alpha = 0.26f),
     focus = Color(0xFFF0F0F0),
     onFocus = Color.Black,

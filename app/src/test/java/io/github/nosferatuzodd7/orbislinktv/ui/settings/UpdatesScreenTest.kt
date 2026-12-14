@@ -16,6 +16,7 @@ import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.upToTopBar
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import io.github.nosferatuzodd7.orbislinktv.updates.AndroidUpdates
 import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
@@ -59,6 +60,7 @@ class UpdatesScreenTest {
 
     @Test
     fun dpadReachesUpdatesChecksAndBackReturnsToSettings() {
+        rule.upToTopBar()
         assertFocused(string(R.string.nav_consoles))
         press(Key.DirectionRight)
         assertFocused(string(R.string.nav_settings))

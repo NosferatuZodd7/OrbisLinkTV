@@ -43,13 +43,10 @@ private fun AppRule.focusedText() =
 
 private fun AppRule.press(key: Key) = onNode(isFocused()).performKeyInput { pressKey(key) }
 
-/** From the top bar into the grid, onto the registered console, and open its page (Connect takes the focus). */
+/** The registered console is the billboard's hero, its Play focused at launch. */
 private fun AppRule.openConsolePage() {
     waitUntil(5_000) { onAllNodesWithText(Ps5.name).fetchSemanticsNodes().isNotEmpty() }
-    waitUntil(5_000) { onAllNodesWithText(string(R.string.console_registered)).fetchSemanticsNodes().isNotEmpty() }
-    press(Key.DirectionDown)
-    press(Key.DirectionCenter)
-    waitUntil(5_000) { focusedText() == string(R.string.console_connect) }
+    waitUntil(5_000) { focusedText() == string(R.string.hero_play) }
 }
 
 /** The NOVA page is experimental: a default build offers it nowhere and keeps cleartext traffic off. */
@@ -111,7 +108,7 @@ class NovaAppTest {
     @Test
     fun novaOpensFromTheConsolePageAndBackReturnsToItsButton() {
         rule.openConsolePage()
-        // Connect → Payloads → NOVA (a Ready PS5 has no Wake).
+        // Play → Payloads → NOVA.
         rule.press(Key.DirectionRight)
         rule.press(Key.DirectionRight)
         assertEquals(rule.string(R.string.console_nova), rule.focusedText())

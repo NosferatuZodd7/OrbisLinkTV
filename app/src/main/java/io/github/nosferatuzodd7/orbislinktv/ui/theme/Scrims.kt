@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import android.graphics.Matrix
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,12 +50,23 @@ fun Scrims(modifier: Modifier = Modifier) {
                 val bottomBrush = tile(bottom, 1f, size.height * BOTTOM_SCRIM / bottom.height, bottomTop, horizontal = false)
                 val topBrush = tile(top, 1f, topHeight / top.height, 0f, horizontal = false)
                 onDrawBehind {
-                    drawRect(leftBrush)
+                    drawRect(leftBrush, Offset.Zero, Size(size.width * 0.75f, size.height)) // the ramp is 0 from 75% on
                     drawRect(bottomBrush, Offset(0f, bottomTop), Size(size.width, size.height - bottomTop))
                     drawRect(topBrush, Offset.Zero, Size(size.width, topHeight))
                 }
             },
     )
+}
+
+/**
+ * Fades the bottom [height] of a scrolling page into black, so a line cut by the edge of the screen never shows cut
+ * mid-glyph. A black overlay, not a mask: below it the bottom scrim is already near black, and a mask would need an
+ * offscreen layer that clips a focused control's ring at the sides.
+ */
+fun Modifier.fadeBottomEdge(height: Dp = 48.dp) = drawWithContent {
+    drawContent()
+    val h = height.toPx()
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h))
 }
 
 private fun tile(image: ImageBitmap, scaleX: Float, scaleY: Float, offsetY: Float, horizontal: Boolean): ShaderBrush {

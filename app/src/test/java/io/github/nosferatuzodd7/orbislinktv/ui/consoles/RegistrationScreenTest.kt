@@ -10,14 +10,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -43,7 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import javax.crypto.KeyGenerator
 
-// A button left of the screen stands in for the side rail, as in ConsolesScreenTest.
+// A button left of the screen stands in for the top bar, as in ConsolesScreenTest.
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -86,15 +85,23 @@ class RegistrationScreenTest {
         Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
     )[c - '0']
 
-    /** From the rail, D-pad right into the grid, to the console at [index], and open it. */
+    /** From the stand-in bar onto the billboard, down to the row, to the console at [index]: OK makes it the hero. */
     private fun open(index: Int) {
         press(Key.DirectionRight)
+        press(Key.DirectionDown) // the first hero's tile, the first one
         repeat(index) { press(Key.DirectionRight) }
         press(Key.DirectionCenter)
     }
 
-    /** Open an unregistered console: with the experimental transfer off (the default) its page opens on the form. */
-    private fun openForRegistration(index: Int) = open(index)
+    /** Open an unregistered console and its registration page: with the experimental transfer off it opens on the form. */
+    private fun openForRegistration(index: Int) {
+        open(index)
+        assertFocused(R.string.hero_register)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.register_step, 1, 2)).assertIsDisplayed()
+    }
+
+    private fun assertMoreFocused(name: String) = rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, name)))
 
     /** Confirm the keypad from its "1" key (where focus lands when a step opens): move to OK and press it.
      *  No climbing up first — above the keypad sit the account buttons, so Up would leave the grid. */
@@ -109,17 +116,24 @@ class RegistrationScreenTest {
     fun withTheExperimentalTransferTheRecommendedReceiveButtonIsFocusedFirstAndTheFormIsBelow() {
         show(receive = true)
         open(0)
+        press(Key.DirectionCenter) // Register this TV
         assertFocused(R.string.receive_recommended)
         press(Key.DirectionDown)
         assertFocused(R.string.register_account_new)
+        // A step change keeps the focus in the form, not on the recommended button.
+        press(Key.DirectionCenter)
+        rule.onNode(isFocused()).assertTextEquals("1")
+        typeDigits("5")
+        okKeypad()
+        rule.onNode(isFocused()).assertTextEquals("1") // the PIN keypad
     }
 
     @Test
-    fun listMarksRegisteredConsoles() {
+    fun theRowMarksTheConsolesThisTvIsNotRegisteredOn() {
         repository.registered += Ps4.id
         show()
-        rule.onAllNodesWithText(string(R.string.console_registered)).assertCountEquals(1)
-        rule.onNode(hasText(Ps4.name) and hasText(string(R.string.console_registered))).assertIsDisplayed()
+        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}")).assertExists()
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}, not registered")).assertExists()
     }
 
     @Test
@@ -135,18 +149,19 @@ class RegistrationScreenTest {
         okKeypad() // account entered -> PIN step
 
         rule.onNodeWithText(string(R.string.register_pin_steps_ps5)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.register_step, 2, 2)).assertIsDisplayed()
         rule.onNode(isFocused()).assertTextEquals("1") // the PIN keypad's first key
         typeDigits("12345678")
         okKeypad()
 
         assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
-        rule.onNodeWithText(string(R.string.console_registered_info)).assertIsDisplayed()
-        // Connect is the primary action; a Ready PS5 has no Wake, so Right lands on Payloads, then Forget.
-        assertFocused(R.string.console_connect)
+        // Back on the billboard: the same primary slot now plays; then Payloads and ⋯.
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}")).assertExists()
+        assertFocused(R.string.hero_play)
         press(Key.DirectionRight)
         assertFocused(R.string.console_payloads)
         press(Key.DirectionRight)
-        assertFocused(R.string.console_forget)
+        assertMoreFocused(Ps5.name)
     }
 
     @Test
@@ -224,42 +239,47 @@ class RegistrationScreenTest {
         repository.registered += Ps4.id
         show()
         open(1)
-        assertFocused(R.string.console_connect)
-        press(Key.DirectionRight)
+        // Connecting does not wake a console: the primary slot wakes it first, then plays.
         assertFocused(R.string.console_wake)
         press(Key.DirectionCenter)
         assertEquals(listOf(Ps4.id), repository.wakeCalls)
         rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        assertFocused(R.string.hero_play)
 
         press(Key.DirectionRight)
         assertFocused(R.string.console_payloads)
         press(Key.DirectionRight)
-        assertFocused(R.string.console_forget)
+        assertMoreFocused(Ps4.name)
+        press(Key.DirectionCenter) // the ⋯ sheet
+        while (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
         press(Key.DirectionCenter) // ask to forget
+        rule.onNodeWithText(string(R.string.forget_question, Ps4.name)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_forget_explain)).assertIsDisplayed()
-        assertFocused(R.string.consoles_add_cancel) // Cancelar is focused
+        assertFocused(R.string.consoles_add_cancel)
         assertEquals(true, Ps4.id in repository.registered)
 
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertFocused(R.string.console_forget)
         press(Key.DirectionCenter) // confirm
         assertFalse(Ps4.id in repository.registered)
-        rule.onNodeWithText(string(R.string.register_account_help)).assertIsDisplayed() // back to the registration form
+        assertFocused(R.string.hero_register) // the same slot, now offering to register again
     }
 
     @Test
-    fun cancellingForgetReturnsToTheActions() {
+    fun cancellingForgetReturnsToTheSheetThenToTheActions() {
         repository.registered += Ps4.id
         show()
         open(1)
         press(Key.DirectionRight)
-        press(Key.DirectionRight)
-        press(Key.DirectionRight) // Connect -> Wake -> Payloads -> Forget
-        assertFocused(R.string.console_forget)
+        press(Key.DirectionRight) // Wake → Payloads → ⋯
+        press(Key.DirectionCenter)
+        while (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertFocused(R.string.consoles_add_cancel)
-        press(Key.DirectionCenter) // Cancelar
-        assertFocused(R.string.console_connect)
+        press(Key.DirectionCenter) // Cancel: one level up, the sheet
+        rule.onNodeWithText(Ps4.address).assertIsDisplayed()
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertMoreFocused(Ps4.name)
         assertEquals(true, Ps4.id in repository.registered)
     }
 }

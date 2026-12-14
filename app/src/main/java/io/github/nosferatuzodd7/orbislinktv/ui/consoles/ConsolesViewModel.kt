@@ -59,6 +59,8 @@ data class ConsolesUiState(
     val addForm: AddConsoleForm? = null,
     /** [Console.id]s this TV is registered on, in whatever case the store and discovery give them (see [isRegistered]). */
     val registeredIds: Set<String> = emptySet(),
+    /** The PSN account (base64) each registration was made with, by [Console.id] as the store gives it. */
+    val accountIds: Map<String, String> = emptyMap(),
     /** The PSN accounts the user saved, offered in the registration form. */
     val savedAccounts: List<PsnAccount> = emptyList(),
     /** [ConsolesError.StoreUnreadable] or [ConsolesError.StoreUnavailable]. */
@@ -69,6 +71,8 @@ data class ConsolesUiState(
 
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
 internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = registeredIds.any { it.equals(consoleId, ignoreCase = true) }
+
+internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
 /**
  * Discovers consoles once when created and again on [searchAgain]; no polling.
@@ -108,7 +112,9 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { repository.registrations() }
             _state.update { s ->
                 result.fold(
-                    onSuccess = { list -> s.copy(registeredIds = list.map { it.consoleId }.toSet(), storeError = null) },
+                    onSuccess = { list ->
+                        s.copy(registeredIds = list.map { it.consoleId }.toSet(), accountIds = list.associate { it.consoleId to it.accountId }, storeError = null)
+                    },
                     onFailure = { s.copy(storeError = it.storeError() ?: s.storeError) },
                 )
             }
@@ -140,7 +146,7 @@ class ConsolesViewModel(
             // A newly entered account is saved for next time (the base64 the registration stored); step 3 adds the name.
             onSuccessIo = { registration -> saveAccount(registration.accountId) },
         ) { s, registration ->
-            s.copy(registeredIds = s.registeredIds + registration.consoleId)
+            s.copy(registeredIds = s.registeredIds + registration.consoleId, accountIds = s.accountIds + (registration.consoleId to registration.accountId))
         }
     }
 

@@ -1,10 +1,13 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,19 +18,24 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
-import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
+import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 private enum class RegStep { Account, Pin }
@@ -36,100 +44,63 @@ private enum class RegStep { Account, Pin }
 private enum class AccountEntry { Decimal, Other }
 
 /**
- * One console: once registered, Connect/Wake/Forget; otherwise the two-step registration form (account, then PIN).
- * [primaryFocus] goes on the first control (where focus lands when the page opens); [formFocus] follows the current
- * registration step's primary control, so the screen can restore focus into the form when a step change removes a node.
+ * Registering this TV on an unregistered console: the console on the left, as in the billboard, and the two steps
+ * (account, then PIN) in a raised glass panel on the right. [primaryFocus] goes on the recommended "receive from PC"
+ * button when it is offered; [formFocus] follows the current step's primary control, so the screen can restore focus
+ * into the form when a step change removes the focused node.
  */
 @Composable
-internal fun ConsolePage(
+internal fun RegistrationPage(
     console: Console,
     selected: SelectedConsole,
-    isRegistered: Boolean,
     savedAccounts: List<PsnAccount>,
     primaryFocus: FocusRequester,
     formFocus: FocusRequester,
     events: ConsolesEvents,
+    modifier: Modifier = Modifier,
     onReceiveFromPc: (() -> Unit)? = null,
-    onOpenPayloads: (Console) -> Unit = {},
-    onOpenNova: ((Console) -> Unit)? = null,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(console.name, style = MaterialTheme.typography.headlineSmall)
+    val colors = OrbisTheme.colors
+    // The keypad's last row can fall below a 1080p screen at the larger sizes: the page scrolls, under the top bar.
+    val scroll = rememberScrollState()
+    ReportScroll(scroll)
+    Row(
+        modifier
+            .fadeBottomEdge()
+            .verticalScroll(scroll)
+            .padding(top = LocalTopInset.current, bottom = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge),
+    ) {
+        Column(Modifier.weight(1f).padding(top = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            StateChip(console, isRegistered = false)
             Text(
-                "${console.details()} · ${stringResource(console.state.labelRes())}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                console.name,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (isRegistered) Text(stringResource(R.string.console_registered_info))
+            Text(stringResource(R.string.register_title), style = MaterialTheme.typography.titleMedium, color = colors.textMuted)
             when {
-                selected.error != null -> ErrorText(selected.error.message(console.address))
-                selected.wakeSent -> Text(stringResource(R.string.console_wake_sent))
-                selected.isBusy && !isRegistered -> Text(stringResource(R.string.register_in_progress))
+                selected.error != null -> ErrorText(selected.error.message(console.name))
+                selected.isBusy -> Text(stringResource(R.string.register_in_progress))
             }
         }
-        if (isRegistered) {
-            RegisteredActions(console, selected, primaryFocus, events, onOpenPayloads, onOpenNova)
-        } else {
-            // When offered (experimental, off by default), receiving from the PC is the easy path, so it is the focused,
-            // recommended action; the PIN form sits below. The screen restores focus into the form (formFocus) when a
-            // step change removes the focused node, which also makes the form the landing spot on open; a one-shot
-            // request puts the opening focus on the recommended button instead. It is keyed on the console so a later
-            // step change does not pull focus back.
-            // Weighted too: unweighted, its long step text took the whole row and left the console's name no width.
-            Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                if (onReceiveFromPc != null) {
-                    LaunchedEffect(selected.consoleId) { primaryFocus.requestFocus() }
-                    OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
-                        Text(stringResource(R.string.receive_recommended))
-                    }
-                }
-                RegistrationFlow(console, selected, savedAccounts, formFocus, events)
-            }
-        }
-    }
-}
-
-/**
- * Connect (focused), Wake in standby, Payloads, NOVA (experimental, only when offered) and "Esquecer nesta TV", which
- * first asks to confirm with Cancelar focused. Back from Payloads or NOVA puts the focus back on its button.
- */
-@Composable
-private fun RegisteredActions(
-    console: Console,
-    selected: SelectedConsole,
-    primaryFocus: FocusRequester,
-    events: ConsolesEvents,
-    onOpenPayloads: (Console) -> Unit = {},
-    onOpenNova: ((Console) -> Unit)? = null,
-) {
-    val openers = rememberOpeners(2)
-    if (selected.confirmingForget) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(stringResource(R.string.console_forget_explain))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OrbisButton(onClick = events::cancelForget, modifier = Modifier.focusRequester(primaryFocus)) {
-                    Text(stringResource(R.string.consoles_add_cancel))
-                }
-                OrbisButton(onClick = events::forget) { Text(stringResource(R.string.console_forget)) }
-            }
-        }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = { events.connect(console) }, modifier = Modifier.focusRequester(primaryFocus), primary = true) {
-                Text(stringResource(R.string.console_connect))
-            }
-            if (console.state == ConsoleState.Standby) {
-                OrbisButton(onClick = events::wake) { Text(stringResource(R.string.console_wake)) }
-            }
-            OrbisButton(onClick = openers.open(0) { onOpenPayloads(console) }, modifier = Modifier.focusRequester(openers.requester(0))) {
-                Text(stringResource(R.string.console_payloads))
-            }
-            if (onOpenNova != null) {
-                OrbisButton(onClick = openers.open(1) { onOpenNova(console) }, modifier = Modifier.focusRequester(openers.requester(1))) {
-                    Text(stringResource(R.string.console_nova))
+        Column(
+            Modifier
+                .weight(1.4f)
+                .raisedPanel(MaterialTheme.shapes.large)
+                .padding(Spacing.XLarge),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        ) {
+            // When offered (experimental, off by default), receiving from the PC is the easy path, so it is the
+            // recommended action at the top; the PIN form sits below.
+            if (onReceiveFromPc != null) {
+                OrbisButton(onClick = onReceiveFromPc, modifier = Modifier.focusRequester(primaryFocus)) {
+                    Text(stringResource(R.string.receive_recommended))
                 }
             }
-            OrbisButton(onClick = events::askForget) { Text(stringResource(R.string.console_forget)) }
+            RegistrationFlow(console, selected, savedAccounts, formFocus, events)
         }
     }
 }
@@ -160,6 +131,7 @@ private fun RegistrationFlow(
         )
     }
 
+    Text(stringResource(R.string.register_step, step.ordinal + 1, RegStep.entries.size), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.textMuted)
     when (step) {
         RegStep.Account -> AccountStep(
             savedAccounts = savedAccounts,
@@ -257,6 +229,7 @@ private fun PinStep(console: Console, isBusy: Boolean, keypadFocus: FocusRequest
             firstKeyFocus = keypadFocus,
             enabled = !isBusy,
             mask = true, // a PIN is shown as dots, like the old NumberPassword field
+            slots = true,
         )
     }
 }

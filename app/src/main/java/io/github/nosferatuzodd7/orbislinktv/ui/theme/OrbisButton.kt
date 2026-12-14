@@ -5,10 +5,7 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,25 +57,52 @@ val CompactTargetHeight: Dp @Composable @ReadOnlyComposable get() = maxOf(40.dp,
 
 private val FocusEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+/** Whether a control draws its focus (the white fill or ring): set from the same state that draws it, for tests. */
+internal val FocusShown = SemanticsPropertyKey<Boolean>("FocusShown")
+
+/** What a node paints between the backdrop and its content, bottom first (a control's resting fill, a panel): ContrastTest composites it under the text. */
+internal val Underlay = SemanticsPropertyKey<List<Color>>("Underlay")
+
 /**
- * Grows the control to [scale] while [interactions] has the focus, in 120 ms; only through the graphics layer, so
- * nothing is laid out again. With the system's animations off there is no scale at all: the white fill alone shows the
- * focus. tv-material's own scale and glow stay off (a glow is a blur redrawn on every video frame).
+ * The focus as the focus node itself has it. An InteractionSource only reports a focus gained after its collector
+ * starts, so a control focused in its first composition (most screens' first control) stayed drawn as unfocused.
  */
 @Composable
-internal fun Modifier.focusScale(interactions: MutableInteractionSource, scale: Float): Modifier {
-    val focused by interactions.collectIsFocusedAsState()
+internal fun rememberFocused(): MutableState<Boolean> = remember { mutableStateOf(false) }
+
+/**
+ * Follows the focus of the control this modifier wraps into [focused], and grows the control to [scale] while focused,
+ * in 120 ms; only through the graphics layer, so nothing is laid out again. With the system's animations off there is
+ * no scale at all: the white fill alone shows the focus. tv-material's own scale and glow stay off (a glow is a blur
+ * redrawn on every video frame).
+ */
+@Composable
+internal fun Modifier.focusLook(focused: MutableState<Boolean>, scale: Float, resting: Color? = null): Modifier {
     val animationsOn = remember { ValueAnimator.areAnimatorsEnabled() }
-    val target = if (focused && animationsOn) scale else 1f
+    val target = if (focused.value && animationsOn) scale else 1f
     val current by animateFloatAsState(target, tween(120, easing = FocusEasing), label = "focus scale")
-    return graphicsLayer { scaleX = current; scaleY = current }
+    return onFocusChanged { focused.value = it.isFocused }
+        .semantics {
+            this[FocusShown] = focused.value
+            if (resting != null) this[Underlay] = listOf(resting)
+        }
+        .graphicsLayer { scaleX = current; scaleY = current }
 }
 
 private val NoScale = 1f
 
+/** A primary button's least width, so the first slot keeps its size whatever its label says. */
+val PrimaryMinWidth = 176.dp
+
+/** The error red lightened for text: #FF5D6C reaches 7:1 only on pure black. */
+val DangerText = Color(0xFFFF8A95)
+
+private val DisabledFill = Color.White.copy(alpha = 0.10f)
+
 /**
  * The app's button: glass at rest, and the screen's one white fill, with black content, while it has the focus (no
- * ring, no glow). [primary] is a screen's main action, where its focus lands: a touch more glass at rest. [compact] is
+ * ring, no glow). [primary] is a screen's main action, in its first slot, where its focus lands: at least 176 dp wide,
+ * the same glass as the rest (one white, one glass: its place tells it apart, not a tint). [compact] is
  * shorter, with smaller text and less padding, for dense panels (the stream menu, keypads, dialogs).
  */
 @Composable
@@ -82,32 +112,37 @@ fun OrbisButton(
     enabled: Boolean = true,
     primary: Boolean = false,
     compact: Boolean = false,
+    danger: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val c = OrbisTheme.colors
     val shape = MaterialTheme.shapes.small
-    val interactions = remember { MutableInteractionSource() }
-    val rest = if (primary) Color.White.copy(alpha = 0.24f) else c.glass
+    val focused = rememberFocused()
+    val on = focused.value && enabled
     Button(
         onClick = onClick,
-        modifier = modifier.focusScale(interactions, 1.05f),
+        onLongClick = onLongClick,
+        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else c.glass).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
         shape = ButtonDefaults.shape(shape),
+        // Drawn from [focused], not from tv-material's own focus state (see rememberFocused).
         colors = ButtonDefaults.colors(
-            containerColor = rest,
-            contentColor = c.text,
+            // A destructive action is red text on no fill at rest (a lighter red, for 7:1 on a dark panel); focused it is
+            // the one white fill like any other.
+            containerColor = if (on) c.focus else if (danger) Color.Transparent else c.glass,
+            contentColor = if (on) c.onFocus else if (danger) DangerText else c.text,
             focusedContainerColor = c.focus,
             focusedContentColor = c.onFocus,
             pressedContainerColor = c.focus,
             pressedContentColor = c.onFocus,
-            disabledContainerColor = Color.White.copy(alpha = 0.10f),
+            disabledContainerColor = DisabledFill,
             disabledContentColor = c.textMuted,
         ),
         border = ButtonDefaults.border(border = Border.None, focusedBorder = Border.None, pressedBorder = Border.None),
         contentPadding = PaddingValues(horizontal = if (compact) 14.dp else 20.dp),
-        interactionSource = interactions,
     ) {
         // The height goes on the content: on the button itself the label would sit at its top.
         val row = @Composable {
@@ -130,14 +165,14 @@ fun OrbisChip(
     swatch: Brush? = null,
 ) {
     val c = OrbisTheme.colors
-    val interactions = remember { MutableInteractionSource() }
+    val focused = rememberFocused()
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = FocusTargetHeight).focusScale(interactions, 1.05f),
+        modifier = modifier.heightIn(min = FocusTargetHeight).focusLook(focused, 1.05f, resting = c.glass),
         shape = ClickableSurfaceDefaults.shape(PillShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = c.glass,
-            contentColor = c.text,
+            containerColor = if (focused.value) c.focus else c.glass,
+            contentColor = if (focused.value) c.onFocus else c.text,
             focusedContainerColor = c.focus,
             focusedContentColor = c.onFocus,
             pressedContainerColor = c.focus,
@@ -145,7 +180,6 @@ fun OrbisChip(
         ),
         scale = ClickableSurfaceDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-        interactionSource = interactions,
     ) {
         Row(Modifier.heightIn(min = FocusTargetHeight).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected) {
@@ -168,14 +202,14 @@ fun OrbisChip(
 @Composable
 fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val c = OrbisTheme.colors
-    val interactions = remember { MutableInteractionSource() }
+    val focused = rememberFocused()
     Surface(
         onClick = onClick,
-        modifier = modifier.focusScale(interactions, 1.05f),
+        modifier = modifier.focusLook(focused, 1.05f, resting = c.glass),
         shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = c.glass,
-            contentColor = c.text,
+            containerColor = if (focused.value) c.focus else c.glass,
+            contentColor = if (focused.value) c.onFocus else c.text,
             focusedContainerColor = c.focus,
             focusedContentColor = c.onFocus,
             pressedContainerColor = c.focus,
@@ -183,19 +217,17 @@ fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Compo
         ),
         scale = ClickableSurfaceDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-        interactionSource = interactions,
         content = content,
     )
 }
 
-/** A tile's focus: a 3 dp white ring 2 dp outside its 12 dp-cornered edge, while [interactions] has the focus. */
+/** A tile's focus: a 3 dp white ring 2 dp outside its 12 dp-cornered edge, while [focused]. */
 @Composable
-internal fun Modifier.tileFocusRing(interactions: MutableInteractionSource): Modifier {
-    val focused by interactions.collectIsFocusedAsState()
+internal fun Modifier.tileFocusRing(focused: MutableState<Boolean>): Modifier {
     val color = OrbisTheme.colors.focus
     return drawWithContent {
         drawContent()
-        if (!focused) return@drawWithContent
+        if (!focused.value) return@drawWithContent
         val width = FocusBorderWidth.toPx()
         val out = 2.dp.toPx() + width / 2 // the stroke is centred on its path
         drawRoundRect(
@@ -210,30 +242,33 @@ internal fun Modifier.tileFocusRing(interactions: MutableInteractionSource): Mod
 
 /**
  * A card or tile: an opaque panel at rest (its text may sit over a bright backdrop); focused, it grows 6% and gets the
- * white ring 2 dp outside it. Its own fill never turns white: the ring is the focus. [highlight] gives it a 2 dp edge
- * in the accent gradient, for a card in a state worth seeing at a glance (a payload that starts at boot).
+ * white ring 2 dp outside it. Its own fill never turns white, and nothing else has an edge: the ring is the focus.
  */
 @Composable
-fun OrbisCard(onClick: () -> Unit, modifier: Modifier = Modifier, highlight: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun OrbisCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    color: Color = OrbisTheme.colors.panel,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val c = OrbisTheme.colors
-    val interactions = remember { MutableInteractionSource() }
-    val edge = if (highlight) Border(BorderStroke(2.dp, Brush.linearGradient(listOf(c.accent, c.accent2)))) else Border.None
+    val focused = rememberFocused()
     Surface(
         onClick = onClick,
-        modifier = modifier.focusScale(interactions, 1.06f).tileFocusRing(interactions),
+        onLongClick = onLongClick,
+        modifier = modifier.focusLook(focused, 1.06f, resting = color).tileFocusRing(focused),
         shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = c.panel,
+            containerColor = color,
             contentColor = c.text,
-            focusedContainerColor = c.panel,
+            focusedContainerColor = color,
             focusedContentColor = c.text,
-            pressedContainerColor = c.panel,
+            pressedContainerColor = color,
             pressedContentColor = c.text,
         ),
-        border = ClickableSurfaceDefaults.border(border = edge, focusedBorder = edge, pressedBorder = edge),
         scale = ClickableSurfaceDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-        interactionSource = interactions,
         content = content,
     )
 }

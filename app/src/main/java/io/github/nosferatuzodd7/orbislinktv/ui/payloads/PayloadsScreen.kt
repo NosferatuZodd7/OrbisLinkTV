@@ -1,9 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +20,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
+import androidx.tv.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,18 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
@@ -60,7 +54,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 
 @Composable
@@ -208,14 +201,14 @@ private fun FolderHeading(folderId: String) {
 }
 
 /**
- * A payload as a card: name, two lines of description and what it can do. One that starts at boot keeps a soft accent
- * edge and glow, so it stands out at a glance; the focus ring goes on top of it.
+ * A payload as a card: name, two lines of description and what it can do. One that starts at boot says so with a power
+ * icon; only the focus has a ring.
  */
 @Composable
 private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight), highlight = item.onBoot) {
+    OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(heading(item), style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -235,18 +228,15 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
             )
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
-                Text(
-                    tags.joinToString("  ·  "),
-                    Modifier.padding(top = 6.dp),
-                    style = type.labelMedium,
-                    color = when {
-                        item.critical -> colors.warn
-                        item.onBoot -> colors.accent
-                        else -> colors.textMuted
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val tone = when {
+                    item.critical -> colors.warn
+                    item.onBoot -> colors.text
+                    else -> colors.textMuted
+                }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (item.onBoot) Icon(OrbisIcons.Power, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
+                    Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

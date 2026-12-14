@@ -4,18 +4,28 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -23,14 +33,19 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,12 +53,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// Same 1080p TV qualifiers as OrbisLinkTvAppTest. A button left of the screen stands in for the side rail.
+// Same 1080p TV qualifiers as OrbisLinkTvAppTest. A button left of the screen stands in for the top bar.
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class ConsolesScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val office = Ps5.copy(id = "1A2B3C4D5E6F", name = "Office PS5", address = "192.0.2.40", state = ConsoleState.Unknown)
 
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
@@ -64,84 +81,228 @@ class ConsolesScreenTest {
 
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
 
-    // hasText, not assertTextEquals: the add card also carries a hint under its label.
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assert(hasText(string(id)))
 
-    // No consoles: entering lands on Search again; the add card is the only card, below it.
-    private fun openAddForm() {
+    private fun assertTileFocused(name: String) = rule.onNode(isFocused()).assert(hasContentDescription("$name, ", substring = true))
+
+    // The hero follows a focused tile after a pause (a delay, which waitForIdle does not wait out).
+    private fun settle() = rule.mainClock.advanceTimeBy(HERO_DEBOUNCE_MS + 200)
+
+    private fun hero() = rule.onNode(isHeading()).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+
+    /** Enters the screen from the stand-in top bar: the focus lands on the hero's primary slot. */
+    private fun enter() {
         press(Key.DirectionRight)
-        assertFocused(R.string.consoles_search_again)
-        press(Key.DirectionDown)
-        assertFocused(R.string.consoles_add_by_address)
-        press(Key.DirectionCenter)
-        rule.onNode(isFocused()).assert(hasSetTextAction())
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(FocusShown, true))
     }
 
-    /** Types into the focused field and presses the form's Add button with the D-pad. */
-    private fun submit(address: String) {
-        rule.onNode(isFocused()).performTextReplacement(address)
-        press(Key.DirectionDown)
-        assertFocused(R.string.consoles_add_confirm)
-        press(Key.DirectionCenter)
-    }
+    private val registeredThree get() = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4, office))).apply { registered += Ps5.id; registered += Ps4.id }
 
     @Test
-    fun listShowsEachConsoleAndDpadReachesTheListAndTheActions() {
-        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))))
-        rule.onNode(hasText("PS5") and hasText("192.0.2.20")).assertIsDisplayed()
-        rule.onNode(hasText("PS4") and hasText("192.0.2.31")).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.console_ready)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.console_standby)).assertIsDisplayed()
-        rule.onNodeWithText("2 consoles, 1 ready, 0 registered on this TV").assertIsDisplayed()
+    fun theHeroIsTheReadyRegisteredConsoleAndTheRowListsEveryConsoleWithoutItsAddress() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5))).apply { registered += Ps5.id }
+        show(repository)
+        assertEquals(Ps5.name, hero()) // ready and registered, though found second
+        rule.onNodeWithText(string(R.string.consoles_title)).assertIsDisplayed()
+        // Tiles read out as name, kind and state; the address is nowhere outside the ⋯ sheet.
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_ready)}")).assertExists()
+        rule.onNode(hasContentDescription("${Ps4.name}, PS4, ${string(R.string.console_standby)}, not registered")).assertExists()
+        val everything = rule.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes()
+        assertTrue(everything.none { node -> node.config.toString().contains("192.0.2.") })
 
-        // Entering the screen lands on the first console, not on the actions above it; the add card ends the row.
+        enter()
+        assertFocused(R.string.hero_play)
         press(Key.DirectionRight)
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        assertFocused(R.string.console_payloads)
         press(Key.DirectionRight)
-        rule.onNode(isFocused()).assert(hasText(Ps4.name))
-        press(Key.DirectionRight)
-        assertFocused(R.string.consoles_add_by_address)
-        // Up from the grid reaches the header's actions (here the nearer, Search again), right of the title.
-        press(Key.DirectionUp)
-        assertFocused(R.string.consoles_search_again)
-        press(Key.DirectionRight)
-        assertFocused(R.string.receive_from_pc)
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, Ps5.name)))
+        // Down to the row, onto the hero's own tile; the row ends with Add by address, Search again and Receive.
+        press(Key.DirectionDown)
+        assertTileFocused(Ps5.name)
         press(Key.DirectionLeft)
-        assertFocused(R.string.consoles_search_again)
-        press(Key.DirectionDown) // back to the card under it
-        assertFocused(R.string.consoles_add_by_address)
+        assertTileFocused(Ps4.name)
+        repeat(4) { press(Key.DirectionRight) }
+        assertFocused(R.string.receive_from_pc)
+        press(Key.DirectionRight) // the last tile: the row does not wrap
+        assertFocused(R.string.receive_from_pc)
     }
 
     @Test
-    fun withoutTheExperimentalTransferTheActionsRowHasNoReceiveButton() {
-        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))), receive = false)
+    fun thePrimarySlotKeepsItsPlaceAndSizeInEveryState() {
+        var state by mutableStateOf(ConsolesUiState(listOf(Ps5, Ps4, office), registeredIds = setOf(Ps5.id, Ps4.id), selected = SelectedConsole(Ps5.id)))
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        val primaryBounds = {
+            val labels = PrimaryOf.map(::string)
+            rule.onAllNodes(SemanticsMatcher("primary") { node -> node.config.getOrNull(SemanticsProperties.Text)?.joinToString() in labels })
+                .fetchSemanticsNodes().single().boundsInRoot
+        }
+        val ready = primaryBounds()
+        rule.onNodeWithText(string(R.string.hero_play)).assertExists()
+        val others = mutableListOf<Rect>()
+        state = state.copy(selected = SelectedConsole(Ps4.id)) // standby: connecting does not wake it, so Wake
+        rule.onNodeWithText(string(R.string.console_wake)).assertExists()
+        others += primaryBounds()
+        state = state.copy(selected = SelectedConsole(office.id)) // not registered
+        rule.onNodeWithText(string(R.string.hero_register)).assertExists()
+        others += primaryBounds()
+        state = state.copy(registeredIds = state.registeredIds + office.id) // unknown, registered: Play
+        others += primaryBounds()
+        others.forEach { assertEquals(ready, it) }
+    }
+
+    @Test
+    fun theRowAndTheHeroRememberTheirFocusBothWays() {
+        show(registeredThree)
+        enter()
+        press(Key.DirectionDown)
         press(Key.DirectionRight)
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        press(Key.DirectionRight)
+        assertTileFocused(office.name) // tile 3
+        settle()
         press(Key.DirectionUp)
-        assertFocused(R.string.consoles_search_again) // the only action now
-        assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
+        press(Key.DirectionDown)
+        assertTileFocused(office.name)
+
+        // Payloads → Down → Up → Payloads, on a registered hero.
+        press(Key.DirectionLeft)
+        settle()
+        assertEquals(Ps4.name, hero())
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        assertFocused(R.string.console_payloads)
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        assertFocused(R.string.console_payloads)
     }
 
     @Test
-    fun loadingThenListKeepsTheFocus() {
+    fun theHeroFollowsTheFocusedTileAndTheTileKeepsTheFocus() {
+        show(registeredThree)
+        enter()
+        assertEquals(Ps5.name, hero())
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertTileFocused(Ps4.name)
+        assertEquals(Ps5.name, hero()) // not before the pause: passing over tiles swaps nothing
+        settle()
+        assertEquals(Ps4.name, hero())
+        assertTileFocused(Ps4.name)
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(FocusShown, true))
+        // OK on a tile makes it the hero at once and puts the focus on its primary slot.
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(office.name, hero())
+        assertFocused(R.string.hero_register) // not registered
+    }
+
+    @Test
+    fun forgetIsOnlyInTheSheetAndBackLeavesOneLevelAtATime() {
+        val repository = registeredThree
+        show(repository)
+        enter()
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_forget)).fetchSemanticsNodes().isEmpty())
+        press(Key.DirectionRight)
+        press(Key.DirectionRight) // ⋯ More
+        press(Key.DirectionCenter)
+        // The sheet: details (the address only here), and Forget, focused first on a ready console.
+        rule.onNodeWithText(Ps5.address).assertExists()
+        assertFocused(R.string.console_forget)
+        press(Key.DirectionUp) // the focus stays in the sheet
+        assertFocused(R.string.console_forget)
+        press(Key.DirectionLeft)
+        assertFocused(R.string.console_forget)
+
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.forget_question, Ps5.name)).assertExists()
+        assertFocused(R.string.consoles_add_cancel)
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(FocusShown, true))
+        assertTrue(Ps5.id in repository.registered)
+
+        back() // the confirmation → the sheet
+        assertFocused(R.string.console_forget)
+        back() // the sheet → the billboard, on ⋯
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, Ps5.name)))
+        assertTrue(rule.onAllNodesWithText(Ps5.address).fetchSemanticsNodes().isEmpty())
+
+        // Forget for real: the hero is not registered any more, and its primary slot offers to register.
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown) // Cancel → Forget
+        assertFocused(R.string.console_forget)
+        press(Key.DirectionCenter)
+        assertFalse(Ps5.id in repository.registered)
+        assertFocused(R.string.hero_register)
+    }
+
+    @Test
+    fun startOrMenuOpensTheSheetOfTheFocusedConsole() {
+        show(registeredThree)
+        enter()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight) // Ps4's tile, in standby
+        press(Key.ButtonStart)
+        rule.onNodeWithText(Ps4.address).assertExists()
+        assertFocused(R.string.console_wake) // in standby, Wake comes first
+        back()
+        assertTileFocused(Ps4.name)
+        press(Key.Menu)
+        rule.onNodeWithText(Ps4.address).assertExists()
+    }
+
+    // The step down to 44 and 36 sp needs real text measuring: ScreenshotTest (native graphics) checks it.
+    @Test
+    fun aLongNameIsAHeadingOfAtMostTwoLinesReadInFull() {
+        val long = Ps5.copy(name = "The living room console under the big TV by the window in the hall")
+        rule.setContent {
+            OrbisLinkTvTheme { ConsolesScreen(ConsolesUiState(listOf(long), registeredIds = setOf(long.id), selected = SelectedConsole(long.id)), object : ConsolesEvents {}) }
+        }
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNode(isHeading()).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(long.name, hero())
+        assertTrue(results.single().lineCount <= 2)
+    }
+
+    @Test
+    fun theHeroSaysWhenItWasLastPlayedFromTheSavedSession() {
+        val store = LastSessionStore.create(rule.activity)
+        store.save(Ps5.id.uppercase(), LastSession(System.currentTimeMillis(), 72 * 60_000L, 1080, 60))
+        rule.setContent {
+            OrbisLinkTvTheme {
+                ConsolesScreen(ConsolesUiState(listOf(Ps5, Ps4), registeredIds = setOf(Ps5.id), selected = SelectedConsole(Ps5.id)), object : ConsolesEvents {}, lastSession = store::load)
+            }
+        }
+        rule.onNodeWithText(string(R.string.hero_last_played, "today, 1 h 12 min, 1080p 60 fps")).assertIsDisplayed()
+        assertEquals(null, store.load(Ps4.id)) // never streamed: no line
+    }
+
+    @Test
+    fun withoutTheExperimentalTransferTheRowHasNoReceiveTile() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))), receive = false)
+        assertTrue(rule.onAllNodesWithText(string(R.string.receive_from_pc)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText(string(R.string.consoles_search_again)).assertExists()
+    }
+
+    @Test
+    fun searchingThenTheListKeepsTheFocusOnThePrimarySlot() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
         show(repository)
-        rule.onNodeWithText(string(R.string.consoles_searching)).assertIsDisplayed()
-        press(Key.DirectionRight)
-        assertFocused(R.string.consoles_search_again)
+        rule.onNodeWithText(string(R.string.hero_searching)).assertIsDisplayed()
+        enter()
+        assertFocused(R.string.consoles_add_by_address)
 
         repository.discoveryGate!!.complete(Unit)
-        rule.onNodeWithText(Ps5.name).assertIsDisplayed()
-        assertFocused(R.string.consoles_search_again)
+        rule.waitUntil(5_000) { hero() == Ps5.name }
+        assertFocused(R.string.hero_register) // the same button, now the found console's
     }
 
     @Test
-    fun emptyStateFocusesSearchAgainWhichSearchesAgain() {
+    fun theEmptyStateOffersAddByAddressThenSearchAgain() {
         val repository = FakeRemotePlayRepository()
         show(repository)
         rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.consoles_add_by_address)).assertIsDisplayed()
-
+        rule.onNodeWithText(string(R.string.hero_empty_hint)).assertIsDisplayed()
+        enter()
+        assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionRight)
         assertFocused(R.string.consoles_search_again)
         press(Key.DirectionCenter)
@@ -150,18 +311,21 @@ class ConsolesScreenTest {
     }
 
     @Test
-    fun errorStateIsShown() {
+    fun aFailedSearchSaysWhyAndWhatToDo() {
         show(FakeRemotePlayRepository(Result.failure(IllegalStateException("no network"))))
         rule.onNodeWithText(string(R.string.consoles_error_discovery)).assertIsDisplayed()
-        press(Key.DirectionRight)
-        assertFocused(R.string.consoles_search_again)
+        rule.onNodeWithText(string(R.string.hero_error_hint)).assertIsDisplayed()
+        enter()
+        assertFocused(R.string.consoles_add_by_address)
     }
 
     @Test
     fun addByAddressRejectsInvalidInputThenShowsTheRepositoryFailure() {
         val repository = FakeRemotePlayRepository()
         show(repository)
-        openAddForm()
+        enter()
+        press(Key.DirectionCenter) // Add by IP address, the primary slot while there is no console
+        rule.onNode(isFocused()).assert(hasSetTextAction())
 
         submit("192.0.2.300")
         rule.onNodeWithText(string(R.string.consoles_address_invalid)).assertIsDisplayed()
@@ -182,17 +346,11 @@ class ConsolesScreenTest {
     }
 
     @Test
-    fun fieldLetsTheDpadOutAndBackClosesTheForm() {
-        show(FakeRemotePlayRepository())
-        openAddForm()
-        // Up leaves the field for the actions row and Down comes back: the field does not trap the remote.
-        press(Key.DirectionUp)
-        assertFocused(R.string.consoles_search_again)
-        press(Key.DirectionDown)
-        rule.onNode(isFocused()).assert(hasSetTextAction())
-
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText(string(R.string.consoles_empty)).assertIsDisplayed()
+    fun backClosesTheFormOntoTheTileThatOpenedIt() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5))))
+        openAddFormFromTheRow()
+        back()
+        rule.onNodeWithText(string(R.string.consoles_title)).assertIsDisplayed()
         assertFocused(R.string.consoles_add_by_address)
     }
 
@@ -207,34 +365,49 @@ class ConsolesScreenTest {
     @Test
     fun theSystemKeyboardOpensOnlyOnCenterAndClosesOnSubmit() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to Ps5)))
-        openAddFormFromList()
+        openAddFormFromTheRow()
         assertEquals(false, softInputVisible())
         press(Key.DirectionCenter)
         assertEquals(true, softInputVisible())
         rule.onNode(isFocused()).performTextReplacement(Ps5.address)
         rule.onNode(isFocused()).performImeAction()
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
+        assertFocused(R.string.consoles_add_by_address) // back on the tile that opened the form
         assertEquals(false, softInputVisible())
     }
 
     @Test
-    fun consoleFoundByScanAndByAddressIsListedOnce() {
+    fun aConsoleFoundByScanAndByAddressIsListedOnceAndBecomesTheHero() {
         val woken = Ps5.copy(state = ConsoleState.Standby)
-        show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to woken)))
-        openAddFormFromList()
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)), answers = mapOf(Ps4.address to Ps4, Ps5.address to woken)))
+        assertEquals(Ps5.name, hero())
+        openAddFormFromTheRow()
         submit(Ps5.address)
 
-        rule.onAllNodesWithText(Ps5.name, substring = true).assertCountEquals(1)
-        // The form closed by itself; focus lands on the (updated) first console.
-        rule.onNode(isFocused()).assert(hasText(Ps5.name)).assert(hasText(string(R.string.console_standby)))
+        rule.onAllNodes(hasContentDescription("${Ps5.name}, ", substring = true)).assertCountEquals(1)
+        rule.onNode(hasContentDescription("${Ps5.name}, PS5, ${string(R.string.console_standby)}", substring = true)).assertExists()
+        assertEquals(Ps5.name, hero())
     }
 
-    private fun openAddFormFromList() {
-        press(Key.DirectionRight)
-        rule.onNode(isFocused()).assert(hasText(Ps5.name))
-        press(Key.DirectionRight) // the add card follows the last console
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    /** Types into the focused field and presses the form's Add button with the D-pad. */
+    private fun submit(address: String) {
+        rule.onNode(isFocused()).performTextReplacement(address)
+        press(Key.DirectionDown)
+        assertFocused(R.string.consoles_add_confirm)
+        press(Key.DirectionCenter)
+    }
+
+    private fun openAddFormFromTheRow() {
+        enter()
+        press(Key.DirectionDown)
+        repeat(6) { if (rule.onAllNodes(isFocused() and hasText(string(R.string.consoles_add_by_address))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionRight) }
         assertFocused(R.string.consoles_add_by_address)
         press(Key.DirectionCenter)
         rule.onNode(isFocused()).assert(hasSetTextAction())
+    }
+
+    private companion object {
+        val PrimaryOf = listOf(R.string.hero_play, R.string.console_wake, R.string.hero_register)
     }
 }

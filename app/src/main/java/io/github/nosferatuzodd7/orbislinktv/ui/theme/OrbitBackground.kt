@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,13 +51,15 @@ fun orbitLayer(motion: Motion, animationsOn: Boolean, videoAllowed: Boolean, fai
 }
 
 /**
- * A black veil over the picture: the stronger the chosen intensity, the thinner the veil. Never under 0.70, where
- * text keeps 6:1 over the brightest pixel of either video even where no scrim reaches (docs/design.md, "Orbit").
+ * A black veil over the picture: the stronger the chosen intensity, the thinner the veil. On the Consoles billboard
+ * ([billboard]) it is thin (0.40–0.55): its text keeps to the left, where the baked scrims protect it, and ContrastTest
+ * checks every text there over each palette's brightest frame. Elsewhere it stays at 0.70–0.78, where text keeps 6:1
+ * over the brightest pixel of either video even where no scrim reaches (docs/design.md, "Orbit").
  */
-fun orbitVeil(intensity: Intensity) = when (intensity) {
-    Intensity.Low -> 0.78f
-    Intensity.Medium -> 0.74f
-    Intensity.High -> 0.70f
+fun orbitVeil(intensity: Intensity, billboard: Boolean = false) = when (intensity) {
+    Intensity.Low -> if (billboard) 0.55f else 0.78f
+    Intensity.Medium -> if (billboard) 0.45f else 0.74f
+    Intensity.High -> if (billboard) 0.40f else 0.70f
 }
 
 @RawRes
@@ -101,7 +105,7 @@ private fun Modifier.composedRight() = layout { measurable, constraints ->
  * either releases the decoder, coming back starts a new one. Black shows through where nothing is drawn.
  */
 @Composable
-fun OrbitBackground(appearance: Appearance, videoAllowed: Boolean, modifier: Modifier = Modifier) {
+fun OrbitBackground(appearance: Appearance, videoAllowed: Boolean, modifier: Modifier = Modifier, billboard: Boolean = false) {
     val started by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val playing = started.isAtLeast(Lifecycle.State.STARTED)
     // Read again each time the app comes back: the viewer may have changed it in the system's settings meanwhile.
@@ -109,8 +113,9 @@ fun OrbitBackground(appearance: Appearance, videoAllowed: Boolean, modifier: Mod
     var failed by remember(appearance.orbit) { mutableStateOf(false) }
     val layer = orbitLayer(appearance.motion, animationsOn, videoAllowed && playing, failed)
     if (layer == OrbitLayer.None) return
-    val veil = Color.Black.copy(alpha = orbitVeil(appearance.intensity))
-    Box(modifier.fillMaxSize().clipToBounds().drawWithContent { drawContent(); drawRect(veil) }) {
+    // Eased between screens; drawn in the UI layer only while it changes, the video goes on in its own plane.
+    val veil by animateFloatAsState(orbitVeil(appearance.intensity, billboard), tween(200), label = "veil")
+    Box(modifier.fillMaxSize().clipToBounds().drawWithContent { drawContent(); drawRect(Color.Black, alpha = veil) }) {
         var showing by remember(appearance.orbit, layer) { mutableStateOf(false) }
         if (layer == OrbitLayer.Video) key(appearance.orbit) {
             val video = appearance.orbit.video()
