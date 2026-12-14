@@ -145,6 +145,7 @@ fun CreditsScreen(modifier: Modifier = Modifier) {
         }
     }
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() } // the page opens on its first card
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
@@ -154,7 +155,9 @@ fun CreditsScreen(modifier: Modifier = Modifier) {
         ) {
             Text(stringResource(R.string.about_credits_open), style = MaterialTheme.typography.headlineMedium)
             MadeBy()
-            Credits()
+            // The title, Made by and the heading take no focus: back up in the first row of cards shows them again, so Up
+            // from there never leaves for the top bar with the page still scrolled.
+            Credits(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } })
             Footer()
         }
     }
@@ -282,15 +285,15 @@ private fun MadeBy() {
 }
 
 @Composable
-private fun Credits() {
+private fun Credits(firstRow: Modifier = Modifier) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     // Each card spans 4 of the 12 columns: three a row at every interface size.
     val columns = 3
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(stringResource(R.string.about_credits_title), style = type.headlineSmall, color = colors.text)
-        credits.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        credits.chunked(columns).forEachIndexed { i, row ->
+            Row((if (i == 0) firstRow else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 row.forEach { CreditCard(it, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }

@@ -198,6 +198,11 @@ class OrbisLinkTvAppTest {
         rule.waitForIdle()
         rule.onNode(isFocused()).assertIsDisplayed()
         press(Key.DirectionCenter) // a card opens nothing
+        // Regression (seen on a TV): back up from the foot, focus left for the top bar with the page still scrolled.
+        repeat(12) { if (focusedText()?.startsWith("chiaki-ng") != true) press(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithText(string(R.string.about_credits_title)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.about_made_by)).assertIsDisplayed()
 
         back() // to About, on Credits, the whole page in view
         rule.waitUntil(5_000) { focusedText() == string(R.string.about_credits_open) }
