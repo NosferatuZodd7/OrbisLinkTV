@@ -77,10 +77,13 @@ object ChiakiNative {
     @JvmName("sessionSetSurface")
     internal external fun sessionSetSurface(session: Long, surface: android.view.Surface?)
 
-    /** A `ChiakiControllerState`, field by field (input.ControllerState documents the mapping). */
+    /**
+     * A `ChiakiControllerState`, field by field (input.ControllerState documents the mapping); [touchX] -1 is no finger
+     * on the touchpad, otherwise one at ([touchX], [touchY]) that keeps its touch id until it is lifted.
+     */
     @JvmName("sessionSetControllerState")
     internal external fun sessionSetControllerState(
-        session: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int,
+        session: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int, touchX: Int, touchY: Int,
     )
 
     /** Mutes or unmutes the console's audio on this TV (the stream goes on). */

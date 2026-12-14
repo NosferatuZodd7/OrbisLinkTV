@@ -96,7 +96,10 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
                 ),
             )
         }
-        val pressed = PadButton.entries.filter { it.bit != 0 && sent.isPressed(it.bit) }.map { padButtonLabel(it) }
+        // The touchpad with the half its finger is on, so a left or right click can be checked on the pad itself.
+        val touchSide = sent.touch?.let { stringResource(if (it.isLeft) R.string.pad_touchpad_left else R.string.pad_touchpad_right) }
+        val pressed = PadButton.entries.filter { it.bit != 0 && sent.isPressed(it.bit) }
+            .map { if (it == PadButton.Touchpad && touchSide != null) touchSide else padButtonLabel(it) }
         val line = (pressed + "L2 ${sent.l2}" + "R2 ${sent.r2}" + "L (${sent.leftX}, ${sent.leftY})" + "R (${sent.rightX}, ${sent.rightY})").joinToString(" · ")
         Text(stringResource(R.string.controller_test_sends, line), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFamily))
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(done)) { Text(stringResource(R.string.controllers_done)) }

@@ -16,6 +16,34 @@ class TouchpadComboTest {
     private val combo = TouchpadCombo()
 
     @Test
+    fun theOverlaysTwoClicksLandOnTheirHalves() {
+        val left = ControllerState.touchpadClick(left = true)
+        val right = ControllerState.touchpadClick(left = false)
+        assertEquals(TOUCHPAD, left.buttons)
+        assertEquals(TOUCHPAD, right.buttons)
+        assertTrue(left.touch!!.isLeft)
+        assertFalse(right.touch!!.isLeft)
+    }
+
+    @Test
+    fun aDevicePositionMapsThroughItsMotionRangesOntoTheTouchpad() {
+        // A fake range like hid-playstation's DualSense touchpad: x 0..1919, y 0..1079.
+        assertEquals(ControllerState.Touch(0, 0), touchpadPoint(0f, 0f, 1919f, 0f, 0f, 1079f))
+        assertEquals(ControllerState.Touch(1919, 941), touchpadPoint(1919f, 0f, 1919f, 1079f, 0f, 1079f))
+        val right = touchpadPoint(1500f, 0f, 1919f, 540f, 0f, 1079f)!!
+        assertFalse(right.isLeft)
+        assertEquals(470, right.y)
+        assertTrue(touchpadPoint(-10f, -100f, 100f, 0f, -1f, 1f)!!.isLeft) // ranges need not start at 0
+        assertEquals(ControllerState.Touch(1919, 0), touchpadPoint(5000f, 0f, 1919f, -5f, 0f, 1079f)) // clamped
+    }
+
+    @Test
+    fun noRangeOrPositionIsNoPoint() {
+        assertEquals(null, touchpadPoint(10f, 0f, 0f, 10f, 0f, 100f))
+        assertEquals(null, touchpadPoint(Float.NaN, 0f, 100f, 10f, 0f, 100f))
+    }
+
+    @Test
     fun createThenOptionsIsTheTouchpadAloneUntilOptionsIsReleased() {
         assertEquals(CREATE, combo.apply(CREATE))
         assertEquals(TOUCHPAD, combo.apply(CREATE or OPTIONS))

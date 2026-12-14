@@ -41,3 +41,13 @@ class TouchpadCombo {
 fun isSonyTouchpad(vendorId: Int, sources: Int): Boolean =
     vendorId == ControllerProfile.SONY_VENDOR_ID &&
         (sources and InputDevice.SOURCE_TOUCHPAD == InputDevice.SOURCE_TOUCHPAD || sources and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE)
+
+/**
+ * A touchpad event's position, [x] in [xMin]..[xMax] and [y] in [yMin]..[yMax] (the device's motion ranges), in DS4
+ * touchpad space; null when the device gives no usable range or position.
+ */
+fun touchpadPoint(x: Float, xMin: Float, xMax: Float, y: Float, yMin: Float, yMax: Float): ControllerState.Touch? {
+    if (!(xMax > xMin && yMax > yMin) || x.isNaN() || y.isNaN()) return null
+    fun scale(v: Float, min: Float, max: Float, to: Int) = (((v - min) / (max - min)).coerceIn(0f, 1f) * to).toInt()
+    return ControllerState.Touch(scale(x, xMin, xMax, ControllerState.TOUCHPAD_MAX_X), scale(y, yMin, yMax, ControllerState.TOUCHPAD_MAX_Y))
+}

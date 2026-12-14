@@ -45,6 +45,7 @@ typedef struct oltv_session_t
 	OltvVideoDecoder video;
 	OltvAudioDecoder audio;
 	atomic_bool connected;
+	ChiakiControllerState touch; // only its touches: one finger keeps its id while it stays down (under Kotlin's lock)
 } OltvSession;
 
 static pthread_key_t detach_key;
@@ -164,6 +165,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	ChiakiLog *log = oltv_chiaki_log();
 	(*env)->GetJavaVM(env, &s->vm);
 	atomic_init(&s->connected, false);
+	chiaki_controller_state_set_idle(&s->touch);
 
 	ChiakiConnectInfo info;
 	memset(&info, 0, sizeof(info));
@@ -301,12 +303,26 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetSurf
 
 JNIEXPORT void JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetControllerState(JNIEnv *env, jobject thiz,
-	jlong ptr, jint buttons, jint l2, jint r2, jint left_x, jint left_y, jint right_x, jint right_y)
+	jlong ptr, jint buttons, jint l2, jint r2, jint left_x, jint left_y, jint right_x, jint right_y, jint touch_x,
+	jint touch_y)
 {
 	(void)env;
 	(void)thiz;
+	OltvSession *s = session_of(ptr);
+	ChiakiControllerTouch *finger = &s->touch.touches[0];
+	if(touch_x < 0)
+	{
+		if(finger->id >= 0)
+			chiaki_controller_state_stop_touch(&s->touch, (uint8_t)finger->id);
+	}
+	else if(finger->id < 0)
+		chiaki_controller_state_start_touch(&s->touch, (uint16_t)touch_x, (uint16_t)touch_y);
+	else
+		chiaki_controller_state_set_touch_pos(&s->touch, (uint8_t)finger->id, (uint16_t)touch_x, (uint16_t)touch_y);
 	ChiakiControllerState state;
-	chiaki_controller_state_set_idle(&state); // no touches, motion at rest
+	chiaki_controller_state_set_idle(&state); // motion at rest
+	state.touch_id_next = s->touch.touch_id_next;
+	memcpy(state.touches, s->touch.touches, sizeof(state.touches));
 	state.buttons = (uint32_t)buttons;
 	state.l2_state = (uint8_t)l2;
 	state.r2_state = (uint8_t)r2;
@@ -314,7 +330,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetCont
 	state.left_y = (int16_t)left_y;
 	state.right_x = (int16_t)right_x;
 	state.right_y = (int16_t)right_y;
-	chiaki_session_set_controller_state(&session_of(ptr)->session, &state);
+	chiaki_session_set_controller_state(&s->session, &state);
 }
 
 // Asks the console to enter rest mode. chiaki only queues the message for its ctrl thread, which sends queued

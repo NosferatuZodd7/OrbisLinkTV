@@ -126,6 +126,7 @@ private class NativeSession(
             ChiakiNative.sessionSetControllerState(
                 ptr, state.buttons, state.l2, state.r2,
                 state.leftX.toInt(), state.leftY.toInt(), state.rightX.toInt(), state.rightY.toInt(),
+                state.touch?.x ?: -1, state.touch?.y ?: -1,
             )
         }
     }

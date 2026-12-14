@@ -253,6 +253,28 @@ class ControllerManagerTest {
     }
 
     @Test
+    fun createThenOptionsIsAClickOnTheRightHalf() {
+        val manager = ControllerManager(FakeInputDevices(dualSense())).apply { start() }
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_SELECT, true)
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_START, true)
+        assertEquals(ControllerState.touchpadClick(left = false), manager.state) // Start in a PS2 classic
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_START, false)
+        assertNull(manager.state.touch) // the finger goes with the click
+    }
+
+    @Test
+    fun aSonyTouchpadsClickCarriesItsFingerOrElseTheRightHalf() {
+        val devices = FakeInputDevices(dualSense()).apply { touchpads += 9 }
+        val manager = ControllerManager(devices).apply { start() }
+        manager.onTouchpad(9, clicked = true, touch = ControllerState.Touch(100, 200))
+        assertEquals(ControllerState(buttons = ControllerState.TOUCHPAD, touch = ControllerState.Touch(100, 200)), manager.state)
+        manager.onTouchpad(9, clicked = true) // no usable position
+        assertEquals(ControllerState.TOUCH_RIGHT, manager.state.touch)
+        manager.onTouchpad(9, clicked = false, touch = ControllerState.Touch(100, 200))
+        assertTrue(manager.state.isIdle)
+    }
+
+    @Test
     fun tvRemoteNeverDrivesTheSession() {
         val manager = ControllerManager(FakeInputDevices(dualSense())).apply { start() }
         // Same device id even: the event's source decides (a combined remote+pad reports per-event sources).

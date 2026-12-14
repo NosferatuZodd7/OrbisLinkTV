@@ -312,10 +312,10 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 onResetPicture = { picture = PictureOffset(); pictureStore.savePicture(picture) }.takeIf { picture != PictureOffset() },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
-                // A short click: the menu has released the pads, so the touchpad alone goes, then nothing.
-                onTouchpad = {
+                // A short click on one half: the menu has released the pads, so the touchpad alone goes, then nothing.
+                onTouchpad = { left ->
                     scope.launch {
-                        coordinator.setControllerState(ControllerState(buttons = ControllerState.TOUCHPAD))
+                        coordinator.setControllerState(ControllerState.touchpadClick(left))
                         delay(TOUCHPAD_TAP_MS)
                         coordinator.setControllerState(ControllerState.IDLE)
                     }
@@ -377,7 +377,7 @@ internal fun StreamMenu(
     onResizePicture: () -> Unit,
     onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
-    onTouchpad: () -> Unit = {},
+    onTouchpad: (left: Boolean) -> Unit = {},
 ) {
     val resumeFocus = remember { FocusRequester() }
     val restFocus = remember { FocusRequester() }
@@ -408,7 +408,9 @@ internal fun StreamMenu(
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
-                OverlayButton(OrbisIcons.Touchpad, R.string.pad_touchpad, onTouchpad)
+                // PS2 classics on the PS4 read the left half as Select and the right half as Start.
+                OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_left, { onTouchpad(true) })
+                OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_right, { onTouchpad(false) })
                 OverlayButton(if (muted) OrbisIcons.VolumeOff else OrbisIcons.VolumeOn, if (muted) R.string.stream_unmute else R.string.stream_mute, onToggleMute)
                 OverlayButton(OrbisIcons.Move, R.string.stream_picture, onAdjustPicture)
                 OverlayButton(OrbisIcons.Scale, R.string.stream_picture_size, onResizePicture)
@@ -603,7 +605,7 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 // 8 of the 12 columns, as Settings' rows.
 private const val RowWidth = 8f / 12f
 
-private const val TOUCHPAD_TAP_MS = 100L
+private const val TOUCHPAD_TAP_MS = 150L
 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"
