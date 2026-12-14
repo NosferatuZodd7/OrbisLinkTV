@@ -184,10 +184,13 @@ class InputNormalizerTest {
 
 class FakeInputDevices(vararg pads: GamepadInfo) : InputDeviceSource {
     val pads = pads.associateBy { it.id }.toMutableMap()
+    val touchpads = mutableSetOf<Int>()
     var deviceListener: InputManager.InputDeviceListener? = null
     val rumbles = mutableListOf<Triple<Int, Int, Int>>()
 
-    override fun deviceIds() = pads.keys.toIntArray()
+    override fun deviceIds() = (pads.keys + touchpads).toIntArray()
+
+    override fun isSonyTouchpad(id: Int) = id in touchpads
 
     override fun gamepad(id: Int) = pads[id]
 
@@ -231,6 +234,21 @@ class ControllerManagerTest {
         assertEquals(listOf(ControllerFamily.DualShock4), manager.controllers.value.map { it.profile.family })
 
         devices.remove(8)
+        assertTrue(manager.state.isIdle)
+    }
+
+    @Test
+    fun aSonyTouchpadsClickIsTheTouchpadButtonAndOtherPointersAreLeftAlone() {
+        val devices = FakeInputDevices(dualSense()).apply { touchpads += 9 }
+        val manager = ControllerManager(devices).apply { start() }
+        assertTrue(manager.onTouchpad(9, clicked = true))
+        assertEquals(ControllerState.TOUCHPAD, manager.state.buttons)
+        assertTrue(manager.onTouchpad(9, clicked = false))
+        assertTrue(manager.state.isIdle)
+        assertFalse(manager.onTouchpad(3, clicked = true)) // a remote's pointer
+        assertTrue(manager.state.isIdle)
+        manager.onTouchpad(9, clicked = true)
+        manager.releaseAll()
         assertTrue(manager.state.isIdle)
     }
 

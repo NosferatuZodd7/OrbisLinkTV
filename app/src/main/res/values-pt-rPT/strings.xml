@@ -346,7 +346,7 @@
     <string name="controllers_title">Comandos</string>
     <string name="controllers_none">Nenhum comando ligado.</string>
     <string name="controllers_done">Concluído</string>
-    <string name="controllers_menu_hint">Durante a transmissão, Voltar no comando da TV ou Options + Share no comando abre o menu da transmissão.</string>
+    <string name="controllers_menu_hint">Durante a transmissão, Voltar no comando da TV, ou Options mantido e depois Create (Share) no comando, abre o menu da transmissão. Create mantido e depois Options é um clique no painel tátil.</string>
     <string name="controller_family_ds4">DualShock 4</string>
     <string name="controller_family_dualsense">DualSense</string>
     <string name="controller_family_dualsense_edge">DualSense Edge</string>
@@ -427,4 +427,5 @@
     <string name="settings_appearance_desc">A cor de destaque (só decoração), o fundo por trás dos ecrãs e a sua intensidade.</string>
     <string name="about_credits_open">Créditos</string>
     <string name="stream_stats">Estatísticas</string>
+    <string name="stream_controller_hint">Comando: mantenha Create (Share) e prima Options para um clique no painel tátil; Options primeiro e depois Create abre este menu.</string>
 </resources>

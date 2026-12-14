@@ -62,13 +62,9 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
                     sent = controllers.state
                 }
             },
+            // A gamepad's sticks, or a Sony touchpad's click (shown as Touchpad in what the stream would send).
             onMotion = { event ->
-                InputNormalizer.isGamepadSource(event.source).also { gamepad ->
-                    if (gamepad) {
-                        controllers.onMotionEvent(event)
-                        sent = controllers.state
-                    }
-                }
+                controllers.onMotionEvent(event).also { if (it) sent = controllers.state } || InputNormalizer.isGamepadSource(event.source)
             },
         )
         onDispose {

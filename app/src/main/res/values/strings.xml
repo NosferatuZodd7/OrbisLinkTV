@@ -349,7 +349,7 @@
     <string name="controllers_title">Controllers</string>
     <string name="controllers_none">No controller connected.</string>
     <string name="controllers_done">Done</string>
-    <string name="controllers_menu_hint">During a stream, Back on the TV remote or Options + Share on the controller opens the stream menu.</string>
+    <string name="controllers_menu_hint">During a stream, Back on the TV remote, or Options held and then Create (Share) on the controller, opens the stream menu. Create held and then Options is a touchpad click.</string>
     <string name="controller_family_ds4">DualShock 4</string>
     <string name="controller_family_dualsense">DualSense</string>
     <string name="controller_family_dualsense_edge">DualSense Edge</string>
@@ -429,4 +429,5 @@
     <string name="settings_appearance_desc">The accent colour (decoration only), the backdrop behind the screens and its strength.</string>
     <string name="about_credits_open">Credits</string>
     <string name="stream_stats">Stats</string>
+    <string name="stream_controller_hint">Controller: hold Create (Share), then press Options for a touchpad click; Options first, then Create, opens this menu.</string>
 </resources>

@@ -31,7 +31,8 @@ enum class PadButton(val bit: Int) {
  *
  * Generic: DualSense HID button usages 1..14 are Square, Cross, Circle, Triangle, L1, R1, L2, R2, Create, Options, L3,
  * R3, PS, touchpad click (hid-playstation.c bit order); 15 is Mute (USB only), not a console button. In the Android
- * layout the touchpad click is not on the gamepad's keys, so it is not mapped.
+ * layout the touchpad click is not on the gamepad's keys: it comes from the touchpad's own device
+ * ([ControllerManager.onTouchpad]) or from Create then Options ([TouchpadCombo]).
  */
 fun padButton(keyCode: Int, layout: ButtonLayout): PadButton? = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_UP -> PadButton.DpadUp

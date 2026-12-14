@@ -67,6 +67,13 @@ class MainActivity : ComponentActivity() {
             StreamInput.active?.onMotion(event) == true ||
             super.dispatchGenericMotionEvent(event)
 
+    // A Sony pad's touchpad (its own device with hid-playstation) can send its click as a pointer's down and up: during a
+    // stream or the controller test those go to the console too. Any other pointer is left alone (ControllerManager).
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        ControllerTestInput.active?.onMotion(event) == true ||
+            StreamInput.active?.onMotion(event) == true ||
+            super.dispatchTouchEvent(event)
+
     // Gamepad keys the screens leave unhandled, read with the pad's layout (Settings > PlayStation buttons). Cross
     // confirms like the remote's Center: tv-material clickables accept only Center, Enter and NumPad Enter. Circle is
     // Back, through the same dispatcher as the system Back. Every other gamepad button is taken and does nothing, and

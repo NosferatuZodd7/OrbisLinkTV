@@ -398,6 +398,20 @@ class StreamNavigationTest {
     }
 
     @Test
+    fun createThenOptionsIsATouchpadClickNotTheMenu() {
+        openStream()
+        val session = backend.sessions.single()
+        key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_DOWN, GAMEPAD)
+        rule.waitForIdle()
+        assertEquals(ControllerState.TOUCHPAD, session.input.last().buttons)
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_UP, GAMEPAD)
+        rule.waitForIdle()
+        assertTrue(session.input.last().isIdle) // Create still held, kept back
+    }
+
+    @Test
     fun consoleEndingTheSessionReturnsToPreSession() {
         openStream()
         backend.sessions.single().events.onQuit(io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason.StreamConnectionRemoteShutdown)

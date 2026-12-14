@@ -157,8 +157,13 @@ navigation and the controller test: `Android` (AOSP's Sony key layouts, Cross = 
 BUTTON_B, Circle = BUTTON_C, touchpad click = THUMBL, triggers on RX/RY, right stick on Z/RZ). A Sony pad's layout is
 the user's choice (Android when never chosen), or in Automatic its calibration (Cross then Circle, kept by device descriptor in private
 preferences) or, until then, a guess from `hasKeys(BUTTON_C)`. DualSense is sent as a DS4 (D10, `enable_dualsense=false`); rumble goes to the controller's own
-vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad touches are not available (the touchpad click is, in the generic layout). A disconnecting
-controller releases everything it held. The stream menu opens with Back on the TV remote or Options+Share on a gamepad.
+vibrator (`VibratorManager` on API 31+). Adaptive triggers, haptics and touchpad touches are not available. The touchpad
+click is: in the generic layout as a key; from the touchpad's own input device (hid-playstation: vendor 054c, a touchpad
+or mouse source, BUTTON_PRIMARY), taken only from that device and only during a stream or the controller test; with
+any driver as Create held, then Options (`TouchpadCombo`: both held send the touchpad alone, the one still held after
+is kept back until released); and as the stream menu's Touchpad button (a 100 ms click). A disconnecting
+controller releases everything it held. The stream menu opens with Back on the TV remote or, on a gamepad, Options held
+then Create.
 
 **Rest mode.** The stream menu has *Rest mode* while streaming. After a confirmation (Cancel focused), the coordinator
 calls `chiaki_session_goto_bed` through `BackendSession.gotoBed()` (same lock and "not closed" check as every other call on

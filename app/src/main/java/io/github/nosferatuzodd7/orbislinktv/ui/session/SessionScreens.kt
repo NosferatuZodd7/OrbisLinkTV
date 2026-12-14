@@ -8,6 +8,9 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -203,7 +206,7 @@ fun PreSessionScreen(
 }
 
 /**
- * The stream, full screen. Gamepads drive the console; Back (TV remote, or Options + Share on a controller) opens a
+ * The stream, full screen. Gamepads drive the console; Back (TV remote, or Options then Create on a controller) opens a
  * small menu with the stream's numbers, Resume and Disconnect. When the session ends, [onEnded] leaves the screen.
  */
 @Composable
@@ -213,6 +216,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val pads by controllers.controllers.collectAsState()
     val muted by coordinator.muted.collectAsState()
     var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val pictureStore = remember { StreamSettingsStore.create(context.applicationContext) }
     var picture by remember { mutableStateOf(pictureStore.loadPicture()) }
@@ -308,6 +312,14 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 onResetPicture = { picture = PictureOffset(); pictureStore.savePicture(picture) }.takeIf { picture != PictureOffset() },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
+                // A short click: the menu has released the pads, so the touchpad alone goes, then nothing.
+                onTouchpad = {
+                    scope.launch {
+                        coordinator.setControllerState(ControllerState(buttons = ControllerState.TOUCHPAD))
+                        delay(TOUCHPAD_TAP_MS)
+                        coordinator.setControllerState(ControllerState.IDLE)
+                    }
+                },
             )
         }
     }
@@ -365,6 +377,7 @@ internal fun StreamMenu(
     onResizePicture: () -> Unit,
     onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
+    onTouchpad: () -> Unit = {},
 ) {
     val resumeFocus = remember { FocusRequester() }
     val restFocus = remember { FocusRequester() }
@@ -391,9 +404,11 @@ internal fun StreamMenu(
         if (showStats) StreamStatsPanel(stats, pads, Modifier.align(Alignment.TopEnd).padding(overscan))
         Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.stream_controller_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
+                OverlayButton(OrbisIcons.Touchpad, R.string.pad_touchpad, onTouchpad)
                 OverlayButton(if (muted) OrbisIcons.VolumeOff else OrbisIcons.VolumeOn, if (muted) R.string.stream_unmute else R.string.stream_mute, onToggleMute)
                 OverlayButton(OrbisIcons.Move, R.string.stream_picture, onAdjustPicture)
                 OverlayButton(OrbisIcons.Scale, R.string.stream_picture_size, onResizePicture)
@@ -587,6 +602,8 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 
 // 8 of the 12 columns, as Settings' rows.
 private const val RowWidth = 8f / 12f
+
+private const val TOUCHPAD_TAP_MS = 100L
 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"

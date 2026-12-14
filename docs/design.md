@@ -168,7 +168,9 @@ contrast, the D-pad order unchanged.
 - Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
   (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
   (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
-  `docs/screenshots/stream-menu-*`.
+  `docs/screenshots/stream-menu-*`. The overlay row has Touchpad after Resume (a 100 ms touchpad click, for games that
+  want it as Start), and one muted line above the row: on a controller, Create (Share) held then Options is a touchpad
+  click, which works with any driver; Options held then Create opens the menu.
 - Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
   card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
   loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in

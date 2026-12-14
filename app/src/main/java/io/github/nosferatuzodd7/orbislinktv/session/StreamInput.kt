@@ -9,7 +9,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 /**
  * Gamepad input while a stream is in front: MainActivity offers every key and motion here before the UI. Only
  * gamepad sources reach the console ([ControllerManager] drops the rest); the TV remote, and Back from any device,
- * stay with the UI, where Back opens the stream menu. Options + Share together also open it, for a controller alone.
+ * stay with the UI, where Back opens the stream menu. Options held, then Create, also opens it, for a controller alone
+ * (Create first, then Options, is the touchpad click: [io.github.nosferatuzodd7.orbislinktv.remoteplay.input.TouchpadCombo]).
  */
 class StreamInput(
     private val controllers: ControllerManager,

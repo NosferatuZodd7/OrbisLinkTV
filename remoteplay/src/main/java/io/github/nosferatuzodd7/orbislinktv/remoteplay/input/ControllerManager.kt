@@ -45,6 +45,9 @@ interface InputDeviceSource {
 
     /** Drives the device's motors: [left] low-frequency, [right] high-frequency, 0..255; both 0 stops. */
     fun rumble(id: Int, left: Int, right: Int)
+
+    /** The device is a Sony pad's touchpad ([isSonyTouchpad]). */
+    fun isSonyTouchpad(id: Int): Boolean = false
 }
 
 /**
@@ -58,6 +61,10 @@ class ControllerManager(
     private val layoutOf: (GamepadInfo) -> ButtonLayout = { ButtonLayout.Android },
 ) {
     private val normalizers = LinkedHashMap<Int, InputNormalizer>()
+    private val combo = TouchpadCombo()
+
+    /** The Sony touchpad whose click is held down, if any. */
+    private var touchpadClick: Int? = null
     private val _controllers = MutableStateFlow<List<GamepadInfo>>(emptyList())
 
     /** Connected gamepads, in the order they were seen. */
@@ -143,12 +150,28 @@ class ControllerManager(
         normalizers.clear()
     }
 
+    /**
+     * A pointer event from any device: only a Sony pad's own touchpad counts (all its events are taken, its click,
+     * BUTTON_PRIMARY, is the touchpad button), so a TV remote's or a mouse's pointer is never touched. True when consumed.
+     */
+    fun onTouchpad(deviceId: Int, clicked: Boolean): Boolean {
+        if (!source.isSonyTouchpad(deviceId)) return false
+        touchpadClick = deviceId.takeIf { clicked }
+        publish()
+        return true
+    }
+
     fun onMotionEvent(event: MotionEvent): Boolean =
-        event.action == MotionEvent.ACTION_MOVE && onMotion(event.deviceId, event.source, event::getAxisValue)
+        if (InputNormalizer.isGamepadSource(event.source)) {
+            event.action == MotionEvent.ACTION_MOVE && onMotion(event.deviceId, event.source, event::getAxisValue)
+        } else {
+            onTouchpad(event.deviceId, event.buttonState and MotionEvent.BUTTON_PRIMARY != 0)
+        }
 
     /** Releases every input of every gamepad: the stream paused or ended. */
     fun releaseAll() {
         normalizers.values.forEach(InputNormalizer::release)
+        touchpadClick = null
         publish()
         lastActive?.let { source.rumble(it, 0, 0) }
     }
@@ -170,7 +193,9 @@ class ControllerManager(
     }
 
     private fun refresh() {
-        val present = source.deviceIds().toList().mapNotNull(source::gamepad)
+        val all = source.deviceIds().toList()
+        if (touchpadClick !in all) touchpadClick = null
+        val present = all.mapNotNull(source::gamepad)
         val ids = present.map { it.id }.toSet()
         normalizers.keys.retainAll(ids) // a removed gamepad's held inputs go with it
         if (lastActive !in ids) lastActive = null
@@ -179,7 +204,9 @@ class ControllerManager(
     }
 
     private fun publish() {
-        val merged = normalizers.values.fold(ControllerState.IDLE) { acc, n -> acc or n.state }
+        val pads = normalizers.values.fold(ControllerState.IDLE) { acc, n -> acc or n.state }
+        val touchpad = if (touchpadClick != null) ControllerState.TOUCHPAD else 0
+        val merged = pads.copy(buttons = combo.apply(pads.buttons) or touchpad)
         if (merged != state) {
             state = merged
             onStateChanged?.invoke(merged)
@@ -209,6 +236,9 @@ class AndroidInputDevices(context: Context) : InputDeviceSource {
             guessGeneric = device.hasKeys(KeyEvent.KEYCODE_BUTTON_C)[0],
         )
     }
+
+    override fun isSonyTouchpad(id: Int) =
+        inputManager.getInputDevice(id)?.let { !it.isVirtual && isSonyTouchpad(it.vendorId, it.sources) } == true
 
     override fun setListener(listener: InputManager.InputDeviceListener?) {
         this.listener?.let(inputManager::unregisterInputDeviceListener)
