@@ -2,6 +2,10 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,12 +18,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.Focusability
 import androidx.compose.ui.focus.FocusTargetModifierNode
 import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.launch
 
 /** Where the focused control inside a [focusGroupReading] group is, asked on demand. */
 internal class FocusedTop {
@@ -82,4 +89,49 @@ internal fun ReportScroll(scroll: ScrollState) {
     val bar = LocalTopBar.current
     LaunchedEffect(scroll, bar) { snapshotFlow { scroll.value > 0 }.collect { bar.scrolled = it } }
     DisposableEffect(bar) { onDispose { bar.scrolled = false } }
+}
+
+/**
+ * For a page's first focusable controls: focus coming into them scrolls the page back to its top. The title and text
+ * above them take no focus, and PivotBringIntoView shows only 30% of the view above a control, so without this Up from
+ * here would leave for the top bar with them still out of view.
+ */
+internal fun Modifier.showsPageTop(scroll: ScrollState): Modifier = this then ShowsPageTopElement(scroll) { scroll.value.toFloat() }
+
+/**
+ * [showsPageTop] for a lazy list, whose first item (a heading) sits above its first focusable one. Its offset is not
+ * known, but it is less than a view's height above the control just focused; the scroll stops at the top.
+ */
+internal fun Modifier.showsPageTop(list: LazyListState): Modifier =
+    this then ShowsPageTopElement(list) { list.layoutInfo.viewportSize.height.toFloat() }
+
+private class ShowsPageTopElement(val page: ScrollableState, val above: () -> Float) : ModifierNodeElement<ShowsPageTopNode>() {
+    override fun create() = ShowsPageTopNode(page, above)
+    override fun update(node: ShowsPageTopNode) {
+        node.page = page
+        node.above = above
+    }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "showsPageTop"
+    }
+    override fun equals(other: Any?) = other is ShowsPageTopElement && other.page === page
+    override fun hashCode() = page.hashCode()
+}
+
+private class ShowsPageTopNode(var page: ScrollableState, var above: () -> Float) : Modifier.Node(), FocusEventModifierNode {
+    private var hadFocus = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.hasFocus && !hadFocus) {
+            // Above the focused control's own bring-into-view (MutatePriority.Default), which runs at the same time and
+            // would otherwise cancel this and leave the page at its pivot, short of the top.
+            coroutineScope.launch {
+                page.scroll(MutatePriority.UserInput) {
+                    var done = 0f
+                    animate(0f, above()) { to, _ -> scrollBy(done - to); done = to }
+                }
+            }
+        }
+        hadFocus = focusState.hasFocus
+    }
 }

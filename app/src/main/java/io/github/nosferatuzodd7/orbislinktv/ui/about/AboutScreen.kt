@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.about
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
@@ -36,7 +37,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +84,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
-import kotlinx.coroutines.launch
 
 private val Pill = PillShape
 
@@ -145,7 +144,6 @@ fun CreditsScreen(modifier: Modifier = Modifier) {
         }
     }
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() } // the page opens on its first card
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
@@ -157,7 +155,7 @@ fun CreditsScreen(modifier: Modifier = Modifier) {
             MadeBy()
             // The title, Made by and the heading take no focus: back up in the first row of cards shows them again, so Up
             // from there never leaves for the top bar with the page still scrolled.
-            Credits(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } })
+            Credits(Modifier.showsPageTop(scroll))
             Footer()
         }
     }

@@ -68,7 +68,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.RowScope
@@ -145,6 +144,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.Openers
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
@@ -160,7 +160,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -247,7 +246,6 @@ internal fun Billboard(
     ReportScroll(scroll)
     val bar = LocalTopBar.current
     DisposableEffect(bar) { onDispose { bar.hideBelow = null } }
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
@@ -354,7 +352,7 @@ internal fun Billboard(
                         // The bar steps aside below the actions: from where the focus is, never from where it has been.
                         .onGloballyPositioned { bar.hideBelow = it.boundsInRoot().bottom }
                         // Back in the hero, the page is at its top again, so the bar's state depends on the focus alone.
-                        .onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
+                        .showsPageTop(scroll),
                 )
                 }
                 Crossfade(state.loading, animationSpec = tween(150), label = "row loading") { loading ->
