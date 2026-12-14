@@ -6,6 +6,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -282,7 +284,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        if (stats?.contentBlocked == true) Status(stringResource(R.string.session_content_blocked))
+        BlockedBanner(stats?.contentBlocked == true)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,
@@ -307,6 +309,38 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
             )
+        }
+    }
+}
+
+/**
+ * The console cannot show this screen (a streaming app, say): a banner at the top centre when that starts, for 6 s or
+ * until it ends ([BlockedNotice]); the picture stays visible under it.
+ */
+@Composable
+private fun BlockedBanner(blocked: Boolean) {
+    val notice = remember { BlockedNotice() }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(blocked) {
+        notice.update(blocked, SystemClock.uptimeMillis())
+        var left = notice.remainingMs(SystemClock.uptimeMillis())
+        shown = left > 0
+        while (left > 0) {
+            delay(left)
+            left = notice.remainingMs(SystemClock.uptimeMillis())
+        }
+        shown = false
+    }
+    if (!shown) return
+    val colors = OrbisTheme.colors
+    Box(Modifier.fillMaxSize().padding(top = 32.dp), contentAlignment = Alignment.TopCenter) {
+        Row(
+            Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(22.dp), tint = colors.textMuted)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.session_content_blocked), color = colors.text, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

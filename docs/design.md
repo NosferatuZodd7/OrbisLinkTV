@@ -161,6 +161,10 @@ contrast, the D-pad order unchanged.
   from it. The launcher icon is the whole disc just over the launcher's 72 dp mask on the navy background, the
   monochrome layer is the white symbol, the banner is the disc beside "OrbisLink TV" in Figtree Bold. The top bar shows the
   whole disc at 36 dp.
+- "The console cannot show this screen" (a streaming app on the console, say): a banner at the top centre over the
+  picture (26% raised panel, an info icon at 72%, the text at 100%), shown when the console reports it and hidden
+  after 6 s or as soon as it reports the opposite. The console does not always send "can display again" (chiaki's
+  ctrl.c sends it only in one message order), hence the timeout: a permanent message would sit over the picture.
 - Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
   (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
   (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
