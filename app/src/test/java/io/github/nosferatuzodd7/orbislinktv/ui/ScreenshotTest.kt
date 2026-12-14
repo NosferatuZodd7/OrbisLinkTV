@@ -168,8 +168,15 @@ class ScreenshotTest {
 
     /** The whole app over [consoles], [registered] ones registered, once the first is listed and has the launch focus. */
     @OptIn(ExperimentalTestApi::class)
-    private fun app(consoles: Result<List<Console>>, registered: Set<String> = emptySet(), size: UiSize = UiSize.Medium, ready: () -> Boolean, shots: () -> Unit) {
-        val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered }
+    private fun app(
+        consoles: Result<List<Console>>,
+        registered: Set<String> = emptySet(),
+        size: UiSize = UiSize.Medium,
+        gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        ready: () -> Boolean,
+        shots: () -> Unit,
+    ) {
+        val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered; discoveryGate = gate }
         seed(repository)
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
@@ -432,6 +439,16 @@ class ScreenshotTest {
             repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
             press(Key.DirectionCenter) // the confirmation, Cancel focused
             saveFocused("consoles-forget-confirm-medium-1080p", string(R.string.forget_question, SampleConsoles[0].name))
+        }
+    }
+
+    // Before discovery answers: placeholders in the hero and the row, the focus on the top bar.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardLoading1080p() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        app(Result.success(SampleConsoles), gate = gate, ready = { true }) {
+            save("consoles-loading-medium-1080p", string(R.string.nav_consoles))
+            gate.complete(Unit)
         }
     }
 

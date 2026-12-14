@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -200,7 +201,18 @@ fun ConsolesScreen(
         composedBefore = true
     }
 
-    Box(modifier.fillMaxSize().focusRestorer(if (showRegistration) formFocus else entry).focusGroup()) {
+    // The placeholders take no focus, so the launch focus stays on the top bar while they show: once the consoles have
+    // answered it moves to the primary slot, as it does when they answer at once. Not if the focus is in the screen.
+    var screenHasFocus by remember { mutableStateOf(false) }
+    var waitedForLoad by remember { mutableStateOf(state.loading) }
+    LaunchedEffect(state.loading) {
+        if (state.loading || !waitedForLoad) return@LaunchedEffect
+        waitedForLoad = false
+        withFrameNanos {} // the primary slot is placed
+        if (!screenHasFocus) focus.primary.requestFocus()
+    }
+
+    Box(modifier.fillMaxSize().onFocusChanged { screenHasFocus = it.hasFocus }.focusRestorer(if (showRegistration) formFocus else entry).focusGroup()) {
         when {
             form != null -> AddConsolePage(
                 form,

@@ -192,9 +192,6 @@ Open points:
 - Payloads: decided, only those already on the console (no community list, no upload from the TV).
 
 ## Backlog: next update (user request, 2026-12-14)
-- Skeleton placeholders while consoles and text load: the billboard hero (name, meta line, last-session line) and the
-  row's tiles show shaped placeholders in the panel tones, instead of empty space, until discovery and the stored
-  consoles answer. One slow shimmer at most, none with animations off; never a spinner in their place.
 - The red "Delete"/"Forget" text (#FF8A95 on a 26% panel) may miss 7:1 over bright Orbit frames: add it to the
   contrast test.
 - The NOVA interop test `sessionExpiryEndsTheSessionKeepsTheCredentialAndLoginWorksAgain` races its 1.5 s TTL in CI:

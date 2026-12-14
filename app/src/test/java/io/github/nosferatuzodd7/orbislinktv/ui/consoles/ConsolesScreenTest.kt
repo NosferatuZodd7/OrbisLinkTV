@@ -27,7 +27,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -291,16 +294,30 @@ class ConsolesScreenTest {
     }
 
     @Test
-    fun searchingThenTheListKeepsTheFocusOnThePrimarySlot() {
+    fun placeholdersShowUntilTheConsolesAnswerThenTheFocusLandsOnThePrimarySlot() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
         show(repository)
-        rule.onNodeWithText(string(R.string.hero_searching)).assertIsDisplayed()
-        enter()
-        assertFocused(R.string.consoles_add_by_address)
+        assertEquals(3, rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().size) // hero, primary slot, row
+        rule.onNodeWithContentDescription(string(R.string.hero_searching)).assertIsDisplayed()
+        press(Key.DirectionRight) // nothing there takes the focus: it stays where it was
+        rule.onNode(isFocused()).assertTextEquals("Tab")
 
         repository.discoveryGate!!.complete(Unit)
-        rule.waitUntil(5_000) { hero() == Ps5.name }
-        assertFocused(R.string.hero_register) // the same button, now the found console's
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().isEmpty() }
+        assertEquals(Ps5.name, hero())
+        assertFocused(R.string.hero_register)
+    }
+
+    @Test
+    fun aLaterSearchWithNoConsolesKeepsTheRealHeroAndItsFocus() {
+        val repository = FakeRemotePlayRepository()
+        show(repository)
+        enter()
+        repository.discoveryGate = CompletableDeferred()
+        rule.onNodeWithText(string(R.string.consoles_search_again)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText(string(R.string.hero_searching)).assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithTag(LOADING_TAG).fetchSemanticsNodes().isEmpty())
+        repository.discoveryGate!!.complete(Unit)
     }
 
     @Test

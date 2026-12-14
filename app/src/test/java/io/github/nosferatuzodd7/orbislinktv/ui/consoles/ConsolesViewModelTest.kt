@@ -80,6 +80,20 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
+        val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
+        val viewModel = viewModel(repository)
+        assertTrue(viewModel.state.value.loading) // the stored registrations answered, discovery not yet
+
+        repository.discoveryGate!!.complete(Unit)
+        assertFalse(viewModel.state.value.loading)
+        repository.discoveryGate = CompletableDeferred()
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.isSearching)
+        assertFalse(viewModel.state.value.loading)
+    }
+
+    @Test
     fun discoveryFailureIsATypedErrorAndSearchAgainClearsIt() {
         val repository = FakeRemotePlayRepository(Result.failure(IllegalStateException("no network")))
         val viewModel = viewModel(repository)

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,6 +48,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +66,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryMinWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.testTag
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -249,6 +262,13 @@ internal fun Billboard(
     val warm by animateFloatAsState(grade(hero?.state).second, tween(200), label = "hero warmth")
     val amber = OrbisTheme.colors.warn
     val overscanTop = with(density) { overscan.calculateTopPadding().toPx() }
+    // While loading: one slow sweep over every placeholder, none with the system's animations or the app's motion off.
+    val shimmer = state.loading && remember { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
+    val sweep = if (shimmer) {
+        rememberInfiniteTransition(label = "shimmer").animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "sweep")
+    } else {
+        null
+    }
     // The bottom edge fades to black: the peeking row is never cut mid-glyph by the screen's edge.
     Box(
         Modifier
@@ -272,11 +292,16 @@ internal fun Billboard(
                 Box(Modifier.padding(horizontal = edge).fillMaxWidth().heightIn(min = actionsTop - 24.dp)) {
                     Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
-                        HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f)
+                        Crossfade(state.loading, animationSpec = tween(150), label = "hero loading") { loading ->
+                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f)
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-                HeroActions(
+                Crossfade(state.loading, animationSpec = tween(150), label = "actions loading") { loading ->
+                if (loading) {
+                    Placeholder(Modifier.padding(horizontal = edge).size(PrimaryMinWidth, FocusTargetHeight).testTag(LOADING_TAG), MaterialTheme.shapes.small, sweep)
+                } else HeroActions(
                     state = state,
                     hero = hero,
                     focus = focus,
@@ -295,7 +320,20 @@ internal fun Billboard(
                         // Back in the hero, the page is at its top again, so the bar's state depends on the focus alone.
                         .onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
                 )
-                if (state.consoles.isNotEmpty()) {
+                }
+                Crossfade(state.loading, animationSpec = tween(150), label = "row loading") { loading ->
+                if (loading) {
+                    Row(
+                        // Where the real tiles start: below the 32 dp gap, the row's title and its 12 dp.
+                        Modifier
+                            .padding(start = edge, top = 44.dp + with(density) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() })
+                            .testTag(LOADING_TAG)
+                            .semantics { hideFromAccessibility() },
+                        horizontalArrangement = Arrangement.spacedBy(TileGap),
+                    ) {
+                        repeat(3) { Placeholder(Modifier.size(tileWidth, tileWidth * 9f / 16f), MaterialTheme.shapes.medium, sweep) }
+                    }
+                } else if (state.consoles.isNotEmpty()) Column {
                     Spacer(Modifier.height(32.dp))
                     Text(
                         stringResource(R.string.consoles_title),
@@ -327,6 +365,7 @@ internal fun Billboard(
                         onSearch = events::searchAgain,
                         onReceiveFromPc = onReceiveFromPc,
                     )
+                }
                 }
                 Spacer(Modifier.height(bottomEdge + 24.dp))
             }
@@ -380,6 +419,56 @@ private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (Strin
         }
     }
 }
+
+/** Tagged on each placeholder group while the consoles load, for tests. */
+internal const val LOADING_TAG = "billboard-loading"
+
+/**
+ * The hero's shape while the consoles load: the meta line's chips, the name (56 sp tall, 40% of the width) and the
+ * last-session line, bottom-aligned like [HeroText]. Read out as the search under way; never focusable.
+ */
+@Composable
+private fun HeroSkeleton(screenWidth: Dp, sweep: State<Float>?) {
+    val type = MaterialTheme.typography
+    val searching = stringResource(R.string.hero_searching)
+    val density = LocalDensity.current
+    val (line, name) = with(density) { type.bodyLarge.fontSize.toDp() to type.displayLarge.fontSize.toDp() }
+    Column(
+        Modifier.testTag(LOADING_TAG).clearAndSetSemantics { contentDescription = searching },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            listOf(96.dp, 120.dp, 72.dp, 136.dp).forEach { Placeholder(Modifier.size(it, line), PillShape, sweep) }
+        }
+        Placeholder(Modifier.size(screenWidth * 0.4f, name), MaterialTheme.shapes.small, sweep)
+        Placeholder(Modifier.size(screenWidth * 0.22f, line), PillShape, sweep)
+    }
+}
+
+/**
+ * One placeholder in the raised panel tone. [sweep] (0..1, or null for none) is a soft light band crossing the whole
+ * window, so every placeholder shows the same single shimmer at its own place.
+ */
+@Composable
+private fun Placeholder(modifier: Modifier, shape: Shape, sweep: State<Float>?) {
+    val tone = OrbisTheme.colors.glassRaised
+    val window = LocalWindowInfo.current.containerSize.width.toFloat()
+    val left = remember { floatArrayOf(0f) }
+    Box(
+        modifier
+            .onGloballyPositioned { left[0] = it.positionInWindow().x }
+            .clip(shape)
+            .drawBehind {
+                drawRect(tone)
+                val at = sweep?.value ?: return@drawBehind
+                val band = window * 0.3f
+                val centre = -band + at * (window + 2 * band) - left[0]
+                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, ShimmerLight, Color.Transparent), centre - band / 2, centre + band / 2))
+            },
+    )
+}
+
+private val ShimmerLight = Color.White.copy(alpha = 0.08f)
 
 /**
  * The hero's state for TalkBack, outside the cross-fade: a polite live region that speaks only when the same console's

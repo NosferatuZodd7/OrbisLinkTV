@@ -71,6 +71,8 @@ data class ConsolesUiState(
     val selected: SelectedConsole? = null,
     /** What each console's FTP probe found, by [Console.id]; none yet (checking, or not probed) shows nothing. */
     val unlocks: Map<String, Unlock> = emptyMap(),
+    /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
+    val loading: Boolean = false,
 )
 
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
@@ -89,12 +91,17 @@ class ConsolesViewModel(
     // The saved PSN accounts, for the registration form. Null in tests that do not exercise accounts.
     private val accounts: PsnAccountStore? = null,
 ) : ViewModel(), ConsolesEvents {
-    private val _state = MutableStateFlow(ConsolesUiState())
+    private val _state = MutableStateFlow(ConsolesUiState(loading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
 
     private var search: Job? = null
     private var add: Job? = null
     private var probing: Job? = null
+    private var discoveryAnswered = false
+    private var storeAnswered = false
+
+    /** Done loading once both the first discovery and the stored registrations have answered, whatever they said. */
+    private fun ConsolesUiState.answered() = copy(loading = !(discoveryAnswered && storeAnswered))
 
     init {
         searchAgain()
@@ -115,13 +122,14 @@ class ConsolesViewModel(
     override fun loadRegistrations() {
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.registrations() }
+            storeAnswered = true
             _state.update { s ->
                 result.fold(
                     onSuccess = { list ->
                         s.copy(registeredIds = list.map { it.consoleId }.toSet(), accountIds = list.associate { it.consoleId to it.accountId }, storeError = null)
                     },
                     onFailure = { s.copy(storeError = it.storeError() ?: s.storeError) },
-                )
+                ).answered()
             }
         }
     }
@@ -253,11 +261,12 @@ class ConsolesViewModel(
         _state.update { it.copy(isSearching = true, searchError = null) }
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
+            discoveryAnswered = true
             _state.update { s ->
                 result.fold(
                     onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false) },
                     onFailure = { s.copy(isSearching = false, searchError = ConsolesError.DiscoveryFailed) },
-                )
+                ).answered()
             }
             if (result.isSuccess) probeUnlocks()
         }

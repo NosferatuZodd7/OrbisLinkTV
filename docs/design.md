@@ -49,7 +49,14 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Close,
   and last, 24 dp apart, Forget in red text. The first focus is never Forget. Forget asks first ("Forget <name>?") on
   Cancel. TalkBack hears a state change of the same hero only, and a tile's address last. Back leaves one level at a time. The app opens with the focus on the primary
-  slot. Screenshots: `consoles-*-1080p.png` (standby, unregistered, empty, error, row, sheet, forget-confirm,
+  slot. Until the first discovery and the stored registrations have answered, the billboard shows placeholders
+  instead of empty space: the meta line's chips (pills), the name as a bar 56 sp tall and 40% of the width, the
+  last-session line, the primary slot's shape (176 × 48 dp, 12 dp corners) and three tiles (12 dp corners), all in
+  the raised panel tone (white at 26%). One slow light band sweeps across them every 1.6 s, none with the system's
+  animations or the app's Animated background off; never a spinner. They take no focus (TalkBack reads them as the
+  search under way), so the focus stays on the top bar and moves to the primary slot once the consoles answer; they
+  cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
+  Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, forget-confirm,
   long-name-large, en-xa-large, font-scale-115) and `register-account-medium-1080p.png`.
 - Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`). A GoldHEN,
