@@ -2,9 +2,8 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.animation.core.animate
-import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +25,9 @@ import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** Where the focused control inside a [focusGroupReading] group is, asked on demand. */
@@ -122,16 +124,21 @@ private class ShowsPageTopNode(var page: ScrollableState, var above: () -> Float
     private var hadFocus = false
 
     override fun onFocusEvent(focusState: FocusState) {
-        if (focusState.hasFocus && !hadFocus) {
-            // Above the focused control's own bring-into-view (MutatePriority.Default), which runs at the same time and
-            // would otherwise cancel this and leave the page at its pivot, short of the top.
-            coroutineScope.launch {
-                page.scroll(MutatePriority.UserInput) {
-                    var done = 0f
-                    animate(0f, above()) { to, _ -> scrollBy(done - to); done = to }
-                }
+        hadFocus = focusState.hasFocus.also { if (it && !hadFocus) coroutineScope.launch { toTop() } }
+    }
+
+    private suspend fun toTop() {
+        // The focused control's own bring-into-view starts with this and, the later one, cancels it: go again while the
+        // focus is still here (a few times, never a tug of war). Moved on to another control, whose bring-into-view it
+        // was, stay there.
+        repeat(3) {
+            try {
+                page.animateScrollBy(-above())
+                return
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (!hadFocus) return
             }
         }
-        hadFocus = focusState.hasFocus
     }
 }
