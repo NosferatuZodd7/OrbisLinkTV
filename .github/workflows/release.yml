@@ -204,3 +204,14 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $prerelease \
             --title "OrbisLink TV ${TAG#v}" --notes "$notes" --generate-notes dist/*
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      # Only the newest 3 test builds and the newest stable release stay published; every tag stays.
+      - name: Remove older releases
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "$(cat <<'JQ'
+          [.[] | select(.draft | not)] | sort_by(.created_at) | reverse
+          | ([.[] | select(.prerelease)][3:] + [.[] | select(.prerelease | not)][1:]) | .[].tag_name
+          JQ
+          )" | while read -r old; do
+            gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes
+          done
