@@ -7,7 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -55,12 +57,12 @@ class PayloadsScreenTest {
 
     private fun string(@StringRes id: Int) = rule.activity.getString(id)
 
-    private fun show() {
+    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin)) {
         rule.setContent {
             OrbisLinkTvTheme {
                 PayloadsScreen(
                     consoleName = "PS4",
-                    state = PayloadsState.Ready(listOf(Elf, Bin, Plugin), emptyList(), activator = Activator.NEXHEN),
+                    state = PayloadsState.Ready(items, emptyList(), activator = Activator.NEXHEN),
                     pending = pending,
                     message = null,
                     onExecute = { pending = PendingAction.Execute(it) },
@@ -142,5 +144,22 @@ class PayloadsScreenTest {
         rule.waitForIdle()
         assertEquals(null, pending)
         assertCardFocused(Elf)
+    }
+
+    // The folder's heading above the first row takes no focus: back up on that row, the list shows it again.
+    @Test
+    fun backOnTheFirstRowTheListShowsItsHeadingAgain() {
+        val many = (1..21).map { item("p$it.elf", "nexhen-payloads", 9000 + it) }
+        show(many)
+        val scroll = {
+            rule.waitForIdle()
+            rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }
+        repeat(8) { press(Key.DirectionDown) }
+        assertTrue("the list scrolls", scroll() > 0f)
+        repeat(8) { press(Key.DirectionUp) }
+        assertCardFocused(many.first())
+        assertEquals(0f, scroll())
     }
 }

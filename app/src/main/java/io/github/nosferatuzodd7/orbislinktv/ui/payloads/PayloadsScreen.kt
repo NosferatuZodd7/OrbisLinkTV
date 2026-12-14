@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
@@ -172,13 +174,15 @@ private fun ReadyList(
     // Each card spans 4 of the 12 columns: three a row at every interface size.
     val columns = 3
     val first = state.items.first().path
+    val list = rememberLazyListState()
     // Room above and below for a focused card's growth.
-    LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         // Grouped by the folder they sit in, which decides both actions: its loader rules and how it starts at boot.
         state.items.groupBy { it.folderId }.forEach { (folderId, items) ->
             item(key = folderId) { FolderHeading(folderId) }
             items(items.chunked(columns), key = { it.first().path }) { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+                // The first row, under the first folder's heading: back on it, the heading is shown again.
+                Row((if (row.first().path == first) Modifier.showsPageTop(list) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                     row.forEach { item ->
                         val own = remember { FocusRequester() }
                         val focus = if (item.path == first) firstAction else own
