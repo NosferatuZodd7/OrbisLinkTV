@@ -23,7 +23,8 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
 - Navigation: a top bar (the logo and "OrbisLink", Consoles, Settings, and About as an icon at the right that shows
   its name while focused). A tab opens 250 ms after it takes the focus, so passing over one builds nothing; Down on a
   tab opens it at once and enters it. The bar slides away while the focus is below the screen's top row and comes
-  back with it or with Back. L1/R1 still switch sections and are not printed anywhere; there is no key-hint footer.
+  back with it or with Back. Only Up reaches the bar: Left or Right at a screen's edge stays put. Back from a page
+  lands on the control that opened it; a screen reached from its tab keeps the focus where the tab put it. L1/R1 still switch sections and are not printed anywhere; there is no key-hint footer.
 - Backdrop: Orbit is the default. Its video plays in a SurfaceView (its own hardware layer: the interface is not drawn
   again per video frame), the still above it until the first frame; the scene is composed to the right (zoomed 1.24×
   from its left edge, the cluster at about 62% of the width). Black scrims baked as dithered tiles
@@ -44,7 +45,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   kind in a pill top right and, when unlocked, a padlock pill with the HEN's name top left) and the row's own tiles
   (Add by IP, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
   backdrop is graded by the hero's state too (standby darker and a little amber, unknown mostly black). A tile
-  becomes the hero 250 ms after it takes the focus; OK makes it the hero at once and focuses Play. ⋯, Start/Menu or a
+  becomes the hero 250 ms after it takes the focus; OK makes it the hero at once and focuses the primary slot (also after More); passing over a console tile onto
+  one of the row's own tiles makes no hero. When a hero action becomes another button or goes away, the focus goes to
+  the primary slot. ⋯, Start/Menu or a
   long OK opens a side sheet: the name in Archivo 32, label-over-value details (console, address, registration, PSN
   account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Close,
   and last, 24 dp apart, Forget in red text. The first focus is never Forget. Forget asks first ("Forget <name>?") on
@@ -63,7 +66,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp) and "OrbisLink for
   PC" in the display face, one muted line under it, on the opaque tile panel with the tiles' 12 dp corners; focused it
   gets the tiles' white ring (one white). Only Down from a tile reaches it; Up and Back return to the tile focused
-  last, Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
+  last (so does the card going away while focused), Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
   console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
   made with a fake console, the releases page as a 200 dp QR code (1 px per module from
   `scripts/make-promo-assets.py`, drawn unfiltered on a 72% white tile, so it is never the focus white) with
@@ -177,7 +180,7 @@ contrast, the D-pad order unchanged.
   palette and Animated background, Background intensity). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
   Settings > PSN accounts: Add account first, then one raised row (26%) per account, its name over "ID ending in
-  NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused. Screenshot:
+  NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused (Cancel returns to that row's Delete). Screenshot:
   `docs/screenshots/settings-psn-accounts-medium-1080p.png`. Connected controllers: one card per controller
   (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
   Screenshot: `docs/screenshots/controllers-medium-1080p.png`.
@@ -207,7 +210,9 @@ contrast, the D-pad order unchanged.
   loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in
   white; only the focus has a ring. OK opens a dialog (raised panel, 22 dp) with the full name
   and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
-  stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused.
+  stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
+  returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
+  the focus on its card, but OK does nothing until the new one is in (it would show the old value).
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after
   Payloads): the title with "Experimental" in warn, the connection as a dot and a muted line, then one step with one
