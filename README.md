@@ -32,18 +32,17 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 
 | Feature | PS4 | PS5 |
 |---|---|---|
-| Finding consoles on the local network | ✅ | 🧪 |
+| Finding consoles on the local network | ✅ | ✅ |
 | Adding a console by address | 🧪 | 🧪 |
-| Registering the TV with the console's PIN and a PSN Account ID; saved accounts offered again | ✅ | 🧪 |
+| Registering the TV with the console's PIN and a PSN Account ID; saved accounts offered again | ✅ | ✅ |
 | Waking a console from rest mode | 🧪 | 🧪 |
-| Streaming: video (H.264; HEVC on a PS5 when the TV decodes it), sound, settings before a session | ✅ | 🧪 |
-| Sound through Bluetooth headphones, with a shorter buffer | ✅ | 🧪 |
-| A DualSense, its touchpad included: the left or right half from the finger (Select or Start in PS2 classics) | ✅ | 🧪 |
+| Streaming: video (H.264; HEVC on a PS5 when the TV decodes it), sound, settings before a session | ✅ | ✅ |
+| Sound through Bluetooth headphones, with a shorter buffer | ✅ | ✅ |
+| A DualSense, its touchpad included: the left or right half from the finger (Select or Start in PS2 classics) | ✅ | ✅ |
 | A DualShock 4 and generic gamepads; rumble | 🧪 | 🧪 |
-| Stream menu: resolution, fps, bitrate, packet loss, latency; mute, rest mode, disconnect, touchpad clicks | 🧪 | 🧪 |
-| Console previews: the last screen played (kept on the TV), and the running game's icon on an unlocked console | 🧪 | 🧪 |
-| Payloads: a GoldHEN, etaHEN or nexHEN console's payloads, run or started at boot, each after a confirmation | 🧪 | 🧪 |
-| Updates from this repository's Releases, Stable or Beta channel | 🧪 | 🧪 |
+| Stream menu: resolution, fps, bitrate, packet loss, latency; mute, rest mode, disconnect, touchpad clicks | ✅ | ✅ |
+| Console previews: the last screen played (kept on the TV), and the running game's icon on an unlocked console | ✅ | ✅ |
+| Payloads: a GoldHEN, etaHEN or nexHEN console's payloads, run or started at boot, each after a confirmation | ✅ | 🧪 |
 | NOVA client (`:nova`): pairing and a console's NOVA page; beta builds with the experimental switch only | 🧪 | 🧪 |
 
 ## Features
