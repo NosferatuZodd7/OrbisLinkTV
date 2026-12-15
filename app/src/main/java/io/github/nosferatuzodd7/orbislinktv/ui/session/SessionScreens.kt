@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -177,6 +178,8 @@ fun PreSessionScreen(
 ) {
     val startFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { startFocus.requestFocus() }
+    // Back from Controllers lands on Controllers, after the request above.
+    val openers = rememberOpeners(1)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(console.name, style = MaterialTheme.typography.headlineMedium)
         Text(
@@ -191,7 +194,9 @@ fun PreSessionScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onStart, modifier = Modifier.focusRequester(startFocus)) { Text(stringResource(R.string.session_start)) }
-            OrbisButton(onClick = onOpenControllers) { Text(stringResource(R.string.controllers_title)) }
+            OrbisButton(onClick = openers.open(0, onOpenControllers), modifier = Modifier.focusRequester(openers.requester(0))) {
+                Text(stringResource(R.string.controllers_title))
+            }
         }
         Text(stringResource(R.string.session_settings), style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {

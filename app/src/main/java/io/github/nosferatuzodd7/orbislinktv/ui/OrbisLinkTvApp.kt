@@ -36,6 +36,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -225,8 +226,11 @@ fun OrbisLinkTvApp(
     // Back from a page below a tab lands in that tab's screen, where it was left (the button that opened the page);
     // anything else that shows a tab's screen ends on the tab, so focus is never lost with a removed screen.
     val previousRoute = remember { arrayOfNulls<String>(1) }
+    // Whether the screen now shown was reached by Back from a page above it (rememberOpeners): not from a tab.
+    val backFromPage = remember { booleanArrayOf(false) }
     LaunchedEffect(route) {
         val backFromSubRoute = previousRoute[0] in subRoutes && topLevelOf(previousRoute[0]) == selected
+        backFromPage[0] = backFromSubRoute || route in subRoutes
         val launch = previousRoute[0] == null && route == TopLevel.Consoles.route
         previousRoute[0] = route
         // At launch the focus is on the billboard's primary slot (Play), one press from the game.
@@ -318,6 +322,13 @@ fun OrbisLinkTvApp(
                     .fillMaxSize()
                     // A full-height screen puts this room into its own scrolling content instead (LocalTopInset).
                     .padding(top = if (fullScreen || fullHeight) 0.dp else TopBarInset)
+                    // The bar is above the screen: only Up reaches it. Left or Right at a page's edge stays put instead
+                    // of jumping to the nearest tab (which then opened its section). Outside the restorer's group, so
+                    // that group still remembers where the focus was left.
+                    .focusProperties {
+                        onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+                    }
+                    .focusGroup()
                     .onFocusChanged { screenHasFocus = it.hasFocus; readFocusedTop() }
                     // A D-pad move is done by the time its key comes up.
                     .onPreviewKeyEvent { if (it.type == KeyEventType.KeyUp) readFocusedTop(); false }
@@ -330,6 +341,7 @@ fun OrbisLinkTvApp(
                     LocalBringIntoViewSpec provides PivotBringIntoView,
                     LocalTopBar provides topBar,
                     LocalTopInset provides if (fullHeight) TopBarInset else 0.dp,
+                    LocalBackFromPage provides { backFromPage[0] },
                 ) {
                 NavHost(
                     navController,

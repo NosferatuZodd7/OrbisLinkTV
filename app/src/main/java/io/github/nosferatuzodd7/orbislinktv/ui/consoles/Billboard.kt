@@ -250,7 +250,7 @@ internal fun Billboard(
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
     val bottomEdge = overscan.calculateBottomPadding()
-    val openers = rememberOpeners(3)
+    val openers = rememberOpeners(4)
 
     var pendingHero by remember { mutableStateOf<String?>(null) }
     var focusedTile by remember { mutableStateOf<String?>(null) }
@@ -385,7 +385,7 @@ internal fun Billboard(
                         onTileFocus = { id, focused ->
                             if (focused) {
                                 focusedTile = id
-                                if (id != null) pendingHero = id
+                                pendingHero = id // a utility tile (null) cancels a console passed over on the way
                             } else if (focusedTile == id) {
                                 focusedTile = null
                             }
@@ -393,12 +393,17 @@ internal fun Billboard(
                         onRowLeft = { pendingHero = null },
                         onOpen = { console ->
                             if (console.id != hero?.id) events.openConsole(console.id)
-                            focus.primary.requestFocus()
+                            // The hero's row restores its last focus (More) on a request from outside; the second lands.
+                            repeat(2) { focus.primary.requestFocus() }
                         },
                         onLongPress = { console -> onOpenSheet(console.id, focus.tile(console.id)) },
                         onOpenForm = onOpenForm,
                         onSearch = events::searchAgain,
-                        onReceiveFromPc = onReceiveFromPc,
+                        // A page: Back from it returns to the tile, as Payloads' does to its button.
+                        // shortcut: the row's scroll is not saved across the page, so with the tile past the first screen
+                        // of tiles Back lands on the hero instead; save focus.row's state if that matters.
+                        onReceiveFromPc = onReceiveFromPc?.let { openers.open(3, it) },
+                        receiveOpener = openers.requester(3),
                     )
                 }
                 }
@@ -698,7 +703,7 @@ private fun HeroActions(
         if (hero == null) {
             if (slot == Slot.Search) add(Action(stringResource(R.string.consoles_add_by_address), OrbisIcons.Plus, focus.heroAdd, { onOpenForm(focus.heroAdd) }))
             else add(Action(stringResource(R.string.consoles_search_again), OrbisIcons.Refresh, null, events::searchAgain))
-            if (onReceiveFromPc != null) add(Action(stringResource(R.string.receive_from_pc), OrbisIcons.Laptop, null, onReceiveFromPc))
+            if (onReceiveFromPc != null) add(Action(stringResource(R.string.receive_from_pc), OrbisIcons.Laptop, openers.requester(3), openers.open(3, onReceiveFromPc)))
         } else {
             if (registered) {
                 // The open padlock once the probe found an enabler: what Payloads needs.
@@ -786,6 +791,7 @@ private fun TileRow(
     onOpenForm: (FocusRequester) -> Unit,
     onSearch: () -> Unit,
     onReceiveFromPc: (() -> Unit)?,
+    receiveOpener: FocusRequester,
 ) {
     val list = focus.row
     val density = LocalDensity.current
@@ -864,7 +870,7 @@ private fun TileRow(
                     stringResource(R.string.receive_from_pc),
                     words = wordsAlpha,
                     onClick = onReceiveFromPc,
-                    modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.receiveTile).onFocusChanged {
+                    modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.receiveTile).focusRequester(receiveOpener).onFocusChanged {
                         if (it.isFocused) focus.lastTile = focus.receiveTile
                         onTileFocus(null, it.isFocused)
                     },

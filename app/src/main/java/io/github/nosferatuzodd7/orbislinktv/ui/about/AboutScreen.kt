@@ -44,6 +44,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -193,7 +194,8 @@ private fun Hero(
                 val tagFocused = rememberFocused()
                 Surface(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
-                    modifier = Modifier.focusLook(tagFocused, 1.05f),
+                    // Alone on its line: Left and Right stay, never down a line to the buttons.
+                    modifier = Modifier.focusLook(tagFocused, 1.05f).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
                     shape = ClickableSurfaceDefaults.shape(Pill),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = if (tagFocused.value) colors.focus else Color.Transparent,
