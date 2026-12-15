@@ -324,7 +324,7 @@ internal fun Billboard(
         CompositionLocalProvider(LocalBringIntoViewSpec provides vertical) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Box(Modifier.padding(horizontal = edge).fillMaxWidth().heightIn(min = actionsTop - 24.dp)) {
-                    Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).keepFocusIn(storeBanner != null, focus.primary), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
                         Crossfade(state.heroLoading, animationSpec = tween(150), label = "hero loading") { loading ->
                             if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews)
@@ -413,6 +413,8 @@ internal fun Billboard(
                     state.searchError == null && state.storeError == null
                 var tipFocused by remember { mutableStateOf(false) }
                 BackHandler(enabled = tipFocused) { (focus.lastTile ?: focus.primary).requestFocus() }
+                // Hidden while focused (a search that failed): the focus goes back to the row, not out with the card.
+                LaunchedEffect(tip) { if (!tip && tipFocused) (focus.lastTile ?: focus.primary).requestFocus() }
                 AnimatedVisibility(tip, enter = fadeIn(tween(150)), exit = shrinkVertically(tween(200)) + fadeOut(tween(200))) {
                     PcTipCard(
                         onClick = { onOpenTip?.invoke() },
@@ -693,7 +695,7 @@ private fun HeroActions(
     val registered = hero != null && state.isRegistered(hero.id)
     val slot = when {
         // A failed search: search again first, adding by address second.
-        hero == null && !state.isSearching && state.searchError != null -> Slot.Search
+        hero == null && state.searchError != null -> Slot.Search
         hero == null -> Slot.Add
         !registered -> Slot.Register
         hero.state == ConsoleState.Standby && state.selected?.wakeSent != true -> Slot.Wake
@@ -714,6 +716,11 @@ private fun HeroActions(
             add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name)))
         }
     }
+    // The focused action, by label: a search that ends can turn it into another under the focus (Search again into
+    // Payloads) or take it away (Receive from PC). The focus then goes to the primary slot, not out of the screen.
+    var focusedAction by remember { mutableStateOf<String?>(null) }
+    val hadFocus = focusedAction // read while composing the change, before it removes anything
+    LaunchedEffect(actions.map { it.label }) { if (hadFocus != null && actions.none { it.label == hadFocus }) focus.primary.requestFocus() }
     Row(
         modifier.focusRestorer(focus.primary).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -749,19 +756,21 @@ private fun HeroActions(
         }
         // Room for the primary's 5% growth to the right: focused, it still keeps the 12 dp gap.
         Spacer(Modifier.width(0.dp))
-        actions.forEach { action -> ActionButton(action) }
+        actions.forEach { action ->
+            ActionButton(action) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
+        }
     }
 }
 
 @Composable
-private fun ActionButton(action: Action) {
+private fun ActionButton(action: Action, onFocusChanged: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val folded = action.description != null && !focused
     OrbisButton(
         onClick = action.onClick,
         modifier = Modifier
             .then(if (action.requester != null) Modifier.focusRequester(action.requester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .then(if (action.description != null) Modifier.semantics { contentDescription = action.description } else Modifier),
     ) {
         if (action.icon != null) Icon(action.icon, contentDescription = null, Modifier.size(20.dp))
@@ -1111,6 +1120,8 @@ internal fun ConsoleSheet(
                 .fillMaxHeight()
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
+                // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
+                .keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
@@ -1197,6 +1208,18 @@ internal fun Modifier.raisedPanel(shape: Shape) = semantics { this[Underlay] = l
 
 private val PanelColor = PremiereColors.panel
 internal val SheetDim = Color.Black.copy(alpha = 0.6f)
+
+/**
+ * When a change of [key] takes the focused control out of this group (it had the focus, now nothing in it has), the focus
+ * goes to [fallback]: left alone it is lost, and a TV's window gives it to the top bar.
+ */
+@Composable
+private fun Modifier.keepFocusIn(key: Any?, fallback: FocusRequester): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val hadFocus = focused // read while composing the change, before it removes anything
+    LaunchedEffect(key) { if (hadFocus && !focused) fallback.requestFocus() }
+    return onFocusChanged { focused = it.hasFocus }
+}
 
 /** Text over a tile's own art and scrim, not over the backdrop: ContrastTest leaves it to the screenshots. */
 internal val OverArt = SemanticsPropertyKey<Boolean>("OverArt")

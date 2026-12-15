@@ -134,6 +134,7 @@ fun ConsolesScreen(
     // Tracks the current registration step's primary control, so a step change restores focus into the form.
     val formFocus = remember { FocusRequester() }
     val cancelForgetAllFocus = remember { FocusRequester() }
+    val forgetAllFocus = remember { FocusRequester() }
     val form = state.addForm
     val selected = state.selected
     val hero = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
@@ -253,7 +254,14 @@ fun ConsolesScreen(
                 events = events,
                 lastSession = lastSession,
                 storeBanner = state.storeError?.let { error ->
-                    { StoreBanner(error, state.confirmingForgetAll, cancelForgetAllFocus, events) }
+                    {
+                        StoreBanner(
+                            error, state.confirmingForgetAll, cancelForgetAllFocus, forgetAllFocus, events,
+                            // Cancel goes back to the button that asked; once confirmed the banner goes, so the primary slot.
+                            onAskForgetAll = { returnTo = forgetAllFocus; events.askForgetAll() },
+                            onForgetAll = { returnTo = null; events.forgetAll() },
+                        )
+                    }
                 },
                 onRegister = { registering = true },
                 onOpenForm = openForm,
@@ -300,7 +308,15 @@ internal fun launchHero(state: ConsolesUiState, lastSession: (String) -> LastSes
 
 /** Store failures: unreadable offers to forget every registration, after a confirmation; unavailable offers retry only. */
 @Composable
-private fun StoreBanner(error: ConsolesError, confirming: Boolean, cancelFocus: FocusRequester, events: ConsolesEvents) {
+private fun StoreBanner(
+    error: ConsolesError,
+    confirming: Boolean,
+    cancelFocus: FocusRequester,
+    forgetAllFocus: FocusRequester,
+    events: ConsolesEvents,
+    onAskForgetAll: () -> Unit,
+    onForgetAll: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         ErrorText(stringResource(if (confirming) R.string.store_forget_all_question else error.messageRes()))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
@@ -309,10 +325,10 @@ private fun StoreBanner(error: ConsolesError, confirming: Boolean, cancelFocus: 
                     OrbisButton(onClick = events::cancelForgetAll, modifier = Modifier.focusRequester(cancelFocus)) {
                         Text(stringResource(R.string.consoles_add_cancel))
                     }
-                    OrbisButton(onClick = events::forgetAll) { Text(stringResource(R.string.store_forget_all_confirm)) }
+                    OrbisButton(onClick = onForgetAll) { Text(stringResource(R.string.store_forget_all_confirm)) }
                 }
                 error == ConsolesError.StoreUnreadable ->
-                    OrbisButton(onClick = events::askForgetAll) { Text(stringResource(R.string.store_forget_all)) }
+                    OrbisButton(onClick = onAskForgetAll, modifier = Modifier.focusRequester(forgetAllFocus)) { Text(stringResource(R.string.store_forget_all)) }
                 else -> OrbisButton(onClick = events::loadRegistrations) { Text(stringResource(R.string.store_retry)) }
             }
         }

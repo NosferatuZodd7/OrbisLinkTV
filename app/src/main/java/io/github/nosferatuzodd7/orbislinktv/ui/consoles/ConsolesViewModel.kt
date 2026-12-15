@@ -274,13 +274,14 @@ class ConsolesViewModel(
 
     override fun searchAgain() {
         if (search?.isActive == true) return
-        _state.update { it.copy(isSearching = true, searchError = null) }
+        // A failed search keeps its error until this one answers: the hero keeps Search again in its slot meanwhile.
+        _state.update { it.copy(isSearching = true) }
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
             discoveryAnswered = true
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null) },
                     onFailure = { s.copy(isSearching = false, searchError = ConsolesError.DiscoveryFailed) },
                 ).answered()
             }

@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
@@ -89,16 +91,23 @@ fun PsnAccountsScreen(
     modifier: Modifier = Modifier,
 ) {
     val entry = remember { FocusRequester() }
+    // Cancel on Delete's confirmation goes back to that Delete (as Consoles' Forget does), not up to Add account.
+    val deleteFocus = remember { mutableMapOf<String, FocusRequester>() }
+    var cancelledDelete by remember { mutableStateOf<String?>(null) }
+    val cancelDelete = { cancelledDelete = state.confirmingDelete; onCancelDelete() }
     // Back leaves a confirmation or the form first, so focus never sits on a removed node; from the list it exits.
     BackHandler(enabled = state.confirmingReset, onBack = onCancelClear)
-    BackHandler(enabled = !state.confirmingReset && state.confirmingDelete != null, onBack = onCancelDelete)
+    BackHandler(enabled = !state.confirmingReset && state.confirmingDelete != null, onBack = { cancelDelete() })
     val confirming = state.confirmingReset || state.confirmingDelete != null || state.confirmingForgetPasscode != null
     BackHandler(enabled = !state.confirmingReset && state.confirmingDelete == null && state.confirmingForgetPasscode != null, onBack = onCancelForgetPasscode)
     BackHandler(enabled = !confirming && state.form != null, onBack = onCloseForm)
     BackHandler(enabled = !confirming && state.form == null, onBack = onBack)
     // state.error and confirmingReset change which control is focused, so they belong in the key.
     val mode = listOf(state.error, state.confirmingReset, state.confirmingDelete, state.confirmingForgetPasscode, state.form?.editingId, state.form != null)
-    LaunchedEffect(mode) { entry.requestFocus() }
+    LaunchedEffect(mode) {
+        (cancelledDelete?.let(deleteFocus::get) ?: entry).requestFocus()
+        cancelledDelete = null
+    }
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
@@ -107,11 +116,11 @@ fun PsnAccountsScreen(
         when {
             state.confirmingReset -> Confirm(R.string.accounts_clear_question, R.string.accounts_clear, entry, onCancelClear, onClear)
             state.error != null -> Banner(state.error, entry, onRetry, onAskClear)
-            state.confirmingDelete != null -> Confirm(R.string.accounts_delete_question, R.string.accounts_delete, entry, onCancelDelete, onDelete)
+            state.confirmingDelete != null -> Confirm(R.string.accounts_delete_question, R.string.accounts_delete, entry, { cancelDelete() }, onDelete)
             state.confirmingForgetPasscode != null ->
                 Confirm(R.string.accounts_passcode_forget_question, R.string.accounts_passcode_forget, entry, onCancelForgetPasscode, onForgetPasscode)
             state.form != null -> AccountFormView(state, entry, onSubmit, onCloseForm)
-            else -> AccountList(state, entry, onAdd, onEdit, onAskDelete, onAskForgetPasscode)
+            else -> AccountList(state, entry, { deleteFocus.getOrPut(it) { FocusRequester() } }, onAdd, onEdit, onAskDelete, onAskForgetPasscode)
         }
     }
 }
@@ -148,6 +157,7 @@ private fun Confirm(question: Int, action: Int, cancelFocus: FocusRequester, onC
 private fun AccountList(
     state: PsnAccountsUiState,
     addFocus: FocusRequester,
+    deleteFocus: (String) -> FocusRequester,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onAskDelete: (String) -> Unit,
@@ -168,7 +178,9 @@ private fun AccountList(
             // Named: the name over "ID ending in 7201". Unnamed: that line is the name.
             PanelRow(accountLabel(account), if (account.displayName != null) accountIdEnding(account) else null) {
                 OrbisButton(onClick = { onEdit(account.accountId) }) { Text(stringResource(R.string.accounts_edit)) }
-                OrbisButton(onClick = { onAskDelete(account.accountId) }, danger = true) { Text(stringResource(R.string.accounts_delete)) }
+                OrbisButton(onClick = { onAskDelete(account.accountId) }, Modifier.focusRequester(deleteFocus(account.accountId)), danger = true) {
+                    Text(stringResource(R.string.accounts_delete))
+                }
             }
         }
         // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.

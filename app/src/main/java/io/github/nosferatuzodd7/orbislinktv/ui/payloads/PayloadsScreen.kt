@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -100,6 +102,16 @@ fun PayloadsScreen(
     var open by remember { mutableStateOf<PayloadItem?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) }
     val close = { returnTo = open?.path; open = null }
+    // Kept while a confirmation hides the list: back, it is still scrolled to the card the focus returns to.
+    val listState = rememberLazyListState()
+    // A reload (after a boot change) keeps the list on screen until it is read: the focused card keeps the focus. Its cards
+    // are stale meanwhile (the old Start at boot), so OK on one does nothing until the new list is in.
+    val lastReady = remember { arrayOfNulls<PayloadsState.Ready>(1) }
+    val shown = when (state) {
+        is PayloadsState.Ready -> state.also { lastReady[0] = it }
+        PayloadsState.Loading -> lastReady[0] ?: state
+        PayloadsState.Error -> state.also { lastReady[0] = null }
+    }
     // Back cancels a confirmation first, then closes the dialog, then leaves the screen.
     BackHandler(enabled = pending != null, onBack = onCancel)
     BackHandler(enabled = open != null, onBack = close)
@@ -114,17 +126,17 @@ fun PayloadsScreen(
                 return@Column
             }
 
-            when (state) {
+            when (shown) {
                 // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
                 is PayloadsState.Loading -> {
                     Text(stringResource(R.string.payloads_loading))
-                    FocusedButton(onDone, stringResource(R.string.payloads_back), state)
+                    FocusedButton(onDone, stringResource(R.string.payloads_back), shown)
                 }
                 is PayloadsState.Error -> {
                     Text(stringResource(R.string.payloads_error), color = MaterialTheme.colorScheme.error)
-                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), state)
+                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), shown)
                 }
-                is PayloadsState.Ready -> ReadyList(state, returnTo, onOpen = { open = it }, onFocusReturned = { returnTo = null }, onDone)
+                is PayloadsState.Ready -> ReadyList(shown, listState, returnTo, onOpen = { if (state is PayloadsState.Ready) open = it }, onFocusReturned = { returnTo = null }, onDone)
             }
         }
         open?.let { item ->
@@ -141,6 +153,7 @@ fun PayloadsScreen(
 @Composable
 private fun ReadyList(
     state: PayloadsState.Ready,
+    listState: LazyListState,
     returnTo: String?,
     onOpen: (PayloadItem) -> Unit,
     onFocusReturned: () -> Unit,
@@ -174,15 +187,14 @@ private fun ReadyList(
     // Each card spans 4 of the 12 columns: three a row at every interface size.
     val columns = 3
     val first = state.items.first().path
-    val list = rememberLazyListState()
     // Room above and below for a focused card's growth.
-    LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         // Grouped by the folder they sit in, which decides both actions: its loader rules and how it starts at boot.
         state.items.groupBy { it.folderId }.forEach { (folderId, items) ->
             item(key = folderId) { FolderHeading(folderId) }
             items(items.chunked(columns), key = { it.first().path }) { row ->
                 // The first row, under the first folder's heading: back on it, the heading is shown again.
-                Row((if (row.first().path == first) Modifier.showsPageTop(list) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+                Row((if (row.first().path == first) Modifier.showsPageTop(listState) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                     row.forEach { item ->
                         val own = remember { FocusRequester() }
                         val focus = if (item.path == first) firstAction else own
