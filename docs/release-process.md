@@ -150,7 +150,8 @@ published.
    1. checks that both secrets are set, before anything is checked out;
    2. `scripts/check-release-key.sh` checks the key (PKCS12, alias `orbislinktv`, private key, certificate in
       `.github/release-cert-sha256.txt`) before the long build;
-   3. tag = `v<VERSION_NAME>-dev.<run number>` on `beta`, `v<VERSION_NAME>` on `main`; builds with
+   3. tag = `v<VERSION_NAME>-dev.<run number>` on `beta`, `v<VERSION_NAME>` on `main`. A beta stops if `v<VERSION_NAME>`
+      is already a stable: raise `VERSION_NAME` after each stable, or the betas sort below it and no app sees them. Builds with
       `-PreleaseTag=<tag>`, which sets `versionName` and `versionCode` (ADR-0003 §5), and runs the unit tests. A `-dev.N`
       tag also gets `-PtransferInPrerelease=true` when `ORBISLINKTV_TRANSFER_IN_DEV` is `true`: the receiver of a
       registration from the PC and the NOVA page, both experimental, go in, and its release notes say so in Portuguese and English. The

@@ -5,7 +5,7 @@
 Remote Play for a PS4 or PS5 on Android TV and Google TV, built on the [chiaki-ng](https://github.com/streetpea/chiaki-ng)
 core library and driven by the TV remote, the D-pad or a controller.
 
-> **Status:** stable **v0.1.1**, beta `v0.1.1-dev.N`. Remote Play has been played by the maintainer on an Android TV
+> **Status:** stable **v0.1.1**, beta `v0.1.2-dev.N`. Remote Play has been played by the maintainer on an Android TV
 > box with a PS4: discovery, registration, video, sound (TV speakers and Bluetooth headphones) and a DualSense
 > controller, touchpad included. A PS5 has not been tried from a TV yet. Everything else is covered by
 > automated tests (JVM, Robolectric and host native tests), as [Status](#status) says.

@@ -116,6 +116,10 @@ jobs:
         run: |
           version=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
           if [ "$GITHUB_REF" = refs/heads/main ]; then tag="v$version"; else tag="v$version-dev.$GITHUB_RUN_NUMBER"; fi
+          # A beta of a version that already has a stable sorts below it, so no installed stable would ever see it.
+          if [ "$GITHUB_REF" != refs/heads/main ] && git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version is already a stable release: raise VERSION_NAME in gradle.properties"; exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # The key only exists as a file for this step; the configuration cache is off so that its password is not stored.
