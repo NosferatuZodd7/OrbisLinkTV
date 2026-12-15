@@ -22,6 +22,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.transferEnabled
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
+import io.github.nosferatuzodd7.orbislinktv.updates.UpdateChannelStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,6 +70,10 @@ class FocusNavigationTest {
     }
 
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+
+    // The build's own channel: a -dev.N release build starts on Beta.
+    private fun channelTag() =
+        if (UpdateChannelStore.create(rule.activity).load() == Channel.BETA) R.string.about_channel_beta else R.string.about_channel_stable
 
     private fun focusedConfig() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config
 
@@ -153,7 +159,7 @@ class FocusNavigationTest {
         go("R"); expect(R.string.nav_about)
         go("R"); expect(R.string.nav_about) // the last tab: Right stays
         go("D"); expect(R.string.updates_check) // About: its main action
-        go("U"); expect(R.string.about_channel_stable) // the channel tag above it
+        go("U"); expect(channelTag()) // the channel tag above it
         go("U"); expect(R.string.nav_about)
         go("L"); expect(R.string.nav_settings)
         go("L"); expect(R.string.nav_consoles)
@@ -275,9 +281,9 @@ class FocusNavigationTest {
     @Test
     fun rightOnTheChannelTagStaysOnIt() {
         go("RRD"); expect(R.string.updates_check)
-        go("U"); expect(R.string.about_channel_stable)
-        go("R"); expect(R.string.about_channel_stable)
-        go("L"); expect(R.string.about_channel_stable)
+        go("U"); expect(channelTag())
+        go("R"); expect(channelTag())
+        go("L"); expect(channelTag())
     }
 
     // ---- Consoles ----
