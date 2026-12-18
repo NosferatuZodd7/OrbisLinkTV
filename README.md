@@ -50,7 +50,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 
 | Module | What it does |
 |---|---|
-| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions, where Play connects in place and grows into the stream; stream settings in its ⋯ sheet; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, look, PSN accounts, updates); About with the credits and the licences. English, with a pt-PT translation. |
+| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions, where Play connects in place and grows into the stream; stream settings in its ⋯ sheet; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, microphone, look, PSN accounts, updates); About with the credits and the licences. English, with a pt-PT translation. |
 | `:remoteplay` | Remote Play through chiaki-ng: discovery, registration, waking, streaming with sound, controllers and rumble. Registration keys are kept encrypted under an Android Keystore key. |
 | `:updater` | Updates from this repository's GitHub Releases. Nothing is downloaded or installed until you press the button; the APK is installed only if its hash, size, package, signing certificate and version all check out, and Android always asks for the final confirmation. On only in release builds. |
 | `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge. |
@@ -100,6 +100,8 @@ drive or a file manager); from then on the app updates itself in **Settings → 
 - Local network only; nothing goes to a cloud service. The app reaches GitHub only when you check for updates.
 - Registration keys and NOVA credentials are kept encrypted under an Android Keystore key, never in clear text and
   never in logs.
+- The microphone is off by default. Turned on in **Settings → Microphone in Remote Play**, the app asks for permission
+  then, and the TV's microphone goes only to the console during Remote Play (voice chat); it is never saved or logged.
 - Payloads are run or set to start at boot only after a confirmation on screen. No exploits, no signature or DRM
   bypass, no console keys.
 

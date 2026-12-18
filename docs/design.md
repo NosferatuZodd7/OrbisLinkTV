@@ -220,7 +220,9 @@ contrast, the D-pad order unchanged.
   `consoles-nova-gradient-medium-1080p.png` and `consoles-orbis-solid-medium-1080p.png`.
 - Settings: the title, rows that open a page (PSN accounts, Updates, TV name), then categories whose choices sit on the
   right: Controllers (the PlayStation buttons as chips, Android by default when never chosen, then a row to the
-  connected controllers and one to Test controller), Interface size, and Appearance (Colour, Background, with Orbit its
+  connected controllers and one to Test controller), Microphone in Remote Play (On / Off chips, Off by default; a refusal
+  of the permission leaves it Off with a line saying why; "Unavailable" with no chips on a TV without a microphone),
+  Interface size, and Appearance (Colour, Background, with Orbit its
   palette and Animated background, Background intensity). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
   Settings > PSN accounts: Add account first, then one raised row (26%) per account, its name over "ID ending in

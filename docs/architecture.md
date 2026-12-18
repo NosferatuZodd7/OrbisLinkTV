@@ -189,6 +189,8 @@ safe (as in the OrbisLink desktop app). If the request cannot be queued the sess
 
 **Mute.** `SessionCoordinator.setMuted` keeps the choice (`muted` StateFlow) and applies it to every session it opens; natively the Opus output thread keeps decoding but drops the PCM instead of writing it to the AudioTrack.
 
+**Microphone (Settings → Microphone in Remote Play, off by default).** `MicrophoneSetting` (`:app`) asks for `RECORD_AUDIO` only when the option is turned on, and before a stream only if it was revoked; Play then calls `SessionCoordinator.setMicrophone`, which applies it once the session is Streaming (and again after each reconnect). `MicCapture` reads `AudioRecord` (`VOICE_COMMUNICATION`, 48 kHz mono 16-bit) on its own thread in 10 ms frames; `sessionMicFrame` makes them stereo and hands them to chiaki's `opusencoder.c` (libopus 1.5.2, 480 samples, 40-byte packets, as chiaki-ng's GUI does in `streamsession.cpp`), whose `audiosender` sends them over Takion only while the feedback sender is up. The connect and on/off control messages (`0x30`, `0x36`) are queued for chiaki's ctrl thread with `chiaki_ctrl_send_message`, not sent from the caller's thread. Every way out of the session (stop, loss, failure, the app going to the background) closes it, which stops and releases the recorder. Logs say only started, stopped or no microphone; the audio is never written anywhere.
+
 **Updates (Settings → Updates).** `UpdatesViewModel` drives `:updater` through the small `Updates` interface
 (`AndroidUpdates` = `Updater` + `ApkInstaller` + `InstallResultReceiver.events`). Each step runs only on a button press:
 check (feed of `BuildConfig.UPDATER_REPOSITORY` for the chosen channel), download and verify (`Updater.prepare`, which
