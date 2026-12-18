@@ -50,11 +50,18 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   the primary slot. ⋯, Start/Menu or a
   long OK opens a side sheet: the name in Archivo 32, label-over-value details (console, address, registration, PSN
   account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Stream
-  settings (registered), Close, and last, 24 dp apart, Forget in red text. The first focus is Register, Wake, Stream
-  settings or Close, never Forget. Stream settings opens a second level of the same sheet: Resolution, Frame rate,
-  Bitrate and Codec as full-width buttons (OK steps the value and keeps it at once; tabular figures), the HEVC note when
-  HEVC cannot be chosen, Done; "For every console on this TV" under the title, as they are app-wide. Back or Done
-  returns to Stream settings. Forget asks first ("Forget <name>?") on
+  settings (registered; the values in use under its name, "720p · 60 fps · Auto · H.264", 15 sp in tabular figures,
+  full white: 72% on a resting row's glass is 5:1), Close, and last, 24 dp apart, Forget in red text. The sheet is 432 dp
+  wide. The first focus is Register, Wake, Stream settings or Close, never Forget. Stream settings opens a second level
+  of the same sheet: Resolution, Frame rate, Bitrate and Codec as full-width rows, the name on the left and the value
+  on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
+  step a value up, Left down, round at either end, and it is kept at once; TalkBack hears the name as the row's
+  description and the value as its state, spoken on each step. The level shows and steps the settings as stored, for
+  every console: where a console cannot use HEVC (a PS4, or no HEVC decoder on this TV) Codec keeps the stored value,
+  does not change, and says why 4 dp under it ("A PS4 streams in H.264 only."; TalkBack: "HEVC (H.264 on this
+  console)" and the reason); the backend resolves the codec per console when a session starts. Then Done, 24 dp
+  below. "For every console on this TV" is under the title, and both are the level's pane title. Back or Done returns
+  to Stream settings, also after a Forget that was cancelled. Forget asks first ("Forget <name>?") on
   Cancel. TalkBack hears a state change of the same hero only, and a tile's address last. Back leaves one level at a time. The app opens with the focus on the primary
   slot. Until the stored registrations have answered, the hero shows placeholders instead of empty space: the meta
   line's chips (pills), the name as a bar 56 sp tall and 40% of the width and the last-session line; then its real
@@ -65,22 +72,34 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   search under way), so the focus stays on the top bar and moves to the primary slot once the consoles answer; they
   cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
   Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, stream-settings,
-  forget-confirm, long-name-large, en-xa-large, font-scale-115, no-controller) and `register-account-medium-1080p.png`.
-- Play (the launch): there is no page before the stream. Play becomes "Connecting…" in place (no icon, a 3 dp
-  indeterminate bar inside the button: the track at 20%, a 30% segment crossing it every 1.2 s), one width with Play,
-  Wake and "Cancelling…", the labels cross-faded in 150 ms. The button keeps the focus: no direction leaves it, Menu
-  opens nothing, a second OK starts nothing; TalkBack hears "Connecting to <name>…". Back cancels ("Cancelling…"),
-  with no message after. The console's sign-in passcode is asked over the billboard. On success, the console's tile
-  grows into the window (400 ms, the house curve; corners 12 → 0 dp; a black scrim 0 → 0.6 behind it), the stream
-  opens under that cover and the cover fades in 200 ms at the first frame (2 s at most); this is the flow's one
-  orchestrated motion. On a failure the stream never opens: the button settles back to Play with a 280 ms shake
-  (8 dp), and why takes the hero's message slot (the error's red dot; a live region, read once), the focus still on
-  Play; the next Play clears it. A stream that ends comes back to the billboard from black (250 ms) with why under the
-  hero. With the system's "Remove animations" there is no shake, no sweep (the track alone, at 40%), no growth and no
-  fades: each step is a cut. With no gamepad connected, a registered hero says so in the same slot, muted, until a
-  message takes it; controllers are otherwise only in Settings. Screenshots: `consoles-connecting-medium-1080p.png`,
+  forget-confirm, long-name-large, en-xa-large, font-scale-115, no-controller, connect-error-long-large) and
+  `register-account-medium-1080p.png`.
+- Play (the launch): there is no page before the stream. Play becomes "Connecting…" in place (no icon, the label
+  3 dp higher over a 3 dp indeterminate bar inside the button: the track at 20%, a 30% segment crossing it every
+  1.2 s), one width with Play, Wake and "Cancelling…", the labels cross-faded in 150 ms; Payloads and ⋯ fade to 40%
+  with it. The button keeps the focus: no direction leaves it, Menu opens nothing, a second OK starts nothing. TalkBack
+  hears it as a busy indicator whose state is "Connecting to console <name>…", then "Cancelling the connection…". Back
+  cancels, with no message after. After 6 s still connecting, one muted line under the hero says "Still connecting.
+  Press Back to cancel."; before that, with no gamepad connected, it says "Turn on or pair a controller to play." (in
+  after 80 ms over 200 ms, out in 150 ms; nothing about controllers at rest, where they are only in Settings). The
+  console's sign-in passcode is asked over the billboard. On success, the console's tile grows into the window (500 ms
+  on the standard curve, (0.4, 0, 0.2, 1); corners 12 → 0 dp), darkening to 50% over its second half so its
+  upscaled picture reads as a dimmed backdrop; the billboard dims to 60% under it in the first 200 ms, on the house
+  curve, before the cover's edge reaches the hero's text. Orbit's video stops only under the full-screen cover, and
+  never on a cancel. The stream opens under the cover, which fades out in 250 ms at the first frame, at a key pressed
+  meanwhile (Back would open the stream's menu unseen under it), or after 2 s; after 500 ms with no frame, Play's bar
+  fades in on it (white, 240 dp wide, 56 dp above the bottom edge) so the progress the user started carries on. This
+  is the flow's one orchestrated motion. On a failure, even under the cover, the stream never stays open: the button
+  is Play again at once and shakes 120 ms later (280 ms, 8 dp), and why takes the hero's message slot 150 ms after the
+  failure (the error's red dot; a live region, read once), the focus still on Play; the next Play clears it. A
+  stream that ends comes back to the billboard from black (250 ms) with why under the hero. While a message shows,
+  the running game's and the last session's lines give it room (150 ms), so a long name and a long message keep the
+  hero under the top bar. A message is said once: it is gone after another tab or Home. With the system's "Remove
+  animations" (read at each launch) there is no shake, no bar (the word carries the state), no growth, no hold bar
+  and no fades: each step is a cut. Screenshots: `consoles-connecting-medium-1080p.png`,
   `consoles-connecting-large-1080p.png`, `consoles-connect-error-medium-1080p.png`,
-  `consoles-launch-expand-medium-1080p.png` (half-way, for review).
+  `consoles-connect-error-long-large-1080p.png`, `consoles-no-controller-medium-1080p.png` (connecting with no
+  gamepad), `consoles-launch-expand-medium-1080p.png` (half-way, for review).
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
   error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp) and "OrbisLink for
   PC" in the display face, one muted line under it, on the opaque tile panel with the tiles' 12 dp corners; focused it
@@ -115,10 +134,12 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   bottom scrim, one row of icon buttons (the focused one with its word; Resume first and focused), and the stats in
   a panel of at most 280 dp top right, on and off from the row. Other pages keep the tokens: Archivo 40 titles,
   panels, white focus, the hint under the title rather than as a footer.
-- Wording: pt-PT in the formal register (você, without the pronoun), en plain.
+- Wording: pt-PT in the formal register (você, without the pronoun), en plain. "Remote Play" is the product name in
+  both languages; the console's own menu paths are quoted as the console shows them ("Reprodução Remota").
 - Deviations: tile pills are black at 80% (not 60%): the art has pure-white pixels, and 14 sp text needs 7:1 there.
   Register this TV may be wider than Play/Wake (its words). The last-played line uses commas. Only ready consoles are
-  asked for their unlock.
+  asked for their unlock. A full-screen container growth (the launch's tile) uses the standard curve, not the house
+  curve: the house curve does half of it in five frames.
 - Screenshots: `docs/screenshots/` (fictitious data); `ScreenshotTest` checks each shows its screen's title, and
   `ScreenshotFilesTest` fails when two are the same image.
 
