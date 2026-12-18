@@ -90,3 +90,13 @@ internal class OnePad : InputDeviceSource {
 
     override fun rumble(id: Int, left: Int, right: Int) = Unit
 }
+
+internal object NoPads : InputDeviceSource {
+    override fun deviceIds() = intArrayOf()
+
+    override fun gamepad(id: Int): GamepadInfo? = null
+
+    override fun setListener(listener: InputManager.InputDeviceListener?) = Unit
+
+    override fun rumble(id: Int, left: Int, right: Int) = Unit
+}

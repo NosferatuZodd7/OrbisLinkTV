@@ -378,6 +378,7 @@ fun OrbisLinkTvApp(
                             },
                             onSubmitLoginPin = coordinator::submitLoginPin,
                             hevcDecoderAvailable = coordinator::hevcDecoderAvailable,
+                            controllerConnected = controllers.controllers.collectAsState().value.isNotEmpty(),
                             onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
                             onOpenPayloads = { console ->
                                 RemotePlaySession.target = console

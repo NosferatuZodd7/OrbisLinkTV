@@ -97,6 +97,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.session.FakeBackend
+import io.github.nosferatuzodd7.orbislinktv.ui.session.NoPads
 import io.github.nosferatuzodd7.orbislinktv.ui.session.OnePad
 import org.junit.After
 import java.io.File
@@ -513,6 +514,17 @@ class ScreenshotTest {
             rule.mainClock.autoAdvance = false
             rule.mainClock.advanceTimeBy(300)
             saveFocused("consoles-connecting-large-1080p", string(R.string.hero_connecting))
+        }
+    }
+
+    // No gamepad on the TV: the registered hero says so where its messages go.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun billboardNoController1080p() {
+        RemotePlaySession.reset()
+        inputDevicesFactory = { NoPads }
+        RemotePlaySession.controllers(RuntimeEnvironment.getApplication()).start()
+        app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), ready = listed(SampleConsoles[0].name)) {
+            saveFocused("consoles-no-controller-medium-1080p", string(R.string.session_no_controller))
         }
     }
 

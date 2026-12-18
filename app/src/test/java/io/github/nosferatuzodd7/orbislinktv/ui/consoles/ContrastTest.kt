@@ -77,8 +77,8 @@ class ContrastTest {
     private val long = Ps5.copy(name = "Consola da sala de estar ao pé da janela grande")
     private val played = { id: String -> if (id == Ps5.id) LastSession(System.currentTimeMillis() - 86_400_000, 4_320_000, 1080, 60) else null }
 
-    private fun screen(state: ConsolesUiState, launching: Launching? = null) =
-        Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played, launching = launching) }
+    private fun screen(state: ConsolesUiState, launching: Launching? = null, noController: Boolean = false) =
+        Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played, launching = launching, noController = noController) }
 
     private val scenes = listOf(
         "ready" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id))),
@@ -91,6 +91,7 @@ class ContrastTest {
         "store unreadable" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id), storeError = ConsolesError.StoreUnreadable)),
         "connecting" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), Launching(Ps5.id)),
         "ended in use" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Failed(Ps5, SessionError.InUse)))),
+        "no controller" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), noController = true),
         "ended console" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Disconnected(Ps5, EndReason.ConsoleShutDown)))),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
         "stream settings" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5, streamLevel = true) },

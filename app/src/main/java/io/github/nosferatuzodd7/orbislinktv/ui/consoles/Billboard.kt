@@ -273,6 +273,8 @@ internal fun Billboard(
     previews: PreviewStore? = null,
     /** The hero's launch in flight, if any: the primary slot shows its progress and holds the focus; Back cancels it. */
     launching: Launching? = null,
+    /** No gamepad is connected: a registered hero says the TV remote does not play games. */
+    noController: Boolean = false,
 ) {
     val launch = launching?.takeIf { it.consoleId == hero?.id }
     // After the screen's own Back handlers and the shell's: while connecting, Back cancels, never jumps to the top bar.
@@ -363,7 +365,7 @@ internal fun Billboard(
                     Column(Modifier.align(Alignment.BottomStart).keepFocusIn(storeBanner != null, focus.primary), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
                         Crossfade(state.heroLoading, animationSpec = tween(150), label = "hero loading") { loading ->
-                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews, busy = launch != null)
+                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews, busy = launch != null, noController = noController)
                         }
                     }
                 }
@@ -482,6 +484,7 @@ private fun HeroText(
     maxWidth: Dp,
     previews: PreviewStore?,
     busy: Boolean,
+    noController: Boolean,
 ) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
@@ -525,6 +528,9 @@ private fun HeroText(
                     selected?.error != null -> ErrorText(selected.error.message(address = console.name))
                     selected?.wakeSent == true -> Text(stringResource(R.string.console_wake_sent), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
                     selected?.isBusy == true && !state.isRegistered(console.id) -> Text(stringResource(R.string.register_in_progress))
+                    // What the removed "Controller:" line was for: the remote does not play games.
+                    noController && state.isRegistered(console.id) ->
+                        Text(stringResource(R.string.session_no_controller), Modifier.widthIn(max = 560.dp), style = type.bodyLarge, color = colors.textMuted)
                 }
             }
         }

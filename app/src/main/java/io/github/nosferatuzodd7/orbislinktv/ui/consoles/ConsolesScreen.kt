@@ -121,6 +121,7 @@ fun ConsolesRoute(
     onCancelPlay: () -> Unit = {},
     onSubmitLoginPin: (CharArray) -> Unit = {},
     hevcDecoderAvailable: () -> Boolean = { false },
+    controllerConnected: Boolean = true,
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
     onOpenNova: ((Console) -> Unit)? = null,
@@ -146,6 +147,7 @@ fun ConsolesRoute(
         streamSettings = settings,
         onStreamSettingsChange = { settings = it; streamStore.save(it) },
         hevcAllowed = { it.isPs5 && hevcDecoderAvailable() },
+        noController = !controllerConnected,
     )
 }
 
@@ -173,6 +175,7 @@ fun ConsolesScreen(
     onStreamSettingsChange: (StreamSettings) -> Unit = {},
     /** Whether HEVC can be chosen for this console: a PS5 and a TV with an HEVC decoder. */
     hevcAllowed: (Console) -> Boolean = { false },
+    noController: Boolean = false,
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -329,6 +332,7 @@ fun ConsolesScreen(
                 onOpenTip = onRemoveTip?.let { { tipSheet = true } },
                 previews = previews,
                 launching = launching,
+                noController = noController,
             )
         }
         if (tipSheet && form == null && !showRegistration) {

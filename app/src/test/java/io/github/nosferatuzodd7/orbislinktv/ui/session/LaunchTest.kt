@@ -275,7 +275,7 @@ class LaunchTest : LaunchTestBase(animations = true) {
     @Test
     fun controllersAreNotOnTheBillboard() {
         val pad = string(R.string.session_controller_ready, "Wireless Controller")
-        fun none() = listOf(string(R.string.controllers_title), pad).none { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        fun none() = listOf(string(R.string.controllers_title), pad, string(R.string.session_no_controller)).none { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
         waitForPlay()
         assertTrue(none())
         repeat(4) { if (rule.focusedLabel() != string(R.string.hero_more)) press(Key.DirectionRight) }
@@ -289,6 +289,29 @@ class LaunchTest : LaunchTestBase(animations = true) {
         repeat(4) { if (rule.focusedLabel() != string(R.string.hero_play)) press(Key.DirectionLeft) }
         play()
         assertTrue(none())
+    }
+}
+
+/** No gamepad on the TV: the registered hero says the remote does not play games, and a message takes its place. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NoControllerHintTest : LaunchTestBase(animations = true) {
+    init {
+        inputDevicesFactory = { NoPads }
+    }
+
+    @Test
+    fun theHintShowsUntilAMessageTakesItsSlot() {
+        val hint = string(R.string.session_no_controller)
+        fun shown() = rule.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty()
+        waitForPlay()
+        assertTrue(shown())
+        val session = play()
+        assertTrue(shown()) // still true while connecting: the stream would open with no way to play
+        session.events.onQuit(QuitReason.SessionRequestInUse)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.error_console_in_use)).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(shown())
     }
 }
 
