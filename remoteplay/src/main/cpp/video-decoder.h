@@ -29,6 +29,7 @@ typedef struct oltv_video_decoder_t
 	bool hevc;
 	uint64_t timestamp;
 	OltvVideoHeader header; // the latest codec header, fed first to every codec started
+	bool header_pending; // the running codec has not had the header yet (no input buffer was free at start)
 	// Called with the mutex held before a codec starts, so samples wait meanwhile: the session asks for a keyframe
 	// there. It may take chiaki's feedback_sender_mutex (lock order: this mutex, then chiaki's).
 	void (*codec_starting)(void *user);

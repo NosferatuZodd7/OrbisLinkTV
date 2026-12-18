@@ -114,8 +114,10 @@ static bool start_codec(OltvVideoDecoder *decoder)
 		return false;
 	}
 	// The header goes first, as when the codec already ran when chiaki sent it; the keyframe follows.
-	if(decoder->header.buf && !queue_input(decoder, decoder->header.buf, decoder->header.size))
-		CHIAKI_LOGW(decoder->log, "Video codec header could not be queued");
+	// Some decoders free their first input buffer only after start returns: then it goes before the next sample.
+	decoder->header_pending = decoder->header.buf && !queue_input(decoder, decoder->header.buf, decoder->header.size);
+	if(decoder->header_pending)
+		CHIAKI_LOGW(decoder->log, "Video codec header not queued yet, retried with the next sample");
 	if(chiaki_thread_create(&decoder->output_thread, output_thread_func, decoder) != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(decoder->log, "Video output thread could not start");
@@ -174,10 +176,14 @@ bool oltv_video_decoder_sample(uint8_t *buf, size_t buf_size, int32_t frames_los
 	(void)frame_recovered;
 	OltvVideoDecoder *decoder = user;
 	chiaki_mutex_lock(&decoder->mutex);
-	oltv_video_header_keep(&decoder->header, buf, buf_size, decoder->hevc);
+	if(oltv_video_header_keep(&decoder->header, buf, buf_size, decoder->hevc))
+		decoder->header_pending = false; // this sample is the header itself
+	if(decoder->codec && decoder->header_pending)
+		decoder->header_pending = !queue_input(decoder, decoder->header.buf, decoder->header.size);
 	// No surface yet: dropped (the header is kept above); a keyframe is requested when a codec starts.
+	// Still no header in the codec: dropped too, as a frame without it decodes to nothing.
 	// A false return makes chiaki report a corrupt frame and ask for a new keyframe.
-	const bool ok = !decoder->codec || queue_input(decoder, buf, buf_size);
+	const bool ok = !decoder->codec || (!decoder->header_pending && queue_input(decoder, buf, buf_size));
 	chiaki_mutex_unlock(&decoder->mutex);
 	return ok;
 }
