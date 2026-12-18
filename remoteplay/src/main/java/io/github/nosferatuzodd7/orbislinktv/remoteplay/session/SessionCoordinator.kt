@@ -134,6 +134,9 @@ class SessionCoordinator(
 
     fun hevcDecoderAvailable() = backend.hevcDecoderAvailable()
 
+    /** Frames rendered on the surface since this session opened; 0 with none (or no session). Takes the session's lock. */
+    fun framesShown(): Long = synchronized(lock) { session?.stats()?.framesDecoded } ?: 0
+
     /**
      * The user typed a login passcode (only meaningful while [SessionState.AwaitingLoginPin]); [pin] is wiped here. It is
      * sent to the console and never saved (REGISTRATION_TRANSFER.md §8.3).

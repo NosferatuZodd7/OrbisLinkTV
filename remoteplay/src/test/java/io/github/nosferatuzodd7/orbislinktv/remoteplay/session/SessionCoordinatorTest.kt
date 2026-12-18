@@ -122,6 +122,21 @@ class SessionCoordinatorTest {
         assertEquals(ControllerState.IDLE, backend.last.controller.last()) // released before closing
     }
 
+    // The launch from the billboard holds its cover until the first frame is on the surface.
+    @Test
+    fun framesShownCountsRenderedFrames() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        assertEquals(0L, c.framesShown()) // no session
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.frames = 3
+        assertEquals(3L, c.framesShown())
+        c.stop()
+        runCurrent()
+        assertEquals(0L, c.framesShown())
+    }
+
     @Test
     fun restModeAsksTheConsoleThenStops() = runTest {
         val backend = FakeBackend()
