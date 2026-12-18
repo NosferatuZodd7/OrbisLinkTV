@@ -92,14 +92,14 @@ class FakeBackend : RemotePlaySessionBackend {
 class SessionCoordinatorTest {
     private val timeouts = SessionTimeouts(
         connectMs = 10_000, stallMs = 5_000, stopMs = 2_000, backoffBaseMs = 1_000, backoffMaxMs = 8_000,
-        backoffJitter = 0.2, maxReconnectAttempts = 3, statsIntervalMs = 1_000,
+        backoffJitter = 0.2, maxReconnectAttempts = 3, statsIntervalMs = 1_000, ownSessionGraceMs = 5_000,
     )
 
-    private fun TestScope.coordinator(backend: FakeBackend, random: Random = Random(1)) =
-        SessionCoordinator(backend, backgroundScope, StandardTestDispatcher(testScheduler), timeouts, random)
+    private fun TestScope.coordinator(backend: FakeBackend, random: Random = Random(1), t: SessionTimeouts = timeouts) =
+        SessionCoordinator(backend, backgroundScope, StandardTestDispatcher(testScheduler), t, random) { testScheduler.currentTime }
 
-    private fun TestScope.streaming(backend: FakeBackend): SessionCoordinator {
-        val c = coordinator(backend)
+    private fun TestScope.streaming(backend: FakeBackend, t: SessionTimeouts = timeouts): SessionCoordinator {
+        val c = coordinator(backend, t = t)
         assertTrue(c.start(TestConsole, StreamSettings()))
         runCurrent()
         backend.last.events.onConnected()
@@ -502,6 +502,102 @@ class SessionCoordinatorTest {
             runCurrent()
             assertEquals(1, backend.requests.size) // never retried
         }
+    }
+
+    /** Streams, then the user ends it (Back): our own session, which the console takes a few seconds to close. */
+    private fun TestScope.endedStreaming(backend: FakeBackend, t: SessionTimeouts = timeouts) =
+        streaming(backend, t).also {
+            it.stop()
+            runCurrent()
+            assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), it.state.value)
+        }
+
+    // The user picks the same console again right after ending: "in use" is our own session still closing.
+    @Test
+    fun inUseRightAfterOurOwnSessionEndedIsRetriedUntilTheConsoleLetsGo() = runTest {
+        for (thrown in listOf(false, true)) {
+            val backend = FakeBackend()
+            val c = endedStreaming(backend)
+            advanceTimeBy(1_000)
+            if (thrown) backend.failOpen = SessionError.InUse
+            assertTrue(c.start(TestConsole, StreamSettings()))
+            runCurrent()
+            if (!thrown) backend.last.events.onQuit(QuitReason.SessionRequestInUse)
+            runCurrent()
+            assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.InUse), c.state.value)
+            backend.failOpen = null // the console has let go
+            advanceTimeBy(1_300) // past the first backoff
+            runCurrent()
+            assertEquals(3, backend.requests.size)
+            backend.last.events.onConnected()
+            runCurrent()
+            assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        }
+    }
+
+    @Test
+    fun inUseRightAfterOurOwnSessionEndedFailsOnceTheWindowIsOverOrTheAttemptsRunOut() = runTest {
+        // A 2 s window is over first: opens at 0, ~1 s and ~3 s; the third answer fails with an attempt still left.
+        val short = timeouts.copy(ownSessionGraceMs = 2_000)
+        val backend = FakeBackend()
+        val c = endedStreaming(backend, short)
+        backend.failOpen = SessionError.InUse
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        assertEquals(1 + 3, backend.requests.size)
+
+        // A long window: the attempts run out first.
+        val long = timeouts.copy(ownSessionGraceMs = 600_000)
+        val other = FakeBackend()
+        val d = endedStreaming(other, long)
+        other.failOpen = SessionError.InUse
+        d.start(TestConsole, StreamSettings())
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), d.state.value)
+        assertEquals(1 + 1 + long.maxReconnectAttempts, other.requests.size)
+    }
+
+    // Another device, or a refusal: no retry even right after our own session ended.
+    @Test
+    fun inUseFromAnotherConsoleAfterTheWindowOrARefusalFailsAtOnce() = runTest {
+        val otherConsole = TestConsole.copy(id = "0A1B2C3D4E5F", name = "Sala PS4", address = "192.0.2.10")
+        for ((console, wait, error) in listOf(
+            Triple(otherConsole, 1_000L, SessionError.InUse),
+            Triple(TestConsole, timeouts.ownSessionGraceMs, SessionError.InUse),
+            Triple(TestConsole, 1_000L, SessionError.VersionMismatch),
+        )) {
+            val backend = FakeBackend()
+            val c = endedStreaming(backend)
+            advanceTimeBy(wait)
+            backend.failOpen = error
+            c.start(console, StreamSettings())
+            runCurrent()
+            assertEquals(SessionState.Failed(console, error), c.state.value)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(2, backend.requests.size) // never retried
+        }
+    }
+
+    @Test
+    fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
+        val backend = FakeBackend()
+        val c = endedStreaming(backend)
+        backend.failOpen = SessionError.InUse
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.InUse), c.state.value)
+        c.stop()
+        runCurrent()
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, backend.requests.size) // no further open after the stop
     }
 
     @Test
