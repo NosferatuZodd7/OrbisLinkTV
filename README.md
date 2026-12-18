@@ -36,7 +36,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | Adding a console by address | 🧪 | 🧪 |
 | Registering the TV with the console's PIN and a PSN Account ID; saved accounts offered again | ✅ | 🧪 |
 | Waking a console from rest mode | 🧪 | 🧪 |
-| Streaming: video (H.264; HEVC on a PS5 when the TV decodes it), sound, settings before a session | ✅ | 🧪 |
+| Streaming: video (H.264; HEVC on a PS5 when the TV decodes it), sound, stream settings in a console's ⋯ sheet | ✅ | 🧪 |
 | Sound through Bluetooth headphones, with a shorter buffer | ✅ | 🧪 |
 | A DualSense, its touchpad included: the left or right half from the finger (Select or Start in PS2 classics) | ✅ | 🧪 |
 | A DualShock 4 and generic gamepads; rumble | 🧪 | 🧪 |
@@ -50,7 +50,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 
 | Module | What it does |
 |---|---|
-| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions; stream settings before a session; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, look, PSN accounts, updates); About with the credits and the licences. English, with a pt-PT translation. |
+| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions, where Play connects in place and grows into the stream; stream settings in its ⋯ sheet; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, look, PSN accounts, updates); About with the credits and the licences. English, with a pt-PT translation. |
 | `:remoteplay` | Remote Play through chiaki-ng: discovery, registration, waking, streaming with sound, controllers and rumble. Registration keys are kept encrypted under an Android Keystore key. |
 | `:updater` | Updates from this repository's GitHub Releases. Nothing is downloaded or installed until you press the button; the APK is installed only if its hash, size, package, signing certificate and version all check out, and Android always asks for the final confirmation. On only in release builds. |
 | `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge. |

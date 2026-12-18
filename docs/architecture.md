@@ -113,8 +113,9 @@ What exists now in the tree (JVM/Robolectric/host-tested only; **nothing here ha
 
 ```text
 :app
-  ui/OrbisLinkTvApp.kt        routes consoles → consoles/session (pre-session) → consoles/stream; settings/controllers
-  ui/session/SessionScreens.kt PreSessionScreen, StreamRoute (SurfaceView + Back overlay), ControllersScreen
+  ui/OrbisLinkTvApp.kt        routes consoles → consoles/stream (Play starts the session on the billboard); settings/controllers
+  ui/LaunchLayer.kt           the tile growing into the window at Streaming, then the stream route under it
+  ui/session/SessionScreens.kt StreamRoute (SurfaceView + Back overlay), ControllersScreen
   session/StreamInput.kt      while streaming: gamepad events → ControllerManager; TV remote never reaches the game
   session/StreamSettingsStore  SharedPreferences "stream_settings" (resolution, fps, bitrate, codec)
   RemotePlay.kt               RemotePlaySession: one SessionCoordinator + ControllerManager per process

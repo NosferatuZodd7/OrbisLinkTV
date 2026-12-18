@@ -49,8 +49,12 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   one of the row's own tiles makes no hero. When a hero action becomes another button or goes away, the focus goes to
   the primary slot. ⋯, Start/Menu or a
   long OK opens a side sheet: the name in Archivo 32, label-over-value details (console, address, registration, PSN
-  account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Close,
-  and last, 24 dp apart, Forget in red text. The first focus is never Forget. Forget asks first ("Forget <name>?") on
+  account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Stream
+  settings (registered), Close, and last, 24 dp apart, Forget in red text. The first focus is Register, Wake, Stream
+  settings or Close, never Forget. Stream settings opens a second level of the same sheet: Resolution, Frame rate,
+  Bitrate and Codec as full-width buttons (OK steps the value and keeps it at once; tabular figures), the HEVC note when
+  HEVC cannot be chosen, Done; "For every console on this TV" under the title, as they are app-wide. Back or Done
+  returns to Stream settings. Forget asks first ("Forget <name>?") on
   Cancel. TalkBack hears a state change of the same hero only, and a tile's address last. Back leaves one level at a time. The app opens with the focus on the primary
   slot. Until the stored registrations have answered, the hero shows placeholders instead of empty space: the meta
   line's chips (pills), the name as a bar 56 sp tall and 40% of the width and the last-session line; then its real
@@ -60,8 +64,23 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   animations or the app's Animated background off; never a spinner. They take no focus (TalkBack reads them as the
   search under way), so the focus stays on the top bar and moves to the primary slot once the consoles answer; they
   cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
-  Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, forget-confirm,
-  long-name-large, en-xa-large, font-scale-115) and `register-account-medium-1080p.png`.
+  Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, stream-settings,
+  forget-confirm, long-name-large, en-xa-large, font-scale-115, no-controller) and `register-account-medium-1080p.png`.
+- Play (the launch): there is no page before the stream. Play becomes "Connecting…" in place (no icon, a 3 dp
+  indeterminate bar inside the button: the track at 20%, a 30% segment crossing it every 1.2 s), one width with Play,
+  Wake and "Cancelling…", the labels cross-faded in 150 ms. The button keeps the focus: no direction leaves it, Menu
+  opens nothing, a second OK starts nothing; TalkBack hears "Connecting to <name>…". Back cancels ("Cancelling…"),
+  with no message after. The console's sign-in passcode is asked over the billboard. On success, the console's tile
+  grows into the window (400 ms, the house curve; corners 12 → 0 dp; a black scrim 0 → 0.6 behind it), the stream
+  opens under that cover and the cover fades in 200 ms at the first frame (2 s at most); this is the flow's one
+  orchestrated motion. On a failure the stream never opens: the button settles back to Play with a 280 ms shake
+  (8 dp), and why takes the hero's message slot (the error's red dot; a live region, read once), the focus still on
+  Play; the next Play clears it. A stream that ends comes back to the billboard from black (250 ms) with why under the
+  hero. With the system's "Remove animations" there is no shake, no sweep (the track alone, at 40%), no growth and no
+  fades: each step is a cut. With no gamepad connected, a registered hero says so in the same slot, muted, until a
+  message takes it; controllers are otherwise only in Settings. Screenshots: `consoles-connecting-medium-1080p.png`,
+  `consoles-connecting-large-1080p.png`, `consoles-connect-error-medium-1080p.png`,
+  `consoles-launch-expand-medium-1080p.png` (half-way, for review).
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
   error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp) and "OrbisLink for
   PC" in the display face, one muted line under it, on the opaque tile panel with the tiles' 12 dp corners; focused it
@@ -136,8 +155,8 @@ contrast, the D-pad order unchanged.
   commit that added them). Choices: Orbit palette (chips with the video's own background and rod colours) and Animated
   background Video / Still / Off (Off: night only). A muted `MediaPlayer` loops into a `TextureView` cropped to fill a
   screen that is not 16:9; the still shows until the first frame and instead of the video with Still, with the
-  system's "Remove animations", on the session and stream screens (the player is released before a session starts and
-  nothing is drawn under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
+  system's "Remove animations", while a session streams (the player is released once it does and nothing is drawn
+  under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
   The player is released when the app stops and made again when it comes back. Background intensity is a night veil
   over it, Low 0.78 / Medium 0.74 / High 0.70: at 0.70, over the brightest pixel of either video, text keeps 6:1 and
   the muted tone, `#C5C9E2` with Orbit instead of `#8E94B8`, 4.5:1. Theme colours of its own (buttons, text) come
