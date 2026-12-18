@@ -221,7 +221,8 @@ contrast, the D-pad order unchanged.
 - Settings: the title, rows that open a page (PSN accounts, Updates, TV name), then categories whose choices sit on the
   right: Controllers (the PlayStation buttons as chips, Android by default when never chosen, then a row to the
   connected controllers and one to Test controller), Microphone in Remote Play (On / Off chips, Off by default; a refusal
-  of the permission leaves it Off with a line saying why; "Unavailable" with no chips on a TV without a microphone),
+  of the permission, or a microphone that cannot be opened, leaves it Off with a line saying why; "Unavailable" with no
+  chips on a TV with no built-in microphone and no USB or Bluetooth one plugged in, read again each time Settings opens),
   Interface size, and Appearance (Colour, Background, with Orbit its
   palette and Animated background, Background intensity). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
