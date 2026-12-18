@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The design's deep navy (docs/design.md), the banner's background. -->
-    <color name="ic_launcher_background">#FF0B1020</color>
+    <!-- The orb's deep-space rim (branding/logo/generator/galaxy.js, orbislinktv space[0]), so the orb's edge melts
+         into the tile; the banner's background too. -->
+    <color name="ic_launcher_background">#FF1A0722</color>
 </resources>
