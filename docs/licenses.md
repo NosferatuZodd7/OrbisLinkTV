@@ -250,14 +250,14 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 - **Oboe is not used.** Audio goes to the platform's `android.media.AudioTrack`, so §2.2's Oboe rows do not apply
   to the APK. No new Maven or native dependency was added; `kotlinx-coroutines-test` (Apache-2.0) is test-only.
 - Branding (the galaxy orb, 2026-12-18): `app/src/main/res/mipmap-*/ic_launcher_*.png`, `drawable-*/banner.png`,
-  `drawable-nodpi/orbislinktv_logo.png` (top bar, About) and `docs/branding/orbislinktv-logo-512.png` are renders from
+  `drawable-*/orbislinktv_logo_{36,80}dp.png` (top bar, About) and `docs/branding/orbislinktv-logo-512.png` are renders from
   `branding/logo`, the logo's single source shared with OrbisLink (same author, under the project's licence): original
   artwork generated from code only, no third-party image. The banner sets the name in the bundled Archivo
   SemiCondensed ExtraBold (SIL OFL 1.1). The logo has no controller shapes and no Sony mark; the earlier "aurora" disc
   with the four shapes is gone from the app's logos and the docs. Only the PC app's screenshot in the tip below still
   shows it, in the PC app's own sidebar, until OrbisLink takes the orb.
-- The tip about OrbisLink for PC (2026-12-14): `drawable-nodpi/orbislink_pc_mark.png` is the PC app's mark
-  (`branding/logo/orbislink-logo-512.png`, unchanged) and `drawable-nodpi/promo_pc_screenshot.webp` its
+- The tip about OrbisLink for PC (2026-12-14): `drawable-*/orbislink_pc_mark_{112,56}dp.png` are the PC app's mark
+  (renders from `branding/logo`) and `drawable-nodpi/promo_pc_screenshot.webp` is its
   `docs/images/01-queue.png` (made with a fake console, `127.0.0.1`; nothing from its `docs/images/real/`), both by
-  the same author under AGPL-3.0-or-later; `drawable-nodpi/promo_pc_qr.png` is generated. All three come from
+  the same author under AGPL-3.0-or-later; `drawable-nodpi/promo_pc_qr.png` is generated. The last two come from
   `scripts/make-promo-assets.py`; segno, which makes the QR, is a tool for that script only, not in the APK.

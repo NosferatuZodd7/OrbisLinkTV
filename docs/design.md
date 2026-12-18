@@ -101,10 +101,10 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   `consoles-connect-error-long-large-1080p.png`, `consoles-no-controller-medium-1080p.png` (connecting with no
   gamepad), `consoles-launch-expand-medium-1080p.png` (half-way, for review).
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
-  error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp, the OrbisLink logo at
-  512 px from `branding/logo`) and "OrbisLink for PC" in the display face, one muted line under it, on the opaque tile
-  panel with the tiles' 12 dp corners; focused it gets the tiles' white ring (one white). Only Down from a tile reaches
-  it; Up and Back return to the tile focused
+  error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp, the OrbisLink logo
+  rendered per density by `branding/logo`) and "OrbisLink for PC" in the display face, one muted line under it, on the
+  opaque tile panel with the tiles' 12 dp corners; focused it gets the tiles' white ring (one white). Only Down from a
+  tile reaches it; Up and Back return to the tile focused
   last (so does the card going away while focused), Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
   console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
   made with a fake console, the releases page as a 200 dp QR code (1 px per module from
@@ -239,7 +239,9 @@ contrast, the D-pad order unchanged.
   (`LogoAssetsTest`), never resized. The launcher icon is the orb inside the 66/108 safe zone, one PNG per density, on
   `#1A0722`, the orb's deep-space rim, so its edge melts into the tile; the monochrome layer is the white silhouette in
   the same zone; the banner is the orb beside "OrbisLink TV" in Archivo SemiCondensed ExtraBold, white, on the same
-  colour. The top bar shows the whole orb at 36 dp, About at 80 dp (`orbislinktv_logo`, 512 px).
+  colour. The top bar shows the whole orb at 36 dp (`orbislinktv_logo_36dp`), About at 80 dp (`orbislinktv_logo_80dp`),
+  the PC tip the OrbisLink mark at 112 and 56 dp (`orbislink_pc_mark_{112,56}dp`): one native PNG per density for each,
+  so nothing is shrunk at run time (only scaled by the interface size: Small 0.85, Large 1.15).
 - "The console cannot show this screen" (a streaming app on the console, say): a banner at the top centre over the
   picture (26% raised panel, an info icon at 72%, the text at 100%), shown when the console reports it and hidden
   after 6 s or as soon as it reports the opposite. The console does not always send "can display again" (chiaki's

@@ -589,8 +589,8 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            // The whole disc, not a crop round the shapes: the crop left them off-centre in its circle.
-            painterResource(R.drawable.orbislinktv_logo),
+            // The whole orb, one native PNG per density for 36 dp (branding/logo), so it is never shrunk.
+            painterResource(R.drawable.orbislinktv_logo_36dp),
             contentDescription = "OrbisLink TV",
             Modifier.size(36.dp),
         )

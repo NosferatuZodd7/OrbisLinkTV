@@ -11,8 +11,7 @@ import java.nio.ByteBuffer
 /**
  * The logo's single source is branding/logo: every size there is rendered natively from the vector master by
  * `node generator/build.js`. The app's launcher layers, banner and logos are byte-for-byte copies of those renders
- * (never resized here), and every PNG carries only the IHDR, IDAT and IEND chunks. consoles.PromoAssetsTest checks the
- * PC mark.
+ * (never resized here), and every PNG carries only the IHDR, IDAT and IEND chunks.
  */
 class LogoAssetsTest {
     private val logo = File("../branding/logo")
@@ -27,7 +26,14 @@ class LogoAssetsTest {
         for ((density, size) in listOf("mdpi" to "320x180", "hdpi" to "480x270", "xhdpi" to "640x360", "xxhdpi" to "960x540")) {
             put("drawable-$density/banner.png", "orbislinktv-banner-$size.png")
         }
-        put("drawable-nodpi/orbislinktv_logo.png", "orbislinktv-logo-512.png")
+        // Drawn at a fixed dp size: one native render per density (1, 1.5, 2, 3, 4 x the dp size).
+        for ((name, source) in listOf("orbislinktv_logo_36dp" to "orbislinktv", "orbislinktv_logo_80dp" to "orbislinktv",
+            "orbislink_pc_mark_112dp" to "orbislink", "orbislink_pc_mark_56dp" to "orbislink")) {
+            val dp = name.substringAfterLast('_').removeSuffix("dp").toInt()
+            for ((density, halves) in listOf("mdpi" to 2, "hdpi" to 3, "xhdpi" to 4, "xxhdpi" to 6, "xxxhdpi" to 8)) {
+                put("drawable-$density/$name.png", "$source-logo-${dp * halves / 2}.png")
+            }
+        }
     }
 
     @Test

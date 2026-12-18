@@ -179,7 +179,7 @@ private fun Hero(
     val type = MaterialTheme.typography
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
         Image(
-            painterResource(R.drawable.orbislinktv_logo),
+            painterResource(R.drawable.orbislinktv_logo_80dp),
             contentDescription = null,
             Modifier.size(80.dp),
         )

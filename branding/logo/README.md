@@ -18,6 +18,7 @@ The artwork is original. It is generated from code only, and no third-party imag
 | `orbislink.svg`, `orbislinktv.svg` | Vector masters (1024 viewBox). |
 | `orbislink-logo-{1024,512,256,192,128,96,64,48,32,24,16}.png` | OrbisLink sizes. |
 | `orbislinktv-logo-{…}.png` | OrbisLinkTV sizes (same list). |
+| `orbislink-logo-{56,84,112,168,224,336,448}.png`, `orbislinktv-logo-{36,54,72,108,144,80,120,160,240,320}.png` | The TV app's fixed-size uses at each density (1, 1.5, 2, 3, 4 × the dp size): its logo at 36 and 80 dp, the OrbisLink mark at 112 and 56 dp (`ANDROID_DP` in `generator/build.js`). |
 | `orbislink.ico`, `orbislinktv.ico` | Windows icons (16/24/32/48/64/128/256). |
 | `orbislink-mono.svg`, `orbislinktv-mono.svg`, `*-mono-{432,108}.png` | Single-colour silhouettes (white on transparent), full bleed, for tinted or themed icons. |
 | `variants/*-mono-adaptive.svg` (+ `-432.png`) | The monochrome icons placed in the Android adaptive 108/66 safe zone. Use these for the Android 13+ themed-icon layer. |
@@ -63,10 +64,13 @@ The build is deterministic: two runs give byte-identical files. It writes every 
 | `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_foreground.png` | `orbislinktv-adaptive-foreground-{108,162,216,324,432}.png` |
 | `mipmap-*/ic_launcher_monochrome.png` | `variants/orbislinktv-mono-adaptive-{108,162,216,324,432}.png` |
 | `@color/ic_launcher_background` | `#1a0722`, the orb's deep-space rim (`space[0]` of the OrbisLinkTV palette) |
-| `drawable-nodpi/orbislinktv_logo.png`, `docs/branding/orbislinktv-logo-512.png` | `orbislinktv-logo-512.png` |
+| `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/orbislinktv_logo_36dp.png` (top bar) | `orbislinktv-logo-{36,54,72,108,144}.png` |
+| `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/orbislinktv_logo_80dp.png` (About) | `orbislinktv-logo-{80,120,160,240,320}.png` |
+| `docs/branding/orbislinktv-logo-512.png` | `orbislinktv-logo-512.png` |
 | `drawable-{mdpi,hdpi,xhdpi,xxhdpi}/banner.png` | `orbislinktv-banner-{320x180,480x270,640x360,960x540}.png` |
-| `drawable-nodpi/orbislink_pc_mark.png` (sibling link, drawn at 112 dp) | `orbislink-logo-512.png` |
+| `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/orbislink_pc_mark_112dp.png` (sibling link, PC tip card) | `orbislink-logo-{112,168,224,336,448}.png` |
+| `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/orbislink_pc_mark_56dp.png` (sibling link, PC tip sheet) | `orbislink-logo-{56,84,112,168,224}.png` |
 
-The app's copies are byte-for-byte: its `LogoAssetsTest` and `PromoAssetsTest` check that, and `LogoAssetsTest` checks every PNG's chunks.
+Each drawable is the native render for its dp size at that density, so nothing is shrunk at run time. A new fixed-size use gets its dp size added to `ANDROID_DP`, never a resized copy. The app's copies are byte-for-byte: its `LogoAssetsTest` checks that and every PNG's chunks.
 
 Android Studio's vector import drops SVG filters and masks, which would lose the TV pill's shadow. Use rendered PNGs per density instead of converting the SVGs to VectorDrawables.

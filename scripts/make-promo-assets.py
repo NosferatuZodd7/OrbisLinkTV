@@ -7,14 +7,13 @@
   M, version 4 (33 modules), all fixed (segno picks the mask the same way each run), so the output is the same on
   every run. segno (pip install --user segno) is a tool for this script only, never an app dependency; the QR is
   never made at run time.
-- orbislink_pc_mark.png, the PC app's mark: branding/logo/orbislink-logo-512.png, copied unchanged (the logo's
-  single source; never a resized copy, and never the PC checkout's own icon, which may be an older logo).
+- Not the PC app's mark: drawable-*/orbislink_pc_mark_{112,56}dp.png are renders from branding/logo, the logo's single
+  source (LogoAssetsTest), never the PC checkout's own icon, which may be an older logo.
 - With the path of an OrbisLink (PC) checkout: promo_pc_screenshot.webp, its docs/images/01-queue.png (made by its
   scripts/screenshots.sh with a fake console) as lossy WebP. Nothing is taken from its docs/images/real/.
 
 Run from the repository root: python3 scripts/make-promo-assets.py [path/to/OrbisLink]
 """
-import shutil
 import sys
 
 import segno
@@ -28,9 +27,6 @@ OUT = "app/src/main/res/drawable-nodpi/"
 qr = segno.make_qr(URL, error="m", version=VERSION, mode="byte", boost_error=False)
 qr.save(OUT + "promo_pc_qr.png", kind="png", scale=1, border=QUIET, dark="#000000", light=None)
 print(f"promo_pc_qr.png: version {qr.version}, {qr.error}, {qr.symbol_size(scale=1, border=QUIET)} px")
-
-shutil.copyfile("branding/logo/orbislink-logo-512.png", OUT + "orbislink_pc_mark.png")  # PromoAssetsTest checks the copy
-print("orbislink_pc_mark.png")
 
 if len(sys.argv) > 1:
     pc = sys.argv[1].rstrip("/")

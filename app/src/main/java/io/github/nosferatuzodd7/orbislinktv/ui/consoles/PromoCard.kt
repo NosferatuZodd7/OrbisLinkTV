@@ -56,7 +56,7 @@ internal fun PcTipCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.promo_pc_card_description)
     OrbisCard(onClick = onClick, modifier = modifier.fillMaxWidth().height(160.dp).semantics { contentDescription = description }) {
         Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.orbislink_pc_mark), contentDescription = null, Modifier.size(112.dp))
+            Image(painterResource(R.drawable.orbislink_pc_mark_112dp), contentDescription = null, Modifier.size(112.dp))
             Column(Modifier.padding(start = 32.dp)) {
                 Text(stringResource(R.string.promo_pc_name), style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.promo_pc_card_line), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -106,7 +106,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.orbislink_pc_mark), contentDescription = null, Modifier.size(56.dp))
+                Image(painterResource(R.drawable.orbislink_pc_mark_56dp), contentDescription = null, Modifier.size(56.dp))
                 Text(stringResource(R.string.promo_pc_name), Modifier.padding(start = 16.dp).semantics { heading() }, style = type.displaySmall)
             }
             Text(stringResource(R.string.promo_pc_details), style = type.bodyMedium, color = colors.textMuted)

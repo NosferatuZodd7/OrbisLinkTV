@@ -28,6 +28,11 @@ const IDS = ['orbislink', 'orbislinktv'];
 const SIZES = [4096, 2048, 1024, 512, 256, 192, 128, 96, 64, 48, 32, 24, 16];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const LAUNCHER = [108, 162, 216, 324, 432];
+// The TV app draws each logo at a fixed dp size, so it gets one native PNG per density
+// (mdpi 1x, hdpi 1.5x, xhdpi 2x, xxhdpi 3x, xxxhdpi 4x) and nothing is shrunk at run time:
+// its own logo at 36 dp (top bar) and 80 dp (About), the OrbisLink mark at 112 and 56 dp (PC tip).
+const ANDROID_DP = { orbislinktv: [36, 80], orbislink: [112, 56] };
+const androidSizes = id => [...new Set(ANDROID_DP[id].flatMap(dp => [1, 1.5, 2, 3, 4].map(k => dp * k)))];
 const BANNERS = [[320, 180], [480, 270], [640, 360], [960, 540]];
 // The TV app's display face, present when this folder sits in the OrbisLinkTV repository.
 const APP_FONT = path.resolve(__dirname, '../../../app/src/main/res/font/archivo_semicondensed_extrabold.ttf');
@@ -61,7 +66,7 @@ function adaptive(svg1024) {
     write(p(VAR, `${id}-small.svg`), G.buildSVG(id, { small: 1 }));
     write(p(VAR, `${id}-xs.svg`), G.buildSVG(id, { small: 2 }));
     // --- PNG sizes, each rendered natively
-    for (const n of SIZES) {
+    for (const n of [...SIZES, ...androidSizes(id)]) {
       await R.render(G.buildSVG(id, { small: levelFor(n) }), n, p(OUT, `${id}-logo-${n}.png`));
     }
     // --- ICO
