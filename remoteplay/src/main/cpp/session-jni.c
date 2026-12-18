@@ -132,16 +132,22 @@ static void free_session(OltvSession *s)
 	free(s);
 }
 
-// Asks for a keyframe only while the stream is open. chiaki clears feedback_sender_active under
-// feedback_sender_mutex before it closes takion, so with the mutex held and the flag set takion stays open until we
-// let go (the CONNECTED/QUIT flag alone is not enough: takion closes before QUIT). As OrbisLink's requestKeyframe.
-static void request_keyframe(OltvSession *s)
+// The decoder's codec_starting: a codec started mid-stream needs a keyframe, and the receiver skips P-frames until it
+// comes, as chiaki does after a FEC failure. Called before the codec starts with the decoder's mutex held, so the
+// frame chiaki's receive thread hands over while the codec starts is already held back if it is a P-frame, and the
+// keyframe lands in the new codec right after the kept header. Before the session connects it does nothing (the
+// stream starts with a keyframe).
+// Asks only while the stream is open. chiaki clears feedback_sender_active under feedback_sender_mutex before it
+// closes takion (and frees the video receiver), so with the mutex held and the flag set both stay until we let go
+// (the CONNECTED/QUIT flag alone is not enough: takion closes before QUIT). As OrbisLink's requestKeyframe.
+static void request_keyframe(void *user)
 {
+	OltvSession *s = user;
 	ChiakiStreamConnection *connection = &s->session.stream_connection;
 	if(chiaki_mutex_lock(&connection->feedback_sender_mutex) != CHIAKI_ERR_SUCCESS)
 		return;
-	if(connection->feedback_sender_active)
-		chiaki_session_request_idr(&s->session);
+	if(connection->feedback_sender_active && chiaki_session_request_idr(&s->session) == CHIAKI_ERR_SUCCESS)
+		chiaki_video_receiver_set_waiting_for_idr(connection->video_receiver, true);
 	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
 }
 
@@ -234,6 +240,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 
 	chiaki_session_set_event_cb(&s->session, event_cb, s);
 	chiaki_session_set_video_sample_cb(&s->session, oltv_video_decoder_sample, &s->video);
+	s->video.codec_starting = request_keyframe;
+	s->video.codec_starting_user = s;
 	ChiakiAudioSink audio_sink;
 	oltv_audio_decoder_get_sink(&s->audio, &audio_sink);
 	chiaki_session_set_audio_sink(&s->session, &audio_sink);
@@ -294,9 +302,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetSurf
 	ANativeWindow *window = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
 	if(surface && !window)
 		return;
-	const bool started = oltv_video_decoder_set_window(&s->video, window);
-	if(started)
-		request_keyframe(s); // the new decoder starts from a keyframe
+	oltv_video_decoder_set_window(&s->video, window); // a new codec asks for its keyframe (request_keyframe)
 	if(surface && atomic_load(&s->video.failed))
 		send_event(s, EVENT_DECODER_FAILED, 0, 0);
 }

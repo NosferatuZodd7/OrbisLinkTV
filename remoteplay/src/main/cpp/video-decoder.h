@@ -9,6 +9,8 @@
 #include <chiaki/log.h>
 #include <chiaki/thread.h>
 
+#include "video-header.h"
+
 #include <android/native_window.h>
 #include <media/NdkMediaCodec.h>
 
@@ -19,13 +21,18 @@
 typedef struct oltv_video_decoder_t
 {
 	ChiakiLog *log;
-	ChiakiMutex mutex; // guards codec, window and timestamp
+	ChiakiMutex mutex; // guards codec, window, timestamp and header
 	AMediaCodec *codec;
 	ANativeWindow *window;
 	int32_t width;
 	int32_t height;
 	bool hevc;
 	uint64_t timestamp;
+	OltvVideoHeader header; // the latest codec header, fed first to every codec started
+	// Called with the mutex held before a codec starts, so samples wait meanwhile: the session asks for a keyframe
+	// there. It may take chiaki's feedback_sender_mutex (lock order: this mutex, then chiaki's).
+	void (*codec_starting)(void *user);
+	void *codec_starting_user;
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
 	atomic_llong frames; // frames rendered since init: the measured fps comes from it
@@ -36,8 +43,8 @@ ChiakiErrorCode oltv_video_decoder_init(OltvVideoDecoder *decoder, ChiakiLog *lo
 void oltv_video_decoder_fini(OltvVideoDecoder *decoder);
 
 // Takes ownership of window (already acquired) or, with NULL, stops the codec and lets go of the old one before
-// returning: the Surface may be destroyed right after. Returns true when a codec is now running on a new window.
-bool oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *window);
+// returning: the Surface may be destroyed right after.
+void oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *window);
 
 // ChiakiVideoSampleCallback.
 bool oltv_video_decoder_sample(uint8_t *buf, size_t buf_size, int32_t frames_lost, bool frame_recovered, void *user);

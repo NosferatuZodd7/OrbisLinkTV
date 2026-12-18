@@ -117,7 +117,7 @@ internal fun LaunchLayer(
             return@LaunchedEffect onDone()
         }
         onExpanded()
-        // The surface attaches under the cover now; the codec starts at the next keyframe.
+        // The surface attaches under the cover now; the codec starts from the header the decoder kept and a keyframe.
         withTimeoutOrNull(2_000) {
             coroutineScope {
                 val stillWaiting = launch {

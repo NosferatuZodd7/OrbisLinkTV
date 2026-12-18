@@ -145,8 +145,11 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
 
 **Native threads.** chiaki's threads call `NativeSessionEvents.onNativeEvent(type, a, b)`; each native thread is attached
 once and detached by a pthread key destructor when it exits. Kotlin only forwards the event into the coordinator's
-channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`; audio from the
-Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
+channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`. chiaki sends the
+codec header (SPS/PPS, and VPS for HEVC) once, and the surface may come later (the launch opens the stream after the
+session connects) or be recreated, so the decoder keeps the latest header and queues it first in every codec it starts;
+before a codec starts mid-stream the session asks for a keyframe and chiaki skips P-frames until it arrives. Audio goes
+from the Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
 `AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
 route its buffer is ~160 ms (or twice the minimum), as the link itself adds ~150-250 ms, and more than ~300 ms queued is
 dropped down to ~180 ms; otherwise ~80 ms. The track is never stopped; it is recreated on an error or a route change. The display

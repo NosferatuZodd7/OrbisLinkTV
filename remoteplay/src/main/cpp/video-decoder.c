@@ -3,8 +3,9 @@
 // Adapted from chiaki-ng's android/app/src/main/cpp/video-decoder.c (LicenseRef-AGPL-3.0-only-OpenSSL, the chiaki-ng and Chiaki authors; upstream licence kept).
 // Differences: no deadlock when the surface goes away (upstream locks its non-recursive mutex twice), the output
 // thread polls with a timeout and a shutdown flag instead of waiting for an EOS that may never come, samples without
-// a codec are dropped instead of failing (the session asks for a keyframe once a codec exists), low-latency hints,
-// and a rendered-frame counter for the overlay.
+// a codec are dropped instead of failing (the session asks for a keyframe once a codec exists), the codec header is
+// kept and fed to every codec started (chiaki sends it once, and the stream's surface may come later), low-latency
+// hints, and a rendered-frame counter for the overlay.
 
 #include "video-decoder.h"
 
@@ -53,12 +54,40 @@ void oltv_video_decoder_fini(OltvVideoDecoder *decoder)
 {
 	chiaki_mutex_lock(&decoder->mutex);
 	stop_codec(decoder);
+	oltv_video_header_fini(&decoder->header);
 	chiaki_mutex_unlock(&decoder->mutex);
 	chiaki_mutex_fini(&decoder->mutex);
 }
 
+// Caller holds the mutex and a codec exists. False when no input buffer was free.
+static bool queue_input(OltvVideoDecoder *decoder, const uint8_t *buf, size_t buf_size)
+{
+	while(buf_size > 0)
+	{
+		ssize_t index = AMediaCodec_dequeueInputBuffer(decoder->codec, INPUT_TIMEOUT_US);
+		if(index < 0)
+		{
+			CHIAKI_LOGW(decoder->log, "No video input buffer free, frame dropped");
+			return false;
+		}
+		size_t capacity = 0;
+		uint8_t *input = AMediaCodec_getInputBuffer(decoder->codec, (size_t)index, &capacity);
+		size_t size = buf_size < capacity ? buf_size : capacity;
+		if(!input || size == 0)
+			return false;
+		memcpy(input, buf, size);
+		// The timestamp only grows by one: the frame is shown as soon as it is decoded.
+		AMediaCodec_queueInputBuffer(decoder->codec, (size_t)index, 0, size, decoder->timestamp++, 0);
+		buf += size;
+		buf_size -= size;
+	}
+	return true;
+}
+
 static bool start_codec(OltvVideoDecoder *decoder)
 {
+	if(decoder->codec_starting)
+		decoder->codec_starting(decoder->codec_starting_user);
 	const char *mime = decoder->hevc ? "video/hevc" : "video/avc";
 	decoder->codec = AMediaCodec_createDecoderByType(mime);
 	if(!decoder->codec)
@@ -84,6 +113,9 @@ static bool start_codec(OltvVideoDecoder *decoder)
 		decoder->codec = NULL;
 		return false;
 	}
+	// The header goes first, as when the codec already ran when chiaki sent it; the keyframe follows.
+	if(decoder->header.buf && !queue_input(decoder, decoder->header.buf, decoder->header.size))
+		CHIAKI_LOGW(decoder->log, "Video codec header could not be queued");
 	if(chiaki_thread_create(&decoder->output_thread, output_thread_func, decoder) != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(decoder->log, "Video output thread could not start");
@@ -96,9 +128,8 @@ static bool start_codec(OltvVideoDecoder *decoder)
 	return true;
 }
 
-bool oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *window)
+void oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *window)
 {
-	bool started = false;
 	chiaki_mutex_lock(&decoder->mutex);
 	if(!window)
 	{
@@ -117,13 +148,13 @@ bool oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *win
 		{
 			stop_codec(decoder);
 			decoder->window = window;
-			started = start_codec(decoder);
+			start_codec(decoder);
 		}
 	}
 	else
 	{
 		decoder->window = window;
-		started = start_codec(decoder);
+		start_codec(decoder);
 	}
 	if(window && !decoder->codec)
 	{
@@ -135,7 +166,6 @@ bool oltv_video_decoder_set_window(OltvVideoDecoder *decoder, ANativeWindow *win
 		}
 	}
 	chiaki_mutex_unlock(&decoder->mutex);
-	return started;
 }
 
 bool oltv_video_decoder_sample(uint8_t *buf, size_t buf_size, int32_t frames_lost, bool frame_recovered, void *user)
@@ -143,34 +173,11 @@ bool oltv_video_decoder_sample(uint8_t *buf, size_t buf_size, int32_t frames_los
 	(void)frames_lost;
 	(void)frame_recovered;
 	OltvVideoDecoder *decoder = user;
-	bool ok = true;
 	chiaki_mutex_lock(&decoder->mutex);
-	if(!decoder->codec)
-		goto out; // no surface yet: dropped; a keyframe is requested when the codec starts
-	while(buf_size > 0)
-	{
-		ssize_t index = AMediaCodec_dequeueInputBuffer(decoder->codec, INPUT_TIMEOUT_US);
-		if(index < 0)
-		{
-			CHIAKI_LOGW(decoder->log, "No video input buffer free, frame dropped");
-			ok = false; // chiaki reports a corrupt frame and asks for a new keyframe
-			goto out;
-		}
-		size_t capacity = 0;
-		uint8_t *input = AMediaCodec_getInputBuffer(decoder->codec, (size_t)index, &capacity);
-		size_t size = buf_size < capacity ? buf_size : capacity;
-		if(!input || size == 0)
-		{
-			ok = false;
-			goto out;
-		}
-		memcpy(input, buf, size);
-		// The timestamp only grows by one: the frame is shown as soon as it is decoded.
-		AMediaCodec_queueInputBuffer(decoder->codec, (size_t)index, 0, size, decoder->timestamp++, 0);
-		buf += size;
-		buf_size -= size;
-	}
-out:
+	oltv_video_header_keep(&decoder->header, buf, buf_size, decoder->hevc);
+	// No surface yet: dropped (the header is kept above); a keyframe is requested when a codec starts.
+	// A false return makes chiaki report a corrupt frame and ask for a new keyframe.
+	const bool ok = !decoder->codec || queue_input(decoder, buf, buf_size);
 	chiaki_mutex_unlock(&decoder->mutex);
 	return ok;
 }

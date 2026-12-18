@@ -86,8 +86,10 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   on the standard curve, (0.4, 0, 0.2, 1); corners 12 → 0 dp), darkening to 50% over its second half so its
   upscaled picture reads as a dimmed backdrop; the billboard dims to 60% under it in the first 200 ms, on the house
   curve, before the cover's edge reaches the hero's text. Orbit's video stops only under the full-screen cover, and
-  never on a cancel. The stream opens under the cover, which fades out in 250 ms at the first frame, at a key pressed
-  meanwhile (Back would open the stream's menu unseen under it), or after 2 s; after 500 ms with no frame, Play's bar
+  never on a cancel. The stream surface opens after the session connects; the decoder keeps the codec header for that
+  (chiaki sends it once, before there is a surface) and starts from it and a keyframe it asks for. The stream opens
+  under the cover, which fades out in 250 ms at the first frame, at a key pressed meanwhile (Back would open the
+  stream's menu unseen under it), or after 2 s; after 500 ms with no frame, Play's bar
   fades in on it (white, 240 dp wide, 56 dp above the bottom edge) so the progress the user started carries on. This
   is the flow's one orchestrated motion. On a failure, even under the cover, the stream never stays open: the button
   is Play again at once and shakes 120 ms later (280 ms, 8 dp), and why takes the hero's message slot 150 ms after the
