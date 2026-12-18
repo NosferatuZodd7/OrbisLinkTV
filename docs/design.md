@@ -134,7 +134,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   bottom scrim, one row of icon buttons (the focused one with its word; Resume first and focused), and the stats in
   a panel of at most 280 dp top right, on and off from the row. Other pages keep the tokens: Archivo 40 titles,
   panels, white focus, the hint under the title rather than as a footer.
-- Wording: pt-PT in the formal register (você, without the pronoun), en plain. "Remote Play" is the product name in
+- Wording: pt-PT uses tu, as the PC app does: informal European Portuguese, never você or Brazilian forms (Tenta,
+  Introduz, Confirma; o teu, a tua; "Carrega em" for a button); en plain. "Remote Play" is the product name in
   both languages; the console's own menu paths are quoted as the console shows them ("Reprodução Remota").
 - Deviations: tile pills are black at 80% (not 60%): the art has pure-white pixels, and 14 sp text needs 7:1 there.
   Register this TV may be wider than Play/Wake (its words). The last-played line uses commas. Only ready consoles are
