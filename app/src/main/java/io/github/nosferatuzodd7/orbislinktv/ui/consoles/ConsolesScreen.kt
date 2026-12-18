@@ -1,6 +1,14 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
+import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
+import io.github.nosferatuzodd7.orbislinktv.ui.session.LoginPinPrompt
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
@@ -66,6 +74,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import androidx.compose.ui.unit.LayoutDirection
 
 /** What the Consoles screen asks for; [ConsolesViewModel] does it. Defaults do nothing, for previews. */
 interface ConsolesEvents {
@@ -84,29 +94,59 @@ interface ConsolesEvents {
     fun askForgetAll() {}
     fun cancelForgetAll() {}
     fun forgetAll() {}
-    fun connect(console: Console) {}
+    /** Play: Remote Play from the hero, which stays on screen; [from] is its tile's bounds in the window and [art] its picture, where the launch grows from. */
+    fun connect(console: Console, from: Rect?, art: ImageBitmap?) {}
+    /** Back while connecting. */
+    fun cancelConnect() {}
+    fun submitLoginPin(pin: CharArray) {}
 }
+
+/** A Remote Play launch from the billboard, from Play until it streams or ends. */
+data class Launching(
+    val consoleId: String,
+    /** Back was pressed: the session is stopping. */
+    val cancelling: Boolean = false,
+    /** The console asks for its sign-in passcode (true: the last one was refused); null when it does not. */
+    val pinRetry: Boolean? = null,
+)
 
 @Composable
 fun ConsolesRoute(
     viewModel: ConsolesViewModel,
     modifier: Modifier = Modifier,
-    onConnect: (Console) -> Unit = {},
+    /** The Remote Play session's state: how it ended shows on its console's hero. */
+    session: SessionState = SessionState.Idle,
+    launching: Launching? = null,
+    onPlay: (Console, Rect?, ImageBitmap?) -> Unit = { _, _, _ -> },
+    onCancelPlay: () -> Unit = {},
+    onSubmitLoginPin: (CharArray) -> Unit = {},
+    hevcDecoderAvailable: () -> Boolean = { false },
     onReceiveFromPc: (() -> Unit)? = null,
     onOpenPayloads: (Console) -> Unit = {},
     onOpenNova: ((Console) -> Unit)? = null,
     onRemoveTip: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
-    val events = remember(viewModel, onConnect) {
+    val events = remember(viewModel, onPlay, onCancelPlay, onSubmitLoginPin) {
         object : ConsolesEvents by viewModel {
-            override fun connect(console: Console) = onConnect(console)
+            override fun connect(console: Console, from: Rect?, art: ImageBitmap?) = onPlay(console, from, art)
+            override fun cancelConnect() = onCancelPlay()
+            override fun submitLoginPin(pin: CharArray) = onSubmitLoginPin(pin)
         }
     }
+    LaunchedEffect(session) { viewModel.sessionChanged(session) }
     val context = LocalContext.current.applicationContext
     val lastSessions = remember { LastSessionStore.create(context) }
     val previews = remember { PreviewStore.create(context) }
-    ConsolesScreen(state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip, previews)
+    val streamStore = remember { StreamSettingsStore.create(context) }
+    var settings by remember { mutableStateOf(streamStore.load()) }
+    ConsolesScreen(
+        state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip, previews,
+        launching = launching,
+        streamSettings = settings,
+        onStreamSettingsChange = { settings = it; streamStore.save(it) },
+        hevcAllowed = { it.isPs5 && hevcDecoderAvailable() },
+    )
 }
 
 /**
@@ -127,6 +167,12 @@ fun ConsolesScreen(
     onRemoveTip: (() -> Unit)? = null,
     /** The consoles' last screens and game icons; null: the Orbit art only. */
     previews: PreviewStore? = null,
+    launching: Launching? = null,
+    /** The stream settings, app-wide, as stored; More > Stream settings changes them. */
+    streamSettings: StreamSettings = StreamSettings(),
+    onStreamSettingsChange: (StreamSettings) -> Unit = {},
+    /** Whether HEVC can be chosen for this console: a PS5 and a TV with an HEVC decoder. */
+    hevcAllowed: (Console) -> Boolean = { false },
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -141,8 +187,10 @@ fun ConsolesScreen(
     var registering by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var tipSheet by rememberSaveable { mutableStateOf(false) }
-    // Back from the forget confirmation lands on Forget again, not on the sheet's first action.
+    // Back from the forget confirmation lands on Forget again, not on the sheet's first action; likewise from Stream settings.
     var forgetAsked by remember { mutableStateOf(false) }
+    var streamLevel by remember { mutableStateOf(false) }
+    var streamAsked by remember { mutableStateOf(false) }
     val showRegistration = registering && hero != null && !state.isRegistered(hero.id)
     // Where the focus goes back to when a page or the sheet closes; null: the primary slot.
     var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
@@ -178,14 +226,22 @@ fun ConsolesScreen(
         if (selected?.confirmingForget == true) events.cancelForget()
         sheet = false
         forgetAsked = false
+        streamLevel = false
+        streamAsked = false
     }
     BackHandler(enabled = form != null, onBack = closeForm)
     BackHandler(enabled = showRegistration) {
         returnTo = hero?.let { focus.tile(it.id) }
         registering = false
     }
-    // One level at a time: the confirmation goes back to the sheet, the sheet to the billboard.
-    BackHandler(enabled = sheet) { if (selected?.confirmingForget == true) events.cancelForget() else closeSheet() }
+    // One level at a time: Stream settings and the confirmation go back to the sheet, the sheet to the billboard.
+    BackHandler(enabled = sheet) {
+        when {
+            streamLevel -> streamLevel = false
+            selected?.confirmingForget == true -> events.cancelForget()
+            else -> closeSheet()
+        }
+    }
     val closeTip = {
         returnTo = focus.tip
         tipSheet = false
@@ -197,12 +253,13 @@ fun ConsolesScreen(
         state.confirmingForgetAll -> cancelForgetAllFocus
         tipSheet -> focus.tipClose
         sheet && selected?.confirmingForget == true -> focus.sheetCancel
-        sheet -> if (forgetAsked) focus.sheetForget else focus.sheet
+        sheet && streamLevel -> focus.streamFirst
+        sheet -> if (forgetAsked) focus.sheetForget else if (streamAsked) focus.sheetStream else focus.sheet
         showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
         form != null -> fieldFocus
         else -> returnTo ?: focus.primary
     }
-    val pageKey = listOf(state.confirmingForgetAll, sheet, selected?.confirmingForget == true, showRegistration, form != null, tipSheet)
+    val pageKey = listOf(state.confirmingForgetAll, sheet, selected?.confirmingForget == true, showRegistration, form != null, tipSheet, streamLevel)
     var composedBefore by remember { mutableStateOf(false) }
     LaunchedEffect(pageKey) {
         if (!showRegistration) registering = false
@@ -271,6 +328,7 @@ fun ConsolesScreen(
                 onOpenNova = onOpenNova,
                 onOpenTip = onRemoveTip?.let { { tipSheet = true } },
                 previews = previews,
+                launching = launching,
             )
         }
         if (tipSheet && form == null && !showRegistration) {
@@ -295,9 +353,44 @@ fun ConsolesScreen(
                 onCancelForget = events::cancelForget,
                 onForget = { events.forget(); returnTo = focus.primary; sheet = false; forgetAsked = false },
                 onClose = closeSheet,
+                streamLevel = streamLevel,
+                settings = streamSettings,
+                hevcAllowed = hevcAllowed(hero),
+                onOpenStream = { streamAsked = true; streamLevel = true },
+                onCloseStream = { streamLevel = false },
+                onSettingsChange = onStreamSettingsChange,
             )
         }
+        // The console's sign-in passcode while connecting from the billboard, over it like a sheet; the focus kept inside.
+        launching?.pinRetry?.let { retry ->
+            PinOverlay { LoginPinPrompt(retry = retry, onSubmit = events::submitLoginPin, onCancel = events::cancelConnect) }
+        }
     }
+    // The passcode sent (or the launch over): back on the primary slot, which still shows the progress.
+    val pin = launching?.pinRetry != null
+    val pinShown = remember { booleanArrayOf(false) }
+    LaunchedEffect(pin) {
+        if (!pin && pinShown[0]) focus.primary.requestFocus()
+        pinShown[0] = pin
+    }
+}
+
+/** Keeps the focus inside [content], which covers the top bar too. */
+@Composable
+private fun PinOverlay(content: @Composable () -> Unit) {
+    val bar = LocalTopBar.current
+    DisposableEffect(bar) {
+        bar.covered = true
+        onDispose { bar.covered = false }
+    }
+    val overscan = overscanPadding()
+    // To the screen's edges, past the overscan margins, as the sheet's dim does.
+    Box(
+        Modifier
+            .bleed(overscan.calculateLeftPadding(LayoutDirection.Ltr), overscan.calculateBottomPadding(), overscan.calculateTopPadding())
+            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusGroup(),
+    ) { content() }
 }
 
 /** The console the billboard opens on: ready and registered, else the one played last, else the first found. */

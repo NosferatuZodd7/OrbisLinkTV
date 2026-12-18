@@ -85,7 +85,6 @@ import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.ControllerTestScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
-import io.github.nosferatuzodd7.orbislinktv.ui.session.PreSessionRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.psnAccountStore
@@ -108,6 +107,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.about.credits
 import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsViewModel
@@ -147,7 +148,6 @@ private enum class TopLevel(val route: String, @param:StringRes val label: Int, 
 private const val LICENSE_ROUTE = "about/license"
 private const val NOTICES_ROUTE = "about/notices"
 private const val CREDITS_ROUTE = "about/credits"
-private const val SESSION_ROUTE = "consoles/session"
 private const val STREAM_ROUTE = "consoles/stream"
 private const val CONTROLLERS_ROUTE = "settings/controllers"
 private const val CONTROLLER_TEST_ROUTE = "settings/controller-test"
@@ -173,7 +173,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, SESSION_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -289,6 +289,11 @@ fun OrbisLinkTvApp(
     val context = LocalContext.current.applicationContext
     val controllers = remember { RemotePlaySession.controllers(context) }
     val padLayouts = remember { RemotePlaySession.padLayouts(context) }
+    val coordinator = remember { RemotePlaySession.coordinator(context) }
+    val session by coordinator.state.collectAsState()
+    val streamSettings = remember { StreamSettingsStore.create(context) }
+    // A launch from the billboard: from Play until the stream shows, or the session ends first.
+    var launch by remember { mutableStateOf<Launch?>(null) }
 
     // Gamepad shoulder buttons: L1/R1 open the previous/next tab at once; read with the pad's layout, as MainActivity
     // reads Cross and Circle. Never printed on screen.
@@ -299,6 +304,7 @@ fun OrbisLinkTvApp(
             PadButton.R1 -> 1
             else -> return@onPreviewKeyEvent false
         }
+        if (launch != null) return@onPreviewKeyEvent true // the launch grows from the hero's tile: no other tab meanwhile
         // From the nav controller, not `selected`: a second press can come before the recomposition.
         val current = topLevelOf(navController.currentDestination?.route)
         if (event.type == KeyEventType.KeyDown) TopLevel.entries.getOrNull(current.ordinal + step)?.let(::open)
@@ -311,8 +317,10 @@ fun OrbisLinkTvApp(
     ) {
         // The stream is full screen: no bar, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
-        // Orbit's video needs a decoder: it stops before a session starts and is not drawn under the stream at all.
-        if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = route != SESSION_ROUTE, billboard = route == TopLevel.Consoles.route)
+        // Orbit's video needs a decoder: it plays on while connecting (a failure changes nothing behind the user) and stops
+        // once the session streams, before the stream's surface attaches; it is not drawn under the stream at all.
+        val videoAllowed = session.isOver || session is SessionState.Connecting || session is SessionState.AwaitingLoginPin
+        if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route)
         if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
@@ -358,10 +366,18 @@ fun OrbisLinkTvApp(
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
                         ConsolesRoute(
                             consoles,
-                            onConnect = { console ->
-                                RemotePlaySession.target = console
-                                navController.navigate(SESSION_ROUTE)
+                            session = session,
+                            launching = launch?.let { l ->
+                                Launching(l.console.id, l.cancelled, (session as? SessionState.AwaitingLoginPin)?.retry?.takeIf { !l.cancelled })
                             },
+                            // The settings as stored: the backend resolves the codec for the console.
+                            onPlay = { console, from, art -> if (coordinator.start(console, streamSettings.load())) launch = Launch(console, from, art) },
+                            onCancelPlay = {
+                                launch = launch?.copy(cancelled = true)
+                                coordinator.stop()
+                            },
+                            onSubmitLoginPin = coordinator::submitLoginPin,
+                            hevcDecoderAvailable = coordinator::hevcDecoderAvailable,
                             onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
                             onOpenPayloads = { console ->
                                 RemotePlaySession.target = console
@@ -415,23 +431,6 @@ fun OrbisLinkTvApp(
                             },
                             onDone = { navController.popBackStack() },
                         )
-                    }
-                    composable(SESSION_ROUTE) {
-                        val context = LocalContext.current.applicationContext
-                        val console = RemotePlaySession.target
-                        if (console == null) {
-                            // shortcut: the target console is not kept across process death; the user picks it again.
-                            LaunchedEffect(Unit) { navController.popBackStack() }
-                        } else {
-                            PreSessionRoute(
-                                console = console,
-                                coordinator = RemotePlaySession.coordinator(context),
-                                controllers = RemotePlaySession.controllers(context),
-                                store = remember { StreamSettingsStore.create(context) },
-                                onStarted = { navController.navigate(STREAM_ROUTE) },
-                                onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
-                            )
-                        }
                     }
                     composable(STREAM_ROUTE) {
                         val context = LocalContext.current.applicationContext
@@ -513,6 +512,8 @@ fun OrbisLinkTvApp(
             if (!fullScreen) TopBar(selected, tabFocus, screenFocus, barHidden, ::focusTab, ::enterTab, ::open)
             CalibrationBanner(controllers, padLayouts, Modifier.align(Alignment.BottomCenter))
         }
+        // Last: above the bar and every page.
+        LaunchLayer(launch, coordinator, route, STREAM_ROUTE, onExpanded = { navController.navigate(STREAM_ROUTE) }, onDone = { launch = null })
     }
 }
 

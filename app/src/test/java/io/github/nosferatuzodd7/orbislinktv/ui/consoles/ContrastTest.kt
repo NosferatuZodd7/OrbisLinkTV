@@ -27,6 +27,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -74,7 +77,8 @@ class ContrastTest {
     private val long = Ps5.copy(name = "Consola da sala de estar ao pé da janela grande")
     private val played = { id: String -> if (id == Ps5.id) LastSession(System.currentTimeMillis() - 86_400_000, 4_320_000, 1080, 60) else null }
 
-    private fun screen(state: ConsolesUiState) = Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played) }
+    private fun screen(state: ConsolesUiState, launching: Launching? = null) =
+        Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played, launching = launching) }
 
     private val scenes = listOf(
         "ready" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id))),
@@ -85,7 +89,11 @@ class ContrastTest {
         "empty" to screen(ConsolesUiState()),
         "search failed" to screen(ConsolesUiState(searchError = ConsolesError.DiscoveryFailed)),
         "store unreadable" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id), storeError = ConsolesError.StoreUnreadable)),
+        "connecting" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), Launching(Ps5.id)),
+        "ended in use" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Failed(Ps5, SessionError.InUse)))),
+        "ended console" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Disconnected(Ps5, EndReason.ConsoleShutDown)))),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
+        "stream settings" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5, streamLevel = true) },
         "sheet ready" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5) },
         "forget confirm" to Scene("") { Sheet(SelectedConsole(Ps4.id, confirmingForget = true)) },
         "registration" to Scene("") {
@@ -97,10 +105,10 @@ class ContrastTest {
     ).map { (name, scene) -> Scene(name, scene.size, scene.content) }
 
     @Composable
-    private fun Sheet(selected: SelectedConsole, console: Console = Ps4) {
+    private fun Sheet(selected: SelectedConsole, console: Console = Ps4, streamLevel: Boolean = false) {
         val state = ConsolesUiState(consoles, registeredIds = registered, selected = selected, accountIds = mapOf(Ps4.id to "AQIDBAUGBwg="), unlocks = unlocks)
         ConsolesScreen(state, events, lastSession = played)
-        ConsoleSheet(console, state, remember { BillboardFocus() }, {}, {}, {}, {}, {})
+        ConsoleSheet(console, state, remember { BillboardFocus() }, {}, {}, {}, {}, {}, streamLevel = streamLevel)
     }
 
     private class Fixture(val name: String, val pixels: IntArray?, val veil: Float)

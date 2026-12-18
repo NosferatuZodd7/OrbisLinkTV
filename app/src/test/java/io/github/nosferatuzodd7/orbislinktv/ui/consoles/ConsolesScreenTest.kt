@@ -223,8 +223,10 @@ class ConsolesScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionRight) // ⋯ More
         press(Key.DirectionCenter)
-        // The sheet: its details, and the focus on Close, never on Forget, on a ready console; Forget is last.
+        // The sheet: its details, and the focus on Stream settings, never on Forget, on a ready console; Forget is last.
         rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
+        assertFocused(R.string.session_settings)
+        press(Key.DirectionDown)
         assertFocused(R.string.sheet_close)
         press(Key.DirectionDown)
         assertFocused(R.string.console_forget)
@@ -247,7 +249,8 @@ class ConsolesScreenTest {
 
         // Forget for real: the hero is not registered any more, and its primary slot offers to register.
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
+        press(Key.DirectionDown) // Stream settings → Close
+        press(Key.DirectionDown) // → Forget
         press(Key.DirectionCenter)
         press(Key.DirectionDown) // Cancel → Forget
         assertFocused(R.string.console_forget)

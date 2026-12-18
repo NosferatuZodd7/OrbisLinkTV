@@ -322,13 +322,13 @@ class FocusNavigationTest {
     @Test
     fun consolePagesAndSheetsReturnToTheirOpener() {
         go("D"); expect(R.string.hero_play)
-        go("O"); expect(R.string.session_start) // the stream settings (PreSession)
-        go("B"); expect(R.string.hero_play)
         go("R"); expect(R.string.console_payloads)
         go("O"); expect(R.string.payloads_back)
         go("B"); expect(R.string.console_payloads)
         go("R"); expect(R.string.hero_more)
-        go("O"); expect(R.string.sheet_close)
+        go("O"); expect(R.string.session_settings) // the sheet opens on Stream settings for a ready console
+        go("O"); expect(R.string.setting_resolution, "720p") // its second level
+        go("B"); expect(R.string.session_settings)
         go("B"); expect(R.string.hero_more)
         go("DD"); expectText(tipCard)
         go("O"); expect(R.string.sheet_close)
@@ -353,16 +353,6 @@ class FocusNavigationTest {
         go("D"); go("D"); expectTile(sala.name)
         burst("RR"); expect(R.string.consoles_add_by_address)
         go("U"); expect(R.string.hero_play)
-    }
-
-    // Finding: PreSession's Controllers opens a page; Back from it put the focus on Start Remote Play, not on Controllers.
-    @Test
-    fun backFromControllersOpenedInStreamSettingsReturnsToControllers() {
-        go("DO"); expect(R.string.session_start)
-        go("R"); expect(R.string.controllers_title)
-        go("O"); expect(R.string.controllers_done)
-        go("B"); expect(R.string.controllers_title)
-        go("B"); expect(R.string.hero_play)
     }
 
     // Finding: a page's control with nothing to its right (Payloads' Back here) sent the focus up into the top bar.

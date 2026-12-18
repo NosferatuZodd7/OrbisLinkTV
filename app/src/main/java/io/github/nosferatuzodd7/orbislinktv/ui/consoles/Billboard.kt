@@ -19,6 +19,26 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.LocalTextStyle
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
+import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
+import io.github.nosferatuzodd7.orbislinktv.ui.session.labelRes
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusEasing
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -26,6 +46,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -185,6 +206,12 @@ internal class BillboardFocus {
     val heroAdd = FocusRequester()
     /** The sheet's Forget, where its confirmation's Back returns. */
     val sheetForget = FocusRequester()
+    /** The sheet's Stream settings, where its second level's Back returns, and that level's first control. */
+    val sheetStream = FocusRequester()
+    val streamFirst = FocusRequester()
+    /** Each console tile's bounds in the window (unclipped, so a tile peeking at the bottom keeps its shape) and its picture: where a launch grows from. */
+    val tileRects = mutableMapOf<String, Rect>()
+    val tileArt = mutableMapOf<String, ImageBitmap?>()
     /** The tile focused last: where the row sends the focus back when it is composed anew under a closing page. */
     var lastTile: FocusRequester? = null
     /** The card about OrbisLink for PC, and its details' Close. */
@@ -197,16 +224,19 @@ internal class BillboardFocus {
 }
 
 /** What the primary slot does now; every label is laid out at once so the slot keeps one width. */
-private enum class Slot(val label: Int, val icon: ImageVector) {
+private enum class Slot(val label: Int, val icon: ImageVector?) {
     Play(R.string.hero_play, OrbisIcons.Play),
     Wake(R.string.console_wake, OrbisIcons.Power),
     Register(R.string.hero_register, OrbisIcons.Link),
     Add(R.string.consoles_add_by_address, OrbisIcons.Plus),
     Search(R.string.consoles_search_again, OrbisIcons.Refresh),
+    // While a launch is in flight: no icon, and an indeterminate bar under the word.
+    Connecting(R.string.hero_connecting, null),
+    Cancelling(R.string.hero_cancelling, null),
 }
 
-/** Laid out together, so Play and Wake share one width; Register (a page of its own) does not widen them. */
-private val ConsoleSlots = listOf(Slot.Play, Slot.Wake)
+/** Laid out together, so Play, Wake and the launch's words share one width; Register (a page of its own) does not widen them. */
+private val ConsoleSlots = listOf(Slot.Play, Slot.Wake, Slot.Connecting, Slot.Cancelling)
 
 /** A secondary action of the hero; drawn by position, so a hero swap reuses the button (and keeps its focus). */
 private class Action(
@@ -241,7 +271,12 @@ internal fun Billboard(
     onOpenNova: ((Console) -> Unit)?,
     onOpenTip: (() -> Unit)? = null,
     previews: PreviewStore? = null,
+    /** The hero's launch in flight, if any: the primary slot shows its progress and holds the focus; Back cancels it. */
+    launching: Launching? = null,
 ) {
+    val launch = launching?.takeIf { it.consoleId == hero?.id }
+    // After the screen's own Back handlers and the shell's: while connecting, Back cancels, never jumps to the top bar.
+    BackHandler(enabled = launch != null) { events.cancelConnect() }
     val scroll = rememberScrollState()
     ReportScroll(scroll)
     val bar = LocalTopBar.current
@@ -267,6 +302,7 @@ internal fun Billboard(
     }
     val startOrMenu = Modifier.onPreviewKeyEvent { event ->
         if (event.key != Key.ButtonStart && event.key != Key.Menu) return@onPreviewKeyEvent false
+        if (launch != null) return@onPreviewKeyEvent true // no sheet while connecting
         val id = focusedTile ?: hero?.id ?: return@onPreviewKeyEvent false
         if (event.type == KeyEventType.KeyDown) onOpenSheet(id, focusedTile?.let(focus::tile) ?: focus.more)
         true
@@ -327,7 +363,7 @@ internal fun Billboard(
                     Column(Modifier.align(Alignment.BottomStart).keepFocusIn(storeBanner != null, focus.primary), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         storeBanner?.let { Box(Modifier.padding(top = LocalTopInset.current)) { it() } }
                         Crossfade(state.heroLoading, animationSpec = tween(150), label = "hero loading") { loading ->
-                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews)
+                            if (loading) HeroSkeleton(screenWidth, sweep) else HeroText(state, hero, lastSession, maxWidth = screenWidth * 0.46f, previews, busy = launch != null)
                         }
                     }
                 }
@@ -347,6 +383,7 @@ internal fun Billboard(
                     onReceiveFromPc = onReceiveFromPc,
                     onOpenPayloads = onOpenPayloads,
                     onOpenNova = onOpenNova,
+                    launch = launch,
                     modifier = Modifier
                         .padding(horizontal = edge)
                         // The bar steps aside below the actions: from where the focus is, never from where it has been.
@@ -438,7 +475,14 @@ internal fun Billboard(
 
 /** The hero's text: a cross-fade between consoles (or the searching, empty and error states), bottom-aligned. */
 @Composable
-private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (String) -> LastSession?, maxWidth: Dp, previews: PreviewStore?) {
+private fun HeroText(
+    state: ConsolesUiState,
+    hero: Console?,
+    lastSession: (String) -> LastSession?,
+    maxWidth: Dp,
+    previews: PreviewStore?,
+    busy: Boolean,
+) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     StateAnnouncer(hero)
@@ -474,12 +518,45 @@ private fun HeroText(state: ConsolesUiState, hero: Console?, lastSession: (Strin
                     Text(lastPlayed(it, System.currentTimeMillis()), style = type.bodyLarge, color = colors.textMuted)
                 }
                 val selected = state.selected?.takeIf { it.consoleId == console.id }
-                when {
+                // How the last session ended: the latest thing that happened, so it comes before the other messages.
+                val ended = selected?.ended?.takeIf { !busy }
+                EndedMessage(ended)
+                if (ended == null) when {
                     selected?.error != null -> ErrorText(selected.error.message(address = console.name))
                     selected?.wakeSent == true -> Text(stringResource(R.string.console_wake_sent), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
                     selected?.isBusy == true && !state.isRegistered(console.id) -> Text(stringResource(R.string.register_in_progress))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Why the last session ended, where the hero shows its other messages: an error with its red dot, an ending that is not
+ * one (the console turned off, the app left the screen) as plain text. It makes room upwards over 200 ms, so the action
+ * row never moves, and TalkBack reads it once while the focus stays on Play.
+ */
+@Composable
+private fun EndedMessage(ended: SessionState?) {
+    val last = remember { arrayOfNulls<SessionState>(1) }
+    if (ended != null) last[0] = ended
+    val motion = remember { ValueAnimator.areAnimatorsEnabled() }
+    // After the button's shake has started (80 ms); back from the stream, once its black has faded (250 ms).
+    var fresh by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(250); fresh = false }
+    val wait = if (fresh) 250 else 80
+    AnimatedVisibility(
+        ended != null,
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        enter = if (motion) expandVertically(tween(200, wait, FocusEasing), expandFrom = Alignment.Bottom) + fadeIn(tween(200, wait, FocusEasing)) else EnterTransition.None,
+        exit = if (motion) shrinkVertically(tween(150), shrinkTowards = Alignment.Bottom) + fadeOut(tween(150)) else ExitTransition.None,
+    ) {
+        when (val shown = last[0]) {
+            is SessionState.Failed -> ErrorText(stringResource(shown.error.labelRes()), Modifier.widthIn(max = 560.dp))
+            is SessionState.Disconnected -> shown.reason.labelRes()?.let {
+                Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+            else -> Unit
         }
     }
 }
@@ -690,10 +767,14 @@ private fun HeroActions(
     onReceiveFromPc: (() -> Unit)?,
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
+    launch: Launching?,
     modifier: Modifier = Modifier,
 ) {
     val registered = hero != null && state.isRegistered(hero.id)
+    val busy = launch != null
     val slot = when {
+        launch?.cancelling == true -> Slot.Cancelling
+        busy -> Slot.Connecting
         // A failed search: search again first, adding by address second.
         hero == null && state.searchError != null -> Slot.Search
         hero == null -> Slot.Add
@@ -721,6 +802,18 @@ private fun HeroActions(
     var focusedAction by remember { mutableStateOf<String?>(null) }
     val hadFocus = focusedAction // read while composing the change, before it removes anything
     LaunchedEffect(actions.map { it.label }) { if (hadFocus != null && actions.none { it.label == hadFocus }) focus.primary.requestFocus() }
+    val motion = remember { ValueAnimator.areAnimatorsEnabled() }
+    // A launch that failed settles back to Play with a short shake; one the user cancelled does not.
+    val nudge = remember { Animatable(0f) }
+    val previousSlot = remember { arrayOf(slot) }
+    LaunchedEffect(slot) {
+        val was = previousSlot[0]
+        previousSlot[0] = slot
+        if (was == Slot.Connecting && !busy && motion) {
+            nudge.animateTo(0f, keyframes { durationMillis = 280; -8f at 50; 6f at 110; -4f at 170; 2f at 220 })
+        }
+    }
+    val connectingTo = hero?.let { stringResource(R.string.session_connecting, it.name) }
     Row(
         modifier.focusRestorer(focus.primary).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -728,29 +821,59 @@ private fun HeroActions(
     ) {
         OrbisButton(
             onClick = when (slot) {
-                Slot.Play -> openers.open(0) { hero?.let(events::connect) }
+                Slot.Play -> openers.open(0) { hero?.let { events.connect(it, focus.tileRects[it.id], focus.tileArt[it.id]) } }
                 Slot.Wake -> events::wake
                 Slot.Register -> onRegister
                 Slot.Add -> { { onOpenForm(focus.primary) } }
                 Slot.Search -> events::searchAgain
+                // Stays enabled while connecting: a disabled button would drop the focus. A press does nothing.
+                Slot.Connecting, Slot.Cancelling -> { {} }
             },
-            modifier = Modifier.focusRequester(focus.primary).focusRequester(openers.requester(0)),
+            modifier = Modifier
+                .focusRequester(focus.primary)
+                .focusRequester(openers.requester(0))
+                .graphicsLayer { translationX = nudge.value.dp.toPx() }
+                // The progress, its console and its cancel (Back) stay in one place: no move leaves the button meanwhile.
+                .focusProperties {
+                    if (busy) {
+                        up = FocusRequester.Cancel
+                        down = FocusRequester.Cancel
+                        left = FocusRequester.Cancel
+                        right = FocusRequester.Cancel
+                    }
+                }
+                .then(if (busy && connectingTo != null) Modifier.semantics { contentDescription = connectingTo } else Modifier),
             primary = true,
-            onLongClick = hero?.let { { onOpenSheet(it.id, focus.primary) } },
+            onLongClick = hero?.takeIf { !busy }?.let { { onOpenSheet(it.id, focus.primary) } },
         ) {
-            // Play and Wake are both laid out, the other invisible, so the slot keeps one width between them; icon and
-            // label centred in it. Register, Add and Search are states of their own; none goes past 240 dp.
+            // Play, Wake and the launch's two words are all laid out, the others invisible, so the slot keeps one width
+            // between them; icon and label centred in it, cross-faded in 150 ms. Register, Add and Search are states of
+            // their own; none goes past 240 dp.
             Box(Modifier.widthIn(min = PrimaryMinWidth - 40.dp, max = 200.dp), contentAlignment = Alignment.Center) {
-                (if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)).forEach { s ->
+                val group = if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)
+                group.forEach { s ->
                     val shown = s == slot
+                    val alpha by animateFloatAsState(if (shown) 1f else 0f, if (motion) tween(150) else snap(), label = "slot label")
                     Row(
-                        Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
+                        Modifier.graphicsLayer { this.alpha = alpha }.then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(s.icon, contentDescription = null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
+                        if (s.icon != null) {
+                            Icon(s.icon, contentDescription = null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
                         Text(stringResource(s.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                if (group === ConsoleSlots) {
+                    val barAlpha by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "slot bar")
+                    val sweeping = busy && motion && OrbisTheme.appearance.motion != Motion.Off
+                    val sweep = if (sweeping) {
+                        rememberInfiniteTransition(label = "connecting").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
+                    } else {
+                        null
+                    }
+                    Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = barAlpha }.progressBar(LocalContentColor.current, sweep))
                 }
             }
         }
@@ -759,6 +882,26 @@ private fun HeroActions(
         actions.forEach { action ->
             ActionButton(action) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
         }
+    }
+}
+
+/**
+ * The primary slot's indeterminate bar, 3 dp, 6 dp above the button's bottom and 16 dp in from its sides (drawn from
+ * the label's box, which sits centred in the 48 dp button inside its 20 dp padding): the track at 20%, and a segment 30%
+ * of its width crossing it every 1.2 s, from the middle at first. With [sweep] null (no motion) the track alone, at 40%.
+ */
+private fun Modifier.progressBar(color: Color, sweep: State<Float>?) = drawBehind {
+    val h = 3.dp.toPx()
+    val left = -4.dp.toPx()
+    val width = size.width - 2 * left
+    val top = size.height / 2 + FocusTargetHeight.toPx() / 2 - 6.dp.toPx() - h
+    val corner = CornerRadius(h / 2)
+    drawRoundRect(color, Offset(left, top), Size(width, h), corner, alpha = if (sweep == null) 0.4f else 0.2f)
+    // From the middle of the track: the first frame already shows it moving (it wraps unseen, past the right end).
+    val at = ((sweep?.value ?: return@drawBehind) + 0.5f) % 1f
+    val segment = width * 0.3f
+    clipRect(left, top, left + width, top + h) {
+        drawRoundRect(color, Offset(left - segment + at * (width + segment), top), Size(segment, h), corner)
     }
 }
 
@@ -805,9 +948,7 @@ private fun TileRow(
     val list = focus.row
     val density = LocalDensity.current
     val keyline = remember(density, edge) { with(density) { KeylineBringIntoView(edge.toPx(), edge.toPx()) { list.canScrollBackward } } }
-    val atlas = ImageBitmap.imageResource(
-        if (OrbisTheme.appearance.orbit == OrbitPalette.Indigo) R.drawable.orbit_indigo_tiles else R.drawable.orbit_graphite_tiles,
-    )
+    val atlas = tileAtlas()
     val scrim = ImageBitmap.imageResource(R.drawable.scrim_bottom)
     val tileHeight = tileWidth * 9f / 16f
     // The tiles' words show once the row has the focus (and is scrolled fully into view): peeking under the hero, the
@@ -830,18 +971,21 @@ private fun TileRow(
             horizontalArrangement = Arrangement.spacedBy(TileGap),
         ) {
             items(state.consoles, key = { it.id }) { console ->
+                val picture = tileImage(console, state, previews)
+                SideEffect { focus.tileArt[console.id] = picture }
                 ConsoleTile(
                     console = console,
                     isRegistered = state.isRegistered(console.id),
                     unlock = state.unlocks[console.id],
                     atlas = atlas,
                     scrim = scrim,
-                    picture = tileImage(console, state, previews),
+                    picture = picture,
                     words = wordsAlpha,
                     onClick = { onOpen(console) },
                     onLongClick = { onLongPress(console) },
                     modifier = Modifier
                         .size(tileWidth, tileHeight)
+                        .onGloballyPositioned { focus.tileRects[console.id] = Rect(it.positionInRoot(), it.size.toSize()) }
                         .focusRequester(focus.tile(console.id))
                         .onFocusChanged {
                             if (it.isFocused) focus.lastTile = focus.tile(console.id)
@@ -993,7 +1137,7 @@ private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
  * cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two tiles look alike; graded by state (standby
  * darker and a little amber, unknown mostly black), then the bottom scrim.
  */
-private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, amber: Color) = drawBehind {
+internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, amber: Color) = drawBehind {
     val w = size.width.roundToInt()
     val h = size.height.roundToInt()
     if (picture != null) {
@@ -1008,6 +1152,12 @@ private fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: Im
     val top = (h * 0.3f).roundToInt()
     drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
 }
+
+/** The Orbit palette's 4×2 atlas of frames the console tiles are cut from. */
+@Composable
+internal fun tileAtlas() = ImageBitmap.imageResource(
+    if (OrbisTheme.appearance.orbit == OrbitPalette.Indigo) R.drawable.orbit_indigo_tiles else R.drawable.orbit_graphite_tiles,
+)
 
 private fun DrawScope.drawAtlasFrame(atlas: ImageBitmap, id: String, w: Int, h: Int) {
     val hash = id.lowercase().hashCode()
@@ -1081,8 +1231,10 @@ internal fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
 /**
  * ⋯ More: a sheet from the right over the dimmed billboard, the focus kept inside. Details first, each a label over its
  * value (kind, address, registration, the PSN account it was made with, the unlock), then Wake (in standby) or Register,
- * Close, and last, apart, "Forget on this TV" in red text. The focus opens on the first harmless action, never on
- * Forget; Forget asks first, naming the console, with Cancel focused.
+ * Stream settings (registered), Close, and last, apart, "Forget on this TV" in red text. The focus opens on the first
+ * harmless action, never on Forget; Forget asks first, naming the console, with Cancel focused. Stream settings opens a
+ * second level in the same sheet ([streamLevel]): the app-wide resolution, frame rate, bitrate and codec, each changed
+ * and kept by OK, then Done.
  */
 @Composable
 internal fun ConsoleSheet(
@@ -1095,6 +1247,12 @@ internal fun ConsoleSheet(
     onCancelForget: () -> Unit,
     onForget: () -> Unit,
     onClose: () -> Unit = {},
+    streamLevel: Boolean = false,
+    settings: StreamSettings = StreamSettings(),
+    hevcAllowed: Boolean = false,
+    onOpenStream: () -> Unit = {},
+    onCloseStream: () -> Unit = {},
+    onSettingsChange: (StreamSettings) -> Unit = {},
 ) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
@@ -1133,7 +1291,9 @@ internal fun ConsoleSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (confirming) {
+            if (streamLevel) {
+                StreamSettingsLevel(settings.resolve(console.isPs5, hevcAllowed), hevcAllowed, focus.streamFirst, onSettingsChange, onCloseStream)
+            } else if (confirming) {
                 Text(stringResource(R.string.forget_question, console.name), Modifier.semantics { heading() }, style = title)
                 Text(stringResource(R.string.console_forget_explain), style = type.bodyMedium, color = colors.textMuted)
                 Spacer(Modifier.height(8.dp))
@@ -1159,7 +1319,8 @@ internal fun ConsoleSheet(
                     null -> Unit
                 }
                 Spacer(Modifier.height(4.dp))
-                // The first focus is always harmless: Register or Wake when offered, else Close.
+                // The first focus is always harmless: Register or Wake when offered, else Stream settings (it only opens a
+                // level), else Close.
                 val first = when {
                     !registered -> { OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }; true }
                     console.state == ConsoleState.Standby -> {
@@ -1172,7 +1333,16 @@ internal fun ConsoleSheet(
                     }
                     else -> false
                 }
-                OrbisButton(onClick = onClose, modifier = if (first) Modifier else Modifier.focusRequester(focus.sheet)) {
+                if (registered) {
+                    OrbisButton(
+                        onClick = onOpenStream,
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first) Modifier else Modifier.focusRequester(focus.sheet)),
+                    ) {
+                        Text(stringResource(R.string.session_settings), Modifier.weight(1f))
+                        Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
+                    }
+                }
+                OrbisButton(onClick = onClose, modifier = if (first || registered) Modifier else Modifier.focusRequester(focus.sheet)) {
                     Text(stringResource(R.string.sheet_close))
                 }
                 if (registered) {
@@ -1185,6 +1355,37 @@ internal fun ConsoleSheet(
         }
     }
 }
+
+/**
+ * The sheet's second level: the stream settings for every console on this TV, one full-width button each (so a new value
+ * never changes a width), OK stepping it on; the HEVC note when it cannot be chosen; Done.
+ */
+@Composable
+private fun StreamSettingsLevel(settings: StreamSettings, hevcAllowed: Boolean, first: FocusRequester, onChange: (StreamSettings) -> Unit, onDone: () -> Unit) {
+    val type = MaterialTheme.typography
+    val muted = OrbisTheme.colors.textMuted
+    Text(stringResource(R.string.session_settings), Modifier.semantics { heading() }, style = type.displaySmall)
+    Text(stringResource(R.string.stream_settings_scope), style = type.bodyMedium, color = muted)
+    // No spacers here: with the pt-PT title on two lines, Done still ends inside the 540 dp screen's safe area.
+    SettingButton(stringResource(R.string.setting_resolution, settings.resolution.label()), Modifier.focusRequester(first)) { onChange(SettingSteps.resolution(settings)) }
+    SettingButton(stringResource(R.string.setting_fps, settings.fps)) { onChange(SettingSteps.fps(settings)) }
+    SettingButton(
+        settings.bitrateKbps?.let { stringResource(R.string.setting_bitrate_mbps, it / 1000) }
+            ?: stringResource(R.string.setting_bitrate_auto, settings.effectiveBitrateKbps / 1000),
+    ) { onChange(SettingSteps.bitrate(settings)) }
+    SettingButton(stringResource(R.string.setting_codec, if (settings.codec == VideoCodec.H265) "HEVC" else "H.264")) { onChange(SettingSteps.codec(settings, hevcAllowed)) }
+    if (!hevcAllowed) Text(stringResource(R.string.setting_hevc_unavailable), style = type.bodySmall, color = muted)
+    OrbisButton(onClick = onDone) { Text(stringResource(R.string.controllers_done)) }
+}
+
+@Composable
+private fun SettingButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OrbisButton(onClick = onClick, modifier = modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun Resolution.label() = "${height}p"
 
 /** A detail of the sheet: its label (15 sp, 72%) over its value (18 sp, white). */
 @Composable

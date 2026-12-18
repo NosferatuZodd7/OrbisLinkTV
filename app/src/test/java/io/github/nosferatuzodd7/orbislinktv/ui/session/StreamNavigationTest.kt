@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
-import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -28,17 +25,8 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.BackendSession
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RawStats
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionEvents
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionRequest
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
@@ -54,67 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.concurrent.CopyOnWriteArrayList
-
-private class FakeSession(val events: SessionEvents) : BackendSession {
-    val input = CopyOnWriteArrayList<ControllerState>()
-    @Volatile var closed = false
-
-    override fun setSurface(surface: Surface?) = Unit
-
-    override fun setControllerState(state: ControllerState) {
-        input += state
-    }
-
-    override fun stats() = RawStats(0, null, null, null)
-
-    @Volatile var gotoBedCalls = 0
-    val muted = CopyOnWriteArrayList<Boolean>()
-
-    override fun setMuted(muted: Boolean) {
-        this.muted += muted
-    }
-
-    override fun gotoBed() = true.also { gotoBedCalls++ }
-
-    override fun storedPasscode(): CharArray? = null
-
-    val submittedPins = CopyOnWriteArrayList<String>()
-
-    override fun submitLoginPin(pin: CharArray) {
-        submittedPins += String(pin)
-    }
-
-    override fun close() {
-        closed = true
-    }
-}
-
-private class FakeBackend : RemotePlaySessionBackend {
-    val sessions = CopyOnWriteArrayList<FakeSession>()
-
-    override fun open(request: SessionRequest, events: SessionEvents): BackendSession = FakeSession(events).also { sessions += it }
-
-    override fun hevcDecoderAvailable() = false
-}
-
-private const val PAD_ID = 7
-private const val GAMEPAD = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
-
-private class OnePad : InputDeviceSource {
-    private val pad = GamepadInfo(
-        PAD_ID, "Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6),
-        mapOf(MotionEvent.AXIS_X to AxisRange(-1f, 1f), MotionEvent.AXIS_Y to AxisRange(-1f, 1f)), hasRumble = true,
-    )
-
-    override fun deviceIds() = intArrayOf(PAD_ID)
-
-    override fun gamepad(id: Int) = pad.takeIf { id == PAD_ID }
-
-    override fun setListener(listener: InputManager.InputDeviceListener?) = Unit
-
-    override fun rumble(id: Int, left: Int, right: Int) = Unit
-}
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -160,34 +87,35 @@ class StreamNavigationTest {
 
     private fun coordinatorState() = RemotePlaySession.coordinator(rule.activity).state.value
 
-    /** Launch (focus on Play) → pre-session → Start → stream, connected. */
+    /** Launch (focus on Play) → Play → connected: the tile grows into the stream. */
     private fun openStream() {
         openStreamConnecting()
         backend.sessions.last().events.onConnected()
         rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        waitForTag(STREAM_SURFACE_TAG)
     }
 
-    /** As [openStream], but the console has not answered yet (still CONNECTING). */
+    /** As [openStream], but the console has not answered yet (still CONNECTING): the billboard, Play showing the progress. */
     private fun openStreamConnecting() {
         waitForText(Ps5.name)
         // The app opens with the focus on the registered console's Play.
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         press(Key.DirectionCenter)
-        waitForText(string(R.string.session_start))
-        rule.onNode(isFocused()).assertTextEquals(string(R.string.session_start))
-        press(Key.DirectionCenter)
-        waitForTag(STREAM_SURFACE_TAG)
         rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        assertTrue(rule.onAllNodesWithTag(STREAM_SURFACE_TAG).fetchSemanticsNodes().isEmpty())
     }
 
-    // The console asks for its sign-in passcode: the keypad opens on "1", the digits are masked, there is no "remember"
-    // control, and the typed passcode is only sent (BackendSession has no way to save one, §8.3 of the transfer spec).
+    // The console asks for its sign-in passcode: on the billboard (no stream yet), the keypad opens on "1", the digits are
+    // masked, there is no "remember" control, and the typed passcode is only sent (BackendSession has no way to save
+    // one, §8.3 of the transfer spec).
     @Test
-    fun loginPinPromptSendsTheMaskedDigitsAndOffersNoRemember() {
+    fun loginPinIsAskedOnTheBillboard() {
         openStreamConnecting()
         val session = backend.sessions.single()
         session.events.onLoginPinRequested(incorrect = false)
         waitForTag(LOGIN_PIN_TAG)
+        assertTrue(rule.onAllNodesWithTag(STREAM_SURFACE_TAG).fetchSemanticsNodes().isEmpty())
         rule.onNode(isFocused()).assertTextEquals("1")
         assertTrue(rule.onAllNodes(hasText("Remember", substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodes(hasText("Memorizar", substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
@@ -207,8 +135,10 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { session.submittedPins.isNotEmpty() }
         assertEquals(listOf("1111"), session.submittedPins.toList())
         waitForTag(LOGIN_PIN_TAG, present = false)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) } // back on the progress
         session.events.onConnected()
         rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        waitForTag(STREAM_SURFACE_TAG)
     }
 
     @Test
@@ -228,11 +158,12 @@ class StreamNavigationTest {
         moveTo(R.string.stream_disconnect) // the row's last action
         press(Key.DirectionCenter)
 
-        // Back on the pre-session screen, which says how the session ended.
-        waitForText(string(R.string.session_ended_user))
+        // Back on the billboard, on Play, with nothing to say: the user ended it.
         waitForTag(STREAM_SURFACE_TAG, present = false)
         assertTrue(backend.sessions.single().closed)
-        rule.onNode(isFocused()).assert(hasText(string(R.string.session_start)))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        assertTrue(rule.onAllNodes(hasText(string(R.string.session_ended_console))).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodes(hasText(string(R.string.session_ended_rest))).fetchSemanticsNodes().isEmpty())
     }
 
     // Where the SurfaceView's holder view really is: the SurfaceView puts the video by it. Semantics bounds are clipped
@@ -412,10 +343,11 @@ class StreamNavigationTest {
     }
 
     @Test
-    fun consoleEndingTheSessionReturnsToPreSession() {
+    fun streamEndingShowsWhyOnTheBillboard() {
         openStream()
         backend.sessions.single().events.onQuit(io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason.StreamConnectionRemoteShutdown)
         waitForText(string(R.string.session_ended_console))
         waitForTag(STREAM_SURFACE_TAG, present = false)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
     }
 }

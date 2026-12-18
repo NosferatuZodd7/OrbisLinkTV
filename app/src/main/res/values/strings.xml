@@ -230,8 +230,8 @@
     <string name="license_loading">Loading…</string>
 
     <!-- Remote Play session -->
-    <string name="session_start">Start Remote Play</string>
     <string name="session_settings">Stream settings</string>
+    <string name="stream_settings_scope">For every console on this TV.</string>
     <string name="session_no_controller">No controller connected. Pair one in the TV\'s Bluetooth settings: the TV remote does not control games.</string>
     <string name="session_controller_ready">Controller: %1$s</string>
     <string name="setting_resolution">Resolution: %1$s</string>
@@ -244,21 +244,20 @@
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>
     <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
-    <string name="session_ended_user">Disconnected.</string>
     <string name="session_ended_console">The console ended the session (it was turned off or went to rest mode).</string>
     <string name="session_ended_background">The session ended because the app left the screen.</string>
     <string name="session_ended_rest">The console is entering rest mode.</string>
-    <string name="session_error_not_registered">This TV is not registered on that console. Register it first.</string>
+    <string name="session_error_not_registered">This TV is not registered on this console any more. Register it again.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
     <string name="session_error_refused">The console refused the session. If this keeps happening, register this TV on the console again.</string>
-    <string name="session_error_login_pin">The sign-in passcode was not accepted. Start the session again to try once more.</string>
+    <string name="session_error_login_pin">The sign-in passcode was not accepted. Press Play to enter it again.</string>
     <string name="session_login_pin_title">Sign-in passcode</string>
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
-    <string name="session_error_unreachable">The console did not answer. Is it on, awake and on the same network?</string>
+    <string name="session_error_unreachable">The console did not answer. Check that it is on, awake and on the same network as this TV.</string>
     <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
-    <string name="session_error_lost">The connection to the console was lost.</string>
-    <string name="session_error_decoder">This TV could not set up the video decoder. Try a lower resolution or H.264.</string>
+    <string name="session_error_lost">The connection to the console was lost. Press Play to connect again.</string>
+    <string name="session_error_decoder">This TV could not set up the video decoder. Choose a lower resolution or H.264 in More › Stream settings.</string>
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Resume</string>
     <string name="stream_disconnect">Disconnect</string>
@@ -393,6 +392,8 @@
     <string name="pad_dpad_right">D-pad right</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Play</string>
+    <string name="hero_connecting">Connecting…</string>
+    <string name="hero_cancelling">Cancelling…</string>
     <string name="hero_register">Register this TV</string>
     <string name="hero_more">More</string>
     <string name="hero_more_for">More options for %1$s</string>

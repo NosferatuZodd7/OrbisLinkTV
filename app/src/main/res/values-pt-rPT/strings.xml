@@ -179,12 +179,12 @@
     <string name="error_account_id_openpsid">Isto parece um OpenPSID (o identificador da própria consola, 32 dígitos hexadecimais), não um ID de conta. O ID de conta tem 16 dígitos hexadecimais — o OrbisLink no PC chama-lhe PSID.</string>
     <string name="error_wrong_pin">A consola rejeitou o PIN. Peça um novo na consola (só é válido durante alguns minutos) e introduza-o novamente.</string>
     <string name="error_account_not_recognised">A consola não reconheceu o ID da conta. Tem de pertencer à conta PSN com sessão iniciada na consola quando o PIN foi pedido (cada utilizador tem o seu), não ao nome de utilizador.</string>
-    <string name="error_console_in_use">A Reprodução Remota da consola está a ser usada por outro dispositivo. Feche essa sessão e tente novamente.</string>
-    <string name="error_console_crashed">A Reprodução Remota da consola falhou. Reinicie a consola e tente novamente.</string>
-    <string name="error_version_mismatch">A consola não aceitou a versão da Reprodução Remota. Atualize a consola e tente novamente.</string>
+    <string name="error_console_in_use">O Remote Play da consola está a ser usado por outro dispositivo. Feche essa sessão e tente novamente.</string>
+    <string name="error_console_crashed">O Remote Play da consola falhou. Reinicie a consola e tente novamente.</string>
+    <string name="error_version_mismatch">A consola não aceitou a versão do Remote Play. Atualize a consola e tente novamente.</string>
     <string name="error_rejected">A consola rejeitou o registo. Verifique o PIN (válido durante alguns minutos), o ID da conta PSN e se a consola está na mesma rede.</string>
     <string name="error_not_registered">Esta TV ainda não está registada nessa consola.</string>
-    <string name="error_remote_play_unavailable">Não foi possível iniciar a Reprodução Remota. Tente novamente.</string>
+    <string name="error_remote_play_unavailable">Não foi possível iniciar o Remote Play. Tente novamente.</string>
     <string name="store_unreadable">Não é possível ler os registos guardados, por exemplo depois de o armazenamento seguro ter sido reposto. Esqueça-os todos para registar novamente.</string>
     <string name="store_unavailable">O armazenamento seguro não está disponível neste momento. Tente novamente.</string>
     <string name="store_retry">Tentar novamente</string>
@@ -227,8 +227,8 @@
     <string name="license_loading">A carregar…</string>
 
     <!-- Sessão Remote Play -->
-    <string name="session_start">Iniciar Remote Play</string>
     <string name="session_settings">Definições de transmissão</string>
+    <string name="stream_settings_scope">Para todas as consolas nesta TV.</string>
     <string name="session_no_controller">Nenhum comando ligado. Emparelhe um nas definições de Bluetooth da TV: o comando da TV não controla jogos.</string>
     <string name="session_controller_ready">Comando: %1$s</string>
     <string name="setting_resolution">Resolução: %1$s</string>
@@ -241,21 +241,20 @@
     <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
     <string name="session_stopping">A desligar…</string>
     <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
-    <string name="session_ended_user">Desligado.</string>
     <string name="session_ended_console">A consola terminou a sessão (foi desligada ou entrou em modo de repouso).</string>
     <string name="session_ended_background">A sessão terminou porque a aplicação saiu do ecrã.</string>
     <string name="session_ended_rest">A consola está a entrar em repouso.</string>
-    <string name="session_error_not_registered">Esta TV não está registada nessa consola. Registe-a primeiro.</string>
+    <string name="session_error_not_registered">Esta TV já não está registada nesta consola. Registe-a outra vez.</string>
     <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tente novamente ou registe a consola outra vez.</string>
     <string name="session_error_refused">A consola recusou a sessão. Se continuar a acontecer, registe esta TV na consola outra vez.</string>
-    <string name="session_error_login_pin">O código de acesso não foi aceite. Inicie a sessão de novo para tentar outra vez.</string>
+    <string name="session_error_login_pin">O código de acesso não foi aceite. Prima Jogar para o escrever outra vez.</string>
     <string name="session_login_pin_title">Código de acesso</string>
     <string name="session_login_pin_body">Escreva o código de acesso de 4 dígitos do Remote Play desta consola.</string>
     <string name="session_login_pin_retry">O código não foi aceite. Escreva outra vez o código de 4 dígitos da consola.</string>
-    <string name="session_error_unreachable">A consola não respondeu. Está ligada, acordada e na mesma rede?</string>
+    <string name="session_error_unreachable">A consola não respondeu. Confirme que está ligada, acordada e na mesma rede que esta TV.</string>
     <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tente novamente.</string>
-    <string name="session_error_lost">A ligação à consola perdeu-se.</string>
-    <string name="session_error_decoder">Esta TV não conseguiu preparar o descodificador de vídeo. Experimente uma resolução mais baixa ou H.264.</string>
+    <string name="session_error_lost">A ligação à consola perdeu-se. Prima Jogar para voltar a ligar.</string>
+    <string name="session_error_decoder">Esta TV não conseguiu preparar o descodificador de vídeo. Escolha uma resolução mais baixa ou H.264 em Mais › Definições de transmissão.</string>
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Continuar</string>
     <string name="stream_disconnect">Desligar</string>
@@ -390,6 +389,8 @@
     <string name="pad_dpad_right">Direcional direita</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Jogar</string>
+    <string name="hero_connecting">A ligar…</string>
+    <string name="hero_cancelling">A cancelar…</string>
     <string name="hero_register">Registar esta TV</string>
     <string name="hero_more">Mais</string>
     <string name="hero_more_for">Mais opções para %1$s</string>

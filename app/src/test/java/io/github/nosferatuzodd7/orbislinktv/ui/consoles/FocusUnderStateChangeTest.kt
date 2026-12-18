@@ -170,9 +170,9 @@ class FocusUnderStateChangeTest {
         assertFocused(R.string.consoles_search_again)
     }
 
-    // 6. A console that wakes while its sheet is open on Wake: the sheet loses Wake, and Close is its first action.
+    // 6. A console that wakes while its sheet is open on Wake: the sheet loses Wake, and Stream settings is its first action.
     @Test
-    fun aConsoleThatWakesWhileItsSheetIsOnWakeMovesTheFocusToClose() {
+    fun aConsoleThatWakesWhileItsSheetIsOnWakeMovesTheFocusToItsFirstAction() {
         val standby = sala.copy(state = ConsoleState.Standby)
         val repository = FakeRemotePlayRepository(Result.success(listOf(standby))).apply { registered += sala.id }
         show(repository)
@@ -187,7 +187,7 @@ class FocusUnderStateChangeTest {
         assertFocused(R.string.console_wake)
         repository.discovered = Result.success(listOf(sala)) // now ready
         repository.discoveryGate!!.complete(Unit)
-        assertFocused(R.string.sheet_close)
+        assertFocused(R.string.session_settings) // a ready console's first action
     }
 
     // 7. Registering: the keypad is disabled while the console answers. The focus stays in the form.

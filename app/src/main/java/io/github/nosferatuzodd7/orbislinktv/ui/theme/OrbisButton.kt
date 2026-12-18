@@ -56,7 +56,8 @@ val FocusTargetHeight = 48.dp
 /** A [compact][OrbisButton] button's height: 40 dp on screen at every interface size, never less. */
 val CompactTargetHeight: Dp @Composable @ReadOnlyComposable get() = maxOf(40.dp, 40.dp / OrbisTheme.uiSize.factor)
 
-private val FocusEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+/** The house curve for every eased move: the focus growth, the launch, a message making room. */
+internal val FocusEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Whether a control draws its focus (the white fill or ring): set from the same state that draws it, for tests. */
 internal val FocusShown = SemanticsPropertyKey<Boolean>("FocusShown")

@@ -91,6 +91,14 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import org.robolectric.annotation.GraphicsMode
+import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
+import io.github.nosferatuzodd7.orbislinktv.ui.session.FakeBackend
+import io.github.nosferatuzodd7.orbislinktv.ui.session.OnePad
+import org.junit.After
 import java.io.File
 
 /**
@@ -105,6 +113,18 @@ class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     private val dir: String = checkNotNull(System.getProperty("orbislinktv.screenshots")) { "run with -PscreenshotDir" }
+
+    // A fake session behind Play, and one gamepad: the billboard as on a TV with a controller paired.
+    private val backend = FakeBackend()
+
+    init {
+        RemotePlaySession.reset()
+        sessionBackendFactory = { backend }
+        inputDevicesFactory = { OnePad() }
+        RemotePlaySession.controllers(RuntimeEnvironment.getApplication()).start() // what MainActivity's onResume does
+    }
+
+    @After fun tearDown() = RemotePlaySession.reset()
 
     private fun shootFocused(name: String, title: String, content: @Composable () -> Unit) {
         shoot(name, title, content)
@@ -436,11 +456,63 @@ class ScreenshotTest {
             save("consoles-row-medium-1080p", SampleConsoles[2].name)
             press(Key.DirectionUp) // back to the hero: Down from the row would reach the tip about the PC app
             openTile(0)
-            press(Key.Menu) // the ⋯ sheet of the hero: its details, Close focused, Forget last
-            saveFocused("consoles-sheet-medium-1080p", string(R.string.sheet_close))
+            press(Key.Menu) // the ⋯ sheet of the hero: its details, Stream settings focused, Forget last
+            saveFocused("consoles-sheet-medium-1080p", string(R.string.session_settings))
+            press(Key.DirectionCenter) // its second level, Resolution focused; a PS4, so the HEVC note
+            saveFocused("consoles-stream-settings-medium-1080p", string(R.string.setting_hevc_unavailable))
+            repeat(6) { if (focusedText() != string(R.string.controllers_done)) press(Key.DirectionDown) }
+            press(Key.DirectionCenter) // Done: back on Stream settings
             repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
             press(Key.DirectionCenter) // the confirmation, Cancel focused
             saveFocused("consoles-forget-confirm-medium-1080p", string(R.string.forget_question, SampleConsoles[0].name))
+        }
+    }
+
+    /** Frame by frame on the held clock until the session's own thread reaches a state [test] accepts. */
+    private fun awaitSession(test: (SessionState) -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!test(RemotePlaySession.coordinator(RuntimeEnvironment.getApplication()).state.value)) {
+            check(System.currentTimeMillis() < until) { "no such session state" }
+            Thread.sleep(5)
+        }
+    }
+
+    // Play on the billboard (a fake session): connecting in place with the bar mid-sweep; the console in use, its message
+    // above the row and the focus back on Play; Play again, and the tile half-way through growing into the stream.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun launch1080p() {
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), ready = listed(SampleConsoles[0].name)) {
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_connecting) }
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(300) // labels and bar cross-faded (tests hold the sweep at its first frame)
+            saveFocused("consoles-connecting-medium-1080p", string(R.string.hero_connecting))
+            backend.sessions.single().events.onQuit(QuitReason.SessionRequestInUse)
+            awaitSession { it is SessionState.Failed }
+            rule.mainClock.advanceTimeBy(600) // the shake and the message's 200 ms, at rest
+            saveFocused("consoles-connect-error-medium-1080p", string(R.string.error_console_in_use))
+            rule.mainClock.autoAdvance = true
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { backend.sessions.size == 2 }
+            rule.mainClock.autoAdvance = false
+            backend.sessions.last().events.onConnected()
+            awaitSession { it is SessionState.Streaming }
+            repeat(6) { rule.mainClock.advanceTimeBy(16) } // the frame it starts on, then ~80 ms of 400: about half-way along its curve
+            save("consoles-launch-expand-medium-1080p", SampleConsoles[0].name)
+        }
+    }
+
+    // At Large in pt-PT, the longest words of the slot ("A cancelar…") still fit Play's width: the slot does not grow.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun launchLarge1080p() {
+        app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), UiSize.Large, ready = listed(SampleConsoles[0].name)) {
+            val play = rule.onNode(isFocused()).fetchSemanticsNode().size.width
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_connecting) }
+            assertEquals(play, rule.onNode(isFocused()).fetchSemanticsNode().size.width)
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(300)
+            saveFocused("consoles-connecting-large-1080p", string(R.string.hero_connecting))
         }
     }
 

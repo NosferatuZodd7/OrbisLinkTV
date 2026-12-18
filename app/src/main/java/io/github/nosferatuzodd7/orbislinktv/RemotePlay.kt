@@ -98,7 +98,7 @@ internal object RemotePlaySession {
     private var controllers: ControllerManager? = null
     private var padLayouts: PadLayouts? = null
 
-    /** The console the pre-session screen is for. */
+    /** The console Payloads and NOVA are for. */
     var target: Console? = null
 
     fun coordinator(context: Context): SessionCoordinator = coordinator ?: SessionCoordinator(

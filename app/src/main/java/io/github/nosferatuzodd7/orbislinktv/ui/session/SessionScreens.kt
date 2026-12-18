@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -76,22 +75,17 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerFamily
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.GamepadInfo
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.CapturePointer
 import io.github.nosferatuzodd7.orbislinktv.session.PictureOffset
-import io.github.nosferatuzodd7.orbislinktv.session.SettingSteps
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
@@ -121,9 +115,10 @@ internal fun SessionError.labelRes() = when (this) {
     SessionError.Internal -> R.string.error_remote_play_unavailable
 }
 
+/** Null for the user's own stop: it needs no explanation. */
 @StringRes
-internal fun EndReason.labelRes() = when (this) {
-    EndReason.UserStopped -> R.string.session_ended_user
+internal fun EndReason.labelRes(): Int? = when (this) {
+    EndReason.UserStopped -> null
     EndReason.ConsoleShutDown -> R.string.session_ended_console
     EndReason.AppBackgrounded -> R.string.session_ended_background
     EndReason.RestMode -> R.string.session_ended_rest
@@ -135,87 +130,6 @@ private fun ControllerFamily.labelRes() = when (this) {
     ControllerFamily.DualSense -> R.string.controller_family_dualsense
     ControllerFamily.DualSenseEdge -> R.string.controller_family_dualsense_edge
     ControllerFamily.Generic -> R.string.controller_family_generic
-}
-
-private fun Resolution.label() = "${height}p"
-
-/** Before a session: which controller is there, the stream settings, and Start. Also shows how the last one ended. */
-@Composable
-fun PreSessionRoute(
-    console: Console,
-    coordinator: SessionCoordinator,
-    controllers: ControllerManager,
-    store: StreamSettingsStore,
-    onStarted: () -> Unit,
-    onOpenControllers: () -> Unit,
-) {
-    val state by coordinator.state.collectAsState()
-    val pads by controllers.controllers.collectAsState()
-    var settings by remember { mutableStateOf(store.load()) }
-    val hevcAllowed = remember(console) { console.isPs5 && coordinator.hevcDecoderAvailable() }
-    PreSessionScreen(
-        console = console,
-        pads = pads,
-        settings = settings.resolve(console.isPs5, hevcAllowed),
-        hevcAllowed = hevcAllowed,
-        last = state,
-        onChange = { settings = it; store.save(it) },
-        onStart = { if (coordinator.start(console, settings)) onStarted() },
-        onOpenControllers = onOpenControllers,
-    )
-}
-
-@Composable
-fun PreSessionScreen(
-    console: Console,
-    pads: List<GamepadInfo>,
-    settings: StreamSettings,
-    hevcAllowed: Boolean,
-    last: SessionState,
-    onChange: (StreamSettings) -> Unit,
-    onStart: () -> Unit,
-    onOpenControllers: () -> Unit,
-) {
-    val startFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { startFocus.requestFocus() }
-    // Back from Controllers lands on Controllers, after the request above.
-    val openers = rememberOpeners(1)
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(console.name, style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (pads.isEmpty()) stringResource(R.string.session_no_controller)
-            else stringResource(R.string.session_controller_ready, pads.joinToString { it.name }),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        when (last) {
-            is SessionState.Failed -> if (last.console.id == console.id) Text(stringResource(last.error.labelRes()), color = MaterialTheme.colorScheme.error)
-            is SessionState.Disconnected -> if (last.console.id == console.id) Text(stringResource(last.reason.labelRes()))
-            else -> Unit
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = onStart, modifier = Modifier.focusRequester(startFocus)) { Text(stringResource(R.string.session_start)) }
-            OrbisButton(onClick = openers.open(0, onOpenControllers), modifier = Modifier.focusRequester(openers.requester(0))) {
-                Text(stringResource(R.string.controllers_title))
-            }
-        }
-        Text(stringResource(R.string.session_settings), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            OrbisButton(onClick = { onChange(SettingSteps.resolution(settings)) }) {
-                Text(stringResource(R.string.setting_resolution, settings.resolution.label()))
-            }
-            OrbisButton(onClick = { onChange(SettingSteps.fps(settings)) }) { Text(stringResource(R.string.setting_fps, settings.fps)) }
-            OrbisButton(onClick = { onChange(SettingSteps.bitrate(settings)) }) {
-                Text(
-                    settings.bitrateKbps?.let { stringResource(R.string.setting_bitrate_mbps, it / 1000) }
-                        ?: stringResource(R.string.setting_bitrate_auto, settings.effectiveBitrateKbps / 1000),
-                )
-            }
-            OrbisButton(onClick = { onChange(SettingSteps.codec(settings, hevcAllowed)) }) {
-                Text(stringResource(R.string.setting_codec, if (settings.codec == VideoCodec.H265) "HEVC" else "H.264"))
-            }
-        }
-        if (!hevcAllowed) Text(stringResource(R.string.setting_hevc_unavailable), style = MaterialTheme.typography.bodySmall)
-    }
 }
 
 /**
