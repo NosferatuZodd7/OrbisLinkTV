@@ -23,6 +23,10 @@
 // The TV records mono and the console takes stereo: each sample goes to both channels. stereo holds 2 * frames.
 void oltv_mic_to_stereo(const int16_t *mono, size_t frames, int16_t *stereo);
 
+// True when every sample is 0. Such a frame encodes to fewer than 40 bytes, which chiaki's encoder drops (and logs, per
+// frame), so session-jni.c does not encode it.
+bool oltv_mic_silent(const int16_t *mono, size_t frames);
+
 // The MIC_TOGGLE payload that turns the console's microphone input on or off, as ctrl_message_toggle_microphone builds
 // it (lib/src/ctrl.c). Byte 2 is 0 for on: chiaki's toggle_microphone(muted) takes the state it toggles from.
 void oltv_mic_toggle_payload(bool on, uint8_t payload[4]);

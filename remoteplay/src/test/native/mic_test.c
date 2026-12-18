@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The microphone's frame and ctrl message: mono goes to both stereo channels in order, and the toggle payload has
-// chiaki's inverted byte (0 turns the console's microphone input on).
+// The microphone's frame and ctrl message: mono goes to both stereo channels in order, silent frames are spotted, and the
+// toggle payload has chiaki's inverted byte (0 turns the console's microphone input on).
 
 #include "../../main/cpp/mic.h"
 #include "check.h"
@@ -24,6 +24,13 @@ int main(void)
 	for(int i = 0; i < OLTV_MIC_FRAME_SAMPLES; i++)
 		CHECK(stereo[2 * i] == mono[i] && stereo[2 * i + 1] == mono[i]);
 	CHECK(stereo[OLTV_MIC_FRAME_SAMPLES * OLTV_MIC_CHANNELS] == 0x5a5a);
+
+	// Silence is skipped; one sample of sound anywhere is not.
+	CHECK(!oltv_mic_silent(mono, OLTV_MIC_FRAME_SAMPLES));
+	memset(mono, 0, sizeof(mono));
+	CHECK(oltv_mic_silent(mono, OLTV_MIC_FRAME_SAMPLES));
+	mono[OLTV_MIC_FRAME_SAMPLES - 1] = -1;
+	CHECK(!oltv_mic_silent(mono, OLTV_MIC_FRAME_SAMPLES));
 
 	// chiaki_session_toggle_microphone(session, true) (chiaki-ng's GUI unmuting) sends { 0, 1, 0, 89 }; false { 0, 1, 1, 89 }.
 	static const uint8_t on[4] = { 0, 1, 0, 89 }, off[4] = { 0, 1, 1, 89 };

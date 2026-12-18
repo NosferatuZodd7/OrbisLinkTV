@@ -433,6 +433,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionMicFram
 	const int16_t *mono = (*env)->GetDirectBufferAddress(env, pcm);
 	if(!s->mic_on || !mono || (*env)->GetDirectBufferCapacity(env, pcm) < OLTV_MIC_FRAME_SAMPLES * (jlong)sizeof(int16_t))
 		return;
+	if(oltv_mic_silent(mono, OLTV_MIC_FRAME_SAMPLES))
+		return;
 	int16_t stereo[OLTV_MIC_FRAME_SAMPLES * OLTV_MIC_CHANNELS];
 	oltv_mic_to_stereo(mono, OLTV_MIC_FRAME_SAMPLES, stereo);
 	ChiakiStreamConnection *connection = &s->session.stream_connection;

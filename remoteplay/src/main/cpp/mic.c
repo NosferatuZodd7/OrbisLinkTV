@@ -8,6 +8,14 @@ void oltv_mic_to_stereo(const int16_t *mono, size_t frames, int16_t *stereo)
 		stereo[2 * i] = stereo[2 * i + 1] = mono[i];
 }
 
+bool oltv_mic_silent(const int16_t *mono, size_t frames)
+{
+	for(size_t i = 0; i < frames; i++)
+		if(mono[i])
+			return false;
+	return true;
+}
+
 void oltv_mic_toggle_payload(bool on, uint8_t payload[4])
 {
 	payload[0] = 0;
