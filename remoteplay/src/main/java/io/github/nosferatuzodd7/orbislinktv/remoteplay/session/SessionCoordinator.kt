@@ -47,8 +47,8 @@ data class SessionTimeouts(
  *
  * Bounded: CONNECTING and each reconnect attempt by [SessionTimeouts.connectMs], STREAMING by the stall watchdog,
  * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter, STOPPING by
- * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, in use, version) are
- * never retried.
+ * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
+ * retried; "in use" only while reconnecting, see [retryable].
  */
 class SessionCoordinator(
     private val backend: RemotePlaySessionBackend,
@@ -189,7 +189,7 @@ class SessionCoordinator(
         val opened = try {
             withContext(blocking) { backend.open(request, Listener(gen)) }
         } catch (e: SessionStartException) {
-            return if (attempt > 0 && e.error.retryable) lost(e.error) else finish(SessionState.Failed(request.console, e.error))
+            return if (attempt > 0 && retryable(e.error)) lost(e.error) else finish(SessionState.Failed(request.console, e.error))
         } catch (e: RuntimeException) {
             return finish(SessionState.Failed(request.console, SessionError.Internal))
         } catch (e: LinkageError) { // libchiakijni.so missing for this ABI
@@ -273,7 +273,7 @@ class SessionCoordinator(
         val console = request?.console ?: return
         val wasStreaming = _state.value is SessionState.Streaming || _state.value is SessionState.Reconnecting
         releaseSession()
-        if (!wasStreaming || !error.retryable || attempt >= timeouts.maxReconnectAttempts) {
+        if (!wasStreaming || !retryable(error) || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
         attempt++
@@ -284,6 +284,13 @@ class SessionCoordinator(
             events.send(Event.Reconnect(gen))
         }
     }
+
+    /**
+     * "In use" while reconnecting is almost always our own dropped session, which the console has not let go of yet: it
+     * is retried within the attempts left (and is the error if they run out). On a first connect it is final.
+     */
+    private fun retryable(error: SessionError) =
+        error.retryable || (error == SessionError.InUse && _state.value is SessionState.Reconnecting)
 
     private suspend fun fail(error: SessionError) {
         releaseSession()

@@ -412,6 +412,84 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Failed(TestConsole, SessionError.NotRegistered), c.state.value)
     }
 
+    // The console has not let go of our own dropped session yet: "in use" during a reconnect is retried.
+    @Test
+    fun inUseWhileReconnectingAfterAStallIsRetriedUntilTheConsoleLetsGo() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        advanceTimeBy(timeouts.stallMs + 1_000) // no frame ever decoded: the watchdog drops the stream
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.ConnectionLost), c.state.value)
+        repeat(2) { i ->
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+            runCurrent()
+            assertEquals(i + 2, backend.sessions.size)
+            backend.last.events.onQuit(QuitReason.SessionRequestInUse)
+            runCurrent()
+            assertEquals(SessionState.Reconnecting(TestConsole, i + 2, SessionError.InUse), c.state.value)
+        }
+        advanceTimeBy(9_700)
+        runCurrent()
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        assertEquals(4, backend.sessions.size)
+    }
+
+    @Test
+    fun inUseOnTheFirstConnectFailsAtOnce() = runTest {
+        for (thrown in listOf(false, true)) {
+            val backend = FakeBackend()
+            if (thrown) backend.failOpen = SessionError.InUse
+            val c = coordinator(backend)
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            if (!thrown) backend.last.events.onQuit(QuitReason.SessionRequestInUse)
+            runCurrent()
+            assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(1, backend.requests.size) // never retried
+        }
+    }
+
+    @Test
+    fun inUseOnEveryReconnectFailsAsInUseAfterTheLastAttempt() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        repeat(timeouts.maxReconnectAttempts) { i ->
+            assertEquals(i + 1, (c.state.value as SessionState.Reconnecting).attempt)
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.SessionRequestInUse)
+            runCurrent()
+        }
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        assertEquals(1 + timeouts.maxReconnectAttempts, backend.sessions.size)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1 + timeouts.maxReconnectAttempts, backend.sessions.size)
+    }
+
+    // The same refusal thrown by open() takes the same path.
+    @Test
+    fun inUseThrownByOpenWhileReconnectingIsRetriedToo() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        backend.failOpen = SessionError.InUse
+        advanceTimeBy(1_300) // past the first backoff only
+        runCurrent()
+        assertEquals(SessionState.Reconnecting(TestConsole, 2, SessionError.InUse), c.state.value)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        assertEquals(1 + timeouts.maxReconnectAttempts, backend.requests.size)
+    }
+
     @Test
     fun stopDuringReconnectBackoffCancelsIt() = runTest {
         val backend = FakeBackend()

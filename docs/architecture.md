@@ -136,9 +136,12 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
 ```
 
 - One session at a time; `start` while a session is live is ignored. A new `start` after `Disconnected`/`Failed` is allowed.
-- Never retried: credential and console refusals (`NotRegistered`, `CredentialsUnavailable`, `SessionRefused`, `InUse`,
-  `VersionMismatch`, `LoginPinRequired`, …). Retried: `Unreachable`, `ConnectTimeout`, `ConnectionLost` (incl. a video stall
-  of 15 s), and only after the stream had started.
+- Never retried: credential and console refusals (`NotRegistered`, `CredentialsUnavailable`, `SessionRefused`,
+  `InUse` except as below, `VersionMismatch`, `LoginPinRequired`, …). Retried: `Unreachable`, `ConnectTimeout`,
+  `ConnectionLost` (incl. a video stall of 15 s), and only after the stream had started.
+- `InUse` while Reconnecting is retried like those, within the same attempts and backoff: it is almost always our own
+  dropped session, which the console has not let go of yet. If the attempts run out the error is `InUse`; on a first
+  connect it fails at once.
 - chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`.
 - Release on stop: the controller is reset to idle, then `chiaki_session_stop/join/fini` run off the event loop with a
   5 s bound. `MainActivity.onStop` stops the session (TV sleep, Home), so a session never survives in the background.
