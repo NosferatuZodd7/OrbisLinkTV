@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,9 +20,11 @@ import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.session.microphoneProbe
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.PrimaryLabels
 import io.github.nosferatuzodd7.orbislinktv.ui.TAB_DEBOUNCE_MS
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.canRecordMicrophone
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
@@ -38,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.shadows.ShadowToast
 
 /**
@@ -63,7 +68,12 @@ abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean) {
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    @After fun tearDown() = RemotePlaySession.reset()
+    @After fun tearDown() {
+        RemotePlaySession.reset()
+        microphoneProbe = ::canRecordMicrophone
+    }
+
+    protected val coordinator get() = RemotePlaySession.coordinator(app)
 
     protected fun string(@StringRes id: Int) = rule.activity.getString(id)
 
@@ -117,6 +127,15 @@ abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean) {
     }
 
     protected fun recorded() = backend.sessions.last().microphone.toList()
+
+    /** From Settings' choices back to the console's Play: Back to the Settings tab, Left to Consoles, Down. */
+    protected fun backToPlay() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS)
+        press(Key.DirectionLeft)
+        rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS)
+        press(Key.DirectionDown)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -153,6 +172,23 @@ class MicrophoneSettingTest : MicrophoneAppTest(microphone = true, storedOn = fa
     }
 
     @Test
+    fun aMicrophoneThatCannotBeOpenedLeavesItOffWithItsChoices() {
+        microphoneProbe = { false } // allowed, but another app holds it
+        toMicrophoneRow()
+        choose(R.string.choice_on)
+        answer(granted = true)
+        assertFalse(store.loadMicrophone())
+        assertTrue(shown(R.string.microphone_unopened))
+        assertFalse(shown(R.string.microphone_none))
+        assertEquals("the focus stays on the choice", string(R.string.choice_on), rule.focusedLabel())
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.choice_off), rule.focusedLabel())
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        assertEquals("${string(R.string.settings_microphone)}, ${string(R.string.choice_off)}", rule.focusedLabel())
+    }
+
+    @Test
     fun aStreamWithItOffNeverRecords() {
         play()
         connect()
@@ -174,6 +210,34 @@ class MicrophoneOnTest : MicrophoneAppTest(microphone = true, storedOn = true) {
         connect()
         assertEquals(listOf(true), recorded())
         assertNull("already allowed: not asked again", lastRequest())
+    }
+
+    @Test
+    fun turningItOffDuringAStreamStopsRecordingAtOnce() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        toMicrophoneRow()
+        // A stream running behind Settings, started as Play starts it with the option on.
+        rule.runOnUiThread {
+            coordinator.setMicrophone(true)
+            assertTrue(coordinator.start(Ps5, store.load()))
+        }
+        connect()
+        assertEquals(listOf(true), recorded())
+        choose(R.string.choice_off)
+        assertFalse(store.loadMicrophone())
+        assertEquals(listOf(true, false), recorded())
+    }
+
+    @Test
+    fun turnedOffBeforeAStreamItNeverRecords() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        toMicrophoneRow()
+        choose(R.string.choice_off)
+        backToPlay()
+        play()
+        connect()
+        assertEquals(emptyList<Boolean>(), recorded())
+        assertFalse(coordinator.microphone.value)
     }
 
     @Test
@@ -199,6 +263,15 @@ class MicrophoneUnavailableTest : MicrophoneAppTest(microphone = false, storedOn
         press(Key.DirectionRight) // nothing to choose: the focus stays on the row
         assertTrue(rule.focusedLabel()!!.startsWith(string(R.string.settings_microphone)))
         assertNull(lastRequest())
+    }
+
+    @Test
+    fun aMicrophonePluggedInLaterShowsWhenSettingsOpens() {
+        val usb = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_USB_DEVICE).build()
+        shadowOf(app.getSystemService(AudioManager::class.java)).setInputDevices(listOf(usb)) // after the app started
+        assertEquals(string(R.string.choice_on), toMicrophoneRow())
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.choice_on), rule.focusedLabel())
     }
 
     @Test

@@ -475,6 +475,7 @@ fun OrbisLinkTvApp(
                     }
                     composable(TopLevel.Settings.route) {
                         BackToMenu(TopLevel.Settings)
+                        LaunchedEffect(Unit) { microphone.refresh() } // a USB or Bluetooth microphone may have come or gone
                         val layouts by padLayouts.state.collectAsState()
                         SettingsScreen(
                             padLayout = layouts.choice,
@@ -491,7 +492,10 @@ fun OrbisLinkTvApp(
                             microphoneAvailable = microphone.available,
                             microphone = microphone.on,
                             microphoneNote = microphone.note,
-                            onMicrophoneChange = microphone::set,
+                            onMicrophoneChange = { on ->
+                                microphone.set(on)
+                                if (!on) coordinator.setMicrophone(false) // a running stream stops recording at once
+                            },
                         )
                     }
                     if (transfer) composable(TV_NAME_ROUTE) {

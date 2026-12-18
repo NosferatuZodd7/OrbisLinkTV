@@ -439,6 +439,7 @@
     <string name="microphone_unavailable">Indisponível</string>
     <string name="microphone_none">Esta TV não tem microfone, por isso não há nada para enviar.</string>
     <string name="microphone_refused">O microfone não foi autorizado, por isso fica desligado. Podes autorizá-lo nas definições de apps da TV.</string>
+    <string name="microphone_unopened">Não foi possível abrir o microfone, por isso fica desligado. Outra app pode estar a usá-lo.</string>
     <string name="settings_updates_desc">O canal de atualizações e a procura de uma versão mais recente da aplicação.</string>
     <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
     <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>

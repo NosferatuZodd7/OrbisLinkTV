@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.session
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,8 +21,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.canRecordMicropho
 
 /**
  * Settings → Microphone in Remote Play (voice chat), off by default. RECORD_AUDIO is asked for only when the user turns
- * it on, and before a stream only if it was revoked since; refused, the option is off again and says why. A TV without
- * a microphone (no FEATURE_MICROPHONE, or no recorder once allowed) shows it as unavailable.
+ * it on, and before a stream only if it was revoked since; refused, the option is off again and says why. A TV with no
+ * built-in microphone (FEATURE_MICROPHONE) and no input device (USB, Bluetooth) plugged in shows it as unavailable;
+ * [refresh] reads that again. A microphone that is there but cannot be opened leaves the option off, with a note.
  */
 @Stable
 class MicrophoneSetting(
@@ -30,15 +32,24 @@ class MicrophoneSetting(
     /** Asks for RECORD_AUDIO; the answer comes back through the callback. */
     private val ask: ((Boolean) -> Unit) -> Unit,
 ) {
-    var available by mutableStateOf(context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE))
+    var available by mutableStateOf(present())
         private set
-    var on by mutableStateOf(available && store.loadMicrophone())
+    /** The stored choice; it applies only while [available]. */
+    var on by mutableStateOf(store.loadMicrophone())
         private set
 
     /** Why the option has just gone (or stayed) off; null otherwise. */
     @get:StringRes
     var note by mutableStateOf<Int?>(null)
         private set
+
+    /** Reads again whether a microphone is there: one may have been plugged in or out since. */
+    fun refresh() {
+        available = present()
+    }
+
+    private fun present() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ||
+        context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS).isNotEmpty()
 
     private val granted get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -52,8 +63,13 @@ class MicrophoneSetting(
     }
 
     /** Before a stream: [play] learns whether the microphone goes with it. A revoked permission is asked for first. */
-    fun beforeStream(play: (Boolean) -> Unit) = when {
-        !on -> play(false)
+    fun beforeStream(play: (Boolean) -> Unit) {
+        if (on) refresh() // a microphone unplugged since Settings: nothing to ask for
+        beforeStreamChecked(play)
+    }
+
+    private fun beforeStreamChecked(play: (Boolean) -> Unit) = when {
+        !on || !available -> play(false)
         granted -> play(true)
         else -> ask { allowed ->
             if (!allowed) {
@@ -65,8 +81,8 @@ class MicrophoneSetting(
     }
 
     private fun turnOn() {
-        if (canRecordMicrophone()) return save(true)
-        available = false
+        if (microphoneProbe()) return save(true)
+        note = R.string.microphone_unopened
         save(false)
     }
 
@@ -80,6 +96,9 @@ class MicrophoneSetting(
         store.saveMicrophone(value)
     }
 }
+
+/** Whether a recorder opens now; tests replace it. */
+internal var microphoneProbe: () -> Boolean = ::canRecordMicrophone
 
 /**
  * The app's [MicrophoneSetting], asking through the activity's permission dialog.
