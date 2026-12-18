@@ -61,7 +61,10 @@ enum class SessionError(val retryable: Boolean) {
     /** The console answered and refused the session: usually a registration it no longer accepts. Never retried. */
     SessionRefused(false),
 
-    /** Remote Play is in use. While reconnecting it is retried all the same (SessionCoordinator.retryable). */
+    /**
+     * Remote Play is in use. While reconnecting, or right after our own session on that console ended, it is retried all
+     * the same (SessionCoordinator.retryable, ownSessionClosing).
+     */
     InUse(false),
     ConsoleCrashed(false),
     VersionMismatch(false),

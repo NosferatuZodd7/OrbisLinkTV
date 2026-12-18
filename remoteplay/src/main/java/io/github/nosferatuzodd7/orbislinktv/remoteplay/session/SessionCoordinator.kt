@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 
+import android.os.SystemClock
 import android.view.Surface
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
@@ -34,6 +35,8 @@ data class SessionTimeouts(
     /** ±fraction of each backoff, so TVs that lost the same console do not all come back at once. */
     val backoffJitter: Double = 0.2,
     val maxReconnectAttempts: Int = 5,
+    /** After a session that had connected ends, "in use" from that console counts as that session still closing this long. */
+    val ownSessionGraceMs: Long = 20_000,
     /** How often stats are read (and the stall watchdog runs). */
     val statsIntervalMs: Long = 1_000,
 )
@@ -48,7 +51,8 @@ data class SessionTimeouts(
  * Bounded: CONNECTING and each reconnect attempt by [SessionTimeouts.connectMs], STREAMING by the stall watchdog,
  * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter, STOPPING by
  * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
- * retried; "in use" only while reconnecting, see [retryable].
+ * retried; "in use" only while reconnecting, see [retryable], or while our own last session is still closing, see
+ * [ownSessionClosing].
  */
 class SessionCoordinator(
     private val backend: RemotePlaySessionBackend,
@@ -57,6 +61,8 @@ class SessionCoordinator(
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
     private val timeouts: SessionTimeouts = SessionTimeouts(),
     private val random: Random = Random.Default,
+    /** Monotonic milliseconds, for [SessionTimeouts.ownSessionGraceMs]. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -84,6 +90,12 @@ class SessionCoordinator(
     private var timer: Job? = null
     private var watchdog: Job? = null
     @Volatile private var contentBlocked = false
+
+    /** Whether the current session has connected; when it ends, [ownEnd] remembers it. */
+    private var connected = false
+
+    /** Console id and [clock] time of the last end of a session that had connected. */
+    private var ownEnd: Pair<String, Long>? = null
 
     /** Which login passcode this session has tried, so a rejection is answered once and never loops (§login-pin). */
     private enum class PinAttempt { None, Stored, User }
@@ -189,7 +201,7 @@ class SessionCoordinator(
         val opened = try {
             withContext(blocking) { backend.open(request, Listener(gen)) }
         } catch (e: SessionStartException) {
-            return if (attempt > 0 && retryable(e.error)) lost(e.error) else finish(SessionState.Failed(request.console, e.error))
+            return lost(e.error) // fails at once unless the error is retryable here
         } catch (e: RuntimeException) {
             return finish(SessionState.Failed(request.console, SessionError.Internal))
         } catch (e: LinkageError) { // libchiakijni.so missing for this ABI
@@ -252,6 +264,7 @@ class SessionCoordinator(
         if (_state.value !is SessionState.Connecting && _state.value !is SessionState.Reconnecting) return
         timer?.cancel()
         attempt = 0
+        connected = true
         _state.value = SessionState.Streaming(console)
         startWatchdog(generation)
     }
@@ -267,13 +280,14 @@ class SessionCoordinator(
 
     /**
      * The session ended with [error]. Retried with backoff only if a stream had been established (STREAMING or
-     * already RECONNECTING) and the error allows it; otherwise FAILED.
+     * already RECONNECTING) and the error allows it, or before one if [ownSessionClosing]; otherwise FAILED.
      */
     private suspend fun lost(error: SessionError) {
         val console = request?.console ?: return
         val wasStreaming = _state.value is SessionState.Streaming || _state.value is SessionState.Reconnecting
         releaseSession()
-        if (!wasStreaming || !retryable(error) || attempt >= timeouts.maxReconnectAttempts) {
+        val retry = if (connected) wasStreaming && retryable(error) else ownSessionClosing(error)
+        if (!retry || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
         attempt++
@@ -287,10 +301,22 @@ class SessionCoordinator(
 
     /**
      * "In use" while reconnecting is almost always our own dropped session, which the console has not let go of yet: it
-     * is retried within the attempts left (and is the error if they run out). On a first connect it is final.
+     * is retried within the attempts left (and is the error if they run out). On a first connect it is final, unless
+     * [ownSessionClosing].
      */
     private fun retryable(error: SessionError) =
         error.retryable || (error == SessionError.InUse && _state.value is SessionState.Reconnecting)
+
+    /**
+     * "In use" before connecting, from the console whose connected session we ended under
+     * [SessionTimeouts.ownSessionGraceMs] ago: the console takes a few seconds to close it after our Disconnect, so it is
+     * retried like a reconnect (attempts and backoff) until the window is over. Any other error, another console, or no
+     * recent session of ours: another device really is using Remote Play, and it fails at once.
+     */
+    private fun ownSessionClosing(error: SessionError): Boolean {
+        val (id, at) = ownEnd ?: return false
+        return error == SessionError.InUse && request?.console?.id == id && clock() - at < timeouts.ownSessionGraceMs
+    }
 
     private suspend fun fail(error: SessionError) {
         releaseSession()
@@ -312,6 +338,8 @@ class SessionCoordinator(
     private fun finish(end: SessionState) {
         generation++ // anything still in flight for the old session is now stale
         timer?.cancel()
+        if (connected) ownEnd = request?.console?.id?.let { it to clock() }
+        connected = false
         _state.value = end
     }
 
