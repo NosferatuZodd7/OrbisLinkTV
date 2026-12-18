@@ -200,7 +200,10 @@ class FocusNavigationTest {
     fun rightOnASettingsCategoryWithoutChoicesStaysOnIt() {
         go("RD"); expect(R.string.settings_accounts)
         go("R"); expect(R.string.settings_accounts)
-        go("DD"); expect(R.string.settings_updates)
+        // Robolectric's TV has no microphone: the category shows Unavailable and has no choices either.
+        go("DD"); assertTrue(where(), text()!!.startsWith(string(R.string.settings_microphone)))
+        go("R"); assertTrue(where(), text()!!.startsWith(string(R.string.settings_microphone)))
+        go("D"); expect(R.string.settings_updates)
         go("R"); expect(R.string.settings_updates)
         go("D"); expect(R.string.settings_tv_name)
         go("R"); expect(R.string.settings_tv_name)
@@ -251,7 +254,7 @@ class FocusNavigationTest {
         go("D"); expect(R.string.settings_controller_test)
         go("O"); expect(R.string.controllers_done)
         go("B"); expect(R.string.settings_controller_test)
-        go("LD"); expect(R.string.settings_updates)
+        go("LDD"); expect(R.string.settings_updates) // past Microphone
         go("O"); expectShown(R.string.updates_title)
         go("B"); expect(R.string.settings_updates)
         go("D"); expect(R.string.settings_tv_name)

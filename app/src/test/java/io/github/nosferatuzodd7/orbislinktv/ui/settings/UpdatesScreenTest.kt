@@ -64,9 +64,9 @@ class UpdatesScreenTest {
         assertFocused(string(R.string.nav_consoles))
         press(Key.DirectionRight)
         assertFocused(string(R.string.nav_settings))
-        // Settings list: Accounts, Controllers, Updates. Down enters from the top bar onto Accounts.
+        // Settings list: Accounts, Controllers, Microphone, Updates. Down enters from the top bar onto Accounts.
         press(Key.DirectionDown)
-        repeat(2) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         assertFocused(string(R.string.settings_updates))
         press(Key.DirectionCenter)
 

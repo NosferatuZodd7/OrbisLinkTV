@@ -98,7 +98,7 @@ class ChiakiNativeTest {
             setOf(
                 "libInit", "discoveryProbe", "discoveryScan", "register", "wakeup",
                 "sessionCreate", "sessionStart", "sessionClose", "sessionSetSurface", "sessionSetControllerState", "sessionStats",
-                "sessionGotoBed", "sessionSetMuted", "sessionSetLoginPin",
+                "sessionGotoBed", "sessionSetMuted", "sessionSetLoginPin", "sessionSetMicrophone", "sessionMicFrame",
             ),
             natives.toSet(),
         )
