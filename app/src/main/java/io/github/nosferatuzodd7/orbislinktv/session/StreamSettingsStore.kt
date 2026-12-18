@@ -33,6 +33,11 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
         }
     }
 
+    /** Settings → Microphone in Remote Play: off unless the user turned it on (MicrophoneSetting). */
+    fun loadMicrophone() = prefs.getBoolean(MICROPHONE, false)
+
+    fun saveMicrophone(on: Boolean) = prefs.edit { putBoolean(MICROPHONE, on) }
+
     fun loadPicture() =
         PictureOffset(prefs.getInt(PICTURE_X, 0), prefs.getInt(PICTURE_Y, 0), prefs.getInt(PICTURE_SIZE, PictureOffset.FULL)).moved(0, 0).resized(0)
 
@@ -50,6 +55,7 @@ class StreamSettingsStore(private val prefs: SharedPreferences) {
         private const val FPS = "fps"
         private const val BITRATE = "bitrate_kbps"
         private const val CODEC = "codec"
+        private const val MICROPHONE = "microphone"
 
         fun create(context: Context) = StreamSettingsStore(context.getSharedPreferences("stream_settings", Context.MODE_PRIVATE))
     }

@@ -70,11 +70,13 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 
 /**
  * The categories of the left pane. Accounts, Updates and TV name open a page; the others show their choices on the
- * right: Controllers the PlayStation buttons, then rows to the controllers list and the controller test.
+ * right: Controllers the PlayStation buttons, then rows to the controllers list and the controller test; Microphone
+ * on or off (or why it is unavailable).
  */
 private enum class Category(@param:StringRes val label: Int, @param:StringRes val description: Int) {
     Accounts(R.string.settings_accounts, R.string.settings_accounts_desc),
     Controllers(R.string.settings_controllers, R.string.settings_controllers_desc),
+    Microphone(R.string.settings_microphone, R.string.settings_microphone_desc),
     Updates(R.string.settings_updates, R.string.settings_updates_desc),
     TvName(R.string.settings_tv_name, R.string.settings_tv_name_desc),
     Size(R.string.settings_ui_size, R.string.settings_ui_size_desc),
@@ -106,6 +108,10 @@ fun SettingsScreen(
     onPadLayoutChange: (LayoutChoice) -> Unit = {},
     appearance: Appearance = Appearance(),
     onAppearanceChange: (Appearance) -> Unit = {},
+    microphoneAvailable: Boolean = true,
+    microphone: Boolean = false,
+    @StringRes microphoneNote: Int? = null,
+    onMicrophoneChange: (Boolean) -> Unit = {},
 ) {
     val openers = rememberOpeners(Category.entries.size + 2)
     val focusManager = LocalFocusManager.current
@@ -138,6 +144,9 @@ fun SettingsScreen(
                     Category.Size -> stringResource(uiSize.labelRes())
                     Category.Controllers -> stringResource(padLayout.labelRes())
                     Category.Look -> stringResource(appearance.accent.labelRes())
+                    Category.Microphone -> stringResource(
+                        if (!microphoneAvailable) R.string.microphone_unavailable else if (microphone) R.string.choice_on else R.string.choice_off,
+                    )
                     else -> null
                 }
                 val opener = category.ordinal.takeIf { page != null }
@@ -182,6 +191,15 @@ fun SettingsScreen(
                     }
                 }
                 Category.Look -> AppearanceChoices(appearance, onAppearanceChange, firstChoice, paneScroll)
+                Category.Microphone -> {
+                    if (microphoneAvailable) Choices(null, firstChoice, paneScroll) {
+                        listOf(true to R.string.choice_on, false to R.string.choice_off).forEach { (on, label) ->
+                            OrbisChip(stringResource(label), microphone == on, { onMicrophoneChange(on) })
+                        }
+                    }
+                    val note = if (microphoneAvailable) microphoneNote else R.string.microphone_none
+                    if (note != null) Text(stringResource(note), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyMedium)
+                }
                 else -> Unit
             }
         }

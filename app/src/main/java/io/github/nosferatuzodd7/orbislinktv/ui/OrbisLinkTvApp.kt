@@ -83,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
+import io.github.nosferatuzodd7.orbislinktv.session.rememberMicrophoneSetting
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.ControllerTestScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
@@ -292,6 +293,7 @@ fun OrbisLinkTvApp(
     val coordinator = remember { RemotePlaySession.coordinator(context) }
     val session by coordinator.state.collectAsState()
     val streamSettings = remember { StreamSettingsStore.create(context) }
+    val microphone = rememberMicrophoneSetting(streamSettings)
     // A launch from the billboard: from Play until the stream shows, or the session ends first.
     var launch by remember { mutableStateOf<Launch?>(null) }
     // A key pressed on the stream while the launch's cover still hides it (Back opens the menu): the cover goes at once.
@@ -377,11 +379,15 @@ fun OrbisLinkTvApp(
                             launching = launch?.takeIf { !session.isOver }?.let { l ->
                                 Launching(l.console.id, l.cancelled, (session as? SessionState.AwaitingLoginPin)?.retry?.takeIf { !l.cancelled })
                             },
-                            // The settings as stored: the backend resolves the codec for the console.
+                            // The settings as stored: the backend resolves the codec for the console. The microphone only
+                            // when it is on and still allowed (asked again first if the permission was revoked).
                             onPlay = { console, from, art ->
-                                if (coordinator.start(console, streamSettings.load())) {
-                                    keyDuringReveal[0] = false
-                                    launch = Launch(console, from, art)
+                                microphone.beforeStream { mic ->
+                                    coordinator.setMicrophone(mic)
+                                    if (coordinator.start(console, streamSettings.load())) {
+                                        keyDuringReveal[0] = false
+                                        launch = Launch(console, from, art)
+                                    }
                                 }
                             },
                             onCancelPlay = {
@@ -482,6 +488,10 @@ fun OrbisLinkTvApp(
                             onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
                             onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
                             onOpenTvName = if (transfer) ({ navController.navigate(TV_NAME_ROUTE) }) else null,
+                            microphoneAvailable = microphone.available,
+                            microphone = microphone.on,
+                            microphoneNote = microphone.note,
+                            onMicrophoneChange = microphone::set,
                         )
                     }
                     if (transfer) composable(TV_NAME_ROUTE) {

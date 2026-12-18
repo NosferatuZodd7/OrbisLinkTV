@@ -80,6 +80,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -124,6 +125,8 @@ class ScreenshotTest {
         sessionBackendFactory = { backend }
         inputDevicesFactory = { OnePad() }
         RemotePlaySession.controllers(RuntimeEnvironment.getApplication()).start() // what MainActivity's onResume does
+        // A TV with a microphone: Settings shows Microphone in Remote Play off, as it starts, not unavailable.
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE, true)
     }
 
     @After fun tearDown() = RemotePlaySession.reset()

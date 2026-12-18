@@ -434,6 +434,11 @@
     <string name="unlock_remote_play_only">Só Remote Play</string>
     <string name="settings_accounts_desc">As contas PSN guardadas nesta TV, propostas ao registar uma consola. Os IDs ficam cifrados.</string>
     <string name="settings_controllers_desc">Os botões PlayStation, os comandos ligados à TV e um teste do que cada botão envia.</string>
+    <string name="settings_microphone">Microfone no Remote Play</string>
+    <string name="settings_microphone_desc">Envia o teu microfone para a consola durante o Remote Play, para o chat de voz. Desligado de origem; ao ligar, a app pede autorização para usar o microfone. O som só vai para a consola e nunca é guardado.</string>
+    <string name="microphone_unavailable">Indisponível</string>
+    <string name="microphone_none">Esta TV não tem microfone, por isso não há nada para enviar.</string>
+    <string name="microphone_refused">O microfone não foi autorizado, por isso fica desligado. Podes autorizá-lo nas definições de apps da TV.</string>
     <string name="settings_updates_desc">O canal de atualizações e a procura de uma versão mais recente da aplicação.</string>
     <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
     <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>

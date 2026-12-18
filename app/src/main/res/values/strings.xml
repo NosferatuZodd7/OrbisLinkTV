@@ -436,6 +436,11 @@
     <string name="unlock_remote_play_only">Remote Play only</string>
     <string name="settings_accounts_desc">The PSN accounts saved on this TV, offered when a console is registered. Their IDs are kept encrypted.</string>
     <string name="settings_controllers_desc">The PlayStation buttons, the controllers connected to the TV, and a test of what each button sends.</string>
+    <string name="settings_microphone">Microphone in Remote Play</string>
+    <string name="settings_microphone_desc">Sends your microphone to the console during Remote Play, for voice chat. Off by default; turning it on asks for permission to use the microphone. The sound goes only to the console and is never saved.</string>
+    <string name="microphone_unavailable">Unavailable</string>
+    <string name="microphone_none">This TV has no microphone, so there is nothing to send.</string>
+    <string name="microphone_refused">The microphone was not allowed, so this stays off. You can allow it in the TV\'s app settings.</string>
     <string name="settings_updates_desc">The update channel, and a check for a newer version of the app.</string>
     <string name="settings_tv_name_desc">The name the PC shows for this TV when it sends a registration.</string>
     <string name="settings_ui_size_desc">How large the whole interface is drawn. It applies at once.</string>
