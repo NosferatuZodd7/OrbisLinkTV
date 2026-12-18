@@ -1,6 +1,9 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +51,36 @@ class ConsolesViewModelTest {
 
         viewModel.searchAgain()
         assertEquals(1, repository.iconCalls.size)
+    }
+
+    // How a session ended shows once, on its console's hero: not again for the same state, and never for the user's own stop.
+    @Test
+    fun sessionChangedShowsEachEndingOnce() {
+        val viewModel = viewModel(FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { registered += Ps5.id })
+        viewModel.openConsole(Ps5.id)
+        val inUse = SessionState.Failed(Ps5, SessionError.InUse)
+        viewModel.sessionChanged(inUse)
+        assertEquals(inUse, viewModel.state.value.selected?.ended)
+
+        viewModel.openConsole(Ps4.id)
+        viewModel.openConsole(Ps5.id)
+        viewModel.sessionChanged(inUse) // the same state seen again (the screen composed anew): not shown again
+        assertNull(viewModel.state.value.selected?.ended)
+
+        viewModel.sessionChanged(inUse.copy()) // a new failure is a new instance
+        viewModel.sessionChanged(SessionState.Connecting(Ps5))
+        assertNull(viewModel.state.value.selected?.ended)
+
+        viewModel.sessionChanged(SessionState.Disconnected(Ps5, EndReason.UserStopped))
+        assertNull(viewModel.state.value.selected?.ended)
+        val off = SessionState.Disconnected(Ps5, EndReason.ConsoleShutDown)
+        viewModel.sessionChanged(off)
+        assertEquals(off, viewModel.state.value.selected?.ended)
+        viewModel.wake() // the next action clears it
+        assertNull(viewModel.state.value.selected?.ended)
+
+        viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.InUse)) // another console's ending: not on this hero
+        assertNull(viewModel.state.value.selected?.ended)
     }
 
     @Test

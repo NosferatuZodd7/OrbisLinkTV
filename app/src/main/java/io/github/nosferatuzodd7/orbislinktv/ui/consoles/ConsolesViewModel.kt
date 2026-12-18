@@ -14,6 +14,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUn
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +46,8 @@ data class SelectedConsole(
     val wakeSent: Boolean = false,
     /** "Esquecer nesta TV" was pressed: the confirmation (Cancelar focused) is showing. */
     val confirmingForget: Boolean = false,
+    /** How the last session of this console ended, when worth saying: [SessionState.Failed] or [SessionState.Disconnected]. */
+    val ended: SessionState? = null,
 )
 
 /** The add-by-address form; null in [ConsolesUiState] when it is closed. The text being typed stays in the field. */
@@ -193,7 +197,35 @@ class ConsolesViewModel(
         }
     }
 
-    override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false)) }
+    override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
+
+    private var lastSession: SessionState? = null
+
+    /**
+     * Called with every state of the Remote Play session: each ending is shown once, on its console's hero (by identity,
+     * so the same state seen again when the screen composes anew is not). A new session clears it; the user's own stop
+     * says nothing.
+     */
+    fun sessionChanged(session: SessionState) {
+        if (session === lastSession) return
+        lastSession = session
+        val (ended, consoleId) = when (session) {
+            is SessionState.Failed -> session to session.console.id
+            is SessionState.Disconnected -> session.takeIf { it.reason != EndReason.UserStopped } to session.console.id
+            else -> null to null
+        }
+        _state.update { s ->
+            s.copy(
+                selected = s.selected?.let { selected ->
+                    when {
+                        ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
+                        !session.isOver -> selected.copy(ended = null)
+                        else -> selected
+                    }
+                },
+            )
+        }
+    }
 
     override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
 
@@ -247,7 +279,7 @@ class ConsolesViewModel(
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
-        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false)) }
+        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, ended = null)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
