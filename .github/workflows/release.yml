@@ -202,7 +202,7 @@ jobs:
             prerelease="--prerelease"
             notes="**Versão de teste, não validada em hardware.** Test build, not validated on hardware. $notes"
             if [ "$TRANSFER" = true ]; then
-              notes="$notes"$'\n\n'"**Experimental:** inclui o recetor \"Receber registo do PC\" e a página NOVA de uma consola (estado e eventos, só leitura), ainda não testados com uma TV e uma consola reais. Includes the \"Receive registration from PC\" receiver and a console'\''s NOVA page (status and events, read-only), experimental and not yet tested with a real TV and console."
+              notes="$notes"$'\n\n'"**Experimental:** inclui o recetor \"Receber registo do PC\" e a página NOVA de uma consola (estado e eventos, só leitura), ainda não testados com uma TV e uma consola reais. Includes the \"Receive registration from PC\" receiver and a console's NOVA page (status and events, read-only), experimental and not yet tested with a real TV and console."
             fi ;;
           esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $prerelease \
