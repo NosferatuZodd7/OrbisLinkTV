@@ -178,6 +178,12 @@ interface BackendSession {
 
     fun setMuted(muted: Boolean)
 
+    /**
+     * Sends this TV's microphone to the console (on) or stops recording it (off). Called only while streaming; does
+     * nothing when the TV cannot record.
+     */
+    fun setMicrophone(on: Boolean)
+
     /** Asks the console to enter rest mode; false when it could not be asked. */
     fun gotoBed(): Boolean
 

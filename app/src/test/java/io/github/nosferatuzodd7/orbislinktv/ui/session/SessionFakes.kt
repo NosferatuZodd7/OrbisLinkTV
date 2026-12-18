@@ -46,6 +46,13 @@ class FakeSession(val events: SessionEvents) : BackendSession {
         this.muted += muted
     }
 
+    /** Each microphone change: true starts recording on a real backend. */
+    val microphone = CopyOnWriteArrayList<Boolean>()
+
+    override fun setMicrophone(on: Boolean) {
+        microphone += on
+    }
+
     override fun gotoBed() = true.also { gotoBedCalls++ }
 
     override fun storedPasscode(): CharArray? = null

@@ -90,6 +90,17 @@ object ChiakiNative {
     @JvmName("sessionSetMuted")
     internal external fun sessionSetMuted(session: Long, muted: Boolean)
 
+    /**
+     * Turns this TV's microphone on or off for the console (chiaki's MIC_CONNECT once, then MIC_TOGGLE); false when the
+     * session is not connected or chiaki could not take it. [sessionMicFrame] is encoded and sent only while it is on.
+     */
+    @JvmName("sessionSetMicrophone")
+    internal external fun sessionSetMicrophone(session: Long, on: Boolean): Boolean
+
+    /** One 10 ms frame (480 samples of 48 kHz mono 16-bit PCM) from a direct [pcm] buffer, Opus-encoded and sent. */
+    @JvmName("sessionMicFrame")
+    internal external fun sessionMicFrame(session: Long, pcm: java.nio.ByteBuffer)
+
     /** Asks the console to enter rest mode; false when the session is not connected or the request failed. */
     @JvmName("sessionGotoBed")
     internal external fun sessionGotoBed(session: Long): Boolean

@@ -71,6 +71,14 @@ class SessionCoordinator(
     /** Whether the console's audio is muted on this TV; kept across reconnects and sessions. */
     val muted: StateFlow<Boolean> = _muted.asStateFlow()
 
+    private val _microphone = MutableStateFlow(false)
+
+    /**
+     * Whether this TV's microphone goes to the console: off until the app turns it on (Settings, with RECORD_AUDIO
+     * granted). It is recorded only while STREAMING; every other state has no session or closes it.
+     */
+    val microphone: StateFlow<Boolean> = _microphone.asStateFlow()
+
     /** Rumble from the console (low, high), on chiaki's thread. */
     @Volatile var onRumble: ((Int, Int) -> Unit)? = null
 
@@ -127,6 +135,13 @@ class SessionCoordinator(
     fun setMuted(muted: Boolean) = synchronized(lock) {
         _muted.value = muted
         session?.setMuted(muted)
+    }
+
+    /** At once while streaming, and for every stream from now on. */
+    fun setMicrophone(on: Boolean) = synchronized(lock) {
+        if (_microphone.value == on) return@synchronized
+        _microphone.value = on
+        if (_state.value is SessionState.Streaming) session?.setMicrophone(on)
     }
 
     /** Input for the console; ignored when nothing is streaming. */
@@ -252,7 +267,10 @@ class SessionCoordinator(
         if (_state.value !is SessionState.Connecting && _state.value !is SessionState.Reconnecting) return
         timer?.cancel()
         attempt = 0
-        _state.value = SessionState.Streaming(console)
+        synchronized(lock) {
+            _state.value = SessionState.Streaming(console)
+            if (_microphone.value) session?.setMicrophone(true)
+        }
         startWatchdog(generation)
     }
 

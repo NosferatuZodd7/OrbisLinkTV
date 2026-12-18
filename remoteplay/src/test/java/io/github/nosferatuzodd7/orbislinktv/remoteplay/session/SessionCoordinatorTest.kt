@@ -28,6 +28,8 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var gotoBedCalls = 0
     var gotoBedAccepted = true
     val muted = mutableListOf<Boolean>()
+    /** Each microphone change the coordinator made: true starts recording on a real backend. */
+    val microphone = mutableListOf<Boolean>()
 
     /** The passcode this console has stored (null = none); the coordinator reads it to answer a login-PIN request. */
     var storedPin: String? = null
@@ -42,6 +44,10 @@ class FakeSession(val events: SessionEvents) : BackendSession {
 
     override fun setMuted(muted: Boolean) {
         this.muted += muted
+    }
+
+    override fun setMicrophone(on: Boolean) {
+        microphone += on
     }
 
     override fun setSurface(surface: Surface?) {
@@ -179,6 +185,51 @@ class SessionCoordinatorTest {
         runCurrent()
         assertEquals(listOf(true), backend.last.muted)
         assertTrue(c.muted.value)
+    }
+
+    @Test
+    fun microphoneIsOffByDefaultAndNeverTurnedOn() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        assertFalse(c.microphone.value)
+        c.setMicrophone(false)
+        c.stop()
+        runCurrent()
+        assertEquals(emptyList<Boolean>(), backend.last.microphone)
+    }
+
+    @Test
+    fun microphoneStartsOnlyOnceStreamingAndOnEachReconnect() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.setMicrophone(true)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(emptyList<Boolean>(), backend.last.microphone) // connecting: nothing recorded yet
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(listOf(true), backend.last.microphone)
+
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected) // lost: closed, so recording stops
+        runCurrent()
+        assertTrue(backend.sessions[0].closed)
+        advanceTimeBy(1_300)
+        runCurrent()
+        assertEquals(emptyList<Boolean>(), backend.last.microphone) // reconnecting
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(listOf(true), backend.last.microphone)
+    }
+
+    @Test
+    fun turningTheMicrophoneOffAndOnReachesTheRunningStream() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        c.setMicrophone(true)
+        c.setMicrophone(true) // no change, nothing sent
+        c.setMicrophone(false)
+        assertEquals(listOf(true, false), backend.last.microphone)
+        assertFalse(c.microphone.value)
     }
 
     @Test

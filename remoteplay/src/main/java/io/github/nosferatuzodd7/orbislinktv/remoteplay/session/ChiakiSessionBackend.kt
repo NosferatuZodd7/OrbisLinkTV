@@ -94,7 +94,8 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
 
 /**
  * One native session. The pointer is only used under [lock] and only while not [closed]; [close] marks it closed
- * under the lock, then stops and joins outside it, so a surface change never waits for chiaki's threads.
+ * under the lock, then stops and joins outside it, so a surface change never waits for chiaki's threads. The
+ * microphone's thread sends each frame under the same lock, so it is stopped outside it.
  */
 private class NativeSession(
     private val ptr: Long,
@@ -104,6 +105,7 @@ private class NativeSession(
     private val lock = Any()
     private var closed = false
     private val stats = DoubleArray(4)
+    private val mic = MicCapture { pcm -> synchronized(lock) { if (!closed) ChiakiNative.sessionMicFrame(ptr, pcm) } }
 
     override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }
 
@@ -135,6 +137,13 @@ private class NativeSession(
         if (!closed) ChiakiNative.sessionSetMuted(ptr, muted)
     }
 
+    override fun setMicrophone(on: Boolean) {
+        if (on && !mic.start()) return // nothing to record: the console is not told
+        if (!on) mic.stop()
+        val told = synchronized(lock) { !closed && ChiakiNative.sessionSetMicrophone(ptr, on) }
+        if (on && !told) mic.stop()
+    }
+
     override fun gotoBed(): Boolean = synchronized(lock) { !closed && ChiakiNative.sessionGotoBed(ptr) }
 
     override fun stats(): RawStats = synchronized(lock) {
@@ -150,6 +159,7 @@ private class NativeSession(
             passcode?.fill('\u0000') // the stored passcode leaves no copy once the session is done
             ChiakiNative.sessionSetSurface(ptr, null) // the decoder lets go of the surface first
         }
+        mic.stop()
         ChiakiNative.sessionClose(ptr, started = true)
     }
 }

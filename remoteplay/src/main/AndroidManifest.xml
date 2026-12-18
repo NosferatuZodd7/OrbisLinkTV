@@ -6,4 +6,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Console rumble on the controller's own motors (InputDevice vibrators). Normal permission, granted at install. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice chat (Settings > Microphone in Remote Play, off by default): asked for only when the user turns it on.
+         The permission alone implies a required microphone; most TVs have none, and the app is for them too. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>
