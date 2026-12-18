@@ -43,6 +43,9 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
@@ -285,6 +288,42 @@ class ConsolesScreenTest {
         rule.onNode(isHeading()).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         assertEquals(long.name, hero())
         assertTrue(results.single().lineCount <= 2)
+    }
+
+    // The settings are every console's: a step made from a PS4's sheet keeps the HEVC stored for a PS5.
+    @Test
+    fun aStepFromAPs4SheetKeepsTheStoredHevc() {
+        val ps4 = Ps4.copy(state = ConsoleState.Ready)
+        var stored by mutableStateOf(StreamSettings(codec = VideoCodec.H265))
+        rule.setContent {
+            OrbisLinkTvTheme {
+                ConsolesScreen(
+                    ConsolesUiState(listOf(ps4), registeredIds = setOf(ps4.id), selected = SelectedConsole(ps4.id)),
+                    object : ConsolesEvents {},
+                    streamSettings = stored,
+                    onStreamSettingsChange = { stored = it },
+                )
+            }
+        }
+        // Into the screen: the focus goes to the hero's primary slot, Play; Menu opens the hero's sheet.
+        rule.onNode(hasContentDescription(string(R.string.hero_more_for, ps4.name))).performSemanticsAction(SemanticsActions.RequestFocus)
+        assertFocused(R.string.hero_play)
+        press(Key.Menu)
+        assertFocused(R.string.session_settings)
+        rule.onNode(isFocused()).assert(hasText("720p · 60 fps · Auto · HEVC")) // the values as stored
+        press(Key.DirectionCenter)
+        assertFocused(R.string.setting_resolution)
+        press(Key.DirectionRight)
+        assertEquals(StreamSettings(Resolution.P1080, codec = VideoCodec.H265), stored)
+        // The codec row keeps HEVC and says what this console streams instead, and why.
+        repeat(3) { press(Key.DirectionDown) }
+        assertFocused(R.string.setting_codec)
+        rule.onNode(isFocused()).assert(hasText("HEVC"))
+        val spoken = string(R.string.setting_codec_fallback, "HEVC") + ". " + string(R.string.setting_codec_ps4)
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, spoken))
+        rule.onNodeWithText(string(R.string.setting_codec_ps4)).assertIsDisplayed()
+        press(Key.DirectionCenter) // nothing to choose on a PS4
+        assertEquals(VideoCodec.H265, stored.codec)
     }
 
     @Test

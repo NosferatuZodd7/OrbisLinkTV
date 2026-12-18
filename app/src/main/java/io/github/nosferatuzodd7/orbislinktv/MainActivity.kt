@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Home, another app, or the TV going to sleep: the session ends explicitly, it never runs on unseen
-    // (docs/architecture.md §5). Coming back shows the pre-session screen with how it ended.
+    // (docs/architecture.md §5). Coming back shows the billboard with how it ended.
     override fun onStop() {
         RemotePlaySession.coordinator(this).stop(EndReason.AppBackgrounded)
         RemotePlaySession.controllers(this).stop()

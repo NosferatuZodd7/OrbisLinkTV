@@ -234,13 +234,21 @@
     <string name="stream_settings_scope">For every console on this TV.</string>
     <string name="session_no_controller">No controller connected. Pair one in the TV\'s Bluetooth settings: the TV remote does not control games.</string>
     <string name="session_controller_ready">Controller: %1$s</string>
-    <string name="setting_resolution">Resolution: %1$s</string>
-    <string name="setting_fps">Frame rate: %1$d fps</string>
-    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Bitrate: auto (%1$d Mbit/s)</string>
-    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">Bitrate: %1$d Mbit/s</string>
-    <string name="setting_codec">Codec: %1$s</string>
-    <string name="setting_hevc_unavailable">HEVC is only offered for a PS5 when this TV has an HEVC decoder.</string>
+    <string name="setting_resolution">Resolution</string>
+    <string name="setting_fps">Frame rate</string>
+    <string name="setting_fps_value" tools:ignore="PluralsCandidate">%1$d fps</string>
+    <string name="setting_bitrate">Bitrate</string>
+    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Auto (%1$d Mbit/s)</string>
+    <string name="setting_bitrate_auto_short">Auto</string>
+    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">%1$d Mbit/s</string>
+    <string name="setting_codec">Codec</string>
+    <string name="setting_codec_fallback">%1$s (H.264 on this console)</string>
+    <string name="setting_codec_ps4">A PS4 streams in H.264 only.</string>
+    <string name="setting_codec_no_decoder">This TV has no HEVC decoder, so H.264 is used.</string>
     <string name="session_connecting">Connecting to %1$s…</string>
+    <string name="session_cancelling">Cancelling the connection…</string>
+    <string name="session_connect_no_controller">Turn on or pair a controller to play.</string>
+    <string name="session_still_connecting">Still connecting. Press Back to cancel.</string>
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>
     <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
@@ -249,15 +257,15 @@
     <string name="session_ended_rest">The console is entering rest mode.</string>
     <string name="session_error_not_registered">This TV is not registered on this console any more. Register it again.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
-    <string name="session_error_refused">The console refused the session. If this keeps happening, register this TV on the console again.</string>
+    <string name="session_error_refused">The console refused the session. If it happens again, forget it in More and register this TV again.</string>
     <string name="session_error_login_pin">The sign-in passcode was not accepted. Press Play to enter it again.</string>
     <string name="session_login_pin_title">Sign-in passcode</string>
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
-    <string name="session_error_unreachable">The console did not answer. Check that it is on, awake and on the same network as this TV.</string>
+    <string name="session_error_unreachable">The console did not answer. Check that the console is awake and on the same network as this TV.</string>
     <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
     <string name="session_error_lost">The connection to the console was lost. Press Play to connect again.</string>
-    <string name="session_error_decoder">This TV could not set up the video decoder. Choose a lower resolution or H.264 in More › Stream settings.</string>
+    <string name="session_error_decoder">This TV could not start the video decoder. Lower the resolution or choose H.264 in More.</string>
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Resume</string>
     <string name="stream_disconnect">Disconnect</string>

@@ -187,7 +187,7 @@ class FocusUnderStateChangeTest {
         assertFocused(R.string.console_wake)
         repository.discovered = Result.success(listOf(sala)) // now ready
         repository.discoveryGate!!.complete(Unit)
-        assertFocused(R.string.session_settings) // a ready console's first action
+        assertEquals(string(R.string.session_settings) + ", 720p · 60 fps · Auto · H.264", focused()) // a ready console's first action
     }
 
     // 7. Registering: the keypad is disabled while the console answers. The focus stays in the form.

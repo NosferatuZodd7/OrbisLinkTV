@@ -74,18 +74,22 @@ data class PictureOffset(val x: Int = 0, val y: Int = 0, val size: Int = FULL) {
     }
 }
 
-/** Each setting is one button that steps through its values: the D-pad-friendly form of a picker. */
+/** Each setting is one button that steps through its values, [by] one up (+1) or down (-1), round: a D-pad picker. */
 object SettingSteps {
     /** null is "Auto": the resolution's own bitrate. */
     val bitrates = listOf(null, 5000, 10000, 15000, 20000, 30000)
 
-    fun resolution(s: StreamSettings) = s.copy(resolution = Resolution.entries[(s.resolution.ordinal + 1) % Resolution.entries.size])
+    fun resolution(s: StreamSettings, by: Int = 1) =
+        s.copy(resolution = Resolution.entries[Math.floorMod(s.resolution.ordinal + by, Resolution.entries.size)])
 
     fun fps(s: StreamSettings) = s.copy(fps = if (s.fps == 60) 30 else 60)
 
-    fun bitrate(s: StreamSettings) = s.copy(bitrateKbps = bitrates[(bitrates.indexOf(s.bitrateKbps) + 1) % bitrates.size])
+    fun bitrate(s: StreamSettings, by: Int = 1) = s.copy(bitrateKbps = bitrates[Math.floorMod(bitrates.indexOf(s.bitrateKbps) + by, bitrates.size)])
 
-    /** HEVC is offered only when [hevcAllowed] (a PS5 and a decoder on this TV). */
+    /**
+     * HEVC can be chosen only where [hevcAllowed] (a PS5 and a decoder on this TV); elsewhere the stored codec stays as it
+     * is, since it is every console's setting.
+     */
     fun codec(s: StreamSettings, hevcAllowed: Boolean) =
-        s.copy(codec = if (s.codec == VideoCodec.H264 && hevcAllowed) VideoCodec.H265 else VideoCodec.H264)
+        if (!hevcAllowed) s else s.copy(codec = if (s.codec == VideoCodec.H264) VideoCodec.H265 else VideoCodec.H264)
 }

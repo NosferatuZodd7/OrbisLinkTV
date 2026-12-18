@@ -25,18 +25,19 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     val input = CopyOnWriteArrayList<ControllerState>()
     @Volatile var closed = false
 
-    @Volatile private var surface: Surface? = null
-
-    override fun setSurface(surface: Surface?) {
-        this.surface = surface
-    }
+    override fun setSurface(surface: Surface?) = Unit
 
     override fun setControllerState(state: ControllerState) {
         input += state
     }
 
-    /** A frame is shown once there is a surface: the launch's cover then fades at once rather than after its 2 s cap. */
-    override fun stats() = RawStats(if (surface != null) 1 else 0, null, null, null)
+    /**
+     * Frames the decoder has shown. Robolectric never creates the stream's surface, so none are unless a test sets them:
+     * until then the launch's cover waits out its 2 s cap.
+     */
+    @Volatile var frames = 0L
+
+    override fun stats() = RawStats(frames, null, null, null)
 
     @Volatile var gotoBedCalls = 0
     val muted = CopyOnWriteArrayList<Boolean>()
@@ -70,7 +71,10 @@ class FakeBackend : RemotePlaySessionBackend {
         return FakeSession(events).also { sessions += it }
     }
 
-    override fun hevcDecoderAvailable() = false
+    /** Whether this TV can decode HEVC. */
+    @Volatile var hevc = false
+
+    override fun hevcDecoderAvailable() = hevc
 }
 
 internal const val PAD_ID = 7

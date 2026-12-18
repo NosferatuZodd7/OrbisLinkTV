@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,11 +30,13 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.LAUNCH_COVER_TAG
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,6 +84,20 @@ abstract class LaunchTestBase(animations: Boolean) {
     protected fun coordinatorState() = RemotePlaySession.coordinator(rule.activity).state.value
 
     protected fun surfaceShown() = rule.onAllNodesWithTag(STREAM_SURFACE_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun coverShown() = rule.onAllNodesWithTag(LAUNCH_COVER_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    /** A setting's row as [focusedLabel] reads it: its name, then its value. */
+    protected fun row(@StringRes label: Int, value: String) = "${string(label)}, $value"
+
+    /** Whether the focus is on the sheet's Stream settings row (its title, over the values in use). */
+    protected fun onStreamSettings() = rule.focusedLabel()?.startsWith(string(R.string.session_settings) + ", ") == true
+
+    /** From Play, Right to ⋯ More. */
+    protected fun toMore() {
+        repeat(4) { if (rule.focusedLabel() != string(R.string.hero_more)) press(Key.DirectionRight) }
+        assertEquals(string(R.string.hero_more), rule.focusedLabel())
+    }
 
     protected fun waitForPlay() {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
@@ -137,7 +154,9 @@ class LaunchTest : LaunchTestBase(animations = true) {
         play()
         assertFalse(surfaceShown())
         assertEquals(width, rule.onNode(isFocused()).fetchSemanticsNode().size.width) // no width jump
-        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(string(R.string.session_connecting, Ps5.name))))
+        // TalkBack: a busy indicator that says what it is doing, on the button that keeps the focus.
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, Ps5.name)))
+        rule.onNode(isFocused()).assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
         // Nothing leaves the button while connecting: not the row, not the tiles, not the top bar.
         for (key in listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionDown, Key.DirectionUp, Key.Menu)) {
             press(key)
@@ -158,7 +177,7 @@ class LaunchTest : LaunchTestBase(animations = true) {
         awaitState { it is SessionState.Failed }
         assertEquals(SessionState.Failed(Ps5, SessionError.InUse), coordinatorState())
         // Frame by frame: the button shakes and settles, the stream never shows.
-        val lefts = (0 until 25).map {
+        val lefts = (0 until 35).map { // the shake starts 120 ms in and lasts 280 ms
             rule.mainClock.advanceTimeBy(16)
             assertFalse(surfaceShown())
             primaryLeft()
@@ -224,61 +243,107 @@ class LaunchTest : LaunchTestBase(animations = true) {
         assertTrue(noEndingShown())
     }
 
-    // The tile grows for 400 ms before the stream opens under it.
+    // The tile grows for 500 ms before the stream opens under it; the cover then waits for the first frame.
     @Test
     fun connectingThenStreamingExpandsIntoTheStream() {
         val session = play()
         rule.mainClock.autoAdvance = false
         session.events.onConnected()
         awaitState { it is SessionState.Streaming }
-        assertTrue(msUntilTheStream() in 400..1_000)
+        assertTrue(msUntilTheStream() in 500..1_000)
         rule.mainClock.advanceTimeBy(600)
         assertTrue(surfaceShown())
+        assertTrue(coverShown()) // no frame yet
+        session.frames = 1
+        rule.mainClock.advanceTimeBy(400) // the next 50 ms check, then 250 ms of fade
+        assertFalse(coverShown())
+        rule.mainClock.autoAdvance = true
+        // The launch is over: Back ends the stream rather than cancelling anything.
+        assertTrue(surfaceShown())
+    }
+
+    // With no frame the cover holds for 2 s at most, then the stream shows anyway.
+    @Test
+    fun withNoFrameTheCoverGoesAfterTwoSeconds() {
+        val session = play()
+        rule.mainClock.autoAdvance = false
+        session.events.onConnected()
+        awaitState { it is SessionState.Streaming }
+        msUntilTheStream()
+        rule.mainClock.advanceTimeBy(1_500)
+        assertTrue(coverShown())
+        rule.mainClock.advanceTimeBy(1_000)
+        assertFalse(coverShown())
         rule.mainClock.autoAdvance = true
     }
 
     @Test
     fun moreSheetStreamSettingsChangeAndPersist() {
         waitForPlay()
-        repeat(4) { if (rule.focusedLabel() != string(R.string.hero_more)) press(Key.DirectionRight) }
+        toMore()
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.session_settings), rule.focusedLabel())
+        assertEquals(row(R.string.session_settings, "720p · 60 fps · Auto · H.264"), rule.focusedLabel())
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.setting_resolution, "720p"), rule.focusedLabel())
+        assertEquals(row(R.string.setting_resolution, "720p"), rule.focusedLabel())
+        // OK and Right step up, Left down, round at either end.
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.setting_resolution, "1080p"), rule.focusedLabel())
+        assertEquals(row(R.string.setting_resolution, "1080p"), rule.focusedLabel())
+        press(Key.DirectionRight)
+        assertEquals(row(R.string.setting_resolution, "360p"), rule.focusedLabel())
+        press(Key.DirectionLeft)
+        assertEquals(row(R.string.setting_resolution, "1080p"), rule.focusedLabel())
         press(Key.DirectionDown)
-        assertEquals(string(R.string.setting_fps, 60), rule.focusedLabel())
+        assertEquals(row(R.string.setting_fps, "60 fps"), rule.focusedLabel())
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.setting_fps, 30), rule.focusedLabel())
+        assertEquals(row(R.string.setting_fps, "30 fps"), rule.focusedLabel())
+        press(Key.DirectionDown)
+        assertEquals(row(R.string.setting_bitrate, string(R.string.setting_bitrate_auto, 15)), rule.focusedLabel()) // 1080p's own
+        press(Key.DirectionLeft)
+        assertEquals(row(R.string.setting_bitrate, "30 Mbit/s"), rule.focusedLabel())
         StreamSettingsStore.create(rule.activity).load().let {
             assertEquals(Resolution.P1080, it.resolution)
             assertEquals(30, it.fps)
+            assertEquals(30_000, it.bitrateKbps)
         }
-        // No HEVC decoder here: the note shows, and the codec stays H.264.
-        repeat(2) { press(Key.DirectionDown) }
-        assertEquals(string(R.string.setting_codec, "H.264"), rule.focusedLabel())
+        // No HEVC decoder here: the codec stays H.264, and the row says why.
+        press(Key.DirectionDown)
+        assertEquals(row(R.string.setting_codec, "H.264"), rule.focusedLabel())
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.setting_codec, "H.264"), rule.focusedLabel())
-        assertTrue(rule.onAllNodesWithText(string(R.string.setting_hevc_unavailable)).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(row(R.string.setting_codec, "H.264"), rule.focusedLabel())
+        assertTrue(rule.onAllNodesWithText(string(R.string.setting_codec_no_decoder)).fetchSemanticsNodes().isNotEmpty())
         back()
         rule.waitForIdle()
-        assertEquals(string(R.string.session_settings), rule.focusedLabel())
+        assertEquals(row(R.string.session_settings, "1080p · 30 fps · 30 Mbit/s · H.264"), rule.focusedLabel())
         back()
         rule.waitForIdle()
         assertEquals(string(R.string.hero_more), rule.focusedLabel())
         press(Key.DirectionCenter)
         press(Key.DirectionCenter)
-        assertEquals(string(R.string.setting_resolution, "1080p"), rule.focusedLabel()) // kept
+        assertEquals(row(R.string.setting_resolution, "1080p"), rule.focusedLabel()) // kept
+    }
+
+    // With a decoder, a PS5 can choose HEVC, and the row says so with no note.
+    @Test
+    fun aPs5WithADecoderChoosesHevc() {
+        backend.hevc = true
+        waitForPlay()
+        toMore()
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        assertEquals(row(R.string.setting_codec, "HEVC"), rule.focusedLabel())
+        assertEquals(VideoCodec.H265, StreamSettingsStore.create(rule.activity).load().codec)
+        assertTrue(rule.onAllNodesWithText(string(R.string.setting_codec_no_decoder)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
     fun controllersAreNotOnTheBillboard() {
         val pad = string(R.string.session_controller_ready, "Wireless Controller")
-        fun none() = listOf(string(R.string.controllers_title), pad, string(R.string.session_no_controller)).none { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        fun none() = listOf(string(R.string.controllers_title), pad, string(R.string.session_connect_no_controller)).none { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
         waitForPlay()
         assertTrue(none())
-        repeat(4) { if (rule.focusedLabel() != string(R.string.hero_more)) press(Key.DirectionRight) }
+        toMore()
         press(Key.DirectionCenter)
         assertTrue(none())
         press(Key.DirectionCenter)
@@ -292,7 +357,7 @@ class LaunchTest : LaunchTestBase(animations = true) {
     }
 }
 
-/** No gamepad on the TV: the registered hero says the remote does not play games, and a message takes its place. */
+/** No gamepad on the TV: while connecting, one line under the hero says the stream will need one. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -302,16 +367,28 @@ class NoControllerHintTest : LaunchTestBase(animations = true) {
     }
 
     @Test
-    fun theHintShowsUntilAMessageTakesItsSlot() {
-        val hint = string(R.string.session_no_controller)
+    fun theHintShowsOnlyWhileConnecting() {
+        val hint = string(R.string.session_connect_no_controller)
         fun shown() = rule.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty()
         waitForPlay()
-        assertTrue(shown())
+        assertFalse(shown()) // at rest the billboard says nothing about it
         val session = play()
-        assertTrue(shown()) // still true while connecting: the stream would open with no way to play
+        rule.waitUntil(5_000) { shown() }
         session.events.onQuit(QuitReason.SessionRequestInUse)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.error_console_in_use)).fetchSemanticsNodes().isNotEmpty() }
-        assertFalse(shown())
+        rule.waitUntil(5_000) { !shown() }
+    }
+
+    // After 6 s the line says the connection is still going, and how to stop it.
+    @Test
+    fun aLongConnectSaysItIsStillGoing() {
+        play()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(5_000)
+        assertTrue(rule.onAllNodesWithText(string(R.string.session_still_connecting)).fetchSemanticsNodes().isEmpty())
+        rule.mainClock.advanceTimeBy(1_500)
+        assertTrue(rule.onAllNodesWithText(string(R.string.session_still_connecting)).fetchSemanticsNodes().isNotEmpty())
+        rule.mainClock.autoAdvance = true
     }
 }
 

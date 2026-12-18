@@ -40,5 +40,9 @@ class StreamSettingsStoreTest {
         // HEVC only when allowed (PS5 + decoder); otherwise the step stays on H.264.
         assertEquals(VideoCodec.H264, SettingSteps.codec(StreamSettings(), hevcAllowed = false).codec)
         assertEquals(VideoCodec.H265, SettingSteps.codec(StreamSettings(), hevcAllowed = true).codec)
+        // Down as well as up, round; a console that cannot use HEVC leaves the stored choice alone.
+        assertEquals(Resolution.entries.last(), SettingSteps.resolution(StreamSettings(resolution = Resolution.entries.first()), by = -1).resolution)
+        assertEquals(30000, SettingSteps.bitrate(StreamSettings(), by = -1).bitrateKbps)
+        assertEquals(VideoCodec.H265, SettingSteps.codec(StreamSettings(codec = VideoCodec.H265), hevcAllowed = false).codec)
     }
 }

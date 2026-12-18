@@ -294,11 +294,16 @@ fun OrbisLinkTvApp(
     val streamSettings = remember { StreamSettingsStore.create(context) }
     // A launch from the billboard: from Play until the stream shows, or the session ends first.
     var launch by remember { mutableStateOf<Launch?>(null) }
+    // A key pressed on the stream while the launch's cover still hides it (Back opens the menu): the cover goes at once.
+    val keyDuringReveal = remember { BooleanArray(1) }
 
     // Gamepad shoulder buttons: L1/R1 open the previous/next tab at once; read with the pad's layout, as MainActivity
     // reads Cross and Circle. Never printed on screen.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
-        if (route == STREAM_ROUTE) return@onPreviewKeyEvent false // L1/R1 belong to the game there
+        if (route == STREAM_ROUTE) {
+            if (launch != null) keyDuringReveal[0] = true
+            return@onPreviewKeyEvent false // L1/R1 belong to the game there
+        }
         val step = when (controllers.buttonOf(event.nativeKeyEvent)) {
             PadButton.L1 -> -1
             PadButton.R1 -> 1
@@ -317,9 +322,10 @@ fun OrbisLinkTvApp(
     ) {
         // The stream is full screen: no bar, no overscan margins (the console's picture is already TV-safe).
         val fullScreen = route == STREAM_ROUTE
-        // Orbit's video needs a decoder: it plays on while connecting (a failure changes nothing behind the user) and stops
-        // once the session streams, before the stream's surface attaches; it is not drawn under the stream at all.
-        val videoAllowed = session.isOver || session is SessionState.Connecting || session is SessionState.AwaitingLoginPin
+        // Orbit's video needs a decoder: it plays on while connecting and through a cancel or a failure (nothing changes
+        // behind the user), and stops once the session streams, before the stream's surface attaches. Over the launch's
+        // cover it stays still, so the cover's edge never crosses a frozen frame; it is not drawn under the stream at all.
+        val videoAllowed = !(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route)
         if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
@@ -367,11 +373,17 @@ fun OrbisLinkTvApp(
                         ConsolesRoute(
                             consoles,
                             session = session,
-                            launching = launch?.let { l ->
+                            // A session that ended under the cover is over at once here: its message, no "Connecting…".
+                            launching = launch?.takeIf { !session.isOver }?.let { l ->
                                 Launching(l.console.id, l.cancelled, (session as? SessionState.AwaitingLoginPin)?.retry?.takeIf { !l.cancelled })
                             },
                             // The settings as stored: the backend resolves the codec for the console.
-                            onPlay = { console, from, art -> if (coordinator.start(console, streamSettings.load())) launch = Launch(console, from, art) },
+                            onPlay = { console, from, art ->
+                                if (coordinator.start(console, streamSettings.load())) {
+                                    keyDuringReveal[0] = false
+                                    launch = Launch(console, from, art)
+                                }
+                            },
                             onCancelPlay = {
                                 launch = launch?.copy(cancelled = true)
                                 coordinator.stop()
@@ -514,7 +526,16 @@ fun OrbisLinkTvApp(
             CalibrationBanner(controllers, padLayouts, Modifier.align(Alignment.BottomCenter))
         }
         // Last: above the bar and every page.
-        LaunchLayer(launch, coordinator, route, STREAM_ROUTE, onExpanded = { navController.navigate(STREAM_ROUTE) }, onDone = { launch = null })
+        LaunchLayer(
+            launch,
+            coordinator,
+            route,
+            STREAM_ROUTE,
+            keyPressed = { keyDuringReveal[0] },
+            // Read now, not from the effect's launch: a Back in the growth's last frame is seen before it recomposes.
+            onExpanded = { if (launch?.cancelled == false) navController.navigate(STREAM_ROUTE) },
+            onDone = { launch = null },
+        )
     }
 }
 

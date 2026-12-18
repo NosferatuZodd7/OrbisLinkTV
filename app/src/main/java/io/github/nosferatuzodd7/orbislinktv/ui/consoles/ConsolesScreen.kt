@@ -7,6 +7,10 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.session.LoginPinPrompt
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.setValue
@@ -101,6 +105,9 @@ interface ConsolesEvents {
     fun submitLoginPin(pin: CharArray) {}
 }
 
+/** The sheet's action that opened the level now closing: where Back from it lands. */
+private enum class SheetOpener { Forget, Stream }
+
 /** A Remote Play launch from the billboard, from Play until it streams or ends. */
 data class Launching(
     val consoleId: String,
@@ -135,18 +142,32 @@ fun ConsolesRoute(
             override fun submitLoginPin(pin: CharArray) = onSubmitLoginPin(pin)
         }
     }
-    LaunchedEffect(session) { viewModel.sessionChanged(session) }
+    // How a session ended is said once: not again after another tab, or after the app was away (Home, sleep). Taken only
+    // while the billboard is resumed: an ending in the frame the stream opens over it is taken back here, not lost.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(session, resumed) { if (resumed) viewModel.sessionChanged(session) }
+    DisposableEffect(viewModel, lifecycle) {
+        val stopped = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.clearEnded() }
+        lifecycle.addObserver(stopped)
+        onDispose {
+            lifecycle.removeObserver(stopped)
+            viewModel.clearEnded()
+        }
+    }
     val context = LocalContext.current.applicationContext
     val lastSessions = remember { LastSessionStore.create(context) }
     val previews = remember { PreviewStore.create(context) }
     val streamStore = remember { StreamSettingsStore.create(context) }
     var settings by remember { mutableStateOf(streamStore.load()) }
+    // A scan of the TV's codecs: once, when a PS5's sheet first needs it, not on every recomposition.
+    val hevcDecoder = remember { lazy { hevcDecoderAvailable() } }
     ConsolesScreen(
         state, events, modifier, onReceiveFromPc, onOpenPayloads, onOpenNova, lastSessions::load, onRemoveTip, previews,
         launching = launching,
         streamSettings = settings,
         onStreamSettingsChange = { settings = it; streamStore.save(it) },
-        hevcAllowed = { it.isPs5 && hevcDecoderAvailable() },
+        hevcAllowed = { it.isPs5 && hevcDecoder.value },
         noController = !controllerConnected,
     )
 }
@@ -190,10 +211,10 @@ fun ConsolesScreen(
     var registering by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var tipSheet by rememberSaveable { mutableStateOf(false) }
-    // Back from the forget confirmation lands on Forget again, not on the sheet's first action; likewise from Stream settings.
-    var forgetAsked by remember { mutableStateOf(false) }
-    var streamLevel by remember { mutableStateOf(false) }
-    var streamAsked by remember { mutableStateOf(false) }
+    // Back from the forget confirmation lands on Forget again, not on the sheet's first action; likewise from Stream
+    // settings. One opener, the last one used: Forget then Stream settings returns to Stream settings.
+    var sheetOpener by rememberSaveable { mutableStateOf<SheetOpener?>(null) }
+    var streamLevel by rememberSaveable { mutableStateOf(false) }
     val showRegistration = registering && hero != null && !state.isRegistered(hero.id)
     // Where the focus goes back to when a page or the sheet closes; null: the primary slot.
     var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
@@ -228,9 +249,8 @@ fun ConsolesScreen(
     val closeSheet = {
         if (selected?.confirmingForget == true) events.cancelForget()
         sheet = false
-        forgetAsked = false
+        sheetOpener = null
         streamLevel = false
-        streamAsked = false
     }
     BackHandler(enabled = form != null, onBack = closeForm)
     BackHandler(enabled = showRegistration) {
@@ -257,7 +277,11 @@ fun ConsolesScreen(
         tipSheet -> focus.tipClose
         sheet && selected?.confirmingForget == true -> focus.sheetCancel
         sheet && streamLevel -> focus.streamFirst
-        sheet -> if (forgetAsked) focus.sheetForget else if (streamAsked) focus.sheetStream else focus.sheet
+        sheet -> when (sheetOpener) {
+            SheetOpener.Forget -> focus.sheetForget
+            SheetOpener.Stream -> focus.sheetStream
+            null -> focus.sheet
+        }
         showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
         form != null -> fieldFocus
         else -> returnTo ?: focus.primary
@@ -353,14 +377,14 @@ fun ConsolesScreen(
                 focus = focus,
                 onWake = { events.wake(); closeSheet() },
                 onRegister = { closeSheet(); registering = true },
-                onAskForget = { forgetAsked = true; events.askForget() },
+                onAskForget = { sheetOpener = SheetOpener.Forget; events.askForget() },
                 onCancelForget = events::cancelForget,
-                onForget = { events.forget(); returnTo = focus.primary; sheet = false; forgetAsked = false },
+                onForget = { events.forget(); returnTo = focus.primary; sheet = false; sheetOpener = null },
                 onClose = closeSheet,
                 streamLevel = streamLevel,
                 settings = streamSettings,
                 hevcAllowed = hevcAllowed(hero),
-                onOpenStream = { streamAsked = true; streamLevel = true },
+                onOpenStream = { sheetOpener = SheetOpener.Stream; streamLevel = true },
                 onCloseStream = { streamLevel = false },
                 onSettingsChange = onStreamSettingsChange,
             )

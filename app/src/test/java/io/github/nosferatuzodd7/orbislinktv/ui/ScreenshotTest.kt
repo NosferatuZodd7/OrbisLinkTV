@@ -94,6 +94,7 @@ import org.robolectric.annotation.GraphicsMode
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.session.FakeBackend
@@ -459,8 +460,8 @@ class ScreenshotTest {
             openTile(0)
             press(Key.Menu) // the ⋯ sheet of the hero: its details, Stream settings focused, Forget last
             saveFocused("consoles-sheet-medium-1080p", string(R.string.session_settings))
-            press(Key.DirectionCenter) // its second level, Resolution focused; a PS4, so the HEVC note
-            saveFocused("consoles-stream-settings-medium-1080p", string(R.string.setting_hevc_unavailable))
+            press(Key.DirectionCenter) // its second level, Resolution focused; a PS4, so the codec says why it is H.264
+            saveFocused("consoles-stream-settings-medium-1080p", string(R.string.setting_codec_ps4))
             repeat(6) { if (focusedText() != string(R.string.controllers_done)) press(Key.DirectionDown) }
             press(Key.DirectionCenter) // Done: back on Stream settings
             repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
@@ -498,7 +499,7 @@ class ScreenshotTest {
             rule.mainClock.autoAdvance = false
             backend.sessions.last().events.onConnected()
             awaitSession { it is SessionState.Streaming }
-            repeat(6) { rule.mainClock.advanceTimeBy(16) } // the frame it starts on, then ~80 ms of 400: about half-way along its curve
+            repeat(12) { rule.mainClock.advanceTimeBy(16) } // the frame it starts on, then ~176 ms of 500: about half-way along its curve
             save("consoles-launch-expand-medium-1080p", SampleConsoles[0].name)
         }
     }
@@ -517,14 +518,34 @@ class ScreenshotTest {
         }
     }
 
-    // No gamepad on the TV: the registered hero says so where its messages go.
+    // No gamepad on the TV: while connecting, one muted line under the hero says the stream needs one.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardNoController1080p() {
         RemotePlaySession.reset()
         inputDevicesFactory = { NoPads }
         RemotePlaySession.controllers(RuntimeEnvironment.getApplication()).start()
         app(Result.success(SampleConsoles), setOf(SampleConsoles[0].id), ready = listed(SampleConsoles[0].name)) {
-            saveFocused("consoles-no-controller-medium-1080p", string(R.string.session_no_controller))
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_connecting) }
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(400) // the line's 80 ms wait and 200 ms of room
+            saveFocused("consoles-no-controller-medium-1080p", string(R.string.session_connect_no_controller))
+        }
+    }
+
+    // The tallest hero at Large: a 40-character name, a running game and the longest message (the decoder's), whose line
+    // the game's gives up; the meta line stays clear of the top bar.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun launchLongNameLarge1080p() {
+        val long = SampleConsoles[0].copy(name = "Consola da sala de estar ao pé da janela", runningTitleId = "CUSA00001", runningAppName = "Jogo de Exemplo")
+        backend.failOpen = SessionError.DecoderUnavailable
+        app(Result.success(listOf(long) + SampleConsoles.drop(1)), setOf(long.id), UiSize.Large, ready = listed(long.name)) {
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.session_error_decoder)).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_play) }
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(600)
+            saveFocused("consoles-connect-error-long-large-1080p", string(R.string.session_error_decoder))
         }
     }
 

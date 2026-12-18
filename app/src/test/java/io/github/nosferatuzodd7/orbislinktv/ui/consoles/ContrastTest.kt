@@ -91,7 +91,7 @@ class ContrastTest {
         "store unreadable" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id), storeError = ConsolesError.StoreUnreadable)),
         "connecting" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), Launching(Ps5.id)),
         "ended in use" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Failed(Ps5, SessionError.InUse)))),
-        "no controller" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), noController = true),
+        "no controller" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), Launching(Ps5.id), noController = true),
         "ended console" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Disconnected(Ps5, EndReason.ConsoleShutDown)))),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
         "stream settings" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5, streamLevel = true) },

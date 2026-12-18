@@ -231,13 +231,21 @@
     <string name="stream_settings_scope">Para todas as consolas nesta TV.</string>
     <string name="session_no_controller">Nenhum comando ligado. Emparelhe um nas definições de Bluetooth da TV: o comando da TV não controla jogos.</string>
     <string name="session_controller_ready">Comando: %1$s</string>
-    <string name="setting_resolution">Resolução: %1$s</string>
-    <string name="setting_fps">Fotogramas: %1$d fps</string>
-    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Débito: automático (%1$d Mbit/s)</string>
-    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">Débito: %1$d Mbit/s</string>
-    <string name="setting_codec">Codec: %1$s</string>
-    <string name="setting_hevc_unavailable">O HEVC só é oferecido para uma PS5 quando esta TV tem um descodificador HEVC.</string>
-    <string name="session_connecting">A ligar a %1$s…</string>
+    <string name="setting_resolution">Resolução</string>
+    <string name="setting_fps">Taxa de fotogramas</string>
+    <string name="setting_fps_value" tools:ignore="PluralsCandidate">%1$d fps</string>
+    <string name="setting_bitrate">Débito</string>
+    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Automático (%1$d Mbit/s)</string>
+    <string name="setting_bitrate_auto_short">Automático</string>
+    <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">%1$d Mbit/s</string>
+    <string name="setting_codec">Codec</string>
+    <string name="setting_codec_fallback">%1$s (H.264 nesta consola)</string>
+    <string name="setting_codec_ps4">A PS4 só transmite em H.264.</string>
+    <string name="setting_codec_no_decoder">Esta TV não tem descodificador HEVC; é usado o H.264.</string>
+    <string name="session_connecting">A ligar à consola %1$s…</string>
+    <string name="session_cancelling">A cancelar a ligação…</string>
+    <string name="session_connect_no_controller">Ligue ou emparelhe um comando de jogos para jogar.</string>
+    <string name="session_still_connecting">Ainda a ligar. Prima Voltar para cancelar.</string>
     <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
     <string name="session_stopping">A desligar…</string>
     <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
@@ -246,15 +254,15 @@
     <string name="session_ended_rest">A consola está a entrar em repouso.</string>
     <string name="session_error_not_registered">Esta TV já não está registada nesta consola. Registe-a outra vez.</string>
     <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tente novamente ou registe a consola outra vez.</string>
-    <string name="session_error_refused">A consola recusou a sessão. Se continuar a acontecer, registe esta TV na consola outra vez.</string>
+    <string name="session_error_refused">A consola recusou a sessão. Se voltar a acontecer, esqueça-a em Mais e registe esta TV outra vez.</string>
     <string name="session_error_login_pin">O código de acesso não foi aceite. Prima Jogar para o escrever outra vez.</string>
     <string name="session_login_pin_title">Código de acesso</string>
     <string name="session_login_pin_body">Escreva o código de acesso de 4 dígitos do Remote Play desta consola.</string>
     <string name="session_login_pin_retry">O código não foi aceite. Escreva outra vez o código de 4 dígitos da consola.</string>
-    <string name="session_error_unreachable">A consola não respondeu. Confirme que está ligada, acordada e na mesma rede que esta TV.</string>
+    <string name="session_error_unreachable">A consola não respondeu. Confirme que a consola está acordada e na mesma rede que esta TV.</string>
     <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tente novamente.</string>
     <string name="session_error_lost">A ligação à consola perdeu-se. Prima Jogar para voltar a ligar.</string>
-    <string name="session_error_decoder">Esta TV não conseguiu preparar o descodificador de vídeo. Escolha uma resolução mais baixa ou H.264 em Mais › Definições de transmissão.</string>
+    <string name="session_error_decoder">Esta TV não conseguiu iniciar o descodificador. Baixe a resolução ou escolha H.264 em Mais.</string>
     <string name="stream_menu_title">Remote Play</string>
     <string name="stream_resume">Continuar</string>
     <string name="stream_disconnect">Desligar</string>

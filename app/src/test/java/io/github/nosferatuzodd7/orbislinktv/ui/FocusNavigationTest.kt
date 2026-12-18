@@ -326,9 +326,10 @@ class FocusNavigationTest {
         go("O"); expect(R.string.payloads_back)
         go("B"); expect(R.string.console_payloads)
         go("R"); expect(R.string.hero_more)
-        go("O"); expect(R.string.session_settings) // the sheet opens on Stream settings for a ready console
-        go("O"); expect(R.string.setting_resolution, "720p") // its second level
-        go("B"); expect(R.string.session_settings)
+        val streamSettings = string(R.string.session_settings) + ", 720p · 60 fps · Auto · H.264" // its title over its values
+        go("O"); expectText(streamSettings) // the sheet opens on Stream settings for a ready console
+        go("O"); expectText(string(R.string.setting_resolution) + ", 720p") // its second level
+        go("B"); expectText(streamSettings)
         go("B"); expect(R.string.hero_more)
         go("DD"); expectText(tipCard)
         go("O"); expect(R.string.sheet_close)

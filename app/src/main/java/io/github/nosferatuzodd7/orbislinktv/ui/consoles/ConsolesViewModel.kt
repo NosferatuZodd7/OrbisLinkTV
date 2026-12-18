@@ -219,13 +219,17 @@ class ConsolesViewModel(
                 selected = s.selected?.let { selected ->
                     when {
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
-                        !session.isOver -> selected.copy(ended = null)
+                        // A new session: what an earlier action said is no longer news.
+                        !session.isOver -> selected.copy(ended = null, error = null)
                         else -> selected
                     }
                 },
             )
         }
     }
+
+    /** The screen went away (another tab, the app stopped): the ending was said; it does not come back later. */
+    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null)) }
 
     override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
 
