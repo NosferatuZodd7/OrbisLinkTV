@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 //
 // A Remote Play session for Kotlin (ChiakiSessionBackend): chiaki_session_* with the stored registration keys,
-// video to MediaCodec on the stream's Surface, audio to an AudioTrack, controller state in, rumble out.
+// video to MediaCodec on the stream's Surface, audio to an AudioTrack, controller state in, rumble out, and the TV's
+// microphone out when the user turned it on (chiaki's Opus encoder, the flow of chiaki-ng's gui/src/streamsession.cpp).
 // The session lifecycle follows chiaki-ng's android/app/src/main/cpp/chiaki-jni.c (AGPL-3.0, the chiaki-ng and
 // Chiaki authors), see docs/licenses.md, with these changes:
 //   - the display sink is always set (ADR-0001: without it chiaki crashes when the console shows protected content);
@@ -14,6 +15,7 @@
 #include <jni.h>
 
 #include <chiaki/controller.h>
+#include <chiaki/opusencoder.h>
 #include <chiaki/session.h>
 
 #include <android/native_window_jni.h>
@@ -25,6 +27,7 @@
 
 #include "audio-decoder.h"
 #include "chiaki-log.h"
+#include "mic.h"
 #include "registration.h"
 #include "video-decoder.h"
 
@@ -46,6 +49,11 @@ typedef struct oltv_session_t
 	OltvAudioDecoder audio;
 	atomic_bool connected;
 	ChiakiControllerState touch; // only its touches: one finger keeps its id while it stays down (under Kotlin's lock)
+	// The microphone, under Kotlin's lock like touch: the encoder and audio sender are made the first time it is turned
+	// on, MIC_CONNECT goes once per session, and frames are encoded only while mic_on.
+	ChiakiOpusEncoder mic;
+	bool mic_connected;
+	bool mic_on;
 } OltvSession;
 
 static pthread_key_t detach_key;
@@ -172,6 +180,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	(*env)->GetJavaVM(env, &s->vm);
 	atomic_init(&s->connected, false);
 	chiaki_controller_state_set_idle(&s->touch);
+	chiaki_opus_encoder_init(&s->mic, log); // allocates nothing
 
 	ChiakiConnectInfo info;
 	memset(&info, 0, sizeof(info));
@@ -271,6 +280,7 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionClose(J
 		chiaki_session_join(&s->session);
 	}
 	chiaki_session_fini(&s->session);
+	chiaki_opus_encoder_fini(&s->mic);
 	oltv_audio_decoder_fini(&s->audio, env);
 	oltv_video_decoder_fini(&s->video);
 	(*env)->DeleteGlobalRef(env, s->listener);
@@ -367,6 +377,70 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetMute
 	(void)env;
 	(void)thiz;
 	atomic_store(&session_of(ptr)->audio.muted, muted);
+}
+
+// Turns the TV's microphone on or off for the console; Kotlin calls it only while streaming, with the capture already
+// running (on) or stopped (off). As chiaki-ng's GUI: the encoder for 2 channels, 48 kHz, 480-sample frames, then
+// MIC_CONNECT once, then MIC_TOGGLE. Both messages go through chiaki_ctrl_send_message, which queues them for chiaki's
+// ctrl thread as goto_bed does: chiaki_session_connect/toggle_microphone build the same ones (ctrl.c) but write the
+// ctrl socket and its crypt counter from the calling thread, racing that thread. Only state changes are logged.
+JNIEXPORT jboolean JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetMicrophone(JNIEnv *env, jobject thiz,
+	jlong ptr, jboolean on)
+{
+	(void)env;
+	(void)thiz;
+	OltvSession *s = session_of(ptr);
+	s->mic_on = false; // no frame goes out until the console has been told
+	if(!atomic_load(&s->connected))
+		return JNI_FALSE;
+	if(on && !s->mic.opus_encoder)
+	{
+		ChiakiAudioHeader header;
+		chiaki_audio_header_set(&header, OLTV_MIC_CHANNELS, 16, OLTV_MIC_RATE, OLTV_MIC_FRAME_SAMPLES);
+		chiaki_opus_encoder_header(&header, &s->mic, &s->session); // logs its own failure
+		if(!s->mic.opus_encoder)
+			return JNI_FALSE;
+	}
+	if(on && !s->mic_connected)
+	{
+		static const uint8_t connect[2] = { 0, 0 };
+		if(chiaki_ctrl_send_message(&s->session.ctrl, OLTV_MIC_CTRL_CONNECT, connect, sizeof(connect)) != CHIAKI_ERR_SUCCESS)
+			return JNI_FALSE;
+		s->mic_connected = true;
+	}
+	if(!s->mic_connected)
+		return JNI_TRUE; // off, and never on in this session: nothing to tell the console
+	uint8_t toggle[4];
+	oltv_mic_toggle_payload(on, toggle);
+	if(chiaki_ctrl_send_message(&s->session.ctrl, OLTV_MIC_CTRL_TOGGLE, toggle, sizeof(toggle)) != CHIAKI_ERR_SUCCESS)
+		return JNI_FALSE;
+	s->mic_on = on;
+	CHIAKI_LOGI(s->session.log, on ? "Microphone on" : "Microphone off");
+	return JNI_TRUE;
+}
+
+// One 10 ms frame from session.MicCapture: OLTV_MIC_FRAME_SAMPLES of 48 kHz mono 16-bit PCM in a direct buffer. Made
+// stereo, encoded and sent by chiaki (opusencoder.c, audiosender.c) only while the stream is open: the guard of
+// request_keyframe, since takion is closed (and its mutexes gone) once feedback_sender_active is false. The samples
+// are never logged or kept.
+JNIEXPORT void JNICALL
+Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionMicFrame(JNIEnv *env, jobject thiz, jlong ptr,
+	jobject pcm)
+{
+	(void)thiz;
+	OltvSession *s = session_of(ptr);
+	const int16_t *mono = (*env)->GetDirectBufferAddress(env, pcm);
+	if(!s->mic_on || !mono || (*env)->GetDirectBufferCapacity(env, pcm) < OLTV_MIC_FRAME_SAMPLES * (jlong)sizeof(int16_t))
+		return;
+	int16_t stereo[OLTV_MIC_FRAME_SAMPLES * OLTV_MIC_CHANNELS];
+	oltv_mic_to_stereo(mono, OLTV_MIC_FRAME_SAMPLES, stereo);
+	ChiakiStreamConnection *connection = &s->session.stream_connection;
+	if(chiaki_mutex_lock(&connection->feedback_sender_mutex) != CHIAKI_ERR_SUCCESS)
+		return;
+	if(connection->feedback_sender_active)
+		chiaki_opus_encoder_frame(stereo, &s->mic);
+	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
 }
 
 // out = { frames rendered, measured Mbit/s, packet loss 0..1, connect RTT ms }; -1 where there is no measurement.

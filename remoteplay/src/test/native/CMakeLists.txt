@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Host tests of :remoteplay's native code (docs/testing.md). The log filter and
-# the video header store need nothing; discovery needs a host build of
-# chiaki-lib, given as -DCHIAKI_BUILD_DIR=<chiaki-ng build tree> (CI's
-# chiaki-unit job has one).
+# Host tests of :remoteplay's native code (docs/testing.md). The log filter, the
+# video header store and the microphone's frame need nothing; discovery needs a
+# host build of chiaki-lib, given as -DCHIAKI_BUILD_DIR=<chiaki-ng build tree>
+# (CI's chiaki-unit job has one).
 cmake_minimum_required(VERSION 3.22)
 project(orbislinktv-remoteplay-hosttests LANGUAGES C)
 enable_testing()
@@ -23,6 +23,9 @@ add_test(NAME log_filter_test COMMAND log_filter_test)
 
 add_executable(video_header_test video_header_test.c "${CPP_DIR}/video-header.c")
 add_test(NAME video_header_test COMMAND video_header_test)
+
+add_executable(mic_test mic_test.c "${CPP_DIR}/mic.c")
+add_test(NAME mic_test COMMAND mic_test)
 
 if(CHIAKI_BUILD_DIR)
 	set(CHIAKI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third-party/chiaki-ng")

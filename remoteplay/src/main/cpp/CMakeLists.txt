@@ -161,7 +161,7 @@ add_subdirectory("${CHIAKI_DIR}/lib" chiaki/lib)
 # JNI
 ##################
 add_library(chiakijni SHARED chiaki-jni.c chiaki-log.c log-filter.c discovery.c registration.c
-	session-jni.c video-decoder.c video-header.c audio-decoder.c)
+	session-jni.c video-decoder.c video-header.c audio-decoder.c mic.c)
 # mediandk: MediaCodec; android: ANativeWindow. PCM goes to an AudioTrack over JNI.
 target_link_libraries(chiakijni PRIVATE chiaki-lib log mediandk android)
 # Export only the JNI entry points (JNIEXPORT): not our own helpers (hidden by
