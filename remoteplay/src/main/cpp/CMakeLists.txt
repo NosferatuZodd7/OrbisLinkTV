@@ -8,7 +8,7 @@
 # Native dependencies come from pinned sources only (ADR-0004):
 #   - nanopb, jerasure, gf-complete, curl: chiaki-ng's nested submodules;
 #   - json-c, miniupnpc: our submodules in third-party/, no download;
-#   - OpenSSL 1.1.1w: release tarball checked against its SHA-256.
+#   - OpenSSL 1.1.1w and Opus 1.5.2: release tarballs checked against their SHA-256.
 
 cmake_minimum_required(VERSION 3.22.1)
 project(orbislinktv-remoteplay LANGUAGES C)
@@ -38,7 +38,7 @@ set(CHIAKI_ENABLE_TESTS OFF)
 set(CHIAKI_ENABLE_STEAM_SHORTCUT OFF)
 set(CHIAKI_ENABLE_FFMPEG_DECODER OFF)      # video goes to MediaCodec
 set(CHIAKI_ENABLE_PI_DECODER OFF)
-set(CHIAKI_LIB_ENABLE_OPUS OFF)
+set(CHIAKI_LIB_ENABLE_OPUS ON)              # the microphone's encoder (opusencoder.c); console audio is decoded by MediaCodec
 set(CHIAKI_LIB_ENABLE_MBEDTLS OFF)
 set(CHIAKI_USE_SYSTEM_NANOPB OFF)
 set(CHIAKI_USE_SYSTEM_JERASURE OFF)
@@ -107,6 +107,39 @@ set(OPENSSL_VERSION "1.1.1w" CACHE STRING "" FORCE)
 set(OPENSSL_INCLUDE_DIR "${OPENSSL_INSTALL_DIR}/include" CACHE PATH "" FORCE)
 set(OPENSSL_CRYPTO_LIBRARY "${OPENSSL_INSTALL_DIR}/lib/libcrypto.a" CACHE FILEPATH "" FORCE)
 set(OPENSSL_SSL_LIBRARY "${OPENSSL_INSTALL_DIR}/lib/libssl.a" CACHE FILEPATH "" FORCE)
+
+##################
+# Opus 1.5.2
+##################
+# For the microphone only: chiaki's opusencoder.c makes the 10 ms, 40-byte packets its audio sender expects, which
+# MediaCodec's Opus encoder (20 ms frames, API 29+) cannot. Release tarball checked against its SHA-256, as OpenSSL.
+set(OPUS_VERSION "1.5.2")
+set(OPUS_INSTALL_DIR "${CMAKE_CURRENT_BINARY_DIR}/opus")
+ExternalProject_Add(opus-build
+	URL https://github.com/xiph/opus/releases/download/v${OPUS_VERSION}/opus-${OPUS_VERSION}.tar.gz
+	URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
+	INSTALL_DIR "${OPUS_INSTALL_DIR}"
+	CMAKE_ARGS
+		-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}
+		-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
+		-DANDROID_ABI=${ANDROID_ABI}
+		-DANDROID_PLATFORM=${ANDROID_PLATFORM}
+		-DCMAKE_BUILD_TYPE=Release
+		-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+		-DCMAKE_INSTALL_LIBDIR=lib
+		-DOPUS_INSTALL_PKG_CONFIG_MODULE=OFF
+		-DOPUS_INSTALL_CMAKE_CONFIG_MODULE=OFF
+	BUILD_BYPRODUCTS <INSTALL_DIR>/lib/libopus.a)
+file(MAKE_DIRECTORY "${OPUS_INSTALL_DIR}/include")
+add_library(Opus::opus STATIC IMPORTED GLOBAL)
+set_target_properties(Opus::opus PROPERTIES
+	IMPORTED_LOCATION "${OPUS_INSTALL_DIR}/lib/libopus.a"
+	INTERFACE_INCLUDE_DIRECTORIES "${OPUS_INSTALL_DIR}/include")
+add_dependencies(Opus::opus opus-build)
+# What chiaki's find_package(Opus) (cmake/FindOpus.cmake) sets: found here, so it searches nothing.
+list(APPEND CMAKE_MODULE_PATH "${CHIAKI_DIR}/cmake")
+set(Opus_INCLUDE_DIRS "${OPUS_INSTALL_DIR}/include" CACHE PATH "" FORCE)
+set(Opus_LIBRARIES Opus::opus CACHE STRING "" FORCE)
 
 ##################
 # json-c, miniupnpc

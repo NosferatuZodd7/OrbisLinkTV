@@ -219,6 +219,7 @@
     <string name="credit_gf_complete">The arithmetic under Jerasure</string>
     <string name="credit_json_c">JSON, inside chiaki-ng</string>
     <string name="credit_miniupnpc">Router port mapping (UPnP), inside chiaki-ng</string>
+    <string name="credit_opus">The microphone\'s audio codec, inside chiaki-ng</string>
     <string name="credit_compose">The interface</string>
     <string name="credit_androidx">Screens, navigation and state</string>
     <string name="credit_kotlin">The language and its coroutines</string>

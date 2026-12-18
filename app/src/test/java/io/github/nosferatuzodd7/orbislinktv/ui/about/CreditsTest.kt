@@ -47,6 +47,12 @@ class CreditsTest {
     }
 
     @Test
+    fun opusVersionIsTheOneCMakeDownloads() {
+        val cmake = File(root, "remoteplay/src/main/cpp/CMakeLists.txt").readText()
+        assertEquals(Regex("""set\(OPUS_VERSION "([^"]+)"""").find(cmake)!!.groupValues[1], version("Opus"))
+    }
+
+    @Test
     fun libraryVersionsAreTheCatalogs() {
         val catalog = File(root, "gradle/libs.versions.toml").readLines().takeWhile { it != "[libraries]" }
         fun pinned(key: String) = catalog.single { it.startsWith("$key = ") }.substringAfter('"').substringBefore('"')

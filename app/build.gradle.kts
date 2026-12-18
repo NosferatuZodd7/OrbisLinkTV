@@ -37,6 +37,8 @@ val bundledNotices = mapOf(
     "miniupnpc.txt" to "third-party/miniupnp/LICENSE",
     // From the OpenSSL 1.1.1w release tarball remoteplay's CMake checks against its SHA-256.
     "openssl.txt" to "third-party/notices/OpenSSL-1.1.1w-LICENSE.txt",
+    // From the Opus 1.5.2 release tarball, likewise checked (the microphone's encoder).
+    "opus.txt" to "third-party/notices/Opus-1.5.2-COPYING.txt",
     "apache-2.0.txt" to "third-party/notices/Apache-2.0.txt",
     "archivo.txt" to "app/third-party-notices/Archivo-OFL.txt",
     "figtree.txt" to "third-party/fonts/Figtree-OFL.txt",

@@ -48,6 +48,7 @@ val credits = listOf(
         "miniupnpc", R.string.credit_miniupnpc, "BSD-3-Clause", "2.2.8 · b55145e", listOf("notices/miniupnpc.txt"),
         pin = "third-party/miniupnp",
     ),
+    Credit("Opus", R.string.credit_opus, "BSD-3-Clause", "1.5.2", listOf("notices/opus.txt")),
     Credit("Jetpack Compose for TV", R.string.credit_compose, "Apache-2.0", "1.1.0 · BOM 2026.12.00", listOf("notices/apache-2.0.txt")),
     Credit(
         "AndroidX Activity · Navigation · Lifecycle", R.string.credit_androidx, "Apache-2.0", "1.13.0 · 2.10.2 · 2.11.1",
