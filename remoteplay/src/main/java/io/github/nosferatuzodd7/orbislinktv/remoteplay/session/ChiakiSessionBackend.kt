@@ -105,7 +105,11 @@ private class NativeSession(
     private val lock = Any()
     private var closed = false
     private val stats = DoubleArray(4)
-    private val mic = MicCapture { pcm -> synchronized(lock) { if (!closed) ChiakiNative.sessionMicFrame(ptr, pcm) } }
+    private val mic = MicCapture(
+        send = { pcm -> synchronized(lock) { if (!closed) ChiakiNative.sessionMicFrame(ptr, pcm) } },
+        // The recorder failed: the console hears the microphone go off; the next setMicrophone(true) starts a new one.
+        ended = { synchronized(lock) { if (!closed) ChiakiNative.sessionSetMicrophone(ptr, false) } },
+    )
 
     override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }
 
@@ -159,7 +163,10 @@ private class NativeSession(
             passcode?.fill('\u0000') // the stored passcode leaves no copy once the session is done
             ChiakiNative.sessionSetSurface(ptr, null) // the decoder lets go of the surface first
         }
-        mic.stop()
-        ChiakiNative.sessionClose(ptr, started = true)
+        try {
+            mic.stop()
+        } finally {
+            ChiakiNative.sessionClose(ptr, started = true)
+        }
     }
 }

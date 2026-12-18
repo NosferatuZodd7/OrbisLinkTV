@@ -52,4 +52,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // MicCapture's test records from Robolectric's AudioRecord; nothing there needs the native runtime.
+    testImplementation(libs.robolectric) { exclude(group = "org.robolectric", module = "nativeruntime-dist-compat") }
 }
