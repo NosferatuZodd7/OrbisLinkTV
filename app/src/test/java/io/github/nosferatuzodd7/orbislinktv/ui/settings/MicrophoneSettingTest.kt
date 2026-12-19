@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Looper
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,7 +27,9 @@ import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.session.microphoneProbe
+import io.github.nosferatuzodd7.orbislinktv.session.FIRST_FRAME_MS
 import io.github.nosferatuzodd7.orbislinktv.session.SILENCE_HINT_MS
+import io.github.nosferatuzodd7.orbislinktv.session.firstFrameMs
 import io.github.nosferatuzodd7.orbislinktv.session.silenceHintMs
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.PrimaryLabels
@@ -87,6 +90,16 @@ abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean) {
         microphoneProbe = ::canRecordMicrophone
         ShadowAudioRecord.clearSource()
         silenceHintMs = SILENCE_HINT_MS
+        firstFrameMs = FIRST_FRAME_MS
+        reading.set(false)
+    }
+
+    /** Whether any recorder was read: the test's frames come only from [frames]; [neverRead] records it. */
+    protected val reading = AtomicBoolean()
+
+    protected fun neverRead() = ShadowAudioRecord.setSourceProvider {
+        reading.set(true)
+        object : ShadowAudioRecord.AudioRecordSource {}
     }
 
     /** What turning the microphone on asks for: RECORD_AUDIO, and on API 31+ BLUETOOTH_CONNECT for a headset's. */
@@ -233,29 +246,68 @@ class MicrophoneSettingTest : MicrophoneAppTest(microphone = true, storedOn = fa
     }
 
     @Test
-    fun aBluetoothRefusalTurnsItBackOffAndSaysWhichPermission() {
+    fun aBluetoothRefusalWithABluetoothHeadsetTurnsItBackOffSaysWhichPermissionAndRecordsNothing() {
+        neverRead()
+        shadowOf(audio).setInputDevices(listOf(micDevice(AudioDeviceInfo.TYPE_BUILTIN_MIC), micDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)))
+        shadowOf(audio).setAvailableCommunicationDevices(listOf(micDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)))
         toMicrophoneRow()
         choose(R.string.choice_on)
         answer(granted = true, bluetooth = false)
         assertFalse(store.loadMicrophone())
         assertTrue(shown(R.string.microphone_bluetooth_refused))
         assertFalse(shown(R.string.microphone_refused))
+        press(Key.DirectionDown) // Test microphone: asks again, and refused records nothing
+        press(Key.DirectionCenter)
+        answer(granted = true, bluetooth = false)
+        assertTrue(shown(R.string.microphone_bluetooth_refused))
+        assertNull(level())
+        assertFalse(reading.get())
+        assertNull("no headset routed", audio.communicationDevice)
+    }
+
+    @Test
+    fun aBluetoothRefusalWithoutABluetoothHeadsetStillTurnsItOn() {
+        toMicrophoneRow()
+        choose(R.string.choice_on)
+        answer(granted = true, bluetooth = false)
+        assertTrue("the built-in microphone needs no Nearby devices", store.loadMicrophone())
+        assertFalse(shown(R.string.microphone_bluetooth_refused))
+    }
+
+    @Test
+    fun aMicrophoneThatGivesNoFramesSaysSoInsteadOfConnectingForever() {
+        grantAll()
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        ShadowAudioRecord.setSourceProvider {
+            object : ShadowAudioRecord.AudioRecordSource {
+                override fun readInDirectBuffer(buffer: ByteBuffer, sizeInBytes: Int, isBlocking: Boolean): Int {
+                    stuck.await(10, java.util.concurrent.TimeUnit.SECONDS) // a read that never returns
+                    return sizeInBytes
+                }
+            }
+        }
+        firstFrameMs = 300
+        try {
+            toTest()
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { shown(R.string.microphone_unopened) }
+            assertFalse(shown(R.string.microphone_connecting))
+            assertNull(level())
+        } finally {
+            stuck.countDown()
+        }
     }
 
     @Test
     fun theTestAsksLikeTheOptionAndARefusalRecordsNothing() {
-        val opened = AtomicBoolean()
-        ShadowAudioRecord.setSourceProvider {
-            opened.set(true)
-            object : ShadowAudioRecord.AudioRecordSource {}
-        }
+        neverRead()
         toTest()
         press(Key.DirectionCenter)
         assertEquals(asked, lastRequest()!!.requestedPermissions.toList())
         answer(granted = false)
         assertTrue(shown(R.string.microphone_refused))
         assertNull(level())
-        assertFalse(opened.get())
+        assertFalse(reading.get())
         assertFalse("the option itself is left as it was", store.loadMicrophone())
     }
 
@@ -401,6 +453,7 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     private fun sco(state: Int) {
         @Suppress("DEPRECATION")
         app.sendStickyBroadcast(Intent(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED).putExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, state))
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun routeUndone() = audio.mode == AudioManager.MODE_NORMAL && !audio.isBluetoothScoOn
@@ -413,12 +466,23 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     }
 
     @Test
+    fun withOnlyABluetoothHeadsetItTurnsOnThoughAnUnroutedRecorderFindsNothing() {
+        microphoneProbe = { false } // as on the box: without SCO up, no input for VOICE_COMMUNICATION
+        toMicrophoneRow()
+        choose(R.string.choice_on)
+        answer(granted = true)
+        assertTrue(store.loadMicrophone())
+        assertFalse(shown(R.string.microphone_unopened))
+        assertTrue("SCO is not left on by turning it on", routeUndone())
+    }
+
+    @Test
     fun theTestShowsTheHeadsetAndALevelThatMovesWithSound() {
         grantAll()
-        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         frames(sample = 16_000)
         toTest()
         press(Key.DirectionCenter)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         rule.waitUntil(5_000) { (level() ?: 0) > 0 }
         assertTrue(showsText("Example Headset"))
         assertTrue(showsText(string(R.string.microphone_type_bluetooth)))
@@ -429,11 +493,11 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     @Test
     fun silenceShowsTheBarAtZeroThenAHint() {
         grantAll()
-        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         frames(sample = 0)
         silenceHintMs = 300
         toTest()
         press(Key.DirectionCenter)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         rule.waitUntil(5_000) { level() != null }
         assertEquals(0, level())
         rule.waitUntil(5_000) { shown(R.string.microphone_quiet) }
@@ -443,10 +507,10 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     @Test
     fun movingAwayStopsTheTestAndUndoesTheRoute() {
         grantAll()
-        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         frames(sample = 16_000)
         toTest()
         press(Key.DirectionCenter)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         rule.waitUntil(5_000) { (level() ?: 0) > 0 }
         press(Key.DirectionUp) // back to On / Off
         rule.waitUntil(5_000) { level() == null }
@@ -456,10 +520,10 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     @Test
     fun leavingSettingsStopsTheTest() {
         grantAll()
-        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         frames(sample = 16_000)
         toTest()
         press(Key.DirectionCenter)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         rule.waitUntil(5_000) { (level() ?: 0) > 0 }
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.mainClock.advanceTimeBy(TAB_DEBOUNCE_MS)
@@ -471,10 +535,10 @@ class MicrophoneLegacyTest : MicrophoneAppTest(microphone = false, storedOn = fa
     @Test
     fun headphonesThatNeverConnectTheirMicrophoneSaySo() {
         grantAll()
-        sco(AudioManager.SCO_AUDIO_STATE_CONNECTING)
         frames(sample = 16_000)
         toTest()
         press(Key.DirectionCenter)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTING)
         assertTrue(shown(R.string.microphone_connecting))
         rule.waitUntil(10_000) { shown(R.string.microphone_sco_timeout) }
         assertNull("no bar without a working microphone", level())

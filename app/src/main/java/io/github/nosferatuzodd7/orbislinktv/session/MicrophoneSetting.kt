@@ -27,6 +27,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.MicRoute
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.canRecordMicrophone
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.usableInputs
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 
 /**
  * Settings → Microphone in Remote Play (voice chat), off by default. RECORD_AUDIO (and on API 31+ BLUETOOTH_CONNECT,
@@ -63,9 +64,13 @@ class MicrophoneSetting(
     // Not FEATURE_MICROPHONE: a voice remote declares it, and apps cannot record from it.
     private fun present() = usableInputs(context.getSystemService(AudioManager::class.java)).isNotEmpty()
 
-    /** The note for the first permission not granted; null when all are. */
+    /**
+     * The note for the first permission needed and not granted; null when all are. Both are asked for together, but
+     * Nearby devices only matters when the microphone is a Bluetooth headset's: refused, a USB or built-in one still works.
+     */
     @StringRes
     private fun missing(): Int? = MICROPHONE_PERMISSIONS.firstOrNull { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        ?.takeIf { it == Manifest.permission.RECORD_AUDIO || MicRoute(context).picksBluetooth() }
         ?.let { if (it == Manifest.permission.RECORD_AUDIO) R.string.microphone_refused else R.string.microphone_bluetooth_refused }
 
     private val granted get() = missing() == null
@@ -99,8 +104,11 @@ class MicrophoneSetting(
     }
 
     private fun turnOn() {
-        val problem = MicRoute(context).check()
-        if (problem == null && microphoneProbe()) return save(true)
+        val route = MicRoute(context)
+        val problem = route.check()
+        // A Bluetooth headset's microphone has no input until routed (on API 28-30, until SCO is up), so a plain recorder
+        // cannot check it here; the stream and Test microphone route it and say in words if it fails.
+        if (problem == null && (route.picksBluetooth() || microphoneProbe())) return save(true)
         note = problem?.note() ?: R.string.microphone_unopened
         save(false)
     }
@@ -129,7 +137,7 @@ class MicrophoneSetting(
     @get:StringRes
     var testNote by mutableStateOf<Int?>(null)
         private set
-    private var capture: MicCapture? = null
+    @Volatile private var capture: MicCapture? = null
     @Volatile private var loudAt = 0L
 
     /** Starts the test (asking for the permissions first, like the option) or stops it. Never changes the option. */
@@ -162,6 +170,15 @@ class MicrophoneSetting(
         }
         loudAt = System.nanoTime()
         testDevice = mic.device
+        // A recorder whose reads never return gives no frame and no error: say so rather than "Connecting" for ever.
+        thread(isDaemon = true, name = "OrbisLinkMicWatch") {
+            Thread.sleep(firstFrameMs)
+            if (capture === mic && !testHearing) {
+                mic.stop()
+                testNote = R.string.microphone_unopened
+                clearTest()
+            }
+        }
     }
 
     /** From the capture thread: the frame's peak; the audio itself goes nowhere. */
@@ -208,6 +225,10 @@ internal var microphoneProbe: () -> Boolean = ::canRecordMicrophone
 /** How long the test hears nothing before it says so. */
 const val SILENCE_HINT_MS = 3_000L
 internal var silenceHintMs = SILENCE_HINT_MS
+
+/** How long the test waits for a first frame before it says the microphone gives none: past the SCO wait. */
+val FIRST_FRAME_MS = MicRoute.SCO_WAIT_MS + 2_000
+internal var firstFrameMs = FIRST_FRAME_MS
 
 /** Below this peak (about -40 dBFS) a frame counts as silence. */
 private const val QUIET = 328
