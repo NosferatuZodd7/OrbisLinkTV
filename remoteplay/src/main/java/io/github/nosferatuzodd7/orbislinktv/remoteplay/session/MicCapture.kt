@@ -25,7 +25,8 @@ class MicCapture(
     private val open: () -> AudioRecord? = ::create,
 ) {
     private var thread: Thread? = null
-    private var record: AudioRecord? = null
+    /** Set by [start], or by the capture thread when a Bluetooth headset's SCO had to come up first. */
+    @Volatile private var record: AudioRecord? = null
     /** The thread that should be capturing; null once stopped or failed. A late old thread never stops a new one. */
     @Volatile private var live: Thread? = null
 
@@ -48,19 +49,8 @@ class MicCapture(
         device = null
         problem = route?.begin()
         if (problem != null) return false
-        val record = open()
-        if (record == null) {
-            Log.i(TAG, "Microphone: none available")
-            return fail()
-        }
-        route?.input?.let(record::setPreferredDevice)
-        try {
-            record.startRecording()
-        } catch (e: IllegalStateException) {
-            record.release()
-            Log.i(TAG, "Microphone: could not start")
-            return fail()
-        }
+        // API 28-30, Bluetooth headset: no input exists for it until SCO is up, so the capture thread opens it then.
+        val record = if (route?.needsSco == true) null else opened() ?: return fail()
         this.record = record
         device = route?.input
         thread = Thread({ capture(record) }, "OrbisLinkMic").also { live = it; it.start() }
@@ -96,29 +86,53 @@ class MicCapture(
         return false
     }
 
-    private fun capture(record: AudioRecord) {
+    /** A started recorder on the routed microphone; null when it cannot be opened or started. */
+    private fun opened(): AudioRecord? {
+        val record = open()
+        if (record == null) {
+            Log.i(TAG, "Microphone: none available")
+            return null
+        }
+        route?.input?.let(record::setPreferredDevice)
+        try {
+            record.startRecording()
+        } catch (e: IllegalStateException) {
+            record.release()
+            Log.i(TAG, "Microphone: could not start")
+            return null
+        }
+        return record
+    }
+
+    private fun capture(first: AudioRecord?) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val frame = ByteBuffer.allocateDirect(FRAME_BYTES).order(ByteOrder.nativeOrder())
         val me = Thread.currentThread()
         var failure: MicProblem? = null
+        var record = first
         try {
             failure = route?.awaitReady { live === me }
+            if (record == null && failure == null && live === me) {
+                record = opened()
+                this.record = record // for stop(): set before the loop checks live, so a stop() in between is still seen
+                if (record == null) failure = MicProblem.Unopened
+            }
             var count = 0
-            while (failure == null && live === me) {
+            while (record != null && failure == null && live === me) {
                 frame.clear()
                 val read = record.read(frame, FRAME_BYTES) // blocking: a full frame, or an error (or 0 once stopped)
                 if (read <= 0) failure = MicProblem.ReadFailed
                 else if (++count % LOST_CHECK_FRAMES == 0 && route?.lost() == true) failure = MicProblem.ScoLost
-                else if (read == FRAME_BYTES) send(frame)
+                else if (read == FRAME_BYTES && live === me) send(frame) // not a frame read as stop() came
             }
             if (failure != null && live === me) live = null else failure = null // after stop(): not a failure
         } finally {
             try {
-                record.stop()
+                record?.stop()
             } catch (e: IllegalStateException) {
                 // stop() got there first
             }
-            record.release()
+            record?.release()
         }
         if (failure != null) {
             problem = failure

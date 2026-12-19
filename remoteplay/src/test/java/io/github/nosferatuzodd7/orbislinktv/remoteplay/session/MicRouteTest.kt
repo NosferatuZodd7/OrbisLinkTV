@@ -15,6 +15,7 @@ import android.media.AudioDeviceInfo.TYPE_TELEPHONY
 import android.media.AudioDeviceInfo.TYPE_USB_DEVICE
 import android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
 import android.media.AudioManager
+import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,10 +41,11 @@ internal fun device(type: Int, name: String = "Example $type"): AudioDeviceInfo 
 /** AudioSystem.DEVICE_IN_BUILTIN_MIC (hidden). */
 private const val DEVICE_IN_BUILTIN_MIC = 0x80000004.toInt()
 
-/** The platform's sticky answer to startBluetoothSco. */
+/** The platform's sticky answer to startBluetoothSco, delivered to registered receivers (on the main looper). */
 internal fun Application.scoState(state: Int) {
     @Suppress("DEPRECATION")
     sendStickyBroadcast(Intent(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED).putExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, state))
+    shadowOf(Looper.getMainLooper()).idle()
 }
 
 /** API 28-30 (the Mi Box S runs 9): Bluetooth SCO by startBluetoothSco, waiting for SCO_AUDIO_STATE_CONNECTED. */
@@ -87,6 +89,42 @@ class MicRouteLegacyTest {
         assertNull(route.awaitReady { true })
         app.scoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
         assertTrue(route.lost())
+    }
+
+    @Test
+    fun aConnectedStateFromBeforeBeginIsNotTakenAsReady() {
+        inputs(device(TYPE_BLUETOOTH_SCO))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED) // a session that just ended: its SCO is still going down
+        assertNull(route.begin())
+        assertEquals(MicProblem.ScoTimeout, route.awaitReady { true })
+    }
+
+    @Test
+    fun aFreshConnectionAfterAStaleOneIsReadyAndNotLost() {
+        inputs(device(TYPE_BLUETOOTH_SCO))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED) // stale
+        route.begin()
+        app.scoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED) // the old session's stop lands
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTING)
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        assertNull(route.awaitReady { true })
+        assertFalse(route.lost())
+    }
+
+    @Test
+    fun scoAlreadyUpAnnouncesNothingAndCountsOnceSettled() {
+        inputs(device(TYPE_BLUETOOTH_SCO))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+        val patient = MicRoute(app, scoWaitMs = MicRoute.SCO_SETTLE_MS * 3)
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED) // up for another client: the platform says nothing new
+        assertNull(patient.begin())
+        val start = System.nanoTime()
+        assertNull(patient.awaitReady { true })
+        assertTrue((System.nanoTime() - start) / 1_000_000 >= MicRoute.SCO_SETTLE_MS)
+        assertFalse(patient.lost())
+        patient.end()
     }
 
     @Test

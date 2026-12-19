@@ -103,8 +103,9 @@ class MicCaptureTest {
 }
 
 /**
- * MicCapture with [MicRoute] on API 28 (the Mi Box S): a Bluetooth headset's frames are read only once its SCO is up,
- * and the route is undone however the capture ends.
+ * MicCapture with [MicRoute] on API 28 (the Mi Box S): a Bluetooth headset's recorder is opened, and its frames read,
+ * only once its SCO is up, and the route is undone however the capture ends. As on the box, where the headset is the
+ * only input, a recorder opens only while SCO is connected ([open]); Robolectric's would open at any time.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -116,6 +117,8 @@ class MicCaptureRouteTest {
     private val frames = AtomicInteger()
     private val ended = CountDownLatch(1)
     private val headset = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "Example Headset")
+    @Volatile private var connected = false
+    private val open = { if (connected) MicCapture.create() else null }
 
     init {
         ShadowAudioRecord.setSourceProvider { record ->
@@ -131,7 +134,12 @@ class MicCaptureRouteTest {
         shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
     }
 
-    private val mic = MicCapture(send = { frames.incrementAndGet() }, ended = { ended.countDown() }, route = MicRoute(app, scoWaitMs = 300))
+    private val mic = MicCapture(send = { frames.incrementAndGet() }, ended = { ended.countDown() }, route = MicRoute(app, scoWaitMs = 300), open = open)
+
+    private fun sco(state: Int) {
+        connected = state == AudioManager.SCO_AUDIO_STATE_CONNECTED
+        app.scoState(state)
+    }
 
     @After fun tearDown() {
         mic.stop()
@@ -150,7 +158,7 @@ class MicCaptureRouteTest {
         assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
         Thread.sleep(100)
         assertEquals("nothing read before SCO is up", 0, frames.get())
-        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         waitUntil("frames once connected") { frames.get() >= 3 }
         mic.stop()
         assertRouteUndone()
@@ -170,10 +178,10 @@ class MicCaptureRouteTest {
 
     @Test
     fun scoDroppingMidCaptureEndsItAndSaysSo() {
-        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         assertTrue(mic.start())
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         waitUntil("frames") { frames.get() >= 3 }
-        app.scoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        sco(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
         assertTrue(ended.await(5, TimeUnit.SECONDS))
         assertEquals(MicProblem.ScoLost, mic.problem)
         assertRouteUndone()
@@ -181,9 +189,9 @@ class MicCaptureRouteTest {
 
     @Test
     fun aReadFailureUndoesTheRoute() {
-        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         result = AudioRecord.ERROR_INVALID_OPERATION
         assertTrue(mic.start())
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         assertTrue(ended.await(5, TimeUnit.SECONDS))
         assertEquals(MicProblem.ReadFailed, mic.problem)
         assertRouteUndone()
@@ -199,7 +207,18 @@ class MicCaptureRouteTest {
     }
 
     @Test
-    fun aRecorderThatDoesNotOpenUndoesTheRoute() {
+    fun aRecorderThatDoesNotOpenOnceConnectedSaysSoAndUndoesTheRoute() {
+        val unopened = MicCapture(send = {}, ended = { ended.countDown() }, route = MicRoute(app, scoWaitMs = 300), open = { null })
+        assertTrue("SCO first: the recorder is opened once it is up", unopened.start())
+        sco(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        assertEquals(MicProblem.Unopened, unopened.problem)
+        assertRouteUndone()
+    }
+
+    @Test
+    fun withoutBluetoothTheRecorderOpensAtOnceAndAFailureIsImmediate() {
+        shadowOf(audio).setInputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_MIC)))
         val unopened = MicCapture(send = {}, route = MicRoute(app), open = { null })
         assertFalse(unopened.start())
         assertEquals(MicProblem.Unopened, unopened.problem)

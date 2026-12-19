@@ -4,7 +4,9 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -31,7 +33,8 @@ enum class MicProblem {
  * Picks the microphone for voice chat and routes the platform to it: a Bluetooth headset (BLE first, then SCO), a wired
  * or USB headset, a USB microphone, the built-in one. A Bluetooth headset's microphone only works in call mode, so for
  * it the mode becomes MODE_IN_COMMUNICATION and: on API 31+ the headset is the communication device; on API 28-30
- * startBluetoothSco + setBluetoothScoOn, and [awaitReady] waits for SCO_AUDIO_STATE_CONNECTED. [end] undoes all of it.
+ * startBluetoothSco + setBluetoothScoOn, and [awaitReady] waits for SCO_AUDIO_STATE_CONNECTED, which must come before
+ * the recorder is built: until then the platform has no input for the headset. [end] undoes all of it.
  * Remote-control, virtual and tuner inputs are never picked. Needs MODIFY_AUDIO_SETTINGS (without it the platform
  * ignores the SCO and mode calls).
  */
@@ -42,10 +45,25 @@ class MicRoute(context: Context, private val scoWaitMs: Long = SCO_WAIT_MS) {
     @Volatile private var sco = false
     /** API 31+: the communication device's type while routed to it. */
     @Volatile private var call: Int? = null
+    /** API 28-30: the SCO state announced since [begin]; null until one is. */
+    @Volatile private var announced: Int? = null
+    private var begun = 0L
+    private val announcements = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // The state from before begin() may be a session's that just ended, whose SCO is still going down.
+            if (!isInitialStickyBroadcast) announced = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)
+        }
+    }
+
+    /** API 28-30 with a Bluetooth headset: its recorder can only be built once [awaitReady] passed. */
+    val needsSco get() = sco
 
     /** The microphone picked by [begin], for AudioRecord.setPreferredDevice; null before and after. */
     @Volatile var input: AudioDeviceInfo? = null
         private set
+
+    /** Whether [begin] would pick a Bluetooth headset: its microphone can only be opened once routed. */
+    fun picksBluetooth() = usableInputs(audio).firstOrNull(::routable)?.type in BLUETOOTH
 
     /** Why no microphone can be used now, without routing anything; null when one can. */
     fun check(): MicProblem? {
@@ -98,6 +116,7 @@ class MicRoute(context: Context, private val scoWaitMs: Long = SCO_WAIT_MS) {
     @Synchronized
     fun end() {
         if (sco) {
+            context.unregisterReceiver(announcements)
             @Suppress("DEPRECATION")
             audio.isBluetoothScoOn = false
             @Suppress("DEPRECATION")
@@ -126,6 +145,9 @@ class MicRoute(context: Context, private val scoWaitMs: Long = SCO_WAIT_MS) {
             call = out.type
         } else {
             sco = true
+            announced = null
+            begun = System.nanoTime()
+            context.registerReceiver(announcements, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
             @Suppress("DEPRECATION")
             audio.startBluetoothSco()
             @Suppress("DEPRECATION")
@@ -134,14 +156,22 @@ class MicRoute(context: Context, private val scoWaitMs: Long = SCO_WAIT_MS) {
         return true
     }
 
-    /** The last SCO audio state the platform announced (a sticky broadcast: read without a receiver). */
-    private fun scoState() = context.registerReceiver(null, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+    /**
+     * The SCO state announced since [begin]. SCO already up (for another client, or a stop cancelled by this start)
+     * announces nothing new, so the state from before counts once nothing came for [SCO_SETTLE_MS].
+     * shortcut: a session's SCO that takes longer than that to announce going down is still taken as up (then reported
+     * lost); track the platform's sequence of states if a TV does that.
+     */
+    private fun scoState() = announced ?: if (System.nanoTime() - begun < SCO_SETTLE_MS * 1_000_000) null
+    else context.registerReceiver(null, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)) // the sticky one
         ?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)
 
     companion object {
         private const val TAG = "OrbisLinkMic"
         /** How long a Bluetooth headset gets to connect its microphone (SCO) on API 28-30. */
         const val SCO_WAIT_MS = 4_000L
+        /** How long a state from before startBluetoothSco is not trusted (it may be a just-ended session's). */
+        const val SCO_SETTLE_MS = 1_000L
         private const val POLL_MS = 50L
         private val BLUETOOTH = setOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
     }
