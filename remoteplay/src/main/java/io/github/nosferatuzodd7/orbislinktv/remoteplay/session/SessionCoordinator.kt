@@ -281,8 +281,9 @@ class SessionCoordinator(
         attempt = 0
         connected = true
         synchronized(lock) {
-            _state.value = SessionState.Streaming(console)
+            // Mic first: whoever sees Streaming also sees the mic already on.
             if (_microphone.value) session?.setMicrophone(true)
+            _state.value = SessionState.Streaming(console)
         }
         startWatchdog(generation)
     }
