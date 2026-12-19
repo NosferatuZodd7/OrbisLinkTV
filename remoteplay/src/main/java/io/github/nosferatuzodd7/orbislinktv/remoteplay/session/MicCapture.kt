@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -13,18 +14,28 @@ import java.nio.ByteOrder
  * This TV's microphone for voice chat: an AudioRecord on the VOICE_COMMUNICATION source (the platform's echo
  * cancellation, on TVs that have it), 48 kHz mono 16-bit, read on its own thread in 10 ms frames, the frame session-jni.c
  * encodes, each handed to [send] at position 0. The audio goes nowhere else: never stored, never logged; only starting
- * and stopping are. [start] and [stop] may come from any thread, but not from [send].
+ * and stopping (and which kind of microphone) are. [start] and [stop] may come from any thread, but not from [send].
+ * With a [route], the microphone is picked and routed first (a Bluetooth headset's call path), and undone at the end.
  */
-internal class MicCapture(
+class MicCapture(
     private val send: (ByteBuffer) -> Unit,
     /** Called from the capture thread when the recorder fails on its own (not after [stop]); [start] may follow. */
     private val ended: () -> Unit = {},
+    private val route: MicRoute? = null,
     private val open: () -> AudioRecord? = ::create,
 ) {
     private var thread: Thread? = null
     private var record: AudioRecord? = null
     /** The thread that should be capturing; null once stopped or failed. A late old thread never stops a new one. */
     @Volatile private var live: Thread? = null
+
+    /** Why the last [start] returned false or the capture ended on its own; null while it works or after [stop]. */
+    @Volatile var problem: MicProblem? = null
+        private set
+
+    /** The microphone being recorded, as [route] picked it; null without a route or when stopped. */
+    @Volatile var device: AudioDeviceInfo? = null
+        private set
 
     /** False when nothing can be recorded (no microphone, no permission, or another app holds it). */
     @Synchronized
@@ -34,19 +45,24 @@ internal class MicCapture(
             old.join(JOIN_MS) // a failed capture finishing its [ended]: before a fresh recorder
         }
         thread = null
+        device = null
+        problem = route?.begin()
+        if (problem != null) return false
         val record = open()
         if (record == null) {
             Log.i(TAG, "Microphone: none available")
-            return false
+            return fail()
         }
+        route?.input?.let(record::setPreferredDevice)
         try {
             record.startRecording()
         } catch (e: IllegalStateException) {
             record.release()
             Log.i(TAG, "Microphone: could not start")
-            return false
+            return fail()
         }
         this.record = record
+        device = route?.input
         thread = Thread({ capture(record) }, "OrbisLinkMic").also { live = it; it.start() }
         Log.i(TAG, "Microphone started")
         return true
@@ -68,25 +84,34 @@ internal class MicCapture(
         t.join(JOIN_MS)
         thread = null
         record = null
+        device = null
+        problem = null
+        route?.end()
         Log.i(TAG, "Microphone stopped")
+    }
+
+    private fun fail(): Boolean {
+        route?.end()
+        problem = MicProblem.Unopened
+        return false
     }
 
     private fun capture(record: AudioRecord) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val frame = ByteBuffer.allocateDirect(FRAME_BYTES).order(ByteOrder.nativeOrder())
         val me = Thread.currentThread()
-        var failed = false
+        var failure: MicProblem? = null
         try {
-            while (live === me) {
+            failure = route?.awaitReady { live === me }
+            var count = 0
+            while (failure == null && live === me) {
                 frame.clear()
                 val read = record.read(frame, FRAME_BYTES) // blocking: a full frame, or an error (or 0 once stopped)
-                if (read <= 0) {
-                    failed = live === me
-                    if (failed) live = null
-                    break
-                }
-                if (read == FRAME_BYTES) send(frame)
+                if (read <= 0) failure = MicProblem.ReadFailed
+                else if (++count % LOST_CHECK_FRAMES == 0 && route?.lost() == true) failure = MicProblem.ScoLost
+                else if (read == FRAME_BYTES) send(frame)
             }
+            if (failure != null && live === me) live = null else failure = null // after stop(): not a failure
         } finally {
             try {
                 record.stop()
@@ -95,8 +120,10 @@ internal class MicCapture(
             }
             record.release()
         }
-        if (failed) {
-            Log.w(TAG, "Microphone read failed; stopped")
+        if (failure != null) {
+            problem = failure
+            route?.end()
+            Log.w(TAG, "Microphone stopped: $failure")
             ended()
         }
     }
@@ -107,6 +134,8 @@ internal class MicCapture(
         const val RATE = 48_000
         /** 480 samples: session-jni.c's OLTV_MIC_FRAME_SAMPLES. */
         const val FRAME_BYTES = 480 * 2
+        /** How often (in frames, 10 ms each) a Bluetooth headset is checked for still being there. */
+        private const val LOST_CHECK_FRAMES = 25
 
         /** An initialised recorder, not started; null when this TV cannot record (or RECORD_AUDIO is not granted). */
         fun create(): AudioRecord? {

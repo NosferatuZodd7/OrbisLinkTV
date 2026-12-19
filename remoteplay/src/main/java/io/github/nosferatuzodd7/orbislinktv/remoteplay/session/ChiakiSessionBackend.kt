@@ -45,6 +45,7 @@ internal fun registrationFor(consoleId: String, stored: List<RegisteredConsole>)
 /** [RemotePlaySessionBackend] on chiaki-lib (session-jni.c). Runs on a real TV only: the JVM has no libchiakijni. */
 class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
     private val store = CredentialStore.create(context.applicationContext)
+    private val context = context.applicationContext
 
     override fun open(request: SessionRequest, events: SessionEvents): BackendSession {
         if (!hasDecoder(VideoCodec.H264.mime)) throw SessionStartException(SessionError.DecoderUnavailable)
@@ -83,7 +84,7 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
         }
         // The stored passcode (if any, e.g. received from the PC) is tried first on a login-PIN request. A typed one is
         // never saved. The passcode String cannot be wiped (JVM), but the arrays here can.
-        return NativeSession(ptr, registered.passcode?.toCharArray())
+        return NativeSession(ptr, registered.passcode?.toCharArray(), MicRoute(context))
     }
 
     override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime)
@@ -101,6 +102,8 @@ private class NativeSession(
     private val ptr: Long,
     /** The console's stored passcode, captured at open so it survives the key wipe; wiped on [close]. */
     private val passcode: CharArray?,
+    /** Picks and routes the microphone (a Bluetooth headset's call path) each time it starts. */
+    route: MicRoute,
 ) : BackendSession {
     private val lock = Any()
     private var closed = false
@@ -109,6 +112,7 @@ private class NativeSession(
         send = { pcm -> synchronized(lock) { if (!closed) ChiakiNative.sessionMicFrame(ptr, pcm) } },
         // The recorder failed: the console hears the microphone go off; the next setMicrophone(true) starts a new one.
         ended = { synchronized(lock) { if (!closed) ChiakiNative.sessionSetMicrophone(ptr, false) } },
+        route = route,
     )
 
     override fun storedPasscode(): CharArray? = synchronized(lock) { passcode?.copyOf() }

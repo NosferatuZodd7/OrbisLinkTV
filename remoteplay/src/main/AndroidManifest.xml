@@ -10,4 +10,7 @@
          The permission alone implies a required microphone; most TVs have none, and the app is for them too. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The microphone's route (MicRoute): call mode, and a Bluetooth headset's SCO on API 28-30. Normal permission,
+         granted at install; without it the platform ignores startBluetoothSco, setBluetoothScoOn and setMode silently. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>

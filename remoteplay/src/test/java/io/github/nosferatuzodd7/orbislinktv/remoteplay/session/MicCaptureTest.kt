@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.AudioRecord
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
@@ -10,10 +12,14 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAudioRecord
 
 /** MicCapture on Robolectric's AudioRecord: each read returns [result] (a full frame by default) after 2 ms. */
@@ -93,5 +99,118 @@ class MicCaptureTest {
         assertTrue(mic.start())
         assertTrue(ended.await(5, TimeUnit.SECONDS))
         assertEquals(0, frames.get())
+    }
+}
+
+/**
+ * MicCapture with [MicRoute] on API 28 (the Mi Box S): a Bluetooth headset's frames are read only once its SCO is up,
+ * and the route is undone however the capture ends.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class MicCaptureRouteTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val records = CopyOnWriteArrayList<AudioRecord>()
+    @Volatile private var result = MicCapture.FRAME_BYTES
+    private val frames = AtomicInteger()
+    private val ended = CountDownLatch(1)
+    private val headset = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "Example Headset")
+
+    init {
+        ShadowAudioRecord.setSourceProvider { record ->
+            records.addIfAbsent(record)
+            object : ShadowAudioRecord.AudioRecordSource {
+                override fun readInDirectBuffer(buffer: ByteBuffer, sizeInBytes: Int, isBlocking: Boolean): Int {
+                    Thread.sleep(2)
+                    return result
+                }
+            }
+        }
+        shadowOf(audio).setInputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_MIC), headset))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+    }
+
+    private val mic = MicCapture(send = { frames.incrementAndGet() }, ended = { ended.countDown() }, route = MicRoute(app, scoWaitMs = 300))
+
+    @After fun tearDown() {
+        mic.stop()
+        ShadowAudioRecord.clearSource()
+    }
+
+    private fun assertRouteUndone() {
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+        assertFalse(audio.isBluetoothScoOn)
+    }
+
+    @Test
+    fun theHeadsetIsRecordedOnceScoConnectsAndUndoneOnStop() {
+        assertTrue(mic.start())
+        assertEquals(headset, mic.device)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+        Thread.sleep(100)
+        assertEquals("nothing read before SCO is up", 0, frames.get())
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        waitUntil("frames once connected") { frames.get() >= 3 }
+        mic.stop()
+        assertRouteUndone()
+        assertNull(mic.problem)
+        assertEquals(AudioRecord.STATE_UNINITIALIZED, records.single().state)
+    }
+
+    @Test
+    fun scoThatNeverConnectsEndsTheCaptureAndSaysSo() {
+        assertTrue(mic.start())
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        assertEquals(MicProblem.ScoTimeout, mic.problem)
+        assertEquals(0, frames.get())
+        assertEquals("never read", emptyList<AudioRecord>(), records)
+        assertRouteUndone()
+    }
+
+    @Test
+    fun scoDroppingMidCaptureEndsItAndSaysSo() {
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        assertTrue(mic.start())
+        waitUntil("frames") { frames.get() >= 3 }
+        app.scoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        assertEquals(MicProblem.ScoLost, mic.problem)
+        assertRouteUndone()
+    }
+
+    @Test
+    fun aReadFailureUndoesTheRoute() {
+        app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        result = AudioRecord.ERROR_INVALID_OPERATION
+        assertTrue(mic.start())
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        assertEquals(MicProblem.ReadFailed, mic.problem)
+        assertRouteUndone()
+    }
+
+    @Test
+    fun noUsableMicrophoneOpensNothing() {
+        shadowOf(audio).setInputDevices(listOf(device(AudioDeviceInfo.TYPE_REMOTE_SUBMIX)))
+        assertFalse(mic.start())
+        assertEquals(MicProblem.NoInput, mic.problem)
+        assertEquals(emptyList<AudioRecord>(), records)
+        assertRouteUndone()
+    }
+
+    @Test
+    fun aRecorderThatDoesNotOpenUndoesTheRoute() {
+        val unopened = MicCapture(send = {}, route = MicRoute(app), open = { null })
+        assertFalse(unopened.start())
+        assertEquals(MicProblem.Unopened, unopened.problem)
+        assertRouteUndone()
+    }
+
+    private fun waitUntil(what: String, check: () -> Boolean) {
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!check()) {
+            assertTrue(what, System.nanoTime() < until)
+            Thread.sleep(5)
+        }
     }
 }
