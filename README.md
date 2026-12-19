@@ -101,7 +101,10 @@ drive or a file manager); from then on the app updates itself in **Settings → 
 - Registration keys and NOVA credentials are kept encrypted under an Android Keystore key, never in clear text and
   never in logs.
 - The microphone is off by default. Turned on in **Settings → Microphone in Remote Play**, the app asks for permission
-  then, and the TV's microphone goes only to the console during Remote Play (voice chat); it is never saved or logged.
+  then (on Android 12 and later also Nearby devices, for Bluetooth headphones), and the microphone goes only to the
+  console during Remote Play (voice chat); it is never saved or logged. **Test microphone**, next to it, shows which
+  microphone is used and its level, and records nothing. With Bluetooth headphones Android switches them to call mode
+  while the microphone is on, so game sound in them drops to call quality.
 - Payloads are run or set to start at boot only after a confirmation on screen. No exploits, no signature or DRM
   bypass, no console keys.
 

@@ -371,9 +371,11 @@ Note: this config does **not** affect chiaki-lib's native sockets (TCP/UDP to th
 | `CHANGE_WIFI_MULTICAST_STATE` | normal | **Only if measured** | Only if, on the target hardware, broadcast discovery responses are filtered without a `WifiManager.MulticastLock`. Enable the lock only during discovery. chiaki-ng does not declare it |
 | `REQUEST_INSTALL_PACKAGES` | appop ("install unknown apps") | **Yes** (updater) | Ask for consent only when the user chooses to update. Some Android TV boxes hide this setting: provide instructions |
 | `RECORD_AUDIO` | runtime (dangerous) | **Only with a microphone** | chiaki-ng Android does not use it. It requires the Opus encoder (`docs/licenses.md` §2). Ask at the moment of use, with an explanation. **Done:** declared with `android.hardware.microphone` not required; asked only when Settings → Microphone in Remote Play is turned on (off by default), and again before a stream only if revoked; a refusal turns the option off with a message. Audio goes only to the console session, never to disk or logs |
+| `MODIFY_AUDIO_SETTINGS` | normal | **Yes** (microphone) | `MicRoute`: call mode and a Bluetooth headset's SCO (`startBluetoothSco`, `setBluetoothScoOn`) on API 28-30, `setCommunicationDevice` on 31+. Without it the platform ignores those calls silently, so a Bluetooth headset's microphone records silence |
+| `BLUETOOTH_CONNECT` | runtime (API 31+) | **Only with a microphone** | Asked for together with `RECORD_AUDIO`, only when the microphone is turned on or tested (owner's decision; a Bluetooth headset's microphone). Not used to find, pair or connect devices. Refused: the option is off, with the permission's name and where to allow it |
 | `VIBRATE` | normal | To be confirmed | Only if the controller rumble goes through the `InputDevice`'s `Vibrator`/`VibratorManager` API |
 | `POST_NOTIFICATIONS` | runtime (API 33+) | No, in v1 | Only if there are update notifications |
-| `HIGH_SAMPLING_RATE_SENSORS`, location, Bluetooth, external storage, `FOREGROUND_SERVICE` | — | **No** | No justification for Remote Play on TV. Reading the SSID would require location: do not do it |
+| `HIGH_SAMPLING_RATE_SENSORS`, location, Bluetooth scanning, external storage, `FOREGROUND_SERVICE` | — | **No** | No justification for Remote Play on TV. Reading the SSID would require location: do not do it |
 
 ---
 
