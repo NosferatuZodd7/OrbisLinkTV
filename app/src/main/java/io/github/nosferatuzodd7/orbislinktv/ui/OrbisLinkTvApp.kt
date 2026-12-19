@@ -84,6 +84,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.session.rememberMicrophoneSetting
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.MicrophoneTest
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.ControllerTestScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.ControllersScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamRoute
@@ -496,6 +497,7 @@ fun OrbisLinkTvApp(
                                 microphone.set(on)
                                 if (!on) coordinator.setMicrophone(false) // a running stream stops recording at once
                             },
+                            microphoneTest = { MicrophoneTest(microphone) },
                         )
                     }
                     if (transfer) composable(TV_NAME_ROUTE) {

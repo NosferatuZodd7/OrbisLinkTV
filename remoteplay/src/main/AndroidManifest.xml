@@ -13,4 +13,8 @@
     <!-- The microphone's route (MicRoute): call mode, and a Bluetooth headset's SCO on API 28-30. Normal permission,
          granted at install; without it the platform ignores startBluetoothSco, setBluetoothScoOn and setMode silently. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- API 31+: a Bluetooth headset's microphone. A runtime permission ("Nearby devices"), asked for together with
+         RECORD_AUDIO only when the user turns the microphone on or tests it. Older systems do not have it (no maxSdk:
+         every newer one does), and it is not used to find or connect devices. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 </manifest>

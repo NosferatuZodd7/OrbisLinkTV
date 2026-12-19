@@ -2,9 +2,12 @@
 package io.github.nosferatuzodd7.orbislinktv.session
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,24 +15,33 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.MicCapture
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.MicProblem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.MicRoute
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.canRecordMicrophone
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.usableInputs
+import java.nio.ByteBuffer
 
 /**
- * Settings → Microphone in Remote Play (voice chat), off by default. RECORD_AUDIO is asked for only when the user turns
- * it on, and before a stream only if it was revoked since; refused, the option is off again and says why. A TV with no
- * built-in microphone (FEATURE_MICROPHONE) and no input device (USB, Bluetooth) plugged in shows it as unavailable;
- * [refresh] reads that again. A microphone that is there but cannot be opened leaves the option off, with a note.
+ * Settings → Microphone in Remote Play (voice chat), off by default. RECORD_AUDIO (and on API 31+ BLUETOOTH_CONNECT,
+ * for a Bluetooth headset's microphone) is asked for only when the user turns it on or tests it, and before a stream
+ * only if it was revoked since; refused, the option is off again and says which permission and where to allow it. A TV
+ * with no microphone apps can use (built-in, wired, USB, Bluetooth headset: never the remote control's) shows it as
+ * unavailable; [refresh] reads that again. A microphone that is there but cannot be opened, or a Bluetooth headset this
+ * TV does not let apps use, leaves the option off, with a note. [test] records through the stream's own routing and
+ * shows which microphone and its level; nothing recorded is kept or sent.
  */
 @Stable
 class MicrophoneSetting(
     private val context: Context,
     private val store: StreamSettingsStore,
-    /** Asks for RECORD_AUDIO; the answer comes back through the callback. */
+    /** Asks for [MICROPHONE_PERMISSIONS]; the callback runs once the user answered. */
     private val ask: ((Boolean) -> Unit) -> Unit,
 ) {
     var available by mutableStateOf(present())
@@ -48,17 +60,22 @@ class MicrophoneSetting(
         available = present()
     }
 
-    private fun present() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ||
-        context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS).isNotEmpty()
+    // Not FEATURE_MICROPHONE: a voice remote declares it, and apps cannot record from it.
+    private fun present() = usableInputs(context.getSystemService(AudioManager::class.java)).isNotEmpty()
 
-    private val granted get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    /** The note for the first permission not granted; null when all are. */
+    @StringRes
+    private fun missing(): Int? = MICROPHONE_PERMISSIONS.firstOrNull { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        ?.let { if (it == Manifest.permission.RECORD_AUDIO) R.string.microphone_refused else R.string.microphone_bluetooth_refused }
+
+    private val granted get() = missing() == null
 
     fun set(wanted: Boolean) {
         note = null
         when {
             !wanted -> save(false)
             granted -> turnOn()
-            else -> ask { allowed -> if (allowed) turnOn() else refused() }
+            else -> ask { if (granted) turnOn() else refused() }
         }
     }
 
@@ -71,24 +88,112 @@ class MicrophoneSetting(
     private fun beforeStreamChecked(play: (Boolean) -> Unit) = when {
         !on || !available -> play(false)
         granted -> play(true)
-        else -> ask { allowed ->
+        else -> ask {
+            val allowed = granted
             if (!allowed) {
                 refused()
-                Toast.makeText(context, R.string.microphone_refused, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, note!!, Toast.LENGTH_LONG).show()
             }
             play(allowed)
         }
     }
 
     private fun turnOn() {
-        if (microphoneProbe()) return save(true)
-        note = R.string.microphone_unopened
+        val problem = MicRoute(context).check()
+        if (problem == null && microphoneProbe()) return save(true)
+        note = problem?.note() ?: R.string.microphone_unopened
         save(false)
     }
 
     private fun refused() {
-        note = R.string.microphone_refused
+        note = missing()
         save(false)
+    }
+
+    /** Test microphone: on while asked for (and allowed); its microphone, level and words below. */
+    var testing by mutableStateOf(false)
+        private set
+    /** The microphone the test records; null before it is picked. */
+    var testDevice by mutableStateOf<AudioDeviceInfo?>(null)
+        private set
+    /** Whether frames arrive: only then is there a level to show. */
+    var testHearing by mutableStateOf(false)
+        private set
+    /** The last frame's peak, 0 to 1. */
+    var testLevel by mutableFloatStateOf(0f)
+        private set
+    /** Nothing above a whisper for [silenceHintMs]. */
+    var testQuiet by mutableStateOf(false)
+        private set
+    /** Why the test cannot record (or stopped), in words; null otherwise. */
+    @get:StringRes
+    var testNote by mutableStateOf<Int?>(null)
+        private set
+    private var capture: MicCapture? = null
+    @Volatile private var loudAt = 0L
+
+    /** Starts the test (asking for the permissions first, like the option) or stops it. Never changes the option. */
+    fun test(on: Boolean) {
+        if (!on) return stopTest()
+        if (testing) return
+        testNote = null
+        testing = true
+        if (granted) return startTest()
+        ask {
+            when {
+                !testing -> Unit // stopped while the dialog was up: nothing starts
+                granted -> startTest()
+                else -> {
+                    testing = false
+                    testNote = missing()
+                }
+            }
+        }
+    }
+
+    private fun startTest() {
+        val mic = MicCapture(send = ::heard, ended = { ended() }, route = MicRoute(context))
+        capture = mic
+        if (!mic.start()) {
+            testNote = mic.problem?.note()
+            capture = null
+            testing = false
+            return
+        }
+        loudAt = System.nanoTime()
+        testDevice = mic.device
+    }
+
+    /** From the capture thread: the frame's peak; the audio itself goes nowhere. */
+    private fun heard(pcm: ByteBuffer) {
+        val samples = pcm.asShortBuffer()
+        var peak = 0
+        for (i in 0 until samples.limit()) peak = maxOf(peak, kotlin.math.abs(samples[i].toInt()))
+        val now = System.nanoTime()
+        if (peak >= QUIET) loudAt = now
+        testLevel = peak / 32768f
+        testHearing = true
+        testQuiet = now - loudAt >= silenceHintMs * 1_000_000
+    }
+
+    /** From the capture thread: the microphone stopped on its own (a headset that never connected, or went away). */
+    private fun ended() {
+        testNote = capture?.problem?.note()
+        clearTest()
+    }
+
+    private fun stopTest() {
+        capture?.stop()
+        clearTest()
+    }
+
+    private fun clearTest() {
+        capture = null
+        testing = false
+        testDevice = null
+        testHearing = false
+        testLevel = 0f
+        testQuiet = false
     }
 
     private fun save(value: Boolean) {
@@ -100,6 +205,40 @@ class MicrophoneSetting(
 /** Whether a recorder opens now; tests replace it. */
 internal var microphoneProbe: () -> Boolean = ::canRecordMicrophone
 
+/** How long the test hears nothing before it says so. */
+const val SILENCE_HINT_MS = 3_000L
+internal var silenceHintMs = SILENCE_HINT_MS
+
+/** Below this peak (about -40 dBFS) a frame counts as silence. */
+private const val QUIET = 328
+
+/** What the microphone needs: RECORD_AUDIO, and from API 31 BLUETOOTH_CONNECT for a Bluetooth headset's. */
+@SuppressLint("InlinedApi") // a string, asked for only from API 31
+val MICROPHONE_PERMISSIONS = listOfNotNull(
+    Manifest.permission.RECORD_AUDIO,
+    Manifest.permission.BLUETOOTH_CONNECT.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
+).toTypedArray()
+
+@StringRes
+private fun MicProblem.note() = when (this) {
+    MicProblem.NoInput -> R.string.microphone_none
+    MicProblem.NoSco -> R.string.microphone_no_sco
+    MicProblem.ScoTimeout -> R.string.microphone_sco_timeout
+    MicProblem.ScoLost -> R.string.microphone_sco_lost
+    MicProblem.Unopened, MicProblem.ReadFailed -> R.string.microphone_unopened
+}
+
+/** The kind of microphone, for Test microphone. */
+@StringRes
+fun microphoneType(type: Int) = when (type) {
+    AudioDeviceInfo.TYPE_BLE_HEADSET -> R.string.microphone_type_ble
+    AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> R.string.microphone_type_bluetooth
+    AudioDeviceInfo.TYPE_WIRED_HEADSET -> R.string.microphone_type_wired
+    AudioDeviceInfo.TYPE_USB_HEADSET -> R.string.microphone_type_usb_headset
+    AudioDeviceInfo.TYPE_USB_DEVICE -> R.string.microphone_type_usb
+    else -> R.string.microphone_type_builtin
+}
+
 /**
  * The app's [MicrophoneSetting], asking through the activity's permission dialog.
  * shortcut: an answer that arrives after the activity was recreated is dropped (nothing changes, Play is pressed again);
@@ -109,14 +248,14 @@ internal var microphoneProbe: () -> Boolean = ::canRecordMicrophone
 fun rememberMicrophoneSetting(store: StreamSettingsStore): MicrophoneSetting {
     val context = LocalContext.current.applicationContext
     val pending = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        pending[0]?.invoke(allowed)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        pending[0]?.invoke(answers.values.all { it })
         pending[0] = null
     }
     return remember {
         MicrophoneSetting(context, store) { answer ->
             pending[0] = answer
-            launcher.launch(Manifest.permission.RECORD_AUDIO)
+            launcher.launch(MICROPHONE_PERMISSIONS)
         }
     }
 }

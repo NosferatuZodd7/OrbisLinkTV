@@ -71,7 +71,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 /**
  * The categories of the left pane. Accounts, Updates and TV name open a page; the others show their choices on the
  * right: Controllers the PlayStation buttons, then rows to the controllers list and the controller test; Microphone
- * on or off (or why it is unavailable).
+ * on or off and Test microphone (or why it is unavailable).
  */
 private enum class Category(@param:StringRes val label: Int, @param:StringRes val description: Int) {
     Accounts(R.string.settings_accounts, R.string.settings_accounts_desc),
@@ -112,6 +112,8 @@ fun SettingsScreen(
     microphone: Boolean = false,
     @StringRes microphoneNote: Int? = null,
     onMicrophoneChange: (Boolean) -> Unit = {},
+    /** Test microphone, under the choices while a microphone is there. */
+    microphoneTest: @Composable () -> Unit = {},
 ) {
     val openers = rememberOpeners(Category.entries.size + 2)
     val focusManager = LocalFocusManager.current
@@ -199,6 +201,11 @@ fun SettingsScreen(
                     }
                     val note = if (microphoneAvailable) microphoneNote else R.string.microphone_none
                     if (note != null) Text(stringResource(note), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyMedium)
+                    if (microphoneAvailable) {
+                        // A platform trade-off, not ours to hide: a Bluetooth headset's microphone needs its call profile.
+                        Text(stringResource(R.string.microphone_call_mode), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
+                        microphoneTest()
+                    }
                 }
                 else -> Unit
             }
