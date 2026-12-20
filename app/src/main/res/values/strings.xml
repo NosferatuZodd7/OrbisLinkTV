@@ -99,6 +99,9 @@
     <string name="nova_error_other">NOVA answered with an error. Try again.</string>
     <string name="payloads_boot_not_supported">This folder cannot start a payload at boot.</string>
     <string name="payloads_boot_failed">Could not change the boot setting for %1$s.</string>
+    <string name="payloads_view_on_phone">View on phone</string>
+    <string name="payloads_qr_hint">Point your phone\'s camera at the code to open the project\'s official page.</string>
+    <string name="payloads_qr_description">QR code of the official page of %1$s</string>
 
     <!-- Receive a registration from a PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receive registration from PC</string>

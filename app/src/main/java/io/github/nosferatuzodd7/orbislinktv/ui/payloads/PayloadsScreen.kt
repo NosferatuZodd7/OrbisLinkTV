@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -264,7 +270,8 @@ private fun heading(item: PayloadItem) =
 
 /**
  * One payload in full: its name, whole description, warnings and exactly the actions the card stands for, then Cancel.
- * The focus stays inside until it closes; the first button has it.
+ * The focus stays inside until it closes; the first button has it. A payload with an official page also has View on
+ * phone, which shows that page as a QR code in place of the dialog; Close or Back puts the dialog and its focus back.
  */
 @Composable
 private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -> Unit, onCancel: () -> Unit) {
@@ -272,7 +279,17 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
     val type = MaterialTheme.typography
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(item) { firstFocus.requestFocus() }
+    val qr = payloadPageQr(item.source)
+    val qrButton = remember { FocusRequester() }
+    // null until View on phone is first pressed, so closing the QR, not opening the dialog, sends the focus to it.
+    var qrShown by remember(item) { mutableStateOf<Boolean?>(null) }
+    BackHandler(enabled = qrShown == true) { qrShown = false }
+    LaunchedEffect(qrShown) { if (qrShown == false) qrButton.requestFocus() }
     Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+        if (qr != null && qrShown == true) {
+            PayloadQrPanel(item, qr, onClose = { qrShown = false })
+            return@Box
+        }
         Column(
             Modifier.widthIn(max = 560.dp)
                 .panel(colors, MaterialTheme.shapes.large, raised = true)
@@ -300,11 +317,71 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
                         Text(stringResource(if (item.onBoot) R.string.payloads_boot_off else R.string.payloads_boot_on))
                     }
                 }
+                if (qr != null) {
+                    OrbisButton(onClick = { qrShown = true }, modifier = Modifier.focusRequester(qrButton), compact = true) {
+                        Text(stringResource(R.string.payloads_view_on_phone))
+                    }
+                }
                 OrbisButton(onClick = onCancel, modifier = firstOnce(2), compact = true) { Text(stringResource(R.string.payloads_cancel)) }
             }
         }
     }
 }
+
+/**
+ * A payload's official page as a QR code to scan from the sofa, with its address under it, and Close, focused. The QR
+ * is 8 dp a module (16 px on a 1080p TV), black on its own white quiet zone, so it reads the same in every theme.
+ */
+@Composable
+private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () -> Unit) {
+    val colors = OrbisTheme.colors
+    val type = MaterialTheme.typography
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { closeFocus.requestFocus() }
+    Row(
+        Modifier.panel(colors, MaterialTheme.shapes.large, raised = true)
+            .padding(Spacing.XLarge)
+            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusGroup()
+            .testTag(PAYLOAD_QR_TAG),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            Image(
+                ImageBitmap.imageResource(qr),
+                stringResource(R.string.payloads_qr_description, item.name),
+                Modifier.size(PayloadQrSize),
+                filterQuality = FilterQuality.None,
+            )
+            Text(item.source.removePrefix("https://"), style = type.bodyMedium.copy(fontFamily = MonoFamily), color = colors.text)
+        }
+        Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            Text(heading(item), style = type.headlineSmall, color = colors.text)
+            Text(stringResource(R.string.payloads_qr_hint), style = type.bodyMedium, color = colors.textMuted)
+            OrbisButton(onClick = onClose, modifier = Modifier.padding(top = Spacing.Small).focusRequester(closeFocus), compact = true) {
+                Text(stringResource(R.string.sheet_close))
+            }
+        }
+    }
+}
+
+/**
+ * The QR made at build time (scripts/make-payload-qrs.py) of a known payload's official page, or null: a payload named
+ * only, such as a jailbreak, has no source and so no QR. PayloadQrTest decodes each one against its source.
+ */
+@DrawableRes
+internal fun payloadPageQr(source: String): Int? = when (source) {
+    "https://github.com/etaHEN/etaHEN" -> R.drawable.payload_qr_etahen_etahen
+    "https://github.com/ps5-payload-dev/klogsrv" -> R.drawable.payload_qr_ps5_payload_dev_klogsrv
+    "https://github.com/devchmod/TITAN-CORE" -> R.drawable.payload_qr_devchmod_titan_core
+    "https://github.com/Pharaoh2k/ps5debug-NG" -> R.drawable.payload_qr_pharaoh2k_ps5debug_ng
+    "https://github.com/aydencharles/onionHEN" -> R.drawable.payload_qr_aydencharles_onionhen
+    else -> null
+}
+
+// 41 modules (version 4 and the quiet zone) at 8 dp each: 656 px on a 1080p TV, bigger than the PC tip's 200 dp.
+private val PayloadQrSize = 328.dp
 
 /** The confirmation for a pending Run or Boot change, with Cancel focused (the safe option). */
 @Composable
@@ -358,3 +435,4 @@ private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
 private val LOADER_FILES = setOf(".elf", ".bin", ".self", ".lua", ".jar", ".js")
 
 const val PAYLOAD_DIALOG_TAG = "payload_dialog"
+const val PAYLOAD_QR_TAG = "payload_qr"

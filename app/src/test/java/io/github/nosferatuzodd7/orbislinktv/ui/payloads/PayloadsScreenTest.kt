@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
@@ -44,6 +46,9 @@ private fun item(name: String, folderId: String, port: Int?, boot: AutoStart = A
 private val Elf = item("kstuff.elf", "nexhen-payloads", 9021)
 private val Bin = item("payload.bin", "nexhen-payloads", null)
 private val Plugin = item("plugin.prx", "goldhen-plugins", null, AutoStart.INI)
+// As PayloadCatalog makes them: the source is the known entry's, an official page or "" for one named only.
+private val Linked = item("etaHEN-2.5B.bin", "nexhen-payloads", 9021).copy(source = PayloadLayout.knownPayload("etaHEN-2.5B.bin")!!.source)
+private val NamedOnly = item("relapse.elf", "nexhen-payloads", 9021).copy(source = PayloadLayout.knownPayload("relapse.elf")!!.source)
 
 /** The payload cards: OK opens a dialog with exactly that payload's actions, Back closes it onto its card. */
 @OptIn(ExperimentalTestApi::class)
@@ -81,6 +86,8 @@ class PayloadsScreenTest {
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
     private fun dialogOpen() = rule.onAllNodesWithTag(PAYLOAD_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    private fun qrOpen() = rule.onAllNodesWithTag(PAYLOAD_QR_TAG).fetchSemanticsNodes().isNotEmpty()
 
     /** The labels of the dialog's buttons (semantics order follows the focused button's z-order, not the row). */
     private fun dialogButtons() = rule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(PAYLOAD_DIALOG_TAG)))
@@ -144,6 +151,61 @@ class PayloadsScreenTest {
         rule.waitForIdle()
         assertEquals(null, pending)
         assertCardFocused(Elf)
+    }
+
+    // A payload with an official page: View on phone, after Run, opens its QR with Close focused; Back closes the QR
+    // and the focus is back on View on phone; Close does the same.
+    @Test
+    fun viewOnPhoneShowsTheOfficialPageAsAQrAndBackReturnsToTheButton() {
+        show(listOf(Linked))
+        press(Key.DirectionCenter)
+        assertEquals(setOf(string(R.string.payloads_run), string(R.string.payloads_view_on_phone), string(R.string.payloads_cancel)), dialogButtons())
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_view_on_phone))
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertTrue(qrOpen())
+        assertTrue(!dialogOpen())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.sheet_close))
+        rule.onNode(hasText("github.com/etaHEN/etaHEN")).assertExists()
+        rule.onNode(hasContentDescription(rule.activity.getString(R.string.payloads_qr_description, Linked.name))).assertExists()
+        // The focus stays in the QR panel.
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.sheet_close))
+
+        back()
+        rule.waitForIdle()
+        assertTrue(!qrOpen())
+        assertTrue(dialogOpen())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_view_on_phone))
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter) // Close
+        rule.waitForIdle()
+        assertTrue(!qrOpen())
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_view_on_phone))
+
+        back() // then Back closes the dialog onto its card, as before
+        rule.waitForIdle()
+        assertTrue(!dialogOpen())
+        assertCardFocused(Linked)
+    }
+
+    // Payloads named only (jailbreaks and the like) and unknown ones have no page: no View on phone, no QR.
+    @Test
+    fun aPayloadNamedOnlyHasNoViewOnPhone() {
+        show(listOf(NamedOnly, Elf))
+        for (card in listOf(NamedOnly, Elf)) {
+            assertCardFocused(card)
+            press(Key.DirectionCenter)
+            assertEquals(setOf(string(R.string.payloads_run), string(R.string.payloads_cancel)), dialogButtons())
+            back()
+            rule.waitForIdle()
+            press(Key.DirectionRight) // the next card
+        }
+        assertTrue(rule.onAllNodes(hasText(string(R.string.payloads_view_on_phone))).fetchSemanticsNodes().isEmpty())
+        assertTrue(!qrOpen())
     }
 
     // The folder's heading above the first row takes no focus: back up on that row, the list shows it again.

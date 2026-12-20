@@ -96,6 +96,9 @@
     <string name="nova_error_other">O NOVA respondeu com um erro. Tenta de novo.</string>
     <string name="payloads_boot_not_supported">Esta pasta não permite arrancar um payload no boot.</string>
     <string name="payloads_boot_failed">Não foi possível alterar o arranque de %1$s.</string>
+    <string name="payloads_view_on_phone">Ver no telemóvel</string>
+    <string name="payloads_qr_hint">Aponte a câmara do telemóvel ao código para abrir a página oficial do projeto.</string>
+    <string name="payloads_qr_description">Código QR da página oficial de %1$s</string>
 
     <!-- Receber um registo do PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receber registo do PC</string>
