@@ -51,7 +51,7 @@
     <string name="payloads_on_boot">Starts at boot</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
-    <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it.</string>
+    <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>

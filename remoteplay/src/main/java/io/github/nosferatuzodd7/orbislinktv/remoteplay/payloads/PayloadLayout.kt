@@ -301,15 +301,18 @@ object PayloadLayout {
         KnownPayload("hen|vtx-hen", "HEN: an older homebrew enabler.", ""),
         KnownPayload("disable-aslr|disable_aslr", "Turns off address space randomisation, for debugging.", ""),
         KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
-        // Carries the hypervisor jailbreak: named only, never linked (project rule).
-        KnownPayload("etahen", "etaHEN: the PS5's homebrew enabler (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload(
+            "etahen",
+            "etaHEN: the PS5's homebrew enabler (FTP, the package installer, cheats, plugins).",
+            "https://github.com/etaHEN/etaHEN",
+        ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
         KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),
         KnownPayload("shadowmountplus|shadowmount", "Mounts game images, and puts homebrew app folders on the home screen.", ""),
         KnownPayload("ps5debug", "A debugger for PS5 cheat tools.", ""),
         KnownPayload("klogsrv|klog", "Sends the kernel's log over the network.", "https://github.com/ps5-payload-dev/klogsrv"),
         // A jailbreak: named only, never linked or explained (project rule).
-        KnownPayload("byepervisor", "Byepervisor: a hypervisor jailbreak. OrbisLink TV does not provide, run or link to jailbreaks.", ""),
+        KnownPayload("byepervisor", "Byepervisor: a hypervisor jailbreak. OrbisLink TV does not provide or link to jailbreaks.", ""),
         KnownPayload(
             "titan-core|titan core|titan_core",
             "Starts installed PS5 fake packages on firmware up to 13.60, with kstuff-lite and ShadowMountPlus inside: " +
@@ -335,7 +338,7 @@ object PayloadLayout {
         // A jailbreak: named only, never linked or explained (project rule).
         KnownPayload(
             "relapse|relapse-exploit",
-            "Relapse: a PS5 jailbreak. OrbisLink TV does not provide, run or link to jailbreaks.",
+            "Relapse: a PS5 jailbreak. OrbisLink TV does not provide or link to jailbreaks.",
             "",
         ),
     )
