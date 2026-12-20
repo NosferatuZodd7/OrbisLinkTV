@@ -301,6 +301,7 @@ object PayloadLayout {
         KnownPayload("hen|vtx-hen", "HEN: an older homebrew enabler.", ""),
         KnownPayload("disable-aslr|disable_aslr", "Turns off address space randomisation, for debugging.", ""),
         KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
+        // Carries the hypervisor jailbreak: named only, never linked (project rule).
         KnownPayload("etahen", "etaHEN: the PS5's homebrew enabler (FTP, the package installer, cheats, plugins).", ""),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
         KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),

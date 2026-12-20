@@ -168,7 +168,7 @@ class PayloadLayoutTest {
         assertNull(PayloadLayout.knownPayload(".elf"))
 
         // Jailbreaks, and payloads that carry one or fakelibs, are named only: no link.
-        for (file in listOf("relapse.elf", "relapse-exploit.elf", "byepervisor.elf", "HyperHEN_v0.9.5.elf")) {
+        for (file in listOf("relapse.elf", "relapse-exploit.elf", "byepervisor.elf", "HyperHEN_v0.9.5.elf", "etaHEN-2.5B.bin")) {
             assertEquals("", source(file))
         }
 
