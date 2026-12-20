@@ -200,8 +200,10 @@ static void *output_thread_func(void *user)
 			continue; // timeout, format or buffers changed
 		bool render = info.size > 0;
 		AMediaCodec_releaseOutputBuffer(codec, (size_t)index, render);
-		if(render)
-			atomic_fetch_add(&decoder->frames, 1);
+		// Debug builds only: with the session's own lines (request, ctrl, Senkusha, streaminfo, decoder started), the
+		// logcat times show where the time to the first picture goes.
+		if(render && atomic_fetch_add(&decoder->frames, 1) == 0)
+			CHIAKI_LOGD(decoder->log, "First video frame rendered");
 		if(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)
 			break;
 	}
