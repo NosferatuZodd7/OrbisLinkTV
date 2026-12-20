@@ -168,7 +168,10 @@ class PayloadLayoutTest {
         assertNull(PayloadLayout.knownPayload(""))
         assertNull(PayloadLayout.knownPayload(".elf"))
 
-        for (file in listOf("OnionHEN.elf", "HyperHEN.elf", "ps5debug-NG.elf", "klogsrv.elf", "relapse.elf")) {
+        // Jailbreaks are named only: no link.
+        for (file in listOf("relapse.elf", "relapse-exploit.elf", "byepervisor.elf")) assertEquals("", source(file))
+
+        for (file in listOf("OnionHEN.elf", "HyperHEN.elf", "ps5debug-NG.elf", "klogsrv.elf")) {
             val url = source(file)
             assertTrue(url.startsWith("https://github.com/"))
             assertFalse(url.contains("/download/"))

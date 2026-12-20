@@ -307,7 +307,8 @@ object PayloadLayout {
         KnownPayload("shadowmountplus|shadowmount", "Mounts game images, and puts homebrew app folders on the home screen.", ""),
         KnownPayload("ps5debug", "A debugger for PS5 cheat tools.", ""),
         KnownPayload("klogsrv|klog", "Sends the kernel's log over the network.", "https://github.com/ps5-payload-dev/klogsrv"),
-        KnownPayload("byepervisor", "Lifts the hypervisor's protections, on the early firmwares it works on.", ""),
+        // A jailbreak: named only, never linked or explained (project rule).
+        KnownPayload("byepervisor", "Byepervisor: a hypervisor jailbreak. OrbisLink TV does not provide, run or link to jailbreaks.", ""),
         KnownPayload(
             "titan-core|titan core|titan_core",
             "Starts installed PS5 fake packages on firmware up to 13.60, with kstuff-lite and ShadowMountPlus inside: " +
@@ -334,11 +335,11 @@ object PayloadLayout {
                 "refuses the others; afterwards it takes payloads on port 9020.",
             "https://github.com/Michele-M-Media/HYPERHEN",
         ),
+        // A jailbreak: named only, never linked or explained (project rule).
         KnownPayload(
             "relapse|relapse-exploit",
-            "Relapse: the PS5 exploit for firmware 7.00 to 13.60. It runs from the console's web browser, not from a PC, " +
-                "and leaves the ELF loader on port 9021. It can take several tries and may hang the console.",
-            "https://github.com/ntfargo/Relapse-Exploit",
+            "Relapse: a PS5 jailbreak. OrbisLink TV does not provide, run or link to jailbreaks.",
+            "",
         ),
     )
 }
