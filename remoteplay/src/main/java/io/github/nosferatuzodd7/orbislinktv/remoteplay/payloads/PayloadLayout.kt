@@ -329,12 +329,8 @@ object PayloadLayout {
                 "kstuff first; afterwards it takes payloads on port 9020.",
             "https://github.com/aydencharles/onionHEN",
         ),
-        KnownPayload(
-            "hyperhen",
-            "HyperHEN: a PS5 homebrew enabler built on OnionHEN. It runs only on the exact firmwares its page lists and " +
-                "refuses the others; afterwards it takes payloads on port 9020.",
-            "https://github.com/Michele-M-Media/HYPERHEN",
-        ),
+        // Carries the hypervisor jailbreak and fakelibs: named only, never linked or explained (project rule).
+        KnownPayload("hyperhen", "HyperHEN: a PS5 homebrew enabler built on OnionHEN.", ""),
         // A jailbreak: named only, never linked or explained (project rule).
         KnownPayload(
             "relapse|relapse-exploit",

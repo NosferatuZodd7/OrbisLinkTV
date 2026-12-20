@@ -146,7 +146,6 @@ class PayloadLayoutTest {
     fun knowsTheCommonPayloadsByTheirWholeName() {
         fun source(file: String) = PayloadLayout.knownPayload(file)?.source ?: "(unknown)"
         assertEquals("https://github.com/aydencharles/onionHEN", source("OnionHEN.elf"))
-        assertEquals("https://github.com/Michele-M-Media/HYPERHEN", source("HyperHEN_v0.9.5.elf"))
         assertEquals("https://github.com/Pharaoh2k/ps5debug-NG", source("ps5debug-NG.elf"))
         assertEquals("https://github.com/Pharaoh2k/ps5debug-NG", source("ps5debug-NG_v1.3.3.elf"))
         assertEquals("https://github.com/ps5-payload-dev/klogsrv", source("klogsrv.elf"))
@@ -168,10 +167,12 @@ class PayloadLayoutTest {
         assertNull(PayloadLayout.knownPayload(""))
         assertNull(PayloadLayout.knownPayload(".elf"))
 
-        // Jailbreaks are named only: no link.
-        for (file in listOf("relapse.elf", "relapse-exploit.elf", "byepervisor.elf")) assertEquals("", source(file))
+        // Jailbreaks, and payloads that carry one or fakelibs, are named only: no link.
+        for (file in listOf("relapse.elf", "relapse-exploit.elf", "byepervisor.elf", "HyperHEN_v0.9.5.elf")) {
+            assertEquals("", source(file))
+        }
 
-        for (file in listOf("OnionHEN.elf", "HyperHEN.elf", "ps5debug-NG.elf", "klogsrv.elf")) {
+        for (file in listOf("OnionHEN.elf", "ps5debug-NG.elf", "klogsrv.elf")) {
             val url = source(file)
             assertTrue(url.startsWith("https://github.com/"))
             assertFalse(url.contains("/download/"))
