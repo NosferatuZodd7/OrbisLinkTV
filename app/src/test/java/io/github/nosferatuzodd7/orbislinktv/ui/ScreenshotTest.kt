@@ -703,6 +703,37 @@ class ScreenshotTest {
         saveFocused("payloads-dialog", "game_patch.prx")
     }
 
+    // A payload with an official page: View on phone focused in its dialog, then its page as a QR, Close focused.
+    @Test
+    fun payloadsViewOnPhone() = payloadsQr("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun payloadsViewOnPhonePt() = payloadsQr("pt")
+
+    private fun payloadsQr(language: String) {
+        val file = "ps5debug-NG_v1.3.3.elf"
+        val known = PayloadLayout.knownPayload(file)!!
+        val linked = item(file, "/data/nexHEN/payloads", 9021, known.text).copy(version = "v1.3.3", source = known.source)
+        shoot("payloads-view-on-phone-button-$language", "ps5debug-NG") {
+            Payloads(
+                PayloadsState.Ready(
+                    listOf(item("kstuff.elf", "/data/nexHEN/payloads", 9021, "Kernel patches that let fake packages (fPKG) run."), linked),
+                    emptyList(),
+                    activator = Activator.NEXHEN,
+                ),
+            )
+        }
+        rule.onNode(androidx.compose.ui.test.hasText(file, substring = true) and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitForIdle()
+        press(Key.DirectionRight) // Run, then View on phone
+        assertEquals(string(R.string.payloads_view_on_phone), focusedText())
+        saveFocused("payloads-view-on-phone-button-$language", string(R.string.payloads_view_on_phone))
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.sheet_close), focusedText())
+        save("payloads-view-on-phone-qr-$language", "github.com/Pharaoh2k/ps5debug-NG")
+    }
+
     @Composable
     private fun Payloads(state: PayloadsState, message: PayloadOutcome? = null) = PayloadsScreen(
         consoleName = "PS5", state = state, pending = null, message = message,
