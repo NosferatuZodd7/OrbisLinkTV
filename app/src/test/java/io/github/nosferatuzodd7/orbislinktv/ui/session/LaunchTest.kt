@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.session
 
 import android.animation.ValueAnimator
 import android.content.res.Configuration
+import android.view.InputDevice
+import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -166,6 +168,25 @@ class LaunchTest : LaunchTestBase(animations = true) {
         assertTrue(rule.onAllNodesWithText(string(R.string.sheet_close)).fetchSemanticsNodes().isEmpty()) // Menu opened no sheet
         press(Key.DirectionCenter) // a second OK starts nothing
         assertEquals(1, backend.sessions.size)
+    }
+
+    // L1/R1 (and a remote's page keys) while connecting: no other tab behind the billboard, nothing to the console.
+    @Test
+    fun shouldersAndPageKeysWhileConnectingChangeNothing() {
+        val session = play()
+        for (code in listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP)) {
+            val source = if (code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_PAGE_UP) InputDevice.SOURCE_KEYBOARD else GAMEPAD
+            rule.runOnUiThread {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    rule.activity.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, 0, PAD_ID, 0, 0, source))
+                }
+            }
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals("after $code", string(R.string.hero_connecting), rule.focusedLabel())
+            assertTrue("after $code", rule.onAllNodesWithText(string(R.string.settings_controllers)).fetchSemanticsNodes().isEmpty())
+        }
+        assertTrue(coordinatorState() is SessionState.Connecting)
+        assertTrue(session.input.none { it.buttons != 0 })
     }
 
     @Test
