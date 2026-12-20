@@ -146,11 +146,20 @@ class PayloadsScreenTest {
         press(Key.DirectionCenter)
         press(Key.DirectionCenter) // Run
         assertTrue(pending is PendingAction.Execute)
+        // The owner's rule: any file may be run, with a neutral warning that it runs code at the user's own risk.
+        rule.onNode(hasText(rule.activity.getString(R.string.payloads_confirm_run, Elf.name))).assertExists()
+        assertTrue(string(R.string.payloads_confirm_run).endsWith("runs code on it, at your own risk."))
         rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_cancel))
         back()
         rule.waitForIdle()
         assertEquals(null, pending)
         assertCardFocused(Elf)
+    }
+
+    @Test
+    @Config(qualifiers = "+pt-rPT")
+    fun theRunWarningSaysAtYourOwnRiskInPortugueseToo() {
+        assertTrue(string(R.string.payloads_confirm_run).endsWith("corre código nela, por tua conta e risco."))
     }
 
     // A payload with an official page: View on phone, after Run, opens its QR with Close focused; Back closes the QR
