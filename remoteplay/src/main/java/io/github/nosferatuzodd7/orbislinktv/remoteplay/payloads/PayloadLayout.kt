@@ -273,7 +273,8 @@ object PayloadLayout {
 
     // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a
     // source is the project's page, never a download address. Ported verbatim from payload_layout.cpp (Dec 2026).
-    private val KNOWN = listOf(
+    // Public for the app's PayloadQrTest and scripts/make-payload-qrs.py: each source has a QR made at build time.
+    val KNOWN = listOf(
         KnownPayload("afr", "Redirects a game's files to /data/, for mods (Application File Redirector).", ""),
         KnownPayload("button_swap", "Swaps the X and O buttons, as on consoles of Asian regions.", ""),
         KnownPayload("force_1080p_display", "Tells games the console is connected to a 1080p display.", ""),
