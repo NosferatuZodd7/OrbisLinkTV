@@ -255,11 +255,37 @@ class LaunchTest : LaunchTestBase(animations = true) {
         assertTrue(surfaceShown())
         assertTrue(coverShown()) // no frame yet
         session.frames = 1
-        rule.mainClock.advanceTimeBy(400) // the next 50 ms check, then 250 ms of fade
+        rule.mainClock.advanceTimeBy(400) // the next frame's check, then 250 ms of fade
         assertFalse(coverShown())
         rule.mainClock.autoAdvance = true
         // The launch is over: Back ends the stream rather than cancelling anything.
         assertTrue(surfaceShown())
+    }
+
+    // The cover looks for the first picture every frame: it starts going a frame after it, not a timer's tick later.
+    @Test
+    fun theCoverGoesAFrameAfterTheFirstPicture() {
+        val session = play()
+        rule.mainClock.autoAdvance = false
+        session.events.onConnected()
+        awaitState { it is SessionState.Streaming }
+        msUntilTheStream()
+        // The picture comes right after a look: the latest it can be seen.
+        val reads = session.mainThreadReads
+        var waited = 0
+        while (session.mainThreadReads == reads && waited < 200) {
+            rule.mainClock.advanceTimeBy(16)
+            waited += 16
+        }
+        session.frames = 1
+        var ms = 0
+        while (coverShown() && ms < 1_000) {
+            rule.mainClock.advanceTimeBy(16)
+            ms += 16
+        }
+        // 250 ms of fade and a few frames around it; a 50 ms timer between looks took a frame more (320 ms).
+        assertTrue("$ms ms", ms <= 250 + 4 * 16)
+        rule.mainClock.autoAdvance = true
     }
 
     // With no frame the cover holds for 2 s at most, then the stream shows anyway.
