@@ -26,6 +26,18 @@ gets no features outside this list:
     everything.
 - the **Trophy Vault**: the console's trophies, read-only. Nothing is unlocked, edited or deleted, and PSN credentials
   are never asked for. How they are read is decided by the owner before any code (research first, then the owner's OK);
+- **Where and when the Store and the Trophy Vault appear (owner rule, 2026-12-21):**
+  - No general entry: no tab, no main-menu item, no global shortcut for either. The old "Trophy Vault tab" plan is
+    replaced by this.
+  - They live inside each console's card (or its page): the user picks a console first, then sees "Store" and
+    "Trophies" for that console only.
+  - They appear only while that console is unlocked (jailbroken, with the service they need running). On a console
+    without a jailbreak they are not shown; if no console on the network is unlocked, they appear nowhere.
+  - Detection uses only the signals the TV already uses (the Payloads page's, or NOVA when connected). No new ports
+    are probed.
+  - The state stays current: if the console restarts and loses its jailbreak, the options disappear; if that happens
+    while the Store or Trophies is open, a clear message is shown and the user is taken back to the console's card,
+    with no stray errors.
 - receiving a Remote Play registration from the PC (orbislink-transfer);
 - the NOVA support that already exists.
 
@@ -324,7 +336,7 @@ contrast, the D-pad order unchanged.
 
 `[OrbisLink TV wordmark]  L1  [Remote Play] [Trophy Vault]  R1   ……   [network indicator] [profile icon]`
 
-- Tabs: **Remote Play**, then the Store and the Trophy Vault once they land (see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
+- Tabs: **Remote Play** only. The Store and the Trophy Vault have no tab: they live in each unlocked console's card (see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
 - L1/R1 switch tabs (already implemented). Name: **OrbisLink TV** (user decision: "ORBIT" in the mockup was a mistake).
 - Network indicator: the real state from `ConnectivityManager` (Ethernet, Wi-Fi, none). No fake signal bars.
 - Profile icon: there is no PSN login in v1 (LAN only, D9b), so it opens **Settings**: theme, update channel and
@@ -376,7 +388,7 @@ error, offline.
 
 ## Trophy Vault tab
 
-**Back in scope (owner rule, 2026-12-21; see "Scope"): read-only, and only after the owner approves how trophies are read.** The text below is the earlier plan, kept until that decision.
+**Back in scope (owner rule, 2026-12-21; see "Scope"): read-only, only after the owner approves how trophies are read, and not as a tab: inside an unlocked console's card.** The text below is the earlier plan, kept until that decision.
 
 Only real data (OrbisLink beta `qt/trophies_controller`, **read only**, user decision): a **PS4 with GoldHEN FTP**,
 read from `/user/home/<user>/trophy/db/trophy_local.db`. Shows what that database really has: the console's users
