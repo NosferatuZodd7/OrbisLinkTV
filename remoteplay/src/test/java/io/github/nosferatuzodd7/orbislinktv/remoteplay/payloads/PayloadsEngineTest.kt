@@ -201,6 +201,33 @@ class PayloadsEngineTest {
         assertEquals("[default]\n/data/GoldHEN/plugins/afr.prx=true\n", String(t.stored["/data/GoldHEN/plugins.ini"]!!))
     }
 
+    // The owner's scope rule for the TV: start-at-boot only orders files already on the console. It writes an empty
+    // marker or the activator's own list/ini naming that file; it never sends a payload's bytes, never touches the
+    // payload itself and never reads anything but the config it edits.
+    @Test
+    fun setBootOnlyOrdersFilesAlreadyOnTheConsole() {
+        val cases = listOf(
+            item("etahen.elf", "/data/etaHEN/payloads/etahen.elf").copy(bootMechanism = AutoStart.MARKER),
+            item("ftpsrv.elf", "/data/ps5_autoloader/ftpsrv.elf")
+                .copy(bootMechanism = AutoStart.LIST, configPath = "/data/ps5_autoloader/autoload.txt"),
+            item("afr.prx", "/data/GoldHEN/plugins/afr.prx", port = null)
+                .copy(bootMechanism = AutoStart.INI, configPath = "/data/GoldHEN/plugins.ini"),
+        )
+        for (payload in cases) for (on in listOf(true, false)) {
+            val t = FakeTransport().apply { files[payload.path] = ByteArray(64) { 7 } }
+            val loader = FakeLoader(accepts = true)
+            PayloadsEngine(Kind.PS5, host, t, loader).setBoot(payload, on)
+            val marker = payload.path + ".auto_start"
+            val allowed = if (payload.bootMechanism == AutoStart.MARKER) setOf(marker) else setOf(payload.configPath)
+            assertTrue("${payload.name} on=$on wrote ${t.stored.keys}", allowed.containsAll(t.stored.keys))
+            assertTrue(t.stored[marker]?.isEmpty() ?: true)
+            assertTrue("${payload.name} on=$on deleted ${t.deleted}", allowed.containsAll(t.deleted))
+            assertTrue("${payload.name} on=$on read ${t.fetched}", allowed.containsAll(t.fetched))
+            assertTrue(loader.sends.isEmpty())
+            assertEquals(64, t.files[payload.path]!!.size)
+        }
+    }
+
     @Test
     fun setBootIsNotSupportedWhenTheFolderHasNoBootMechanism() {
         val result = engine(FakeTransport(), loaderOk = true).setBoot(item("x.elf", "/x.elf"), on = true)

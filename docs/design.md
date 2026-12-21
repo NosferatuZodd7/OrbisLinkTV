@@ -12,6 +12,8 @@ builds or converts games, and gets no new features outside that. What stays, and
 - Remote Play (registration, wake, stream, settings, overlay) and the microphone;
 - controllers and the remote;
 - the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
+  start at boot only orders files already there (an empty marker, or the activator's own list/ini naming that file):
+  it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
 - receiving a Remote Play registration from the PC (orbislink-transfer);
 - the NOVA support that already exists.
 
