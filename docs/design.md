@@ -4,24 +4,35 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
-## Scope (owner rule, 2026-12-21) — read this first
+## Scope (owner rule, 2026-12-21; Store and Trophy Vault added the same day) — read this first
 
-The TV app is only for what it already does: **Remote Play and running what is already on the console.** It never signs,
-builds or converts games, and gets no new features outside that. What stays, and only this:
+The TV app is for **Remote Play, running what is already on the console, installing homebrew on the console from the
+Store, and showing the console's trophies read-only.** It never signs, builds or converts games, holds no keys, and
+gets no features outside this list:
 
 - Remote Play (registration, wake, stream, settings, overlay) and the microphone;
 - controllers and the remote;
 - the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
   start at boot only orders files already there (an empty marker, or the activator's own list/ini naming that file):
   it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
+- the **Store**: installs on the console what it needs, homebrew only, never commercial games.
+  - Same logic, sources, filters and checks as the PC app's store (the homebrew.page catalogue's signature, the
+    PKG-Zone filter); a filter or source decision taken for the PC applies here too.
+  - The console installs (etaHEN's package installer/DPI or equivalent), preferably downloading the package itself;
+    the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters.
+  - The official tools (etaHEN, kstuff-lite, Titan Core) follow the PC's rules: the project's official release only,
+    SHA-256 checked, the hash kept per version, confirmation the first time; and, like the PC, only in test builds.
+  - Confirmation before installing and before removing, progress shown, errors in plain words, remote focus on
+    everything.
+- the **Trophy Vault**: the console's trophies, read-only. Nothing is unlocked, edited or deleted, and PSN credentials
+  are never asked for. How they are read is decided by the owner before any code (research first, then the owner's OK);
 - receiving a Remote Play registration from the PC (orbislink-transfer);
 - the NOVA support that already exists.
 
 Out of scope for the TV, even read-only: the console environment (etaHEN/ShadowMountPlus settings, firmware advice),
-ShadowMountPlus pages, trophies, captures, stores, saves, fPKG/keys, converters, file managers, downloads of payloads.
-Those live in the PC app only. The PC-only decisions (keys, re-signed saves, store sources) need no change on the TV.
-Anything below that describes something outside this list (for example the Trophy Vault tab) is kept as history and
-is not to be built. A request that would widen this scope goes to the owner first.
+ShadowMountPlus pages, captures, saves, fPKG/keys, converters, file managers. Those live in the PC app only. A request
+that would widen this scope goes to the owner first. Sections below that predate this rule are history where they
+disagree with it.
 
 ## Premiere (2026-12-14)
 
@@ -313,7 +324,7 @@ contrast, the D-pad order unchanged.
 
 `[OrbisLink TV wordmark]  L1  [Remote Play] [Trophy Vault]  R1   ……   [network indicator] [profile icon]`
 
-- Tabs: **Remote Play** (the Trophy Vault tab is out of scope, see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
+- Tabs: **Remote Play**, then the Store and the Trophy Vault once they land (see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
 - L1/R1 switch tabs (already implemented). Name: **OrbisLink TV** (user decision: "ORBIT" in the mockup was a mistake).
 - Network indicator: the real state from `ConnectivityManager` (Ethernet, Wi-Fi, none). No fake signal bars.
 - Profile icon: there is no PSN login in v1 (LAN only, D9b), so it opens **Settings**: theme, update channel and
@@ -365,7 +376,7 @@ error, offline.
 
 ## Trophy Vault tab
 
-**Out of scope (owner rule, 2026-12-21; see "Scope"): not to be built.** Kept as history only.
+**Back in scope (owner rule, 2026-12-21; see "Scope"): read-only, and only after the owner approves how trophies are read.** The text below is the earlier plan, kept until that decision.
 
 Only real data (OrbisLink beta `qt/trophies_controller`, **read only**, user decision): a **PS4 with GoldHEN FTP**,
 read from `/user/home/<user>/trophy/db/trophy_local.db`. Shows what that database really has: the console's users
