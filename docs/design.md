@@ -38,6 +38,11 @@ gets no features outside this list:
   - The state stays current: if the console restarts and loses its jailbreak, the options disappear; if that happens
     while the Store or Trophies is open, a clear message is shown and the user is taken back to the console's card,
     with no stray errors.
+- **How the Store and the Trophy Vault look (owner rule, 2026-12-21):** part of the same app. Only the components,
+  colours, typography, spacing, motion and focus patterns the TV already has (console card/page, billboard, Payloads,
+  Settings): no new styles and no components of their own. The design critic compares mockups with the current screens
+  and approves the coherence before implementation; at the end, captures side by side with the existing screens, EN and
+  pt-PT, at 1920×1080.
 - receiving a Remote Play registration from the PC (orbislink-transfer);
 - the NOVA support that already exists.
 
