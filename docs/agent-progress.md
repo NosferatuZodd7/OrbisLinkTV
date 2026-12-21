@@ -187,6 +187,11 @@ Bring over what makes sense from OrbisLink, organised in tabs usable with a Dual
 
 Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converter, homebrew store, cheats, microphone.
 
+**Scope (owner rule, 2026-12-21; docs/design.md "Scope"):** the TV keeps only Remote Play, the microphone, controllers,
+the Payloads page (run what is already on the console, QR of official pages), the registration transfer and the
+existing NOVA support. Rows above outside that list (captures, trophy vault) are not to be built. No signing, building
+or converting games on the TV, and no new features outside this list.
+
 Open points:
 - FTP client: port OrbisLink's own client to Kotlin (no new dependency) or use Apache Commons Net (Apache-2.0); decide at the start of the Captures work.
 - Payloads: decided, only those already on the console (no community list, no upload from the TV).

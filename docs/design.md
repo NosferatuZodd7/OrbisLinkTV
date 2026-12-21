@@ -4,6 +4,23 @@ Source: the user's mockup and brief (2026-12-06, made with another tool that did
 lead to what the app and OrbisLink beta really do. Where the brief and the code disagree, this document wins; anything
 not here follows the brief.
 
+## Scope (owner rule, 2026-12-21) — read this first
+
+The TV app is only for what it already does: **Remote Play and running what is already on the console.** It never signs,
+builds or converts games, and gets no new features outside that. What stays, and only this:
+
+- Remote Play (registration, wake, stream, settings, overlay) and the microphone;
+- controllers and the remote;
+- the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
+- receiving a Remote Play registration from the PC (orbislink-transfer);
+- the NOVA support that already exists.
+
+Out of scope for the TV, even read-only: the console environment (etaHEN/ShadowMountPlus settings, firmware advice),
+ShadowMountPlus pages, trophies, captures, stores, saves, fPKG/keys, converters, file managers, downloads of payloads.
+Those live in the PC app only. The PC-only decisions (keys, re-signed saves, store sources) need no change on the TV.
+Anything below that describes something outside this list (for example the Trophy Vault tab) is kept as history and
+is not to be built. A request that would widen this scope goes to the owner first.
+
 ## Premiere (2026-12-14)
 
 Replaces Night aurora's colours, focus, type, navigation and screens; where it disagrees with any section below, it
@@ -294,7 +311,7 @@ contrast, the D-pad order unchanged.
 
 `[OrbisLink TV wordmark]  L1  [Remote Play] [Trophy Vault]  R1   ……   [network indicator] [profile icon]`
 
-- Two tabs: **Remote Play** and **Trophy Vault**. Active tab: icon + text + blue highlight + glowing underline.
+- Tabs: **Remote Play** (the Trophy Vault tab is out of scope, see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
 - L1/R1 switch tabs (already implemented). Name: **OrbisLink TV** (user decision: "ORBIT" in the mockup was a mistake).
 - Network indicator: the real state from `ConnectivityManager` (Ethernet, Wi-Fi, none). No fake signal bars.
 - Profile icon: there is no PSN login in v1 (LAN only, D9b), so it opens **Settings**: theme, update channel and
@@ -345,6 +362,8 @@ Wake when in Standby. "Register another console" re-enters the stepper. Connecti
 error, offline.
 
 ## Trophy Vault tab
+
+**Out of scope (owner rule, 2026-12-21; see "Scope"): not to be built.** Kept as history only.
 
 Only real data (OrbisLink beta `qt/trophies_controller`, **read only**, user decision): a **PS4 with GoldHEN FTP**,
 read from `/user/home/<user>/trophy/db/trophy_local.db`. Shows what that database really has: the console's users
