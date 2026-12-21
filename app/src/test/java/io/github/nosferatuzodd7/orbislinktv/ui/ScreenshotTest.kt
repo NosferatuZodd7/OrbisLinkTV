@@ -34,6 +34,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Ac
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveState
 import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
@@ -810,6 +811,90 @@ class ScreenshotTest {
     @Test
     fun novaPairCode() = shoot("nova-pair-code", string(R.string.nova_title, "Living room PS4")) {
         NovaScreen("Living room PS4", NovaUiState(NovaStep.EnterCode), NovaState.Pairing(awaitingCode = true), {}, {}, {}, {}, {})
+    }
+
+    // Today's screens the Store is compared with, in English and pt-PT at 1080p: existing-<screen>-<language>.png.
+    @Test fun existingConsolesEn() = existingConsoles("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun existingConsolesPt() = existingConsoles("pt")
+
+    @Test fun existingPayloadsEn() = existingPayloads("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun existingPayloadsPt() = existingPayloads("pt")
+
+    @Test fun existingPayloadsConfirmEn() = existingPayloadsConfirm("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun existingPayloadsConfirmPt() = existingPayloadsConfirm("pt")
+
+    @Test fun existingPayloadsErrorEn() = shoot("existing-payloads-error-en", string(R.string.payloads_retry)) { Payloads(PayloadsState.Error) }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun existingPayloadsErrorPt() = shoot("existing-payloads-error-pt", string(R.string.payloads_retry)) { Payloads(PayloadsState.Error) }
+
+    @Test fun existingSettingsEn() = existingSettings("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun existingSettingsPt() = existingSettings("pt")
+
+    /** The console card (GoldHEN on Sala PS4), the row, its ⋯ sheet and the forget confirmation. */
+    private fun existingConsoles(language: String) {
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), ready = listed(SampleConsoles[0].name)) {
+            saveFocused("existing-console-card-$language", SampleConsoles[0].name)
+            press(Key.DirectionDown)
+            rule.mainClock.advanceTimeBy(400)
+            save("existing-billboard-row-$language", SampleConsoles[1].name)
+            press(Key.DirectionUp)
+            press(Key.Menu)
+            saveFocused("existing-console-sheet-$language", string(R.string.session_settings))
+            repeat(6) { if (focusedText() != string(R.string.console_forget)) press(Key.DirectionDown) }
+            press(Key.DirectionCenter)
+            saveFocused("existing-forget-confirm-$language", string(R.string.forget_question, SampleConsoles[0].name))
+        }
+    }
+
+    private val examplePayloads = PayloadsState.Ready(
+        listOf(
+            item("kstuff.elf", "/data/nexHEN/payloads", 9021, "Kernel patches that let fake packages (fPKG) run."),
+            item("ftpsrv.elf", "/data/nexHEN/payloads", 9021),
+            item("payload.bin", "/data/nexHEN/payloads", 9090),
+        ),
+        emptyList(),
+        activator = Activator.NEXHEN,
+    )
+
+    /** The Payloads page, then a card's dialog. */
+    private fun existingPayloads(language: String) {
+        shoot("existing-payloads-$language", "ftpsrv.elf") { Payloads(examplePayloads) }
+        rule.onNode(androidx.compose.ui.test.hasText("ftpsrv.elf", substring = true) and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        saveFocused("existing-payloads-dialog-$language", "ftpsrv.elf")
+    }
+
+    /** A run waiting for its confirmation, Cancel focused. */
+    private fun existingPayloadsConfirm(language: String) {
+        val item = examplePayloads.items[1]
+        shoot("existing-payloads-confirm-$language", "ftpsrv.elf") {
+            PayloadsScreen("PS5", examplePayloads, PendingAction.Execute(item), null, {}, { _, _ -> }, {}, {}, {}, {})
+        }
+        saveFocused("existing-payloads-confirm-$language", "ftpsrv.elf")
+    }
+
+    /** Settings in the whole app, the focus on its first category. */
+    private fun existingSettings(language: String) {
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles))
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+            openTab(R.string.nav_settings)
+            press(Key.DirectionDown)
+            saveFocused("existing-settings-$language", string(R.string.settings_accounts_desc))
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
     }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
