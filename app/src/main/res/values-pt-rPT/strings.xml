@@ -27,6 +27,33 @@
 
     <!-- Menu de payloads: os payloads que já estão na consola (orbislink-transfer) -->
     <string name="console_payloads">Payloads</string>
+    <string name="console_store">Loja</string>
+    <string name="hbstore_lost_unlock">%1$s já não está desbloqueada (pode ter reiniciado), por isso a Loja fechou. Desbloqueia-a de novo para usares a Loja.</string>
+    <string name="hbstore_title">Loja em %1$s</string>
+    <string name="hbstore_hint">Só homebrew, instalado pela própria consola. Nada fica guardado nesta TV.</string>
+    <string name="hbstore_installed">Instalado</string>
+    <string name="hbstore_update_to">Atualizar para %1$s</string>
+    <string name="hbstore_author">Autor</string>
+    <string name="hbstore_version">Versão</string>
+    <string name="hbstore_source">Origem</string>
+    <string name="hbstore_size">Tamanho</string>
+    <string name="hbstore_id">ID</string>
+    <string name="hbstore_on_console">Na consola</string>
+    <string name="hbstore_installed_version">Instalado (%1$s)</string>
+    <string name="hbstore_not_installed">Não instalado</string>
+    <string name="hbstore_install">Instalar</string>
+    <string name="hbstore_update">Atualizar</string>
+    <string name="hbstore_remove">Remover da consola</string>
+    <string name="hbstore_confirm_install">Instalar %1$s em %2$s?</string>
+    <string name="hbstore_confirm_install_explain">A consola instala-o (%1$s, de %2$s). É conferido com a lista antes de ficar disponível, e nada fica guardado nesta TV.</string>
+    <string name="hbstore_confirm_remove">Remover %1$s de %2$s?</string>
+    <string name="hbstore_confirm_remove_explain">Os dados guardados ficam na consola.</string>
+    <string name="hbstore_stage_checking">A verificar o pacote</string>
+    <string name="hbstore_stage_sending">A enviar para a consola</string>
+    <string name="hbstore_stage_installing">A consola está a instalar</string>
+    <string name="hbstore_stage_home">A pô-lo no ecrã inicial</string>
+    <string name="hbstore_progress">%1$s de %2$s · %3$s/s</string>
+    <string name="hbstore_error_md5">A transferência de %1$s não é o ficheiro que o PKG-Zone indica (o MD5 é diferente). Nada foi instalado.</string>
     <string name="payloads_title">Payloads em %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
     <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN), na mesma rede.</string>

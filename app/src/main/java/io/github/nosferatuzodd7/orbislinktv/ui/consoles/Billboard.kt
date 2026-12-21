@@ -275,6 +275,8 @@ internal fun Billboard(
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
     onOpenTip: (() -> Unit)? = null,
+    /** The Store of an unlocked console; null: never offered. */
+    onOpenStore: ((Console) -> Unit)? = null,
     previews: PreviewStore? = null,
     /** The hero's launch in flight, if any: the primary slot shows its progress and holds the focus; Back cancels it. */
     launching: Launching? = null,
@@ -292,7 +294,7 @@ internal fun Billboard(
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
     val bottomEdge = overscan.calculateBottomPadding()
-    val openers = rememberOpeners(4)
+    val openers = rememberOpeners(5)
 
     var pendingHero by remember { mutableStateOf<String?>(null) }
     var focusedTile by remember { mutableStateOf<String?>(null) }
@@ -390,6 +392,7 @@ internal fun Billboard(
                     onReceiveFromPc = onReceiveFromPc,
                     onOpenPayloads = onOpenPayloads,
                     onOpenNova = onOpenNova,
+                    onOpenStore = onOpenStore,
                     launch = launch,
                     modifier = Modifier
                         .padding(horizontal = edge)
@@ -543,7 +546,11 @@ private fun HeroText(
                 ConnectingLine(launch, noController)
                 if (ended == null && !busy) when {
                     selected?.error != null -> ErrorText(selected.error.message(address = console.name))
-                    selected?.wakeSent == true -> Text(stringResource(R.string.console_wake_sent), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
+                    selected?.storeClosed == true || selected?.wakeSent == true -> Text(
+                        if (selected.storeClosed) stringResource(R.string.hbstore_lost_unlock, console.name) else stringResource(R.string.console_wake_sent),
+                        Modifier.widthIn(max = 560.dp),
+                        style = type.bodyLarge,
+                    )
                     selected?.isBusy == true && !state.isRegistered(console.id) -> Text(stringResource(R.string.register_in_progress))
                 }
             }
@@ -827,6 +834,7 @@ private fun HeroActions(
     onReceiveFromPc: (() -> Unit)?,
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
+    onOpenStore: ((Console) -> Unit)?,
     launch: Launching?,
     modifier: Modifier = Modifier,
 ) {
@@ -853,6 +861,10 @@ private fun HeroActions(
                 val unlocked = state.unlocks[hero.id] is Unlock.Hen
                 add(Action(stringResource(R.string.console_payloads), if (unlocked) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
                 if (onOpenNova != null) add(Action(stringResource(R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }))
+            }
+            // Only while this console's probe finds it unlocked, the same answer as Payloads' padlock: gone when it is not.
+            if (onOpenStore != null && state.unlocks[hero.id] is Unlock.Hen) {
+                add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
             }
             add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name)))
         }

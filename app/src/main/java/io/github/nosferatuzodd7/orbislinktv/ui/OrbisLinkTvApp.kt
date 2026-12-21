@@ -78,6 +78,7 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
@@ -192,6 +193,8 @@ fun OrbisLinkTvApp(
     onUiSizeChange: (UiSize) -> Unit = {},
     appearance: Appearance = Appearance(),
     onAppearanceChange: (Appearance) -> Unit = {},
+    /** The Store of an unlocked console, from its card; null (the app today): not offered anywhere. */
+    onOpenStore: ((Console) -> Unit)? = null,
 ) {
     val navController = rememberNavController()
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
@@ -408,6 +411,7 @@ fun OrbisLinkTvApp(
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
+                            onOpenStore = onOpenStore,
                         )
                     }
                     if (nova) composable(NOVA_ROUTE) {

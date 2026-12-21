@@ -30,6 +30,33 @@
 
     <!-- Payload menu: the payloads already on the console (orbislink-transfer) -->
     <string name="console_payloads">Payloads</string>
+    <string name="console_store">Store</string>
+    <string name="hbstore_lost_unlock">%1$s is no longer unlocked (it may have restarted), so the Store closed. Unlock it again to use the Store.</string>
+    <string name="hbstore_title">Store on %1$s</string>
+    <string name="hbstore_hint">Homebrew only, installed by the console itself. Nothing is kept on this TV.</string>
+    <string name="hbstore_installed">Installed</string>
+    <string name="hbstore_update_to">Update to %1$s</string>
+    <string name="hbstore_author">Author</string>
+    <string name="hbstore_version">Version</string>
+    <string name="hbstore_source">Source</string>
+    <string name="hbstore_size">Size</string>
+    <string name="hbstore_id">ID</string>
+    <string name="hbstore_on_console">On the console</string>
+    <string name="hbstore_installed_version">Installed (%1$s)</string>
+    <string name="hbstore_not_installed">Not installed</string>
+    <string name="hbstore_install">Install</string>
+    <string name="hbstore_update">Update</string>
+    <string name="hbstore_remove">Remove from the console</string>
+    <string name="hbstore_confirm_install">Install %1$s on %2$s?</string>
+    <string name="hbstore_confirm_install_explain">The console installs it (%1$s, from %2$s). It is checked against the list before it goes live, and nothing is kept on this TV.</string>
+    <string name="hbstore_confirm_remove">Remove %1$s from %2$s?</string>
+    <string name="hbstore_confirm_remove_explain">Its saved data stays on the console.</string>
+    <string name="hbstore_stage_checking">Checking the package</string>
+    <string name="hbstore_stage_sending">Sending to the console</string>
+    <string name="hbstore_stage_installing">The console is installing</string>
+    <string name="hbstore_stage_home">Putting it on the home screen</string>
+    <string name="hbstore_progress">%1$s of %2$s · %3$s/s</string>
+    <string name="hbstore_error_md5">The download of %1$s is not the file PKG-Zone lists (its MD5 differs). Nothing was installed.</string>
     <string name="payloads_title">Payloads on %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
     <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN), on the same network.</string>

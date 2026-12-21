@@ -67,6 +67,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreItem
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEventLine
@@ -200,15 +204,20 @@ class ScreenshotTest {
         registered: Set<String> = emptySet(),
         size: UiSize = UiSize.Medium,
         gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        /** The Store offered on an unlocked console's card, as the app will once it has one. */
+        store: Boolean = false,
+        /** What the first console's FTP probe answers, after [seed]'s GoldHEN. */
+        unlock: Unlock? = null,
         ready: () -> Boolean,
         shots: () -> Unit,
     ) {
         val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered; discoveryGate = gate }
         seed(repository)
+        unlock?.let { repository.unlocks[SampleConsoles[0].id] = it }
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
         try {
-            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size, onOpenStore = if (store) ({}) else null) } }
             rule.waitUntil(5_000) { ready() }
             rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
             shots()
@@ -897,12 +906,102 @@ class ScreenshotTest {
         }
     }
 
+    // The Store's mockups, made of the screens above and fed with example data: mockup-<screen>-<language>.png.
+    @Test fun mockupCardUnlockedEn() = mockupCard("en", locked = false)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun mockupCardUnlockedPt() = mockupCard("pt", locked = false)
+
+    @Test fun mockupCardLockedEn() = mockupCard("en", locked = true)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun mockupCardLockedPt() = mockupCard("pt", locked = true)
+
+    @Test fun mockupCardLostEn() = mockupCardLost("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun mockupCardLostPt() = mockupCardLost("pt")
+
+    @Test fun mockupStoreEn() = mockupStore("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun mockupStorePt() = mockupStore("pt")
+
+    /**
+     * The console's card in the whole app: unlocked (GoldHEN found by the Payloads probe), Store after Payloads and
+     * focused; locked (the probe found Remote Play only), no Store at all.
+     */
+    private fun mockupCard(language: String, locked: Boolean) {
+        val unlock = if (locked) Unlock.RemotePlayOnly else null
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), store = true, unlock = unlock, ready = listed(SampleConsoles[0].name)) {
+            if (locked) {
+                assertTrue(rule.onAllNodesWithText(string(R.string.console_store)).fetchSemanticsNodes().isEmpty())
+                saveFocused("mockup-card-locked-$language", string(R.string.unlock_remote_play_only))
+            } else {
+                repeat(2) { press(Key.DirectionRight) }
+                assertEquals(string(R.string.console_store), focusedText())
+                saveFocused("mockup-card-unlocked-$language", string(R.string.console_store))
+            }
+        }
+    }
+
+    /** Back on the card after the console lost its jailbreak with the Store open: the hero's message, no Store. */
+    private fun mockupCardLost(language: String) {
+        val id = SampleConsoles[0].id
+        val state = ConsolesUiState(
+            consoles = SampleConsoles,
+            registeredIds = SampleConsoles.take(2).map { it.id }.toSet(),
+            selected = SelectedConsole(id, storeClosed = true),
+            unlocks = mapOf(id to Unlock.RemotePlayOnly),
+        )
+        shoot("mockup-card-lost-$language", string(R.string.hbstore_lost_unlock, SampleConsoles[0].name)) {
+            ConsolesScreen(state, object : ConsolesEvents {}, onOpenStore = {})
+        }
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_store)).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** The Store of Sala PS4 (a PS4: PKG-Zone only), then one app's sheet through each of its steps. */
+    private fun mockupStore(language: String) {
+        val console = SampleConsoles[0].name
+        val apps = ExampleStoreItems
+        val app = apps[0]
+        var open by mutableStateOf<StoreItem?>(null)
+        var step by mutableStateOf<StoreStep>(StoreStep.Details)
+        shoot("mockup-store-list-$language", string(R.string.hbstore_title, console)) { StoreScreen(console, apps, open, step, object : StoreEvents {}) }
+        rule.onNode(androidx.compose.ui.test.hasText(app.name, substring = true) and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        save("mockup-store-list-$language", app.name)
+        open = app
+        saveFocused("mockup-store-details-$language", string(R.string.hbstore_on_console))
+        step = StoreStep.ConfirmInstall
+        saveFocused("mockup-store-confirm-install-$language", string(R.string.hbstore_confirm_install, app.name, console))
+        rule.mainClock.autoAdvance = false // the bar's sweep held at its first frame
+        step = StoreStep.Progress(StoreStep.Stage.Sending, 12_897_485, app.sizeBytes, 3_355_443)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(300)
+        saveFocused("mockup-store-progress-$language", string(R.string.hbstore_stage_sending))
+        rule.mainClock.autoAdvance = true
+        step = StoreStep.Failed(R.string.hbstore_error_md5)
+        saveFocused("mockup-store-error-$language", "MD5")
+        step = StoreStep.ConfirmRemove
+        saveFocused("mockup-store-confirm-remove-$language", string(R.string.hbstore_confirm_remove, app.name, console))
+    }
+
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
     @Test
     fun receiveSaveStepSharedWarning() = shoot("receive-save-step-shared-warning", string(R.string.receive_save_question)) {
         ReceiveTransferScreen(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"), {}, {}, {}, {})
     }
 }
+
+// Made-up homebrew (no real app, author or ID), as PKG-Zone would list them for a PS4.
+private val ExampleStoreItems = listOf(
+    StoreItem("EXMP00001", "Jogo de Exemplo", "PlayerOne", "1.2", 27_262_976, "PKG-Zone", "A small homebrew game made for testing: move the orb and collect the stars.", installed = "1.1"),
+    StoreItem("EXMP00002", "Leitor de Exemplo", "PlayerOne", "0.9", 12_582_912, "PKG-Zone", "Plays video and music from a USB drive.", installed = "0.9"),
+    StoreItem("EXMP00003", "Explorador de Exemplo", "Exemplo Dev", "2.1", 4_194_304, "PKG-Zone", "Shows the console's own folders, read-only."),
+    StoreItem("EXMP00004", "Relógio de Exemplo", "Exemplo Dev", "1.0", 1_048_576, "PKG-Zone", "The time and the console's temperature in a corner of the screen."),
+    StoreItem("EXMP00005", "Emulador de Exemplo", "Exemplo Dev", "3.0", 9_437_184, "PKG-Zone", "Runs homebrew made for older systems."),
+)
 
 private val SampleConsoles = listOf(
     Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = false, systemVersion = "09000000"),

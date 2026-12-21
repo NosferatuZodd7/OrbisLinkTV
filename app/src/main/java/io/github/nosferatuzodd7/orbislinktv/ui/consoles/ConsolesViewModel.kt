@@ -48,6 +48,8 @@ data class SelectedConsole(
     val confirmingForget: Boolean = false,
     /** How the last session of this console ended, when worth saying: [SessionState.Failed] or [SessionState.Disconnected]. */
     val ended: SessionState? = null,
+    /** The Store closed because this console was no longer unlocked: the hero says so, once. */
+    val storeClosed: Boolean = false,
 )
 
 /** The add-by-address form; null in [ConsolesUiState] when it is closed. The text being typed stays in the field. */
