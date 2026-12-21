@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.session
 
 import android.animation.ValueAnimator
 import android.content.res.Configuration
+import android.view.InputDevice
+import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -168,6 +170,25 @@ class LaunchTest : LaunchTestBase(animations = true) {
         assertEquals(1, backend.sessions.size)
     }
 
+    // L1/R1 (and a remote's page keys) while connecting: no other tab behind the billboard, nothing to the console.
+    @Test
+    fun shouldersAndPageKeysWhileConnectingChangeNothing() {
+        val session = play()
+        for (code in listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP)) {
+            val source = if (code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_PAGE_UP) InputDevice.SOURCE_KEYBOARD else GAMEPAD
+            rule.runOnUiThread {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    rule.activity.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, 0, PAD_ID, 0, 0, source))
+                }
+            }
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals("after $code", string(R.string.hero_connecting), rule.focusedLabel())
+            assertTrue("after $code", rule.onAllNodesWithText(string(R.string.settings_controllers)).fetchSemanticsNodes().isEmpty())
+        }
+        assertTrue(coordinatorState() is SessionState.Connecting)
+        assertTrue(session.input.none { it.buttons != 0 })
+    }
+
     @Test
     fun inUseKeepsTheUserOnTheBillboardWithTheMessage() {
         val session = play()
@@ -255,11 +276,37 @@ class LaunchTest : LaunchTestBase(animations = true) {
         assertTrue(surfaceShown())
         assertTrue(coverShown()) // no frame yet
         session.frames = 1
-        rule.mainClock.advanceTimeBy(400) // the next 50 ms check, then 250 ms of fade
+        rule.mainClock.advanceTimeBy(400) // the next frame's check, then 250 ms of fade
         assertFalse(coverShown())
         rule.mainClock.autoAdvance = true
         // The launch is over: Back ends the stream rather than cancelling anything.
         assertTrue(surfaceShown())
+    }
+
+    // The cover looks for the first picture every frame: it starts going a frame after it, not a timer's tick later.
+    @Test
+    fun theCoverGoesAFrameAfterTheFirstPicture() {
+        val session = play()
+        rule.mainClock.autoAdvance = false
+        session.events.onConnected()
+        awaitState { it is SessionState.Streaming }
+        msUntilTheStream()
+        // The picture comes right after a look: the latest it can be seen.
+        val reads = session.mainThreadReads
+        var waited = 0
+        while (session.mainThreadReads == reads && waited < 200) {
+            rule.mainClock.advanceTimeBy(16)
+            waited += 16
+        }
+        session.frames = 1
+        var ms = 0
+        while (coverShown() && ms < 1_000) {
+            rule.mainClock.advanceTimeBy(16)
+            ms += 16
+        }
+        // 250 ms of fade and a few frames around it; a 50 ms timer between looks took a frame more (320 ms).
+        assertTrue("$ms ms", ms <= 250 + 4 * 16)
+        rule.mainClock.autoAdvance = true
     }
 
     // With no frame the cover holds for 2 s at most, then the stream shows anyway.

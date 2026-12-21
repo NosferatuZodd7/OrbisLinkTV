@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
@@ -126,7 +127,8 @@ internal fun LaunchLayer(
                         bar.animateTo(1f, tween(150))
                     }
                 }
-                while (coordinator.framesShown() <= 0 && !state.value.isOver && !keyPressed()) delay(50)
+                // Every frame, not on a timer: the cover starts going on the frame after the first picture.
+                while (coordinator.framesShown() <= 0 && !state.value.isOver && !keyPressed()) withFrameNanos {}
                 stillWaiting.cancel()
             }
         }

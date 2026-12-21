@@ -2,6 +2,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
 import android.hardware.input.InputManager
+import android.os.Looper
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
@@ -37,7 +38,13 @@ class FakeSession(val events: SessionEvents) : BackendSession {
      */
     @Volatile var frames = 0L
 
-    override fun stats() = RawStats(frames, null, null, null)
+    /** Reads of the frame count on the main thread: the launch's cover looking for the first picture. */
+    @Volatile var mainThreadReads = 0
+
+    override fun stats(): RawStats {
+        if (Looper.myLooper() == Looper.getMainLooper()) mainThreadReads++
+        return RawStats(frames, null, null, null)
+    }
 
     @Volatile var gotoBedCalls = 0
     val muted = CopyOnWriteArrayList<Boolean>()
