@@ -15,7 +15,13 @@ import kotlin.concurrent.thread
  * [FtpClient]. Test-only; never used in the app.
  */
 // ps4Style: like the PS4 servers, LIST of a folder that does not exist lists the current folder ("/") instead of failing.
-class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, private val ps4Style: Boolean = false) {
+// abortRetr: RETR sends half of the file, then 426, as a server whose transfer broke off.
+class MockFtp(
+    private val mlsd: Boolean,
+    private val stall: Boolean = false,
+    private val ps4Style: Boolean = false,
+    private val abortRetr: Boolean = false,
+) {
     data class Node(
         val name: String,
         val isDir: Boolean = false,
@@ -100,10 +106,12 @@ class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, pri
                         send("150 Sending")
                         val data = dataListener!!.accept()
                         // A reader that stops early closes its end: the rest is not written, as on a real server.
-                        runCatching { data.getOutputStream().write(bytes, minOf(restAt, bytes.size), bytes.size - minOf(restAt, bytes.size)) }
+                        val from = minOf(restAt, bytes.size)
+                        val count = if (abortRetr) (bytes.size - from) / 2 else bytes.size - from
+                        runCatching { data.getOutputStream().write(bytes, from, count) }
                         restAt = 0
                         data.close(); dataListener.close(); dataListener = null
-                        send("226 Transfer complete")
+                        send(if (abortRetr) "426 Transfer aborted" else "226 Transfer complete")
                     }
                 }
                 "STOR" -> {

@@ -98,6 +98,16 @@ class FtpClientTest {
         assertEquals(null, c.size("/user/home/00000001/username.dat"))
     }
 
+    // A transfer that broke off (426) is not a whole file, even though the data connection closed normally.
+    @Test
+    fun aTransferTheServerReportsAbortedIsNotAWholeFile() {
+        val s = MockFtp(mlsd = false, abortRetr = true).also { server = it; it.start() }
+        s.file("/user/home/00000001/trophy/db/trophy_local.db", ByteArray(1_000) { 7 })
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 4_000))
+        val e = assertThrows(FtpException::class.java) { c.fetch("/user/home/00000001/trophy/db/trophy_local.db", maxBytes = 4_096) }
+        assertFalse(e.final) // asking again may work
+    }
+
     @Test
     fun storeAndDeleteRoundTrip() {
         val c = client()
