@@ -183,11 +183,11 @@ class FtpClient(private val config: Config) : PayloadTransport {
          */
         fun retr(path: String, sink: OutputStream, limit: Long, offset: Long, whole: Boolean) {
             val data = openPassive()
-            var started = false
+            var replyDue = false
             try {
                 if (offset > 0) command("REST $offset", expect = 350)
                 command("RETR $path", expect = 150)
-                started = true
+                replyDue = true
                 val input = data.getInputStream()
                 val buf = ByteArray(64 * 1024)
                 var total = 0L
@@ -198,11 +198,16 @@ class FtpClient(private val config: Config) : PayloadTransport {
                     total += n
                 }
                 if (whole && total >= limit && input.read() >= 0) throw FtpException("file too large (over $limit bytes)", final = true)
+                runCatching { data.close() }
+                replyDue = false
+                // A whole file is whole only if the server says so (226): a 426 means it stopped partway.
+                val end = readReply()
+                if (whole && !end.startsWith("2")) throw FtpException("the transfer did not finish: ${end.trim()}")
             } finally {
                 runCatching { data.close() }
                 // Only a started transfer has a reply to come (226, or 426/550 when stopped early); a refused RETR
                 // (550, no such file) has none, and waiting for one would turn it into a timeout.
-                if (started) readReply()
+                if (replyDue) readReply()
             }
         }
 
