@@ -41,7 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
@@ -229,34 +231,44 @@ private fun FolderHeading(folderId: String) {
 @Composable
 private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = OrbisTheme.colors
+    InfoCard(
+        title = heading(item),
+        description = item.description.ifEmpty { stringResource(R.string.payloads_no_description) },
+        tags = listOfNotNull(
+            item.port?.let { "${stringResource(R.string.payloads_run)} $it" },
+            when {
+                item.bootMechanism == AutoStart.NONE -> null
+                item.onBoot -> stringResource(R.string.payloads_on_boot)
+                else -> stringResource(R.string.payloads_boot_on)
+            },
+        ),
+        tone = when {
+            item.critical -> colors.warn
+            item.onBoot -> colors.text
+            else -> colors.textMuted
+        },
+        icon = if (item.onBoot) OrbisIcons.Power else null,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The Payloads page's card, shared with the Store's: a title, two lines of description and, at the bottom, its tags in
+ * [tone] after an optional [icon]; only the focus has a ring.
+ */
+@Composable
+internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(heading(item), style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                item.description.ifEmpty { stringResource(R.string.payloads_no_description) },
-                style = type.bodySmall,
-                color = colors.textMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val tags = listOfNotNull(
-                item.port?.let { "${stringResource(R.string.payloads_run)} $it" },
-                when {
-                    item.bootMechanism == AutoStart.NONE -> null
-                    item.onBoot -> stringResource(R.string.payloads_on_boot)
-                    else -> stringResource(R.string.payloads_boot_on)
-                },
-            )
+            Text(title, style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(description, style = type.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
-                val tone = when {
-                    item.critical -> colors.warn
-                    item.onBoot -> colors.text
-                    else -> colors.textMuted
-                }
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (item.onBoot) Icon(OrbisIcons.Power, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
+                    if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
                     Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
