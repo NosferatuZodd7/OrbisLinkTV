@@ -57,6 +57,7 @@ class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, pri
         send("220 Mock FTP Server")
         if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
         var dataListener: ServerSocket? = null
+        var restAt = 0
         while (true) {
             val line = reader.readLine() ?: break
             val sp = line.indexOf(' ')
@@ -90,6 +91,7 @@ class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, pri
                         send("226 Transfer complete")
                     }
                 }
+                "REST" -> { restAt = arg.trim().toInt(); send("350 Restarting at $restAt") }
                 "SIZE" -> files[norm(arg)]?.let { send("213 ${it.size}") } ?: send("550 No such file")
                 "RETR" -> {
                     val bytes = files[norm(arg)]
@@ -97,7 +99,10 @@ class MockFtp(private val mlsd: Boolean, private val stall: Boolean = false, pri
                     else {
                         send("150 Sending")
                         val data = dataListener!!.accept()
-                        data.getOutputStream().write(bytes); data.close(); dataListener.close(); dataListener = null
+                        // A reader that stops early closes its end: the rest is not written, as on a real server.
+                        runCatching { data.getOutputStream().write(bytes, minOf(restAt, bytes.size), bytes.size - minOf(restAt, bytes.size)) }
+                        restAt = 0
+                        data.close(); dataListener.close(); dataListener = null
                         send("226 Transfer complete")
                     }
                 }
