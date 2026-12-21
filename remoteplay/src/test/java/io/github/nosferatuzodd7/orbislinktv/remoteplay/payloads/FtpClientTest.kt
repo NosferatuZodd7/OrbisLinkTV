@@ -76,6 +76,29 @@ class FtpClientTest {
     }
 
     @Test
+    fun fetchRangeReadsFromAnOffsetAndStopsAtTheLength() {
+        val c = client()
+        val content = ByteArray(200_000) { (it % 251).toByte() }
+        server!!.file("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP", content)
+        val part = c.fetchRange("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP", offset = 1_000, length = 96)
+        assertArrayEquals(content.copyOfRange(1_000, 1_096), part)
+        val tail = c.fetchRange("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP", offset = 199_990, length = 96)
+        assertArrayEquals(content.copyOfRange(199_990, 200_000), tail) // fewer at the end of the file
+        assertEquals(200_000L, c.size("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP"))
+    }
+
+    // A refused RETR has no second reply: waiting for one turned "no such file" into a read timeout, not final.
+    @Test
+    fun aMissingFileFailsAtOnceAndFinal() {
+        val c = client(readTimeoutMs = 3_000)
+        val started = System.currentTimeMillis()
+        val e = assertThrows(FtpException::class.java) { c.fetch("/user/home/00000001/username.dat", maxBytes = 64) }
+        assertTrue(e.final)
+        assertTrue(System.currentTimeMillis() - started < 2_000)
+        assertEquals(null, c.size("/user/home/00000001/username.dat"))
+    }
+
+    @Test
     fun storeAndDeleteRoundTrip() {
         val c = client()
         c.store("/data/ps5_autoloader/autoload.txt", "kstuff.elf\n".toByteArray())

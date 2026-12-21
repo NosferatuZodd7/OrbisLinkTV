@@ -2,8 +2,10 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
@@ -68,8 +70,8 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
 
 /**
  * A small FTP client for the HEN servers (GoldHEN 2121, etaHEN on the PS5): anonymous login, passive mode, and only
- * LIST/MLSD, SIZE, RETR and STOR/DELE of small files, inside the fixed payload folders. A subset ported from
- * OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes
+ * LIST/MLSD, SIZE, RETR (whole, or a range after REST) and STOR/DELE of small files inside the fixed payload folders
+ * (the Trophy Vault reads through it too, never writing: `:trophies`' TrophyFtp). A subset ported from OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes
  * its own control connection: HEN servers dislike parallel connections, and the menu never needs two at once.
  */
 class FtpClient(private val config: Config) : PayloadTransport {
@@ -97,11 +99,22 @@ class FtpClient(private val config: Config) : PayloadTransport {
         entries.filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
     }
 
-    override fun fetch(path: String, maxBytes: Int): ByteArray = session { s ->
+    override fun fetch(path: String, maxBytes: Int): ByteArray =
+        ByteArrayOutputStream().also { download(path, it, maxBytes.toLong()) }.toByteArray()
+
+    /** Copies the file at [path] into [sink], failing if it is larger than [maxBytes]. */
+    fun download(path: String, sink: OutputStream, maxBytes: Long): Unit = session { s ->
         s.size(path)?.let { if (it > maxBytes) throw FtpException("file too large: $it bytes", final = true) }
-        val bytes = s.retr(path, maxBytes)
-        bytes
+        s.retr(path, sink, maxBytes, offset = 0, whole = true)
     }
+
+    /** Up to [length] bytes of [path] from [offset] (fewer at its end): REST, then a RETR stopped once read. */
+    fun fetchRange(path: String, offset: Long, length: Int): ByteArray = session { s ->
+        ByteArrayOutputStream().also { s.retr(path, it, length.toLong(), offset, whole = false) }.toByteArray()
+    }
+
+    /** The size the server gives for [path]; null when it gives none (no such file, or no SIZE). */
+    fun size(path: String): Long? = session { s -> s.size(path) }
 
     override fun store(path: String, bytes: ByteArray) = session { s -> s.stor(path, bytes) }
 
@@ -164,23 +177,32 @@ class FtpClient(private val config: Config) : PayloadTransport {
             }
         }
 
-        fun retr(path: String, maxBytes: Int): ByteArray {
+        /**
+         * RETR of [path] into [sink], from [offset] (REST first) and at most [limit] bytes. [whole]: a longer file is an
+         * error; otherwise the read just stops there and the data connection is closed early.
+         */
+        fun retr(path: String, sink: OutputStream, limit: Long, offset: Long, whole: Boolean) {
             val data = openPassive()
+            var started = false
             try {
+                if (offset > 0) command("REST $offset", expect = 350)
                 command("RETR $path", expect = 150)
+                started = true
                 val input = data.getInputStream()
-                val out = ByteArray(maxBytes)
-                var total = 0
-                while (total < maxBytes) {
-                    val n = input.read(out, total, maxBytes - total)
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (total < limit) {
+                    val n = input.read(buf, 0, minOf(buf.size.toLong(), limit - total).toInt())
                     if (n < 0) break
+                    sink.write(buf, 0, n)
                     total += n
                 }
-                if (total >= maxBytes && input.read() >= 0) throw FtpException("file too large (over $maxBytes bytes)", final = true)
-                return out.copyOf(total)
+                if (whole && total >= limit && input.read() >= 0) throw FtpException("file too large (over $limit bytes)", final = true)
             } finally {
                 runCatching { data.close() }
-                readReply()
+                // Only a started transfer has a reply to come (226, or 426/550 when stopped early); a refused RETR
+                // (550, no such file) has none, and waiting for one would turn it into a timeout.
+                if (started) readReply()
             }
         }
 
