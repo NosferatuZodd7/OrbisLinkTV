@@ -188,6 +188,20 @@ class FtpClientTest {
         }
     }
 
+    // Regression: the reply after the upload was not looked at, so a full disk left a short list and "it starts at boot".
+    @Test
+    fun aBootListTheConsoleHasNoRoomForIsPutBackAsItWas() {
+        val list = "first.elf\nsecond.elf\n".toByteArray()
+        val s = MockFtp(mlsd = false).apply { file(autoload, list); room = list.size }
+        assertEquals(BootResult.Failed, bootOn(s))
+        assertArrayEquals(list, s.content(autoload))
+        s.close()
+
+        val without = MockFtp(mlsd = false).apply { room = 3 }
+        assertEquals(BootResult.Failed, bootOn(without))
+        assertFalse(without.has(autoload)) // there was none: a part of one is not left either
+    }
+
     @Test
     fun storeAndDeleteRoundTrip() {
         val c = client()

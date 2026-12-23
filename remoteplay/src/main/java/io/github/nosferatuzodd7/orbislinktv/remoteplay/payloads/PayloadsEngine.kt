@@ -80,12 +80,13 @@ class PayloadsEngine(
     }
 
     private fun config(item: PayloadItem, on: Boolean): BootResult {
-        val text = try {
-            transport.fetch(item.configPath, maxConfigBytes).toString(StandardCharsets.UTF_8)
+        val before = try {
+            transport.fetch(item.configPath, maxConfigBytes)
         } catch (e: FtpException) {
             // A missing config file is an empty one to start from; any other failure to read it must not clobber it.
-            if (e.missing) "" else return BootResult.Failed
+            if (e.missing) null else return BootResult.Failed
         }
+        val text = before?.toString(StandardCharsets.UTF_8).orEmpty()
         val changed = if (item.bootMechanism == AutoStart.LIST) {
             PayloadLayout.autoloadSet(text, item.name, on)
         } else {
@@ -96,6 +97,8 @@ class PayloadsEngine(
             transport.store(item.configPath, changed.toByteArray(StandardCharsets.UTF_8))
             BootResult.Changed(on)
         } catch (e: FtpException) {
+            // What is there now may be a part of the list, and the console would start only that part.
+            runCatching { if (before == null) transport.delete(item.configPath) else transport.store(item.configPath, before) }
             BootResult.Failed
         }
     }

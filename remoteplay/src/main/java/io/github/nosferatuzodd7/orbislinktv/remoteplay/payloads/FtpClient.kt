@@ -35,7 +35,7 @@ interface PayloadTransport {
     /** Reads the whole small file at [path] into memory, failing if it is larger than [maxBytes]. */
     fun fetch(path: String, maxBytes: Int): ByteArray
 
-    /** Writes a small file at [path] (boot markers, autoload.txt). */
+    /** Writes a small file at [path] (boot markers, autoload.txt); returns only once the server says it is whole. */
     fun store(path: String, bytes: ByteArray)
 
     fun delete(path: String)
@@ -149,7 +149,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     override fun size(path: String): Long? = session { s -> s.size(path) }
 
-    override fun store(path: String, bytes: ByteArray) = session { s -> s.stor(path, bytes) }
+    override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
 
     override fun delete(path: String) = session<Unit> { s -> s.command("DELE $path", expect = 250) }
 
@@ -268,18 +268,6 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 // Only a started transfer has a reply to come (226, or 426/550 when stopped early); a refused RETR
                 // (550, no such file) has none, and waiting for one would turn it into a timeout.
                 if (replyDue) readReply()
-            }
-        }
-
-        fun stor(path: String, bytes: ByteArray) {
-            val data = openPassive()
-            try {
-                command("STOR $path", expect = 150)
-                data.getOutputStream().write(bytes)
-                data.getOutputStream().flush()
-            } finally {
-                runCatching { data.close() }
-                readReply()
             }
         }
 

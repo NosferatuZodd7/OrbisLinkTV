@@ -47,6 +47,9 @@ class MockFtp(
 
     /** The reply after an upload: "552 …" is a full disk. */
     @Volatile var storReply = "226 Transfer complete"
+
+    /** Room for so many bytes a file: a longer upload is cut there and answered 552. */
+    @Volatile var room = Int.MAX_VALUE
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val port: Int get() = listener.localPort
@@ -134,9 +137,10 @@ class MockFtp(
                     send("150 Receiving")
                     val data = dataListener!!.accept()
                     while (stuckStor && running) Thread.sleep(50)
-                    files[norm(arg)] = data.getInputStream().readBytes()
+                    val sent = data.getInputStream().readBytes()
+                    files[norm(arg)] = sent.copyOf(minOf(sent.size, room))
                     data.close(); dataListener.close(); dataListener = null
-                    send(storReply)
+                    send(if (sent.size > room) "552 No space left" else storReply)
                 }
                 "DELE" -> if (files.remove(norm(arg)) != null) send("250 Deleted") else send("550 No such file")
                 // Like the PS5's ftpsrv: MKD of a folder that is there already is refused.
