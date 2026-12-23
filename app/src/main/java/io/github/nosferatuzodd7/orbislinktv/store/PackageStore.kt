@@ -50,7 +50,8 @@ data class PackageApp(
 
 /**
  * PKG-Zone's list, with OrbisLink's checks (`store/hb_store.cpp`): a SQLite file fetched again only when the MD5 the
- * store gives for it is not the kept copy's, and refused when it does not match. Blocking.
+ * store gives for it is not the kept copy's, and refused when it does not match; when the store gives none, read without
+ * it. Blocking.
  */
 class PackageStore internal constructor(
     dir: File,
@@ -75,7 +76,8 @@ class PackageStore internal constructor(
     }
 
     private fun update() {
-        val hash = online(StoreFailure.PackagesSilent) { hashIn(web.text("$BASE/api.php?db_check_hash=true", limit = 64 shl 10)) }
+        // As the PC: without that answer the list is read all the same, unchecked.
+        val hash = runCatching { hashIn(web.text("$BASE/api.php?db_check_hash=true", limit = 64 shl 10)) }.getOrNull()
         if (hash != null && runCatching { hexOf("MD5", kept.readBytes()) }.getOrNull() == hash) return
         val list = online(StoreFailure.PackagesSilent) { web.bytes("$BASE/store.db", MAX_LIST) }
         if (hash != null && hexOf("MD5", list) != hash) throw StoreException(StoreFailure.PackagesHash)

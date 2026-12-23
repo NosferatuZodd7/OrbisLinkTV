@@ -145,6 +145,20 @@ class StoreListsTest {
         assertTrue(File(temp.root, "store.db").readBytes().contentEquals(database))
     }
 
+    // The PC reads the list all the same when the address of its hash does not answer.
+    @Test
+    fun aListWhoseHashIsNotAnsweredIsReadWithoutIt() {
+        web.body(dbUrl, database).statuses[hashUrl] = 503
+        val list = packages().refresh()
+        assertNull(list.error)
+        assertFalse(list.offline)
+        assertEquals("LAPY00000", list.apps.single().titleId)
+
+        web.down = true // the whole store: the last good copy
+        assertEquals(StoreFailure.PackagesSilent, packages().refresh().error?.failure)
+        assertEquals(1, packages().refresh().apps.size)
+    }
+
     @Test
     fun aPageInsteadOfAListIsNotKept() {
         val page = "<html>".toByteArray()
