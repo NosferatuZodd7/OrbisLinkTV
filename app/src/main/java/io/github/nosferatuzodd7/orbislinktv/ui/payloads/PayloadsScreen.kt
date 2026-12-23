@@ -258,7 +258,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
  * [tone] after an optional [icon]; only the focus has a ring.
  */
 @Composable
-internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, tagLines: Int = 1) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
@@ -269,7 +269,7 @@ internal fun InfoCard(title: String, description: String, tags: List<String>, to
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
-                    Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -148,9 +147,8 @@ interface StoreEvents {
     fun back() {}
 }
 
-/** [above]: the room over the page past the screen's margins. */
 @Composable
-fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone: () -> Unit) {
+fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(state.lost) { if (state.lost) onDone() }
     // A TV that goes to sleep takes the download with it, its sheet open or closed.
@@ -162,7 +160,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone
         view.keepScreenOn = working
         onDispose { view.keepScreenOn = false }
     }
-    StoreScreen(consoleName, state, viewModel, onDone, above)
+    StoreScreen(consoleName, state, viewModel, onDone)
 }
 
 /**
@@ -172,7 +170,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone
  * closed, the focus goes back to the card.
  */
 @Composable
-fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, onDone: () -> Unit, above: Dp = 0.dp) {
+fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, onDone: () -> Unit) {
     val sheet = state.sheet
     val contents = state.contents
     // The card or filter last focused ("": none yet), the one that was when the open sheet came, and once it closes the one to go back to.
@@ -240,7 +238,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                 }
             }
         }
-        sheet?.let { StoreSheetPanel(it, consoleName, state, events, above) }
+        sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
 }
 
@@ -460,7 +458,7 @@ private fun StoreSource.size(): String = (pkg?.sizeText ?: folder!!.sizeBytes.ta
 
 /** The console's side sheet for one app; the first control of each step has the focus, never Remove nor Stop. */
 @Composable
-private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: StoreUiState, events: StoreEvents, above: Dp) {
+private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: StoreUiState, events: StoreEvents) {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
     val context = LocalContext.current
@@ -469,7 +467,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
     LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update) { first.requestFocus() }
-    SideSheet(above = above) {
+    SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { Details(it, sheet.description, state.replacesPackages, first, events) }
             is StoreStep.ConfirmInstall -> {

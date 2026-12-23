@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
-import kotlinx.coroutines.launch
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.runtime.rememberCoroutineScope
 import android.graphics.BitmapFactory
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -114,6 +118,7 @@ import androidx.compose.ui.platform.testTag
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -159,6 +164,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1009,7 +1015,7 @@ internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width
     val corner = CornerRadius(h / 2)
     drawRoundRect(color, Offset(left, top), Size(width, h), corner, alpha = 0.2f)
     if (fraction != null) {
-        drawRoundRect(color, Offset(left, top), Size(width * fraction.coerceIn(0f, 1f), h), corner)
+        if (fraction > 0f) drawRoundRect(color, Offset(left, top), Size(maxOf(width * fraction.coerceAtMost(1f), h), h), corner)
         return
     }
     val x = (at + 0.5f) % 1f
@@ -1454,16 +1460,20 @@ internal fun ConsoleSheet(
 
 /**
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
- * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. [modifier] goes
- * where the console's sheet keeps its focus in; [above] is the room the screen has over it past the margins (the top
- * bar's, on a page that does not scroll under it).
+ * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
+ * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
+ * focus in. Controls in [footer] stay on screen under a content taller than the window, which then opens at its top and
+ * fades where it goes on.
  */
 @Composable
-internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun SideSheet(modifier: Modifier = Modifier, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val overscan = overscanPadding()
-    val bar = LocalTopBar.current
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val bar = LocalTopBar.current
+    val sides = Modifier.padding(start = 32.dp, end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp)
+    val bottom = overscan.calculateBottomPadding() + 24.dp
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
@@ -1471,7 +1481,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content:
     Box(
         Modifier
             .fillMaxSize()
-            .bleed(overscan.calculateLeftPadding(LayoutDirection.Ltr), overscan.calculateBottomPadding(), overscan.calculateTopPadding() + above)
+            .fillWindow(LocalWindowInfo.current.containerSize)
             .semantics { this[Underlay] = listOf(SheetDim) }
             .background(SheetDim),
     ) {
@@ -1482,25 +1492,40 @@ internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content:
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .then(modifier)
-                .focusProperties {
-                    onExit = {
-                        // Up from the first control shows the text above it, which takes no focus.
-                        if (requestedFocusDirection == FocusDirection.Up) scope.launch { scroll.animateScrollTo(0) }
-                        cancelFocusChange()
+                .onKeyEvent {
+                    val down = it.key == Key.DirectionDown
+                    if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
+                    if (!focus.moveFocus(if (down) FocusDirection.Down else FocusDirection.Up)) {
+                        scope.launch { scroll.animateScrollBy(if (down) scroll.viewportSize / 2f else -scroll.viewportSize / 2f) }
                     }
+                    true
                 }
-                .focusGroup()
-                .verticalScroll(scroll)
-                .padding(
-                    start = 32.dp,
-                    end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
-                    top = overscan.calculateTopPadding() + 24.dp,
-                    bottom = overscan.calculateBottomPadding() + 24.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(sides)
+                    .then(if (footer == null) Modifier else Modifier.fadeCutText(scroll))
+                    .verticalScroll(scroll)
+                    .padding(top = overscan.calculateTopPadding() + 24.dp, bottom = if (footer == null) bottom else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+            if (footer != null) Column(sides.padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp), content = footer)
+        }
     }
+}
+
+/** Fades text into the panel at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
+private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
+    drawContent()
+    val clear = PanelColor.copy(alpha = 0f)
+    val above = minOf(48.dp.toPx(), scroll.value.toFloat())
+    val below = minOf(48.dp.toPx(), (scroll.maxValue - scroll.value).toFloat())
+    if (above > 0) drawRect(Brush.verticalGradient(listOf(PanelColor, clear), endY = above), size = Size(size.width, above))
+    if (below > 0) drawRect(Brush.verticalGradient(listOf(clear, PanelColor), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below))
 }
 
 /**
@@ -1664,6 +1689,12 @@ internal fun Modifier.bleed(side: Dp, bottom: Dp, top: Dp = 0.dp) = layout { mea
     val height = constraints.maxHeight + b + t
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-s, -t) }
+}
+
+/** Lays this out over the whole [window], whatever margins it sits in: a page under the top bar has more than [bleed] undoes. */
+private fun Modifier.fillWindow(window: IntSize) = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints.fixed(window.width, window.height))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-(coordinates?.positionInRoot() ?: Offset.Zero).round()) }
 }
 
 /** Scrolls a focused control only as far as needed to keep it [top] and [bottom] px clear of the edges. */
