@@ -6,8 +6,8 @@ not here follows the brief.
 
 ## Scope (owner rule, 2026-12-21; Store and Trophy Vault added the same day) — read this first
 
-The TV app is for **Remote Play, running what is already on the console, installing homebrew on the console from the
-Store, and showing the console's trophies read-only.** It never signs, builds or converts games, holds no keys, and
+The TV app is for **Remote Play, running what is already on the console, installing on the console what the Store
+lists, and showing the console's trophies read-only.** It never signs, builds or converts games, holds no keys, and
 gets no features outside this list:
 
 - Remote Play (registration, wake, stream, settings, overlay) and the microphone;
@@ -15,17 +15,19 @@ gets no features outside this list:
 - the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
   start at boot only orders files already there (an empty marker, or the activator's own list/ini naming that file):
   it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
-- the **Store**: installs on the console what it needs, homebrew only, never commercial games.
-  - Same logic, sources, filters and checks as the PC app's store (the homebrew.page catalogue's signature, the
-    PKG-Zone filter); a filter or source decision taken for the PC applies here too.
+- the **Store**: shows what the PC app's store shows and installs it on the console (owner rule, 2026-12-23; it replaces
+  the earlier "homebrew only" one).
+  - Same logic, sources and checks as the PC app's store: the homebrew.page catalogue's signature; PKG-Zone's list by
+    its MD5, a package by its MD5 and by being a package. No content filter of its own: like the PC app, it hosts
+    nothing and shows what the stores list. A source decision taken for the PC applies here too.
   - The console installs (etaHEN's package installer/DPI or equivalent), preferably downloading the package itself;
     the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters.
   - The official tools (etaHEN, kstuff-lite, Titan Core) follow the PC's rules: the project's official release only,
     SHA-256 checked, the hash kept per version, confirmation the first time; and, like the PC, only in test builds.
   - Confirmation before installing and before removing, progress shown, errors in plain words, remote focus on
     everything.
-- the **Trophy Vault**: the console's trophies, read-only. Nothing is unlocked, edited or deleted, and PSN credentials
-  are never asked for. How they are read is decided by the owner before any code (research first, then the owner's OK);
+- the **Trophy Vault**: the console's trophies, read-only (see "Trophy Vault" below for the owner's decisions: FTP
+  only, PS4 first, PS5 in test builds, nothing written, account data only on screen);
 - **Where and when the Store and the Trophy Vault appear (owner rule, 2026-12-21):**
   - No general entry: no tab, no main-menu item, no global shortcut for either. The old "Trophy Vault tab" plan is
     replaced by this.
@@ -391,16 +393,25 @@ non-secret metadata next to the registration), select, remove (with confirmation
 Wake when in Standby. "Register another console" re-enters the stepper. Connection states: connecting, connected,
 error, offline.
 
-## Trophy Vault tab
+## Trophy Vault (owner decisions, 2026-12-21)
 
-**Back in scope (owner rule, 2026-12-21; see "Scope"): read-only, only after the owner approves how trophies are read, and not as a tab: inside an unlocked console's card.** The text below is the earlier plan, kept until that decision.
+Not a tab: inside an unlocked console's card, like the Store, with the same look and the same access rule (see "Scope").
+Research: the owner's report (not in the repository), option A accepted.
 
-Only real data (OrbisLink beta `qt/trophies_controller`, **read only**, user decision): a **PS4 with GoldHEN FTP**,
-read from `/user/home/<user>/trophy/db/trophy_local.db`. Shows what that database really has: the console's users
-(name), per-game progress and platinum/gold/silver/bronze counts, global totals computed from them, game list with
-icons, trophy details. **No PSN profile, avatar or trophy level** unless the database provides them: no private
-Sony APIs, no simulated data. PS5: "not supported yet". No FTP: an honest state explaining what is needed.
-Until the FTP work lands, the tab shows that honest state and nothing pretending to work.
+- **How it reads:** over the FTP the TV already uses, no keys, no helper, no new ports.
+  - PS4 first, as the PC app does: `trophy_local.db` (SQLite) copied to a temporary file on the TV and opened there,
+    read-only; never opened on the console. Deleted when no longer needed.
+  - PS5 (PS5 games): `npbind.dat`, `TROPHY.UCP`, `TRPTITLE.DAT`, read with a parser **written from scratch** from the
+    format (OpenPSApp is a reference for the format only; no code copied). **Test builds only** (debug and
+    vX.Y.Z-dev.N), until the owner has tried it on a PS5 with etaHEN and decides on the stable.
+  - PS4 games on a PS5: "not supported", with a clear message. No sealedkey, no code run on the console.
+  - Pictures: only the unencrypted PNG entries of `TROPHY.TRP`; any encrypted entry is ignored.
+- **Read only, enforced:** the trophy code never writes, deletes or renames anything on the console; its FTP client has
+  no write operation, and a test fails if one appears. Nothing is unlocked or edited, no PSN credentials are asked for.
+- **No backup or copy to the TV:** it only shows.
+- **Privacy:** account IDs and user names appear only on screen: never in logs, reports, test captures or anything sent
+  out. Test data and captures use made-up names only.
+- **Tests:** Robolectric's native runtime is allowed in the trophy tests' module only (for `android.database.sqlite`).
 
 ## States to design
 
