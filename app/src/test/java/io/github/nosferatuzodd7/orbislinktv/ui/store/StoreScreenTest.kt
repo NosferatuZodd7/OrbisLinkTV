@@ -156,9 +156,7 @@ class StoreScreenTest {
         assertEquals("read", calls.last())
 
         state = state.copy(contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
-        // Over a list already open: in view, whole, above the cards.
-        rule.onNodeWithText(string(R.string.hbstore_source_refused, "prosperostore.net"), useUnmergedTree = true).assertIsDisplayed()
-        assertTrue(rule.onNodeWithText(string(R.string.hbstore_source_refused, "prosperostore.net"), useUnmergedTree = true).fetchSemanticsNode().let { it.size.height.toFloat() == it.boundsInRoot.height })
+        assertTrue(shown(string(R.string.hbstore_source_refused, "prosperostore.net")))
         focusedOn("Jogo de Exemplo")
 
         state = state.copy(contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = StoreException(StoreFailure.PackagesSilent), keptAt = 1_700_000_000_000)))
@@ -238,6 +236,15 @@ class StoreScreenTest {
             attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
             rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).requestFocus()
         }
+    }
+
+    // Read again after a job, far down the list: the other store's silence is said where the user is looking.
+    @Test
+    fun aStoreThatDoesNotAnswerIsSaidInViewWhereverTheListIs() {
+        showSixtyCut()
+        repeat(6) { press(Key.DirectionDown) }
+        state = state.copy(contents = state.contents!!.copy(catalogue = failed(StoreFailure.CatalogueSilent)))
+        rule.onNodeWithText(string(R.string.hbstore_source_silent, "prosperostore.net"), useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

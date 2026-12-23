@@ -1317,7 +1317,7 @@ class ScreenshotTest {
         // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
         name = SampleConsoles[1].name
         state = StoreUiState(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
-        shot("ps5-list", "prosperostore.net", contents = ps5Contents())
+        shot("ps5-list", "Loja de Exemplo", contents = ps5Contents())
         shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
         shot("ps5-tools", "TITAN-CORE")
