@@ -482,7 +482,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row, under
   the name of the store they come from (PKG-Zone first), most downloaded first, then by name. PKG-Zone's counts are asked one
   every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
-  PC's: All, the kinds there are, Installed, Updates; Up from the first row goes to the chosen one. No text search. The line
+  PC's: All, the kinds there are, Installed, Updates, on a second line when one is not enough; Up from the first row goes to the chosen one. No text search. The line
   gives way to "this is the list kept from <date>" when a list is an old copy.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2"; "Update to 1.2"; or why it is not for this
@@ -493,7 +493,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   to delete the app on the console first. Up from the first button scrolls long text back to its start.
 - **Progress**: a filled bar with the amounts while bytes move, else the launch's crossing bar (none with the system's "Remove
   animations"). Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped can be closed: its sheet comes back when it ends. The TV stays awake meanwhile. L1/R1 change no tab under a sheet.
+  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends. The TV stays awake meanwhile. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
 
 ## Trophy Vault (owner decisions, 2026-12-21)
