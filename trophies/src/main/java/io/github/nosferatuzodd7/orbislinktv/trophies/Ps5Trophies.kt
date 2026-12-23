@@ -21,18 +21,21 @@ internal class Ps5Trophies(private val ftp: TrophyFtp, private val language: Str
         return users.mapIndexedNotNull { i, folder ->
             onStep(TrophyStep(i + 1, users.size))
             var skipped = 0
-            // There but refused is counted as unread: only a folder that is not there means nothing played.
-            fun list(dir: String) = try {
-                ftp.list(dir)
+            val played = try {
+                ftp.list("/user/home/$folder/trophy2/nobackup/data").filter { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }
             } catch (e: FtpException) {
                 if (!e.final) throw e
-                if (!e.missing) skipped++
-                null
+                if (!e.missing) skipped++ // there but refused is unread: only a folder that is not there means nothing played
+                emptyList()
             }
-            val played = list("/user/home/$folder/trophy2/nobackup/data")
-                ?.filter { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }.orEmpty()
-            // Only whether the folder is there: its trophy.img is sealed with a console key and is never read.
-            val ps4 = list("/user/home/$folder/trophy/data/sce_trop") != null
+            // Only whether the folder is there, refused or not: its trophy.img is sealed with a console key and is never read.
+            val ps4 = try {
+                ftp.list("/user/home/$folder/trophy/data/sce_trop")
+                true
+            } catch (e: FtpException) {
+                if (!e.final) throw e
+                !e.missing
+            }
             if (played.isEmpty() && !ps4 && skipped == 0) return@mapIndexedNotNull null
             val games = played.mapIndexedNotNull { n, set ->
                 onStep(TrophyStep(i + 1, users.size, n + 1, played.size))

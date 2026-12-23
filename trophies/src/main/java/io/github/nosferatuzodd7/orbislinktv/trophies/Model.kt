@@ -79,7 +79,7 @@ sealed interface TrophyRead {
     /** The users with a trophy list (none: no user of the console has one). */
     data class Users(val users: List<UserTrophies>) : TrophyRead
 
-    /** The console answers but refuses /user/home: whether its users have trophies is not known. */
+    /** The console answers but does not list /user/home (refused, or not there): whether its users have trophies is not known. */
     data object Unread : TrophyRead
 
     data class NotSupported(val why: Unsupported) : TrophyRead

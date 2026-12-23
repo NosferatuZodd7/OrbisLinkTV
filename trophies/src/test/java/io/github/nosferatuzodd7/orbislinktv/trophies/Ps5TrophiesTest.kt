@@ -120,6 +120,35 @@ class Ps5TrophiesTest {
         assertTrue(only.skipped > 0 && only.games.isEmpty())
     }
 
+    // The PS4 games' folder is never read, so refusing it is no game unread: it is there, and that is all that is said.
+    @Test
+    fun aRefusedPs4GamesFolderIsNotSupportedNotUnread() {
+        fun read(tree: ConsoleTree): UserTrophies {
+            val base = MemoryFtp(tree)
+            val refused = object : TrophyFtp by base {
+                override fun list(dir: String) =
+                    if (dir.endsWith("/$USER/trophy/data/sce_trop")) throw FtpException("server said: 450 Try later", final = true) else base.list(dir)
+            }
+            return (vault(refused).read() as TrophyRead.Users).users.single()
+        }
+        val both = read(Fixtures.ps5Tree())
+        assertEquals(1 to 1, both.games.size to both.skipped) // the damaged set alone
+        assertEquals(Unsupported.PS4_GAMES_ON_PS5, both.notSupported)
+        val only = read(ConsoleTree().dir("/user/home/$USER"))
+        assertEquals(0 to 0, only.games.size to only.skipped)
+        assertEquals(Unsupported.PS4_GAMES_ON_PS5, only.notSupported)
+    }
+
+    @Test
+    fun aProgressFileOverTheLimitIsSkipped() {
+        val file = "/user/home/$USER/trophy2/nobackup/data/$SET/TRPTITLE.DAT"
+        val progress = Fixtures.trpTitle(emptyMap(), 3)
+        // Zeros after the file's own blocks are not read: only the size differs.
+        fun read(size: Int) = (vault(MemoryFtp(Fixtures.ps5Tree().file(file, progress.copyOf(size)))).read() as TrophyRead.Users).users.single().let { it.games.size to it.skipped }
+        assertEquals(1 to 1, read(Ps5Trophies.MAX_TITLE_FILE)) // the other set is damaged
+        assertEquals(0 to 2, read(Ps5Trophies.MAX_TITLE_FILE + 1))
+    }
+
     // Leaving stops a read at its next step: the first one is said before anything but the user folders is asked for.
     @Test
     fun theFirstStepIsSaidBeforeAnythingOfAUserIsRead() {

@@ -185,16 +185,17 @@ class Ps4TrophiesTest {
 
     @Test
     fun aConsoleWithoutUsersReadsAsNone() {
-        assertEquals(TrophyRead.Users(emptyList()), vault(MemoryFtp(ConsoleTree())).read())
+        assertEquals(TrophyRead.Users(emptyList()), vault(MemoryFtp(ConsoleTree().dir("/user/home"))).read())
     }
 
-    // Refused is not "no user has trophies": nothing of it was seen.
+    // Refused, or not there, is not "no user has trophies": nothing of it was seen.
     @Test
     fun aConsoleThatWillNotListItsUsersIsUnread() {
         val refused = object : TrophyFtp by MemoryFtp(ConsoleTree()) {
             override fun list(dir: String) = throw FtpException("server said: 450 Try later", final = true)
         }
         assertEquals(TrophyRead.Unread, vault(refused).read())
+        assertEquals(TrophyRead.Unread, vault(MemoryFtp(ConsoleTree())).read())
     }
 
     @Test

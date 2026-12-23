@@ -32,12 +32,8 @@ class TrophyVault(
     private fun readUsers(onStep: (TrophyStep) -> Unit): TrophyRead = try {
         TrophyRead.Users(if (isPs5) Ps5Trophies(ftp, language).read(onStep) else Ps4Trophies(ftp, cacheDir).read(onStep))
     } catch (e: FtpException) {
-        // The readers handle the server's "no" file by file; what reaches here is /user/home refused, or the console gone.
-        when {
-            e.missing -> TrophyRead.Users(emptyList())
-            e.final -> TrophyRead.Unread
-            else -> TrophyRead.ConsoleLost
-        }
+        // The readers handle the server's "no" file by file; what reaches here is /user/home not listed, or the console gone.
+        if (e.final) TrophyRead.Unread else TrophyRead.ConsoleLost
     }
 
     companion object {
