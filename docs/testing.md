@@ -550,13 +550,13 @@ no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png
 ### The Trophy Vault's logic (`:trophies`)
 
 *Automated tests passed* only: every console here is made up in the test (`Fixtures.kt`: "PlayerOne", "Jogo de Exemplo",
-`NPWR00000_00`, `PPSA00000`), and no real trophy file is in the repository. Rules: docs/design.md, "Trophy Vault".
+`NPWR00000_00`), and no real trophy file is in the repository. Rules: docs/design.md, "Trophy Vault".
 
 | What | Tests | How |
 |---|---|---|
 | Read-only | `TrophyFtpReadOnlyTest` | the FTP interface and its implementation have exactly five read operations and no name like a write; no trophy source calls the shared client's `store` or `delete`; a loopback FTP server records every command of a whole PS4 and a whole PS5 read (availability, lists, pictures): no STOR, STOU, APPE, DELE, RNFR, RNTO, MKD, RMD, SITE, nor anything but login, listing, size and reads |
 | PS4 | `Ps4TrophiesTest` | users, progress, counts and the PC's grade mapping from a generated `trophy_local.db`; the temporary copy gone after a read, a damaged file, a console lost mid-download, and one left by a killed app; no room for the copy is an unread list, not a lost console; pictures from the loose PNGs, else the plain PNG entries of `TROPHY.TRP` (flagged encrypted, or not a PNG: never shown) |
-| PS5 | `Ps5TrophiesTest` | sets, texts in the chosen language, earned and date, game ID; a damaged set skips only itself; PS4 games on a PS5 are reported not supported and their files never asked for |
+| PS5 | `Ps5TrophiesTest` | sets, texts in the chosen language, earned and date; a damaged set skips only itself; a folder of sets the console refuses is an unread user, not a missing one; one read at a time; PS4 games on a PS5 are reported not supported and their files never asked for |
 | Formats | `TrophyFormatsTest` | every truncation, 9000 mutated files (fixed seed), counts, sizes and offsets that overflow, JSON nested 200 000 deep: read as nothing, never an exception |
 | Console lost | `Ps4TrophiesTest`, `Ps5TrophiesTest` | the console gone after each request in turn gives `ConsoleLost`, for lists and pictures |
 | Availability | `TrophyAvailabilityTest` | the Payloads page's FTP not answering (NOVA alone included) is "no" with nothing sent; then the trophy folder decides |
@@ -570,15 +570,15 @@ Its screens (`:app`, example data only, not reachable in the app yet):
 
 | What | Tests | How |
 |---|---|---|
-| Focus and Back | `TrophiesScreenTest` | remote keys only: one user goes straight to the games; Back lands on the user, game or trophy left, also far down a list of 300; every state has a focused control |
+| Focus and Back | `TrophiesScreenTest` | remote keys only: one user goes straight to the games; Back lands on the user, game or trophy left, also far down a list of 300; every state has a focused control; Up brings back a long sheet's name; the pivot never cuts a control that fits |
 | Hidden | `TrophiesScreenTest` | the name and description are nowhere on screen and the picture is not asked for until Show it; hidden again once closed |
-| States | `TrophiesScreenTest` | reading (user and game by number), empty, a user not read, console lost, PS4 games on a PS5, PS5 test notice, PS5 not in this build |
+| States | `TrophiesScreenTest` | reading (user and game by number), empty, a user not read, the users not listed, console lost, PS4 games on a PS5, PS5 test notice, PS5 not in this build |
 | Reading | `TrophiesViewModelTest` | lost and tried again, leaving stops the read, a picture and its absence asked once, a lost picture asked twice, no name or ID logged or printed |
-| Looks | `ScreenshotTest.trophies*` (opt-in, 2.5) | every screen and state in English and Portuguese at font scales 1.0 and 1.3, with no text cut but the made-up long ones on a card |
+| Looks | `ScreenshotTest.trophies*` (opt-in, 2.5) | every screen and state in English and Portuguese at font scales 1.0 and 1.3, with no text cut but long ones on a card; a focused card and its ring whole under a two-line name |
 
 To check on a console, nothing of it seen yet: on a PS4, that `ICON0.PNG` and `TROPnnn.PNG` are loose in
 `/user/trophy/conf/<set>`, else that the entries of `TROPHY.TRP` serve; on a PS5, that etaHEN's FTP (1337) and ftpsrv's
-(2121) list `/user/trophy2/nobackup/conf`, `/user/home/<user>/trophy2/nobackup/data` and one of the two `appmeta` folders,
+(2121) list `/user/trophy2/nobackup/conf`, `/user/home/<user>/trophy2/nobackup/data`,
 the earned flag and date of a trophy really earned (one source only; the date is read at 0x20 of its record, or at 0x30 when that is zero), and whether `trophy/data/sce_trop` exists for a
 user without PS4 games.
 

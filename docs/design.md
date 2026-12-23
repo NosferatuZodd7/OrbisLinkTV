@@ -401,7 +401,7 @@ Research: the owner's report (not in the repository), option A accepted.
 - **How it reads:** over the FTP the TV already uses, no keys, no helper, no new ports.
   - PS4 first, as the PC app does: `trophy_local.db` (SQLite) copied to a temporary file on the TV and opened there,
     read-only; never opened on the console. Deleted when no longer needed.
-  - PS5 (PS5 games): `npbind.dat`, `TROPHY.UCP`, `TRPTITLE.DAT`, read with a parser **written from scratch** from the
+  - PS5 (PS5 games): `TROPHY.UCP`, `TRPTITLE.DAT`, read with a parser **written from scratch** from the
     format (OpenPSApp is a reference for the format only; no code copied). **Test builds only** (debug and
     vX.Y.Z-dev.N), until the owner has tried it on a PS5 with etaHEN and decides on the stable.
   - PS4 games on a PS5: "not supported", with a clear message. No sealedkey, no code run on the console.
@@ -414,16 +414,20 @@ Research: the owner's report (not in the repository), option A accepted.
 - **The screens** (`ui/trophies`; verified in build only, and not reachable in the app yet):
   - One entry, `TrophiesRoute(viewModel, consoleName, onDone)`, for the Payloads page's place under the top bar. The
     console's card still has to open it: `TrophiesViewModel(console, context.cacheDir)` kept by the route, `onDone` back to
-    the card, and only while `TrophyAvailability` says so.
+    the card, and only while `TrophyAvailability` says so. When the state is `ConsoleLost` and the console no longer
+    offers Trophies, whoever opens it calls `onDone` and says why on the card, as "Scope" asks (the vault itself only
+    shows its message, with Try again for a console that is still unlocked).
   - Users (skipped when there is one), a user's games by name, a game's trophies in the console's order: the Payloads
     page's cards three a row. A trophy opens the console's side sheet. Back goes up one level, to the card it left.
   - A trophy hidden on the console and not earned shows "Hidden trophy" and its grade; its name, description and picture
     only after "Show it" in its sheet, and hidden again once closed. The picture is not even asked for before that.
+  - Up and Down scroll a trophy's sheet taller than the screen, so its name can always be read.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
-  - A list that could not be read is named and marked "Not read". The console lost, in the first read or for a picture
-    (asked twice): a message, Try again and Back.
-  - Not on the TV, unlike the PC: comparing two users, sorting and filtering.
+  - A list that could not be read is named and marked "Not read"; the console's users not listed is said too. The
+    console lost, in the first read or for a picture (asked twice): a message, Try again and Back.
+  - Not on the TV, unlike the PC: comparing two users, sorting and filtering, and how many players have a trophy (the PC
+    shows it when the console's list keeps it).
   - To be confirmed on a console: how long a long list and its pictures take over its FTP, and how it looks on a real TV.
 - **Tests:** Robolectric's native runtime is allowed in the trophy tests' module only (for `android.database.sqlite`).
 
