@@ -569,7 +569,7 @@ by the real SQLite; the owner's decision); the others exclude it.
 To check on a console, nothing of it seen yet: on a PS4, that `ICON0.PNG` and `TROPnnn.PNG` are loose in
 `/user/trophy/conf/<set>`, else that the entries of `TROPHY.TRP` serve; on a PS5, that etaHEN's FTP (1337) and ftpsrv's
 (2121) list `/user/trophy2/nobackup/conf`, `/user/home/<user>/trophy2/nobackup/data` and one of the two `appmeta` folders,
-the earned flag and date of a trophy really earned (one source only), and whether `trophy/data/sce_trop` exists for a
+the earned flag and date of a trophy really earned (one source only; the date is read at 0x20 of its record, or at 0x30 when that is zero), and whether `trophy/data/sce_trop` exists for a
 user without PS4 games.
 
 Not covered by any automated test (needs hardware): MediaCodec decoding, AudioTrack output (Bluetooth routing), real Opus parameters, rumble

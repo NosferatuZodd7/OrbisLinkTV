@@ -21,6 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** The PS4 reader against made-up consoles: what it reads, the PC's grade mapping, and the temporary copy's lifetime. */
 @RunWith(RobolectricTestRunner::class)
@@ -69,6 +73,68 @@ class Ps4TrophiesTest {
         assertEquals(1, read.users.single().skipped)
         assertEquals(emptyList<TrophyGame>(), read.users.single().games)
         assertEquals(emptyList<String>(), cache.list()!!.toList())
+    }
+
+    // There but refused, or over the limit: said as unread, not as a user without trophies.
+    @Test
+    fun aListTheConsoleWillNotSendIsUnreadNotAbsent() {
+        val base = MemoryFtp(Fixtures.ps4Tree(ByteArray(1)))
+        var limit = 0L
+        val refused = object : TrophyFtp by base {
+            override fun readToFile(path: String, target: File, maxBytes: Long) {
+                limit = maxBytes
+                if (USER in path) throw FtpException("server said: 550 Too many open files", final = true)
+                base.readToFile(path, target, maxBytes) // PlayerTwo's does not exist
+            }
+        }
+        val only = (vault(refused).read() as TrophyRead.Users).users.single()
+        assertEquals("PlayerOne" to 1, only.user.name to only.skipped)
+        assertEquals(64L * 1024 * 1024, limit)
+        assertEquals(emptyList<String>(), cache.list()!!.toList())
+    }
+
+    @Test
+    fun withoutTheTrophiesTableTheGamesAreStillListed() {
+        val db = Fixtures.ps4Database(tmp.root) { it.execSQL("DROP TABLE tbl_trophy_flag") }
+        val only = (vault(MemoryFtp(Fixtures.ps4Tree(db))).read() as TrophyRead.Users).users.single()
+        assertEquals(0, only.skipped)
+        assertEquals(listOf("Another Example", "Jogo de Exemplo"), only.games.map { it.name })
+        assertEquals(40, only.games[1].progress)
+        assertTrue(only.games.all { it.trophies.isEmpty() })
+    }
+
+    // A view can be written so that reading it never ends; these end, to show they are not read.
+    @Test
+    fun aViewInPlaceOfATableIsNotRead() {
+        fun read(table: String) = Fixtures.ps4Database(tmp.root) {
+            it.execSQL("ALTER TABLE $table RENAME TO other")
+            it.execSQL("CREATE VIEW $table AS SELECT * FROM other")
+        }.let { db -> (vault(MemoryFtp(Fixtures.ps4Tree(db))).read() as TrophyRead.Users).users.single() }
+        assertTrue(read("tbl_trophy_flag").games.let { games -> games.size == 2 && games.all { it.trophies.isEmpty() } })
+        assertEquals(1, read("tbl_trophy_title").skipped)
+    }
+
+    // The second read starts while the first still has its copy open: it waits, and neither loses its copy.
+    @Test
+    fun twoReadsAtOnceDoNotTakeEachOthersCopy() {
+        val tree = Fixtures.ps4Tree(Fixtures.ps4Database(tmp.root))
+        val base = MemoryFtp(tree)
+        val copied = CountDownLatch(1)
+        val slow = object : TrophyFtp by base {
+            override fun readToFile(path: String, target: File, maxBytes: Long) {
+                base.readToFile(path, target, maxBytes)
+                copied.countDown()
+                Thread.sleep(300)
+            }
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        val first = pool.submit(Callable { vault(slow).read() })
+        assertTrue(copied.await(10, TimeUnit.SECONDS))
+        val second = vault(MemoryFtp(tree)).read()
+        for (read in listOf(first.get(10, TimeUnit.SECONDS), second)) {
+            assertEquals(listOf(0 to 2), (read as TrophyRead.Users).users.map { it.skipped to it.games.size })
+        }
+        pool.shutdown()
     }
 
     // The console restarts halfway through sending trophy_local.db: a typed result, no exception, and no copy left.
@@ -133,7 +199,7 @@ class Ps4TrophiesTest {
 
     @Test
     fun picturesComeFromTheLooseFilesElseFromTheTrpsPlainPngs() {
-        val images = TrophyImages(MemoryFtp(Fixtures.ps4Tree(ByteArray(0))), isPs5 = false)
+        val images = TrophyImages(MemoryFtp(Fixtures.ps4Tree(ByteArray(0))), isPs5 = false, ps5Enabled = false)
         assertPng("icon of Jogo de Exemplo", images.gameIcon(SET))
         assertPng("gold", images.trophyImage(SET, 1))
         assertEquals(TrophyPicture.None, images.trophyImage(SET, 2)) // neither loose nor in a TRP
@@ -145,9 +211,22 @@ class Ps4TrophiesTest {
     }
 
     @Test
+    fun aPictureOverTheLimitOrThatComesShortIsNone() {
+        val large = Fixtures.png("x") + ByteArray(TrophyImages.MAX_PICTURE)
+        val tree = ConsoleTree()
+            .file("/user/trophy/conf/$SET/ICON0.PNG", large)
+            .file("/user/trophy/conf/$OTHER_SET/TROPHY.TRP", Fixtures.trp(Triple("ICON0.PNG", large, 0), Triple("TROP000.PNG", Fixtures.png("plain"), 0)))
+        val images = TrophyImages(MemoryFtp(tree), isPs5 = false, ps5Enabled = false)
+        assertEquals(TrophyPicture.None, images.gameIcon(SET))
+        assertEquals(TrophyPicture.None, images.gameIcon(OTHER_SET))
+        assertPng("plain", images.trophyImage(OTHER_SET, 0))
+        assertEquals(TrophyPicture.None, TrophyImages(ShortData(MemoryFtp(tree)), isPs5 = false, ps5Enabled = false).trophyImage(OTHER_SET, 0))
+    }
+
+    @Test
     fun aConsoleLostWhileAskedAPictureIsConsoleLost() {
         for (lostAfter in 0..3) { // the loose file, the TRP's size, its header, its rows
-            assertEquals(TrophyPicture.ConsoleLost, TrophyImages(MemoryFtp(Fixtures.ps4Tree(ByteArray(0)), lostAfter), isPs5 = false).gameIcon(OTHER_SET))
+            assertEquals(TrophyPicture.ConsoleLost, TrophyImages(MemoryFtp(Fixtures.ps4Tree(ByteArray(0)), lostAfter), isPs5 = false, ps5Enabled = false).gameIcon(OTHER_SET))
         }
     }
 }

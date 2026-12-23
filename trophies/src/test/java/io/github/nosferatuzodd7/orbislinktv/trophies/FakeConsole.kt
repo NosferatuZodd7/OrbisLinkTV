@@ -40,7 +40,7 @@ class MemoryFtp(private val tree: ConsoleTree, private val lostAfter: Int = Int.
         if (++calls > lostAfter) throw FtpException("the console closed the connection")
     }
 
-    private fun bytes(path: String) = tree.files[path] ?: throw FtpException("server said: 550 No such file", final = true)
+    private fun bytes(path: String) = tree.files[path] ?: throw FtpException("server said: 550 No such file", final = true, missing = true)
 
     override fun list(dir: String): List<FtpEntry> {
         call()
@@ -67,6 +67,12 @@ class MemoryFtp(private val tree: ConsoleTree, private val lostAfter: Int = Int.
         if (b.size > maxBytes) throw FtpException("file too large", final = true)
         target.writeBytes(b)
     }
+}
+
+/** [base], but data inside a container comes one byte short (its header and table do not), as when a file changed. */
+class ShortData(private val base: TrophyFtp) : TrophyFtp by base {
+    override fun readRange(path: String, offset: Long, length: Int): ByteArray =
+        base.readRange(path, offset, length).let { if (offset > 0x60 && it.isNotEmpty()) it.copyOf(it.size - 1) else it }
 }
 
 /**

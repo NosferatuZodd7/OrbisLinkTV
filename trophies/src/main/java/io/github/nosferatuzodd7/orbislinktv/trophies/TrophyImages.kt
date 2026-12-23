@@ -12,7 +12,12 @@ import java.util.Locale
  * that folder's TROPHY.TRP, taking only entries flagged plain whose bytes are a PNG (the encrypted config is never
  * read). PS5: `icon0_<language>.png` and `tropnnnn.png` inside the set's TROPHY.UCP, which is not encrypted.
  */
-class TrophyImages(private val ftp: TrophyFtp, private val isPs5: Boolean, private val language: String = "en-US") {
+class TrophyImages(
+    private val ftp: TrophyFtp,
+    private val isPs5: Boolean,
+    private val ps5Enabled: Boolean,
+    private val language: String = "en-US",
+) {
     private val tables = HashMap<String, List<ArchiveEntry>?>()
     private val missingLoose = HashSet<String>()
 
@@ -39,6 +44,7 @@ class TrophyImages(private val ftp: TrophyFtp, private val isPs5: Boolean, priva
     }
 
     private fun picture(npCommId: String, find: (String) -> ByteArray?): TrophyPicture {
+        if (isPs5 && !ps5Enabled) return TrophyPicture.None // as in TrophyVault: the PS5 is in test builds only
         // The set ID comes from the console: only the documented shape is joined into a path.
         if (!SET_ID.matches(npCommId)) return TrophyPicture.None
         val conf = (if (isPs5) "/user/trophy2/nobackup/conf/" else "/user/trophy/conf/") + npCommId

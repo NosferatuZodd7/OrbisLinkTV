@@ -27,7 +27,7 @@ object Fixtures {
     fun name(text: String): ByteArray = text.toByteArray().copyOf(16) // NUL-padded, as username.dat
 
     /** A trophy_local.db with the tables and columns the PC app reads (needs Robolectric's native SQLite). */
-    fun ps4Database(dir: File): ByteArray {
+    fun ps4Database(dir: File, change: (SQLiteDatabase) -> Unit = {}): ByteArray {
         val f = File(dir, "fixture-${System.nanoTime()}.db")
         SQLiteDatabase.openOrCreateDatabase(f, null).use { db ->
             db.execSQL(
@@ -48,6 +48,7 @@ object Fixtures {
             db.execSQL("INSERT INTO tbl_trophy_flag VALUES (1, 3, 1, 'Bronze', 'Tres', 4, 1, 1, '2026-01-02T03:04:05')")
             db.execSQL("INSERT INTO tbl_trophy_flag VALUES (1, 4, 1, 'Escondido', 'Quatro', 9, 0, 0, NULL)")
             db.execSQL("INSERT INTO tbl_trophy_flag VALUES (2, 0, 0, 'Only one', 'Made up', 4, 0, 1, NULL)")
+            change(db)
         }
         return f.readBytes().also { SQLiteDatabase.deleteDatabase(f) }
     }

@@ -65,7 +65,7 @@ class TrophyFtpReadOnlyTest {
             val ftp = ftp(server)
             assertTrue(TrophyVault.trophiesReadable(ftp, isPs5 = false, ps5Enabled = false, payloadsFtpAnswers = true))
             val read = TrophyVault(ftp, tmp.newFolder(), isPs5 = false, ps5Enabled = false).read() as TrophyRead.Users
-            val images = TrophyImages(ftp, isPs5 = false)
+            val images = TrophyImages(ftp, isPs5 = false, ps5Enabled = false)
             for (game in read.users.single().games) {
                 images.gameIcon(game.npCommId)
                 game.trophies.forEach { images.trophyImage(game.npCommId, it.id) }
@@ -82,7 +82,7 @@ class TrophyFtpReadOnlyTest {
             assertTrue(TrophyVault.trophiesReadable(ftp, isPs5 = true, ps5Enabled = true, payloadsFtpAnswers = true))
             val read = TrophyVault(ftp, tmp.root, isPs5 = true, ps5Enabled = true).read() as TrophyRead.Users
             assertEquals(1, read.users.single().games.size)
-            val images = TrophyImages(ftp, isPs5 = true)
+            val images = TrophyImages(ftp, isPs5 = true, ps5Enabled = true)
             images.gameIcon(Fixtures.SET)
             images.trophyImage(Fixtures.SET, 1)
             assertOnlyReads(server)

@@ -93,8 +93,29 @@ class Ps5TrophiesTest {
     }
 
     @Test
+    fun aSetWhoseTextsAreOverTheLimitOrComeShortIsSkipped() {
+        val conf = Fixtures.tropconf("0000" to "B").toByteArray()
+        fun tree(config: ByteArray) = ConsoleTree()
+            .file("/user/home/$USER/trophy2/nobackup/data/$SET/TRPTITLE.DAT", Fixtures.trpTitle(emptyMap(), 1))
+            .file("/user/trophy2/nobackup/conf/$SET/TROPHY.UCP", Fixtures.ucp("tropconf.json" to config))
+        fun read(ftp: TrophyFtp) = (vault(ftp).read() as TrophyRead.Users).users.single().let { it.games.size to it.skipped }
+        assertEquals(1 to 0, read(MemoryFtp(tree(conf))))
+        assertEquals(0 to 1, read(MemoryFtp(tree(conf + ByteArray(Ps5Trophies.MAX_JSON) { ' '.code.toByte() }))))
+        assertEquals(0 to 1, read(ShortData(MemoryFtp(tree(conf + " ".toByteArray()))))) // still valid JSON, one byte short
+    }
+
+    @Test
+    fun withoutThePs5SwitchNoPictureIsAskedFor() {
+        val ftp = MemoryFtp(Fixtures.ps5Tree())
+        val images = TrophyImages(ftp, isPs5 = true, ps5Enabled = false)
+        assertEquals(TrophyPicture.None, images.gameIcon(SET))
+        assertEquals(TrophyPicture.None, images.trophyImage(SET, 1))
+        assertEquals(0, ftp.calls)
+    }
+
+    @Test
     fun picturesComeFromTheUcp() {
-        val images = TrophyImages(MemoryFtp(Fixtures.ps5Tree()), isPs5 = true, language = "pt-PT")
+        val images = TrophyImages(MemoryFtp(Fixtures.ps5Tree()), isPs5 = true, ps5Enabled = true, language = "pt-PT")
         assertPng("ps5 icon", images.gameIcon(SET)) // no icon0_pt-PT.png: the en-US one
         assertPng("ps5 gold", images.trophyImage(SET, 1))
         assertEquals(TrophyPicture.None, images.trophyImage(SET, 0))

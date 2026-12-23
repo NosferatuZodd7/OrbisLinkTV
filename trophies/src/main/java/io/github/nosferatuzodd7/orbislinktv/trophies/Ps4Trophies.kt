@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.trophies
 
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import java.io.File
 import java.io.IOException
@@ -17,10 +18,11 @@ import java.time.ZoneOffset
  * once read, whether the read worked or not. The per-game files (trophy.img and sealedkey) are never touched.
  */
 internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: File) {
-    fun read(): List<UserTrophies> {
+    // One read at a time: the clean-up below would take the copy another read is still using.
+    fun read(): List<UserTrophies> = synchronized(Companion) {
         // A copy a killed app left behind is account data too: it goes at the next read.
         cacheDir.listFiles { file -> file.name.startsWith(COPY) }?.forEach { it.delete() }
-        return TrophyVault.users(ftp).mapNotNull(::user)
+        TrophyVault.users(ftp).mapNotNull(::user)
     }
 
     private fun user(folder: String): UserTrophies? {
@@ -28,11 +30,14 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
         var copy: File? = null
         return try {
             copy = File.createTempFile(COPY, ".db", cacheDir)
-            TrophyVault.readOrNull(ftp) { it.readToFile("/user/home/$folder/trophy/db/trophy_local.db", copy, MAX_DATABASE) }
-                ?: return null // no list for this user
+            ftp.readToFile("/user/home/$folder/trophy/db/trophy_local.db", copy, MAX_DATABASE)
             UserTrophies(user, games(copy))
         } catch (e: FtpException) {
-            throw e // the console's: the vault's result
+            when {
+                !e.final -> throw e // the console is gone: the vault's result
+                e.missing -> null // no list for this user
+                else -> UserTrophies(user, emptyList(), skipped = 1) // there, but refused or over the limit
+            }
         } catch (e: IOException) {
             UserTrophies(user, emptyList(), skipped = 1) // no room for the copy on this device
         } catch (e: RuntimeException) {
@@ -44,8 +49,10 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
 
     private fun games(file: File): List<TrophyGame> =
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            if (!db.hasTable("tbl_trophy_title")) throw SQLiteException("no trophy list")
             val trophies = HashMap<Int, MutableList<Trophy>>()
-            db.rawQuery("SELECT * FROM tbl_trophy_flag ORDER BY title_id, trophyid", null).use { c ->
+            // Without the trophies' own table the games are still shown, as in the PC app.
+            if (db.hasTable("tbl_trophy_flag")) db.rawQuery("SELECT * FROM tbl_trophy_flag ORDER BY title_id, trophyid", null).use { c ->
                 while (c.moveToNext()) {
                     val earned = c.int("unlocked") != 0
                     trophies.getOrPut(c.int("title_id")) { mutableListOf() } += Trophy(
@@ -101,6 +108,10 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
                 .recoverCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli() }
                 .getOrNull()
         }
+
+        // Only a real table is read: a view in a damaged or hostile file could take for ever.
+        private fun SQLiteDatabase.hasTable(name: String): Boolean =
+            rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? COLLATE NOCASE", arrayOf(name)).use { it.moveToFirst() }
 
         // A column the console's version of the table does not have reads as 0 or "", as in the PC app.
         private fun Cursor.int(column: String): Int = getColumnIndex(column).let { if (it < 0 || isNull(it)) 0 else getInt(it) }

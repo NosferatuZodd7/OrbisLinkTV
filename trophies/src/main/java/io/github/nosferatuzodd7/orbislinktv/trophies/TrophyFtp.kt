@@ -85,6 +85,8 @@ class FtpTrophyFiles(private val candidates: List<FtpClient>) : TrophyFtp {
     companion object {
         /** The servers the Payloads page uses for [host]: 2121 on a PS4; 1337, then 2121, on a PS5. */
         fun forConsole(host: String, isPs5: Boolean): FtpTrophyFiles =
-            FtpTrophyFiles((if (isPs5) listOf(1337, 2121) else listOf(2121)).map { FtpClient(FtpClient.Config(host = host, port = it)) })
+            FtpTrophyFiles(ports(isPs5).map { FtpClient(FtpClient.Config(host = host, port = it)) })
+
+        internal fun ports(isPs5: Boolean): List<Int> = if (isPs5) listOf(1337, 2121) else listOf(2121)
     }
 }

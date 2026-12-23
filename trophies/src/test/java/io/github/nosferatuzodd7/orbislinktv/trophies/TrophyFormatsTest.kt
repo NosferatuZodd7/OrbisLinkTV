@@ -45,6 +45,30 @@ class TrophyFormatsTest {
     }
 
     @Test
+    fun anEntryThatStartsInsideTheFileAndEndsOutsideIsLeftOut() {
+        val bad = trp.copyOf()
+        ByteBuffer.wrap(bad).putLong(0x60 + 0x40 + 0x20, bad.size - 1L) // ICON0.PNG starts at the last byte
+        assertEquals(listOf("TROPCONF.ESFM", "TROP001.PNG"), table(bad)!!.map { it.name })
+    }
+
+    @Test
+    fun aTableOverTheEntryLimitIsRefusedHoweverLargeTheFile() {
+        fun entries(count: Int) = Archive.table(Archive.TRP_MAGIC, Long.MAX_VALUE) { o, l ->
+            ByteArray(l).also { if (o == 0L) ByteBuffer.wrap(it).putInt(0, Archive.TRP_MAGIC).putInt(0x10, count).putInt(0x14, 0x40) }
+        }
+        assertEquals(emptyList<ArchiveEntry>(), entries(Archive.MAX_ENTRIES)) // accepted; its rows have no names
+        assertNull(entries(Archive.MAX_ENTRIES + 1))
+    }
+
+    // The first time is zero in some files: the second one, 0x10 further, is the date.
+    @Test
+    fun anEarnedTrophyWithOnlyTheSecondTimeHasItsDate() {
+        val data = block0(title)
+        ByteBuffer.wrap(data).putLong(0x100 + 3 * 0x40 + 0x30, Fixtures.EARNED_AT * 1000 + 62_135_596_800_000_000L)
+        assertEquals(Ps5Formats.Progress(true, Fixtures.EARNED_AT), Ps5Formats.titleProgress(rehash(title, data))!![3])
+    }
+
+    @Test
     fun readsTrpTitleProgress() {
         val progress = Ps5Formats.titleProgress(title)!!
         assertEquals(5, progress.size)

@@ -81,7 +81,8 @@ internal object Ps5Formats {
                 if (d.getInt(rec) != PROGRESS) return null
                 val id = d.getInt(rec + 0x10)
                 val earned = d.getInt(rec + 0x14) and 1 != 0
-                val time = d.getLong(rec + 0x20)
+                // A second time follows the first, which some earned trophies leave at zero (one source; docs/testing.md).
+                val time = d.getLong(rec + 0x20).takeIf { it != 0L || body < 0x28 } ?: d.getLong(rec + 0x30)
                 val atMs = if (earned && time > EPOCH_US) (time - EPOCH_US) / 1000 else null
                 if (id >= 0) out[id] = Progress(earned, atMs)
             }

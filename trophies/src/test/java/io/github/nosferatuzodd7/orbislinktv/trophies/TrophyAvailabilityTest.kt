@@ -25,6 +25,12 @@ class TrophyAvailabilityTest {
     }
 
     @Test
+    fun onlyThePortsThePayloadsPageUsesAreAsked() {
+        assertEquals(listOf(2121), FtpTrophyFiles.ports(isPs5 = false))
+        assertEquals(listOf(1337, 2121), FtpTrophyFiles.ports(isPs5 = true))
+    }
+
+    @Test
     fun aPs4IsReadableWhenAUserHasATrophyList() {
         assertTrue(TrophyVault.trophiesReadable(MemoryFtp(Fixtures.ps4Tree(ByteArray(1))), isPs5 = false, ps5Enabled = false, payloadsFtpAnswers = true))
         val none = ConsoleTree().file("/user/home/00000001/username.dat", Fixtures.name("PlayerOne"))
