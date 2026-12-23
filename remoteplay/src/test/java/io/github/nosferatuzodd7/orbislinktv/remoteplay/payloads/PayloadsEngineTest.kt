@@ -181,6 +181,17 @@ class PayloadsEngineTest {
         assertTrue(t.deleted.contains("/data/etaHEN/payloads/etahen.elf.auto_start"))
     }
 
+    // Regression: any refused DELE was read as "already off" while the console kept starting the file.
+    @Test
+    fun aMarkerIsOffOnlyWhenItIsReallyGone() {
+        val t = FakeTransport().apply { refusesDelete = true }
+        val e = engine(t, loaderOk = true)
+        val marker = item("etahen.elf", "/data/etaHEN/payloads/etahen.elf").copy(bootMechanism = AutoStart.MARKER)
+        assertEquals(BootResult.Changed(false), e.setBoot(marker, on = false))
+        t.files["/data/etaHEN/payloads/etahen.elf.auto_start"] = ByteArray(0)
+        assertEquals(BootResult.Failed, e.setBoot(marker, on = false))
+    }
+
     @Test
     fun setBootListEditsTheAutoloadFile() {
         val t = FakeTransport().apply { text("/data/ps5_autoloader/autoload.txt", "kstuff.elf\n") }

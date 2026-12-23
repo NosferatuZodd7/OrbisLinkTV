@@ -39,7 +39,11 @@ class FakeTransport : PayloadTransport {
         dirs[parent] = list // a stored file shows up in later listings, like a real server
     }
 
+    /** The server says no to every DELE. */
+    var refusesDelete = false
+
     override fun delete(path: String) {
+        if (refusesDelete) throw FtpException("permission denied", final = true)
         if (files.remove(path) == null) throw FtpException("no such file", final = true)
         deleted.add(path)
         val parent = path.substringBeforeLast('/')

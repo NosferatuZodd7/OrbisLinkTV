@@ -74,9 +74,16 @@ class PayloadsEngine(
             if (on) transport.store(path, ByteArray(0)) else transport.delete(path)
             BootResult.Changed(on)
         } catch (e: FtpException) {
-            // Turning a marker off that is already gone is success, not a failure.
-            if (!on && e.final) BootResult.Changed(false) else BootResult.Failed
+            // Turning a marker off that is already gone is success; a refusal alone does not say that it is.
+            if (!on && e.final && absent(path)) BootResult.Changed(false) else BootResult.Failed
         }
+    }
+
+    private fun absent(path: String) = try {
+        transport.fetch(path, maxConfigBytes)
+        false
+    } catch (e: FtpException) {
+        e.missing
     }
 
     private fun config(item: PayloadItem, on: Boolean): BootResult {
