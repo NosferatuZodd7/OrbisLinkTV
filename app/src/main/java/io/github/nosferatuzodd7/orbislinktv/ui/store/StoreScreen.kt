@@ -12,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +49,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -86,6 +89,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import java.text.DecimalFormatSymbols
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -97,6 +102,9 @@ data class StoreUiState(
     /** Why the console could not be read; without [contents] it is all there is to show, with them they may be out of date. */
     val error: StoreException? = null,
     val sheet: StoreSheet? = null,
+    /** The lists and the console are being read; with [contents], again. */
+    val reading: Boolean = false,
+    val isPs5: Boolean = false,
     /** The console's installer removes an installed package itself, so one can be updated from here. */
     val replacesPackages: Boolean = false,
     val tools: List<OfficialTool> = emptyList(),
@@ -204,8 +212,8 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                         }
                     }
                     StoreList(
+                        state,
                         contents,
-                        state.tools,
                         returnTo,
                         lastCard,
                         takesFocus = sheet == null,
@@ -255,12 +263,16 @@ private fun StoreException.ofSource(origin: Origin): String = when (failure) {
 private const val ALL = "all"
 private const val INSTALLED = "installed"
 private const val UPDATES = "updates"
+private const val PS4 = "PS4"
+private const val PS5 = "PS5"
 private const val KIND = "kind:"
 
 private fun StoreRow.passes(filter: String) = when (filter) {
     ALL -> true
     INSTALLED -> installedAs != null
     UPDATES -> update
+    PS4 -> sources.any { it.onPs4 }
+    PS5 -> sources.any { it.onPs5 }
     else -> KIND + kind == filter
 }
 
@@ -269,6 +281,7 @@ private fun filterLabel(filter: String): String = when (filter) {
     ALL -> stringResource(R.string.hbstore_filter_all)
     INSTALLED -> stringResource(R.string.hbstore_filter_installed)
     UPDATES -> stringResource(R.string.hbstore_filter_updates)
+    PS4, PS5 -> filter
     else -> kindLabel(filter.removePrefix(KIND))
 }
 
@@ -288,8 +301,8 @@ private fun kindLabel(kind: String): String = when (kind) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StoreList(
+    state: StoreUiState,
     contents: StoreContents,
-    tools: List<OfficialTool>,
     returnTo: String?,
     lastCard: Array<String>,
     takesFocus: Boolean,
@@ -300,12 +313,18 @@ private fun StoreList(
     val muted = OrbisTheme.colors.textMuted
     val small = MaterialTheme.typography.bodySmall
     val kept = listOfNotNull(contents.packages.keptLine(Origin.Packages), contents.catalogue.keptLine(Origin.Catalogue))
-    Text(kept.joinToString("\n").ifEmpty { stringResource(R.string.hbstore_hint) }, style = small, color = muted)
+    when {
+        state.reading -> stringResource(R.string.hbstore_reading)
+        kept.isNotEmpty() -> kept.joinToString("\n")
+        state.error != null -> null // the line above says more, and the room is the cards'
+        else -> stringResource(R.string.hbstore_hint)
+    }?.let { Text(it, style = small, color = muted) }
 
-    // The PC's filters, in its order; the chosen one stays while an update or a removal leaves it empty.
+    // The PC's filters, in its order, with this console's own of its two; the chosen one stays while an update or a removal leaves it empty.
     var filter by rememberSaveable { mutableStateOf(ALL) }
     val filters = buildList {
         add(ALL)
+        add(if (state.isPs5) PS5 else PS4)
         contents.rows.mapTo(sortedSetOf()) { it.kind }.forEach { add(KIND + it) }
         add(INSTALLED)
         add(UPDATES)
@@ -318,13 +337,13 @@ private fun StoreList(
     // Read while composing the change, before it removes the one with the focus: then the chosen one takes it.
     val hadFilter = onFilters
     LaunchedEffect(filters) { if (hadFilter && takesFocus && lastCard[0] !in filters) chosen.requestFocus() }
-    FlowRow(
-        Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-    ) {
+    val chips = @Composable {
         filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, focusable(if (each == filter) Modifier.focusRequester(chosen) else Modifier, each)) }
     }
+    val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
+    // A second line of them would leave the list less room than one card takes at the largest: there they are one that scrolls.
+    if (largest()) Row(chipLine.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
     var focused by remember { mutableStateOf(false) }
@@ -343,7 +362,7 @@ private fun StoreList(
     }
 
     val listState = rememberLazyListState()
-    val shownTools = if (filter == ALL) tools else emptyList()
+    val shownTools = if (filter == ALL) state.tools else emptyList()
     val first = rows.first().titleId
     // The focus on a card wherever it now is in the list, for only the lines near the screen are there to take it; gone, on the first.
     // (A filter is always there.)
@@ -448,9 +467,9 @@ private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Fo
 /** Why none of its stores can put it on this console, in a word or two; null when one can, or only the installer is unknown. */
 private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.firstOrNull { it != StoreNote.InstallerUnknown }?.brief
 
-/** Kept on one line inside a sentence. */
+/** Kept on one line inside a sentence. PKG-Zone writes its own with a dot ("4.2 MB"), whatever the viewer's language does. */
 @Composable
-private fun StoreSource.size(): String = (pkg?.sizeText ?: folder!!.sizeBytes.takeIf { it >= 0 }?.let { size(it) }.orEmpty()).replace(' ', '\u00A0')
+private fun StoreSource.size(): String = (pkg?.sizeText?.replace(Regex("(?<=[0-9])\\.(?=[0-9])"), DecimalFormatSymbols.getInstance(LocalConfiguration.current.locales[0]).decimalSeparator.toString()) ?: folder!!.sizeBytes.takeIf { it >= 0 }?.let { size(it) }.orEmpty()).replace(' ', '\u00A0')
 
 /** The console's side sheet for one app; the first control of each step has the focus, never Remove nor Stop. */
 @Composable
@@ -568,16 +587,15 @@ private fun Details(row: StoreRow, description: String?, replacesPackages: Boole
     val ready = row.ready(replacesPackages)
     val source = ready.firstOrNull() ?: row.sources.first()
     Title(row.name)
-    description?.let {
-        Text(it.ifBlank { stringResource(R.string.payloads_no_description) }, style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    }
+    // While it is read its four lines are kept free: coming under the focused button, they would push it to the screen's edge.
+    Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, minLines = if (description == null) 4 else 1, maxLines = 4, overflow = TextOverflow.Ellipsis)
     if (row.author.isNotBlank()) DetailRow(R.string.hbstore_author, row.author)
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        DetailRow(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label }, Modifier.weight(1f))
+        DetailRow(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label }, Modifier.weight(SOURCE_WIDTH))
         source.size().takeIf { it.isNotBlank() }?.let { DetailRow(R.string.hbstore_size, it, Modifier.weight(1f)) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        DetailRow(R.string.hbstore_version, source.version.ifBlank { row.version }, Modifier.weight(1f))
+        DetailRow(R.string.hbstore_version, source.version.ifBlank { row.version }, Modifier.weight(SOURCE_WIDTH))
         val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.comparableVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
         DetailRow(R.string.hbstore_on_console, installed, Modifier.weight(1f))
     }
@@ -611,6 +629,9 @@ private fun Details(row: StoreRow, description: String?, replacesPackages: Boole
         OrbisButton(onClick = events::askRemove, danger = true) { Text(stringResource(R.string.hbstore_remove)) }
     }
 }
+
+/** The first column to the second's 1: "prosperostore.net" whole in it with the system's larger text. */
+private const val SOURCE_WIDTH = 1.2f
 
 private val StoreRow.offersFirst get() = installedAs == null || update
 

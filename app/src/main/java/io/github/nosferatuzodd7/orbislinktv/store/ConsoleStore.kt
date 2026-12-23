@@ -43,6 +43,8 @@ class ConsoleStore internal constructor(
 
     private val installer = packageInstaller(console, unlock)
 
+    val isPs5 get() = console.isPs5
+
     /** Whether the installer removes an installed package itself; the others need it deleted on the console first. */
     val replacesPackages get() = installer == PackageInstaller.Rpi
 

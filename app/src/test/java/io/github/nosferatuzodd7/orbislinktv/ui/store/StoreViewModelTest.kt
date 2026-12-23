@@ -189,6 +189,21 @@ class StoreViewModelTest {
     }
 
     @Test
+    fun aListReadAgainStaysAndSaysThatItIsBeingRead() {
+        val before = until { it.contents != null }
+        assertEquals(false, before.reading)
+        console.refuses = { gate.await(); false }
+        viewModel.readAgain()
+        assertTrue(viewModel.state.value.reading)
+        assertEquals(before.contents, viewModel.state.value.contents)
+        gate.countDown()
+        until { !it.reading }
+        console.gone = true
+        viewModel.readAgain()
+        assertEquals(false, until { it.error != null }.reading)
+    }
+
+    @Test
     fun aPageOpenedWhileAJobRunsShowsItAndReadsAfterIt() {
         install()
         until { it.sheet?.step is StoreStep.Working }

@@ -39,7 +39,7 @@ class StoreViewModel(
     private val stillOffered: suspend () -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel(), StoreEvents {
-    private val _state = MutableStateFlow(StoreUiState(replacesPackages = store.replacesPackages, tools = store.offered(tools), toolFolder = store.toolFolder))
+    private val _state = MutableStateFlow(StoreUiState(isPs5 = store.isPs5, replacesPackages = store.replacesPackages, tools = store.offered(tools), toolFolder = store.toolFolder))
     val state: StateFlow<StoreUiState> = _state.asStateFlow()
 
     /** The job under way, also once its sheet is closed. */
@@ -69,15 +69,15 @@ class StoreViewModel(
         reading = viewModelScope.launch {
             before?.join()
             jobs.state.first { it !is StoreJob.Running }
-            _state.update { s -> s.copy(error = null, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
+            _state.update { s -> s.copy(error = null, reading = true, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
             try {
                 val contents = withContext(io) { store.refresh() }
                 _state.update { s ->
-                    s.copy(contents = contents, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
+                    s.copy(contents = contents, reading = false, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
                 }
                 if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
             } catch (e: StoreException) {
-                if (!lost()) _state.update { it.copy(error = e) }
+                if (!lost()) _state.update { it.copy(error = e, reading = false) }
             }
         }
     }

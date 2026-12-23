@@ -99,9 +99,9 @@ class StoreScreenTest {
         press(Key.DirectionUp)
         assertEquals(string(R.string.hbstore_filter_all), focused())
         val filters = mutableListOf(focused())
-        repeat(8) { press(Key.DirectionRight); if (focused() != filters.last()) filters += focused() }
-        val names = listOf(R.string.hbstore_filter_all, R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates)
-        assertEquals(names.map { string(it) }, filters)
+        repeat(9) { press(Key.DirectionRight); if (focused() != filters.last()) filters += focused() }
+        val names = listOf(R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates)
+        assertEquals(listOf(string(R.string.hbstore_filter_all), "PS4") + names.map { string(it) }, filters)
 
         press(Key.DirectionCenter) // Updates
         assertEquals(string(R.string.hbstore_filter_updates), focused())
@@ -121,8 +121,9 @@ class StoreScreenTest {
     @Config(qualifiers = "pt-rPT-w280dp-h540dp-port-television-xhdpi")
     fun filtersThatDoNotFitOnOneLineGoOnTheNextWholeAndWithinReach() {
         show(ps4Contents())
-        val ids = listOf(R.string.hbstore_filter_all, R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates)
-        val chips = ids.map { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().first() }
+        val names = listOf(string(R.string.hbstore_filter_all), "PS4") +
+            listOf(R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates).map { string(it) }
+        val chips = names.map { rule.onAllNodesWithText(it).fetchSemanticsNodes().first() }
         chips.forEach { assertEquals(it.size.width.toFloat(), it.boundsInRoot.width, 0.5f) }
         assertTrue(chips.last().positionInRoot.y > chips.first().positionInRoot.y)
 
@@ -131,10 +132,10 @@ class StoreScreenTest {
         val seen = mutableListOf(focused())
         repeat(4) { press(Key.DirectionRight); seen += focused() }
         press(Key.DirectionDown)
-        repeat(2) { press(Key.DirectionLeft) }
+        repeat(3) { press(Key.DirectionLeft) }
         seen += focused()
-        repeat(2) { press(Key.DirectionRight); seen += focused() }
-        assertEquals(ids.map { string(it) }, seen)
+        repeat(3) { press(Key.DirectionRight); seen += focused() }
+        assertEquals(names, seen)
         press(Key.DirectionDown)
         focusedOn("Leitor de Exemplo")
     }
@@ -200,12 +201,56 @@ class StoreScreenTest {
         assertEquals(filter, focused())
     }
 
+    // The error's line takes the hint's place, and the reading's own says that the press was heard.
+    @Test
+    fun theQuietLineGivesWayToTheErrorAndSaysWhenTheListIsReadAgain() {
+        show(ps4Contents())
+        assertTrue(shown(string(R.string.hbstore_hint)))
+        state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
+        assertFalse(shown(string(R.string.hbstore_hint)))
+        state = state.copy(error = null, reading = true)
+        assertTrue(shown(string(R.string.hbstore_reading)))
+        assertFalse(shown(string(R.string.hbstore_hint)))
+        focusedOn("Jogo de Exemplo")
+    }
+
+    // As the PC's own two, in words that the PC's rows go by: what runs on it, installed or not.
+    @Test
+    fun aConsolesOwnFilterShowsOnlyWhatRunsOnIt() {
+        val packages = StoreList(listOf(examplePackage("LAPY00001", "Leitor de Exemplo"), examplePackage("PPSA99995", "Bola de Exemplo", firmware = "ps5_supported")))
+        show(ps4Contents(packages = packages))
+        assertTrue(shown("Bola de Exemplo"))
+        fun choose(name: String) { press(Key.DirectionUp); press(Key.DirectionRight); assertEquals(name, focused()); press(Key.DirectionCenter) }
+        choose("PS4")
+        assertTrue(shown("Leitor de Exemplo"))
+        assertFalse(shown("Bola de Exemplo"))
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        state = state.copy(contents = ps5Contents(packages), isPs5 = true)
+        rule.waitForIdle()
+        choose("PS5")
+        assertFalse(shown("Leitor de Exemplo"))
+        assertTrue(shown("Bola de Exemplo"))
+        assertTrue(shown("Mapa de Exemplo")) // the catalogue's are all for it
+    }
+
+    // PKG-Zone writes its sizes with a dot, and the catalogue's are formatted here: one page, one way.
+    @Test
+    @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun aSizeIsWrittenAsTheViewersLanguageDoes() {
+        show(ps4Contents(packages = StoreList(listOf(examplePackage("LAPY00005", "Jogo de Exemplo", size = "4.2 MB")))))
+        assertTrue(shown("4,2\u00A0MB"))
+        press(Key.DirectionCenter)
+        assertFalse(shown("4.2"))
+    }
+
     // The last installed app is gone once the console is read again, and with it the filter the user had just reached.
     @Test
     fun aFilterThatGoesWhileFocusedLeavesTheFocusOnTheChosenOne() {
         show(ps4Contents())
         press(Key.DirectionUp)
-        repeat(6) { press(Key.DirectionRight) }
+        repeat(7) { press(Key.DirectionRight) }
         assertEquals(string(R.string.hbstore_filter_installed), focused())
         state = state.copy(contents = ps4Contents(Installed()))
         assertEquals(string(R.string.hbstore_filter_all), focused())
@@ -216,7 +261,7 @@ class StoreScreenTest {
     fun aSheetThatCameOverAFilterGivesTheFocusBackToIt() {
         show(ps4Contents())
         press(Key.DirectionUp)
-        press(Key.DirectionRight)
+        repeat(2) { press(Key.DirectionRight) }
         val filter = focused()
         assertEquals(string(R.string.hbstore_kind_emulator), filter)
         state = state.copy(sheet = StoreSheet(step = StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_removed_app))))
