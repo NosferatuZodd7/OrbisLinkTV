@@ -73,6 +73,16 @@ import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
+import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.FakePictures
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesState
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyArt
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyExamples
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -739,6 +749,113 @@ class ScreenshotTest {
         consoleName = "PS5", state = state, pending = null, message = message,
         onExecute = {}, onBoot = { _, _ -> }, onConfirm = {}, onCancel = {}, onRefresh = {}, onDone = {},
     )
+
+    // The Trophy Vault's screens and states (not reachable in the app yet), from made-up trophies and drawn pictures, under
+    // the room the top bar takes: trophies-<screen>-<language>[-130].png, the last at the system's font scale 1.3.
+    @Test fun trophiesEn() = trophies("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun trophiesPt() = trophies("pt")
+
+    @Test
+    fun trophiesLargeTextEn() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        trophies("en-130")
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun trophiesLargeTextPt() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        trophies("pt-130")
+    }
+
+    private fun trophies(language: String) {
+        val game = TrophyExamples.exampleGame
+        val none = TrophiesState.Done(TrophyRead.Users(emptyList()))
+        var console by mutableStateOf("Sala PS4")
+        var state by mutableStateOf<TrophiesState>(TrophiesState.Reading(TrophyStep(1, 2)))
+        fun shot(name: String, title: String) {
+            save("trophies-$name-$language", title)
+            val focused = androidx.compose.ui.test.SemanticsMatcher.expectValue(io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown, true)
+            assertEquals("trophies-$name-$language: controls drawn focused", 1, rule.onAllNodes(focused).fetchSemanticsNodes().size)
+            assertTextFits("trophies-$name-$language")
+        }
+        fun tap(text: String) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText(text, substring = true) and androidx.compose.ui.test.hasClickAction())[0]
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            rule.waitForIdle()
+        }
+        fun show(name: String, next: TrophiesState) {
+            console = name
+            state = next
+            rule.waitForIdle()
+        }
+        shoot("trophies-reading-$language", string(R.string.trophies_reading)) {
+            Box(Modifier.padding(top = 72.dp)) {
+                TrophiesScreen(console, isPs5 = console == "Quarto PS5", state, FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {})
+            }
+        }
+        shot("reading", string(R.string.trophies_reading_user, 1, 2))
+        show("Sala PS4", TrophyExamples.done(TrophyExamples.playerOne, TrophyExamples.playerTwo, TrophyExamples.playerThree))
+        shot("users", "PlayerTwo")
+        tap("PlayerOne")
+        shot("games", "Aventura de Exemplo")
+        tap("Jogo de Exemplo")
+        shot("list", game.trophies[0].name)
+        tap(TrophyExamples.longest.name)
+        shot("trophy-longest", TrophyExamples.longest.name)
+        tap(string(R.string.sheet_close))
+        tap(game.trophies[1].name)
+        shot("trophy", game.trophies[1].name)
+        tap(string(R.string.sheet_close))
+        tap(string(R.string.trophies_hidden))
+        shot("hidden", string(R.string.trophies_show))
+        tap(string(R.string.trophies_show))
+        shot("hidden-shown", TrophyExamples.secret.name)
+        show("Sala PS4", none)
+        shot("none", string(R.string.trophies_none))
+        show("Sala PS4", TrophyExamples.done(TrophyExamples.playerTwo))
+        shot("unread", string(R.string.trophies_user_unread, "PlayerTwo"))
+        show("Sala PS4", TrophyExamples.done(TrophyExamples.playerThree))
+        shot("user-empty", string(R.string.trophies_user_empty))
+        show("Sala PS4", TrophiesState.Done(TrophyRead.ConsoleLost))
+        shot("lost", string(R.string.trophies_lost))
+        show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps5User))
+        shot("ps5-games", string(R.string.trophies_ps5_test))
+        show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps4OnlyUser))
+        shot("ps4-games-on-ps5", string(R.string.trophies_ps4_on_ps5))
+        show("Quarto PS5", TrophiesState.Reading(TrophyStep(2, 2, 12, 48)))
+        shot("ps5-reading", string(R.string.trophies_reading_game, 2, 2, 12, 48))
+        show("Quarto PS5", TrophiesState.Done(TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)))
+        shot("ps5-not-in-this-build", string(R.string.trophies_ps5_build))
+    }
+
+    /** No text on screen is cut, save the made-up long name and description a card gives two lines (its sheet has them whole). */
+    private fun assertTextFits(name: String) {
+        val cut = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any text") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            node.config[SemanticsProperties.Text].joinToString().takeIf { layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) } }
+        }
+        val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
+        assertEquals("$name: cut text", emptyList<String>(), cut - long)
+    }
+
+    /** A picture of nobody's game: a sky in the art's own tone, a sun and an island. */
+    private fun drawnTrophyPicture(art: TrophyArt): androidx.compose.ui.graphics.ImageBitmap? {
+        if (art.set == "NPWR00002_00" || art.trophy == 6) return null // one game and one trophy without a picture
+        val (w, h) = if (art.trophy == null) 320 to 176 else 240 to 240
+        val hue = (art.set.hashCode() * 31 + (art.trophy ?: 0) * 47).mod(360).toFloat()
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.45f)))
+        paint.color = android.graphics.Color.HSVToColor(floatArrayOf((hue + 40) % 360, 0.5f, 0.8f))
+        canvas.drawCircle(w * 0.68f, h * 0.36f, h * 0.17f, paint)
+        paint.color = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.6f, 0.22f))
+        canvas.drawOval(-w * 0.1f, h * 0.62f, w * 0.8f, h * 1.5f, paint)
+        return bitmap.asImageBitmap()
+    }
 
     // nexHEN on a PS5: the ELF goes to 9021, a .bin has no loader (9090 is nexHEN's package server there).
     @Test
