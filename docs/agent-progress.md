@@ -190,10 +190,17 @@ Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converte
 **Scope (owner rule, 2026-12-21; docs/design.md "Scope"):** the TV keeps Remote Play, the microphone, controllers, the
 Payloads page (run what is already on the console, QR of official pages), the registration transfer, the existing NOVA
 support, and gets the Store (what the PC's store lists, installed by the console, with the same checks) and the Trophy
-Vault (read-only, after the owner approves how trophies are read). Captures and the rest stay out. No signing, building
+Vault (read-only). Captures and the rest stay out. No signing, building
 or converting games on the TV, no keys.
 
+**2026-12-23:** the Store and the Trophy Vault are in one tree, both opened from an unlocked console's card. Verified in
+build only: nothing of either has run on a console (docs/testing.md has what to try, docs/design.md what is **por
+confirmar**). PS5 trophies are an experiment of the test builds that carry the owner's switch.
+
 Open points:
+- Store: deleting a removed app instead of keeping it in `/data/orbislink/removed` (the owner's; one line).
+- Trophy Vault: a PS5 user with some games unread has no Try again on the games page.
+- CI: the 165 MB native runtime of the trophy tests comes from Maven Central on every run; a cache would spare a 429.
 - FTP client: port OrbisLink's own client to Kotlin (no new dependency) or use Apache Commons Net (Apache-2.0); decide at the start of the Captures work.
 - Payloads: decided, only those already on the console (no community list, no upload from the TV).
 

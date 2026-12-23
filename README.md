@@ -7,7 +7,8 @@ core library and driven by the TV remote, the D-pad or a controller.
 
 > **Status:** stable **v0.1.1**, beta `v0.1.2-dev.N`. Remote Play has been played by the maintainer on an Android TV
 > box with a PS4: discovery, registration, video, sound (TV speakers and Bluetooth headphones) and a DualSense
-> controller, touchpad included. A PS5 has not been tried from a TV yet. Everything else is covered by
+> controller, touchpad included. A PS5 has not been tried from a TV yet. The Store and the Trophy Vault have not run
+> on a console yet. Everything else is covered by
 > automated tests (JVM, Robolectric and host native tests), as [Status](#status) says.
 
 **NOVA ecosystem:** [OrbisLink](https://github.com/NosferatuZodd7/OrbisLink) (desktop app),
@@ -43,6 +44,8 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | Stream menu: resolution, fps, bitrate, packet loss, latency; mute, rest mode, disconnect, touchpad clicks | 🧪 | 🧪 |
 | Console previews: the last screen played (kept on the TV), and the running game's icon on an unlocked console | 🧪 | 🧪 |
 | Payloads: a GoldHEN, etaHEN or nexHEN console's payloads, run or started at boot, each after a confirmation | 🧪 | 🧪 |
+| Store: the apps of OrbisLink's own store (prosperostore.net and PKG-Zone), checked and installed on an unlocked console, each after a confirmation | 🧪 | 🧪 |
+| Trophy Vault: an unlocked console's trophies, read-only; PS5 games in some test builds only, as an experiment | 🧪 | 🚧 |
 | Updates from this repository's Releases, Stable or Beta channel | 🧪 | 🧪 |
 | NOVA client (`:nova`): pairing and a console's NOVA page; beta builds with the experimental switch only | 🧪 | 🧪 |
 
@@ -50,11 +53,11 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 
 | Module | What it does |
 |---|---|
-| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions, where Play connects in place and grows into the stream; stream settings in its ⋯ sheet; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, microphone, look, PSN accounts, updates); About with the credits and the licences. English, with a pt-PT translation. |
+| `:app` | The TV interface: Consoles, Settings and About, for the D-pad, the TV remote or a gamepad. A console page with its picture, state and actions, where Play connects in place and grows into the stream; stream settings in its ⋯ sheet; a full-screen stream with its menu; Settings in two panes (size, controllers and their test, microphone, look, PSN accounts, updates); About with the credits and the licences. On an unlocked console's card, its Payloads, the Store and its trophies. English, with a pt-PT translation. |
 | `:remoteplay` | Remote Play through chiaki-ng: discovery, registration, waking, streaming with sound, controllers and rumble. Registration keys are kept encrypted under an Android Keystore key. |
 | `:updater` | Updates from this repository's GitHub Releases. Nothing is downloaded or installed until you press the button; the APK is installed only if its hash, size, package, signing certificate and version all check out, and Android always asks for the final confirmation. On only in release builds. |
 | `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge. |
-| `:trophies` | A console's trophies read over its FTP, read-only: nothing is written, unlocked or decrypted. Its screens are in `:app` (`ui/trophies`), not reachable yet. PS4 consoles; PS5 games in test builds only. |
+| `:trophies` | A console's trophies read over its FTP, read-only: nothing is written, unlocked or decrypted. Its screens are in `:app` (`ui/trophies`), opened from an unlocked console's card. PS4 consoles; PS5 games in test builds only. |
 
 Local network only: Remote Play over the internet (PSN) is not supported.
 
@@ -76,7 +79,9 @@ Rendered by the test suite at 1080p, most in the app's pt-PT translation, with s
 
 - An Android TV or Google TV device with Android 9 (API 28) or newer, ARM (32- or 64-bit) or x86_64.
 - A PS4 or PS5 on the same local network, with Remote Play enabled.
-- For Payloads and the game icons: a console in homebrew state with its FTP server on (GoldHEN, etaHEN or nexHEN).
+- For Payloads, the Store, the trophies and the game icons: a console in homebrew state with its FTP server on
+  (GoldHEN, etaHEN or nexHEN). Packages from the Store also need the console's package installer open or turned on:
+  Remote Package Installer (GoldHEN), DPI v2 (etaHEN) or nexHEN's own.
 
 ## Download
 
@@ -95,10 +100,16 @@ drive or a file manager); from then on the app updates itself in **Settings → 
 2. Pick a console and **Register**: on the console, Settings → Remote Play Connection Settings → Add Device shows an
    8-digit PIN; enter it with your PSN Account ID.
 3. **Play**. Options held then Create opens the stream menu; Create held then Options is a touchpad click.
+4. An unlocked console has **Store** and **Trophies** on its card. They are gone when it restarts without its jailbreak.
 
 ## Safety and privacy
 
-- Local network only; nothing goes to a cloud service. The app reaches GitHub only when you check for updates.
+- Local network only; nothing goes to a cloud service. The app reaches the internet for two things: GitHub when you
+  check for updates, and, once you open the Store, prosperostore.net (or its old address, homebrew.page) and PKG-Zone
+  for their lists, pictures and the apps you install (and GitHub for the official tools, in test builds that have them).
+- The Store hosts nothing and shows what those two list. An app is checked against its store's own signature or hash,
+  goes to the console only after you confirm, and replaces the installed one only once it is whole there.
+- The Trophy Vault writes nothing on the console and keeps no copy; user names stay on the screen.
 - Registration keys and NOVA credentials are kept encrypted under an Android Keystore key, never in clear text and
   never in logs.
 - The microphone is off by default. Turned on in **Settings → Microphone in Remote Play**, the app asks for permission

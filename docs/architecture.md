@@ -21,10 +21,12 @@ OrbisLinkTV/
   remoteplay/                   :remoteplay — Android library: CMake → chiaki-lib + own JNI,
                                   RemotePlayRepository (Kotlin), MediaCodec decoder, audio, input
   updater/                      :updater — Android library: Updater, ApkInstaller
+  nova/                         :nova — client for the NOVA Bridge protocol
+  trophies/                     :trophies — a console's trophies over its FTP, read-only
 ```
 
-Why only three modules: they are the three boundaries that the project brief (§6.1) requires to be isolated (UI, Remote Play/JNI,
-updater). More modules (`:domain`, `:designsystem`, `:data`…) only when there is code to justify them;
+Why so few modules: the first three are the three boundaries that the project brief (§6.1) requires to be isolated (UI, Remote Play/JNI,
+updater), and `:nova` and `:trophies` keep a protocol and a read-only rule apart. More modules (`:domain`, `:designsystem`, `:data`…) only when there is code to justify them;
 within each module, the `ui/`, `domain/`, `data/` packages keep the layers.
 
 Allowed dependencies:
@@ -32,6 +34,8 @@ Allowed dependencies:
 ```text
 :app ──► :remoteplay   (only public interfaces/states)
 :app ──► :updater      (only public interfaces/states)
+:app ──► :nova
+:app ──► :trophies ──► :remoteplay   (its read-only FTP over the Payloads page's client)
 :remoteplay ✕ :updater (no dependency between them)
 ```
 
@@ -43,6 +47,7 @@ Allowed dependencies:
 | ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
 | Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `Updater`, `ApkInstaller`, sealed states |
 | Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack, HTTP, PackageInstaller |
+| Store | `:app` `store/` | the two stores' lists and their checks, the jobs on the console and its installers; writes only through `ConsoleFiles`, over the same `FtpClient` |
 | Trophies | `:trophies` | reads a console's trophies through `TrophyFtp`, which has no write; the Payloads page's `FtpClient` underneath |
 | Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 

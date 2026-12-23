@@ -400,12 +400,14 @@ Not a tab: inside an unlocked console's card (see "Scope"). The logic is in `app
 in build only, against made-up fixtures. **Por confirmar** marks what nobody has seen on a console yet. Protocol facts
 come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and from its Store's own code.
 
-- **Lists.** `https://prosperostore.net/api/v1/`, then `https://homebrew.page/api/v1/` (same keys): Ed25519 signature of
+- **Lists.** The catalogue is prosperostore.net, by that name everywhere it is read: `https://prosperostore.net/api/v1/`, then `https://homebrew.page/api/v1/` (same keys): Ed25519 signature of
   the manifest, a sequence never lower than one already accepted, the SHA-256 of every file read. PKG-Zone: the list's
   MD5 when its server gives one; when that address does not answer, the list is read without it, as on the PC. The last
   good copy of each is kept and shown, marked as such, when a new one fails;
   one store failing does not hide the other. PKG-Zone's `http://` links are asked for over https; any other plain-http
   address is refused.
+  The catalogue's second list (`shared`) is shown too: apps whose title ID has its own prefix (ANDL00000) are listed,
+  installed and removed like the others. Its entries that use another app's title ID are left out, as on the PC.
 - **Shown** when the last probe found the console unlocked and there is something to do on it: always on a PS5 (app
   folders need only its FTP server); on a PS4 only with a known package installer. The probe is the one Payloads'
   padlock uses, on the same ports (2121; 1337 then 2121 on a PS5): after a search, when the console's tile takes the
@@ -462,9 +464,12 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     DELE, as a link, or stays and is said. A link where the new version has a folder stays and is said.
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
-    Either stays in the replaced copy, and the link, never what it leads to, can go with it at the next update.
-  - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but what is
-    in a folder both versions have stays in the copy, and a leftover in `staging/<ID>` stops the next install), and that
+    Either stays in the replaced copy, and the link, never what it leads to, can go with it at the next update. A
+    relative link out of the app's folder leads nowhere once that folder is set aside, so it is one of the first kind.
+    A name with a backslash or a control character in the app's own folder refuses its whole listing: the copy then
+    keeps everything the user added, and its path is said.
+  - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
+    the user's files go on by themselves, they stay in the copy, and a leftover in `staging/<ID>` stops the next install), and that
     each server takes names with `..` inside.
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so, also when the answer is lost and
   the app is not seen back in place. Open question for the owner:
@@ -476,23 +481,25 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   to the payload folder; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).
 
-- **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last has no word while Trophies is there. A row of
+- **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. A row of
   more than three beside Play reaches past the scrim, so its buttons rest on the sheet's panel colour. A console that lost its
-  unlock while the Store was open sends the user back to its card, on Play, with one message in the hero.
-- **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row, under
-  the name of the store they come from (PKG-Zone first), most downloaded first, then by name. PKG-Zone's counts are asked one
-  every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
+  unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
+- **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:
+  both stores' apps together, as on the PC, most downloaded first (the catalogue's list has its counts; an app in both stores
+  has the higher one), then by name. An app's sheet, and its card unless it has an update, say the store; one that could not be read says why above the cards.
+  PKG-Zone's counts are asked one every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
   PC's: All, the kinds there are, Installed, Updates, on a second line when one is not enough; Up from the first row goes to the chosen one. No text search. The line
   gives way to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
   keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
-  descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
+  descriptions) and one line: version, size, store and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
   is there only for an app folder, red, apart and last. An update the console's installer cannot do has no button: a line says
-  to delete the app on the console first. Up from the first button scrolls long text back to its start. Closed, the focus is
+  to delete the app on the console first. An app that shares its title ID with another one asks more before it is
+  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. Up from the first button scrolls long text back to its start. Closed, the focus is
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.
@@ -520,12 +527,14 @@ Research: the owner's report (not in the repository), option A accepted.
 - **No backup or copy to the TV:** it only shows.
 - **Privacy:** account IDs and user names appear only on screen: never in logs, reports, test captures or anything sent
   out. Test data and captures use made-up names only.
-- **The screens** (`ui/trophies`; verified in build only, and not reachable in the app yet):
-  - One entry, `TrophiesRoute(viewModel, consoleName, onDone)`, for the Payloads page's place under the top bar. The
-    console's card still has to open it: `TrophiesViewModel(console, context.cacheDir)` kept by the route, `onDone` back to
-    the card, and only while `TrophyAvailability` says so. When the state is `ConsoleLost` and the console no longer
-    offers Trophies, whoever opens it calls `onDone` and says why on the card, as "Scope" asks (the vault itself only
-    shows its message, with Try again for a console that is still unlocked).
+- **The screens** (`ui/trophies`; verified in build only):
+  - One entry, `TrophiesRoute(viewModel, consoleName, onDone)`, in the Payloads page's place under the top bar, opened from
+    the console's card after the Store.
+  - **Shown** as the Store is, and only when there is something this build reads: after the unlock's own answer, and in the
+    same single probe, the console's FTP is asked whether `/user/home` (PS4) or `/user/trophy2/nobackup/conf` (PS5) is
+    there. No other port. While the vault is reading, the card does not ask: it keeps the answer it had.
+  - A console that stops answering is probed once: still unlocked, the vault says so with Try again; not, it closes and
+    the console's card says why, once.
   - Users (skipped when there is one), a user's games by name, a game's trophies in the console's order: the Payloads
     page's cards three a row. A trophy opens the console's side sheet. Back goes up one level, to the card it left.
   - A trophy hidden on the console and not earned shows "Hidden trophy" and its grade; its name, description and picture
@@ -533,7 +542,7 @@ Research: the owner's report (not in the repository), option A accepted.
   - A trophy's sheet taller than the screen opens at its name, with its buttons always in view under it; the text fades
     where it goes on, and Up and Down scroll it.
   - At the Large interface size with large system text (over 1.4 times together) a game's page keeps its name to one line,
-    so a whole trophy card fits under it; the game's own card then gives the name three.
+    so a whole trophy card fits under it; the game's own card then gives the name three, and a trophy's sheet has it whole.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
