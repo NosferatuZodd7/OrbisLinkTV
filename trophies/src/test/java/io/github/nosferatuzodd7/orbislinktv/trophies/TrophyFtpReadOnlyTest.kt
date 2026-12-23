@@ -36,12 +36,19 @@ class TrophyFtpReadOnlyTest {
         assertEquals(reads, FtpTrophyFiles::class.java.methods.filter { it.declaringClass != Any::class.java }.map { it.name }.toSet())
     }
 
-    // The Payloads page's client can write (store, delete): the trophy sources never call it for that, not even inside a read.
+    // The Payloads page's client can write: the trophy sources never call it for that, not even inside a read or where no
+    // fixture goes. Whatever it offers beyond the reads below counts as a write, an operation it gains later too.
     @Test
     fun theTrophySourcesNeverCallTheClientsWrites() {
         val sources = File("src/main").walk().filter { it.isFile && it.extension in setOf("kt", "java") }.toList()
         assertTrue("found the sources", sources.size >= 5)
-        assertEquals(emptyList<String>(), sources.filter { Regex("""(\.|::)(store|delete)\b(?!\(\))""").containsMatchIn(it.readText()) }.map { it.name })
+        val writes = FtpClient::class.java.methods.filter { it.declaringClass != Any::class.java && !it.isSynthetic }.map { it.name }.toSet() -
+            setOf("getGreeting", "list", "listAll", "size", "fetch", "fetchRange", "copyRange", "download")
+        assertEquals(setOf("store", "delete", "upload", "rename", "makeDir", "removeDir", "removeFolderOrLink", "openToAll"), writes)
+        val names = writes.joinToString("|")
+        // Called on anything or on nothing (inside a with or a run), or passed on; `delete()` with nothing in it is a local file's.
+        val call = Regex("""::($names)\b|\b($names)\s*\((?!\))""")
+        assertEquals(emptyList<String>(), sources.filter { call.containsMatchIn(it.readText()) }.map { it.name })
         // The client itself is named in one file only, so no other can reach its writes.
         assertEquals(listOf("TrophyFtp.kt"), sources.filter { "FtpClient" in it.readText() }.map { it.name })
     }
