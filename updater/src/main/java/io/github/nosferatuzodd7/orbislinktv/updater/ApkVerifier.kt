@@ -21,7 +21,8 @@ enum class Failure {
     NOT_NEWER,
 }
 
-class UpdateException(val failure: Failure, detail: String) : Exception("$failure: $detail")
+/** [status]: the HTTP code the server refused with, 0 when it is something else. */
+class UpdateException(val failure: Failure, detail: String, val status: Int = 0) : Exception("$failure: $detail")
 
 /** What Android says about an APK: the installed app's or a downloaded archive's. */
 data class ApkFacts(val packageName: String, val versionCode: Long, val signingCertSha256: Set<String>)

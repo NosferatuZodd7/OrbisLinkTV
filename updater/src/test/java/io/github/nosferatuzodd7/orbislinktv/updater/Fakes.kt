@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** One canned answer per URL; anything else is a 404. Records every URL asked for. */
+/** One canned answer per URL, ranges ("a-b", "a-") included; anything else is a 404. Records every URL and User-Agent. */
 class FakeWeb {
     sealed interface Answer {
         data class Body(val bytes: ByteArray) : Answer
@@ -17,6 +17,7 @@ class FakeWeb {
 
     private val answers = mutableMapOf<String, Answer>()
     val asked = mutableListOf<String>()
+    val agents = mutableListOf<String>()
 
     fun body(url: String, text: String) = apply { answers[url] = Answer.Body(text.toByteArray()) }
     fun body(url: String, bytes: ByteArray) = apply { answers[url] = Answer.Body(bytes) }
@@ -30,18 +31,27 @@ class FakeWeb {
 
     val downloader get() = Downloader(open = ::open)
 
-    private class Connection(url: URL, private val answer: Answer) : HttpURLConnection(url) {
+    private inner class Connection(url: URL, private val answer: Answer) : HttpURLConnection(url) {
+        private fun range(size: Int): IntRange? = getRequestProperty("Range")?.removePrefix("bytes=")?.split('-')
+            ?.let { (from, to) -> from.toInt()..(to.toIntOrNull() ?: (size - 1)) }
+
         override fun connect() {}
         override fun disconnect() {}
         override fun usingProxy() = false
         override fun getResponseCode() = when (answer) {
-            is Answer.Body -> 200
+            is Answer.Body -> (if (range(answer.bytes.size) != null) 206 else 200).also { agents += getRequestProperty("User-Agent") }
             is Answer.Redirect -> 302
             is Answer.Status -> answer.code
         }
         override fun getHeaderField(name: String?): String? =
-            if (name == "Location" && answer is Answer.Redirect) answer.location else null
-        override fun getInputStream(): InputStream = ByteArrayInputStream((answer as Answer.Body).bytes)
+            when {
+                name == "Location" && answer is Answer.Redirect -> answer.location
+                name == "Content-Length" && answer is Answer.Body -> "${answer.bytes.size}"
+                name == "Content-Range" && answer is Answer.Body -> range(answer.bytes.size)?.let { "bytes ${it.first}-${it.last}/${answer.bytes.size}" }
+                else -> null
+            }
+        override fun getInputStream(): InputStream =
+            (answer as Answer.Body).bytes.let { ByteArrayInputStream(range(it.size)?.let { r -> it.sliceArray(r) } ?: it) }
     }
 }
 

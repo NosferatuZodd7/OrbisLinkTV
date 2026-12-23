@@ -58,6 +58,21 @@ class DownloaderTest {
         assertFalse(java.io.File(small.path + ".part").exists())
     }
 
+    // The Store's downloads: a file named by a signed list may be on any host, never over plain http.
+    @Test
+    fun anOpenBodyIsReadInRangesFromAnyHostOverHttpsOnlyWithItsOwnUserAgent() {
+        val web = FakeWeb().body("https://files.example.com/a.zip", "0123456789").redirect("https://files.example.com/b", "http://files.example.com/a.zip")
+        val store = Downloader(allowedHosts = null, userAgent = "OrbisLink TV/0.0.0", open = web::open)
+        store.body("https://files.example.com/a.zip", range = "7-").use {
+            assertEquals("789", it.input.readBytes().decodeToString())
+            assertEquals(10L, it.total) // the file's size, not the range's
+        }
+        store.body("https://files.example.com/a.zip").use { assertEquals(10L, it.total) }
+        assertEquals(setOf("OrbisLink TV/0.0.0"), web.agents.toSet())
+        assertEquals(Failure.HOST_NOT_ALLOWED, assertThrows(UpdateException::class.java) { store.body("https://files.example.com/b") }.failure)
+        assertEquals(404, assertThrows(UpdateException::class.java) { store.body("https://files.example.com/none") }.status)
+    }
+
     @Test
     fun textHasALimit() {
         val web = FakeWeb().body("https://api.github.com/big", "x".repeat(2000))
