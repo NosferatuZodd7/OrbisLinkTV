@@ -141,7 +141,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     private fun entries(dir: String): List<FtpEntry> = session { s ->
         val base = PayloadPaths.normalize(dir)
         // The PS4 servers list their current folder when asked for one that does not exist, so ask first.
-        if (s.command("CWD $base", expect = null).startsWith("550")) throw FtpException("no such folder: $base", final = true, missing = true)
+        // Never which one: a path may name an account.
+        if (s.command("CWD $base", expect = null).startsWith("550")) throw FtpException("no such folder", final = true, missing = true)
         val machine = s.featureMlsd()
         val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base")
         if (machine) parseMachineListing(raw, base) else parseListing(raw, base)

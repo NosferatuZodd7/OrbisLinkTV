@@ -74,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import java.text.DateFormat
 import java.util.Date
 
@@ -175,6 +176,7 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, pict
                 of.notSupported?.let { stringResource(it.text()) },
                 ps5Notice(isPs5),
             ),
+            gap = if (largest()) Spacing.Small else Spacing.Medium,
         ) {
             Cards(of.games, gamesPlace) { i, item, modifier -> GameCard(item, pictures, { game = i }, modifier) }
         }
@@ -274,7 +276,7 @@ private fun largest() = OrbisTheme.uiSize.factor * LocalDensity.current.fontScal
 private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
     val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
-    PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
+    PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, if (OrbisTheme.uiSize == UiSize.Large) GamePictureLarge else GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, fraction = game.progress.coerceIn(0, 100) / 100f) })
@@ -377,6 +379,7 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
             Picture(TrophyArt(game.npCommId, trophy.id).takeUnless { concealed }, pictures, SheetPicture, trophy.grade, dim = !trophy.earned)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 val number = stringResource(R.string.trophies_number_value, index + 1, game.trophies.size)
+                DetailRow(R.string.trophies_game, game.label()) // whole here, however long
                 DetailRow(R.string.trophies_number, stringResource(trophy.grade.label()) + SEPARATOR + number)
                 DetailRow(R.string.trophies_earned, if (trophy.earned) date(trophy, withTime = true) else stringResource(R.string.trophies_not_yet))
             }
@@ -385,6 +388,7 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
 }
 
 private val GamePicture = DpSize(64.dp, 36.dp) // the console's game pictures are 16:9
+private val GamePictureLarge = DpSize(48.dp, 27.dp) // there a title needs the room, or its longest words break
 private val TrophyPictureSize = DpSize(48.dp, 48.dp)
 private val SheetPicture = DpSize(96.dp, 96.dp)
 

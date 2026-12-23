@@ -279,6 +279,7 @@
     <string name="trophies_hidden_sheet">O nome e o que pede ficam ocultos até ser conquistado. Se quiseres, podes vê-los já.</string>
     <string name="trophies_show">Mostrar</string>
     <string name="trophies_unnamed">Troféu %1$d</string>
+    <string name="trophies_game">Jogo</string>
     <string name="trophies_number">Troféu</string>
     <string name="trophies_number_value">%1$d de %2$d</string>
 

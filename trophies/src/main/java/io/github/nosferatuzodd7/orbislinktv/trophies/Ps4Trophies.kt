@@ -54,9 +54,12 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
             if (!db.hasTable("tbl_trophy_title")) throw SQLiteException("no trophy list")
             val trophies = HashMap<Int, MutableList<Trophy>>()
+            var rows = 0
+            // An OutOfMemoryError would take the app with it: past the limit the list counts as unread.
+            fun Cursor.next() = moveToNext() && if (++rows > MAX_ROWS) throw SQLiteException("too many rows") else true
             // Without the trophies' own table the games are still shown, as in the PC app.
             if (db.hasTable("tbl_trophy_flag")) db.rawQuery("SELECT * FROM tbl_trophy_flag ORDER BY title_id, trophyid", null).use { c ->
-                while (c.moveToNext()) {
+                while (c.next()) {
                     val earned = c.int("unlocked") != 0
                     trophies.getOrPut(c.int("title_id")) { mutableListOf() } += Trophy(
                         id = c.int("trophyid"),
@@ -73,7 +76,7 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
             }
             val games = mutableListOf<TrophyGame>()
             db.rawQuery("SELECT * FROM tbl_trophy_title WHERE status = 0", null).use { c ->
-                while (c.moveToNext()) {
+                while (c.next()) {
                     games += TrophyGame(
                         npCommId = c.text("trophy_title_id"),
                         name = c.text("title"),
@@ -93,6 +96,7 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
     companion object {
         private const val COPY = "trophies-"
         const val MAX_DATABASE = 64L * 1024 * 1024
+        const val MAX_ROWS = 200_000 // games and trophies together, far above any real list
 
         /** 1 platinum, 2 gold, 3 silver, anything else bronze: the PC app's mapping (trophies_controller.cpp). */
         fun grade(value: Int): Grade = when (value) {

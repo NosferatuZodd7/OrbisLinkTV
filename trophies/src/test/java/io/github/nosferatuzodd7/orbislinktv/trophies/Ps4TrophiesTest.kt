@@ -239,4 +239,13 @@ class Ps4TrophiesTest {
             assertEquals(TrophyPicture.ConsoleLost, TrophyImages(MemoryFtp(Fixtures.ps4Tree(ByteArray(0)), lostAfter), isPs5 = false, ps5Enabled = false).gameIcon(OTHER_SET))
         }
     }
+
+    @Test
+    fun aListWithMoreRowsThanAnyRealOneIsUnread() {
+        val list = Fixtures.ps4Database(tmp.root) { db ->
+            db.execSQL("INSERT INTO tbl_trophy_flag (title_id, trophyid) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${Ps4Trophies.MAX_ROWS}) SELECT 1, i FROM n")
+        }
+        val only = (TrophyVault(MemoryFtp(Fixtures.ps4Tree(list)), tmp.newFolder(), isPs5 = false, ps5Enabled = false).read() as TrophyRead.Users).users.single()
+        assertEquals(0 to 1, only.games.size to only.skipped)
+    }
 }
