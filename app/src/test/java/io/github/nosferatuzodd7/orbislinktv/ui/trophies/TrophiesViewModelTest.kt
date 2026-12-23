@@ -11,10 +11,14 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyUser
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -36,6 +40,7 @@ import org.robolectric.shadows.ShadowLog
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import javax.imageio.ImageIO
 
 /** The vault's view model over the real TrophyVault and TrophyImages and a made-up console. */
@@ -52,7 +57,10 @@ class TrophiesViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(240, 240, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
+    private fun png(width: Int, height: Int) =
+        ByteArrayOutputStream().also { ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
+
+    private val png = png(240, 240)
 
     /** Files by path, their folders implied. [lost]: how many of the next requests go unanswered. */
     private class FakeFtp(val files: Map<String, ByteArray>) : TrophyFtp {
@@ -86,10 +94,11 @@ class TrophiesViewModelTest {
             "/user/home/10000002/username.dat" to "PlayerTwo".toByteArray(),
             "/user/trophy/conf/NPWR00000_00/ICON0.PNG" to png,
             "/user/trophy/conf/NPWR00000_00/TROP001.PNG" to png,
+            "/user/trophy/conf/NPWR00000_00/TROP003.PNG" to png(5000, 2), // not one to decode
         ),
     )
 
-    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false) =
+    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false, io: CoroutineDispatcher = this.io) =
         TrophiesViewModel(
             Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = isPs5, systemVersion = ""),
             tmp.root, ftp, ps5Enabled = false, language = "en-US", io = io,
@@ -147,9 +156,11 @@ class TrophiesViewModelTest {
         assertNotNull(viewModel.cached(icon))
         assertNotNull(viewModel.load(TrophyArt("NPWR00000_00", 1)))
         assertNull(viewModel.load(TrophyArt("NPWR00000_00", 2)))
+        assertNull(viewModel.load(TrophyArt("NPWR00000_00", 3)))
         ps4.requests.clear()
         assertNotNull(viewModel.load(icon))
         assertNull(viewModel.load(TrophyArt("NPWR00000_00", 2)))
+        assertNull(viewModel.load(TrophyArt("NPWR00000_00", 3)))
         assertEquals(emptyList<String>(), ps4.requests)
     }
 
@@ -167,28 +178,29 @@ class TrophiesViewModelTest {
         assertNotNull(viewModel.load(TrophyArt("NPWR00000_00", 1)))
     }
 
-    // A fast scroll: the cards that left before their turn are never asked for.
+    // A fast scroll, on real threads: a card that left while another's picture was being read is never asked for.
     @Test
-    fun aPictureNoLongerShownIsNotAskedFor() = runTest(dispatcher) {
-        val viewModel = viewModel(ps4)
-        read(viewModel)
+    fun aPictureNoLongerShownIsNotAskedFor() = runBlocking {
+        val viewModel = viewModel(ps4, io = Dispatchers.IO)
+        viewModel.state.first { it is TrophiesState.Done }
+        ps4.requests.clear()
+        val answer = CountDownLatch(1)
+        ps4.onRequest = { answer.await() }
         val stays = async { viewModel.load(TrophyArt("NPWR00000_00", 1)) }
         val gone = async { viewModel.load(TrophyArt("NPWR00000_00")) }
-        ps4.onRequest = { gone.cancel() } // it leaves the screen while the first one is read
-        ps4.requests.clear()
+        delay(200) // both have asked; the console has not answered yet
+        gone.cancel()
+        answer.countDown()
         assertNotNull(stays.await())
-        idle()
-        assertTrue(gone.isCancelled)
+        delay(200)
         assertEquals(listOf("/user/trophy/conf/NPWR00000_00/TROP001.PNG"), ps4.requests)
     }
 
     @Test
     fun anAbsurdPictureIsNotDecoded() {
         assertNotNull(decodePicture(png))
-        val wide = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(5000, 2, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
-        assertNull(decodePicture(wide))
-        val large = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(1000, 600, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
-        assertTrue(decodePicture(large)!!.width <= 320)
+        assertNull(decodePicture(png(5000, 2)))
+        assertTrue(decodePicture(png(1000, 600))!!.width <= 320)
     }
 
     @Test

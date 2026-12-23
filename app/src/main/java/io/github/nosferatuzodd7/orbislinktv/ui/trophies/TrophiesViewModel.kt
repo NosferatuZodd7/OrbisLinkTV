@@ -64,7 +64,7 @@ class TrophiesViewModel(
     private val _state = MutableStateFlow<TrophiesState>(TrophiesState.Reading())
     val state: StateFlow<TrophiesState> = _state.asStateFlow()
 
-    // One picture at a time (the consoles' FTP servers dislike parallel connections), in the order the cards ask.
+    // One at a time, in the order the cards ask: :trophies reads one at a time anyway, and a card waiting here can still leave.
     private val onePicture = io.limitedParallelism(1)
     private val pictures = LruCache<TrophyArt, ImageBitmap>(48) // a few screens' worth
     private val none = ConcurrentHashMap.newKeySet<TrophyArt>()
@@ -97,8 +97,8 @@ class TrophiesViewModel(
             var picture = ask(art)
             // Once more before giving the console up: one lost connection is not a console that is gone.
             if (picture == TrophyPicture.ConsoleLost) picture = ask(art)
-            if (picture is TrophyPicture.Png) decodePicture(picture.bytes)?.let { pictures.put(art, it) } ?: none.add(art)
-            if (picture == TrophyPicture.None) none += art
+            val image = (picture as? TrophyPicture.Png)?.let { decodePicture(it.bytes) }
+            if (image != null) pictures.put(art, image) else if (picture != TrophyPicture.ConsoleLost) none += art
             picture
         }
         if (answer == TrophyPicture.ConsoleLost) _state.value = TrophiesState.Done(TrophyRead.ConsoleLost)
