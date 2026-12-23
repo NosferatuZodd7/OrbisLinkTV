@@ -19,10 +19,15 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputDeviceSource
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.ChiakiSessionBackend
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySessionBackend
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
 @VisibleForTesting
@@ -83,6 +88,17 @@ internal var novaStoreFactory: (Context, Console) -> NovaCredentialStore = { con
 
 fun novaStore(context: Context, console: Console): NovaCredentialStore = novaStoreFactory(context, console)
 
+/** The Store of an unlocked console; swappable for tests. Its lists stay in app-private storage, never backed up. */
+@VisibleForTesting
+internal var consoleStoreFactory: (Context, Console, Unlock.Hen, StoreJobs) -> ConsoleStore = { context, console, unlock, jobs ->
+    ConsoleStore(console, unlock, jobs, storeDir(context))
+}
+
+fun consoleStore(context: Context, console: Console, unlock: Unlock.Hen): ConsoleStore =
+    consoleStoreFactory(context, console, unlock, RemotePlaySession.storeJobs())
+
+fun storeDir(context: Context): File = File(context.filesDir, "store")
+
 /** The registration credential store, for the PC-transfer receiver; swappable for tests. Instances share a process-wide lock. */
 @VisibleForTesting
 internal var credentialStoreFactory: (Context) -> CredentialStore = { CredentialStore.create(it.applicationContext) }
@@ -98,7 +114,10 @@ internal object RemotePlaySession {
     private var controllers: ControllerManager? = null
     private var padLayouts: PadLayouts? = null
 
-    /** The console Payloads and NOVA are for. */
+    private var storeScope: CoroutineScope? = null
+    private var storeJobs: StoreJobs? = null
+
+    /** The console Payloads, NOVA and the Store are for. */
     var target: Console? = null
 
     fun coordinator(context: Context): SessionCoordinator = coordinator ?: SessionCoordinator(
@@ -120,8 +139,17 @@ internal object RemotePlaySession {
 
     fun padLayouts(context: Context): PadLayouts = padLayouts ?: PadLayouts.create(context.applicationContext).also { padLayouts = it }
 
+    /** The Store's one job at a time, for the whole app: an install goes on when its page is left. */
+    fun storeJobs(): StoreJobs = storeJobs ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).let { scope ->
+        storeScope = scope
+        StoreJobs(scope).also { storeJobs = it }
+    }
+
     @VisibleForTesting
     fun reset() {
+        storeScope?.cancel()
+        storeScope = null
+        storeJobs = null
         coordinator?.stop()
         controllers?.stop()
         coordinator = null

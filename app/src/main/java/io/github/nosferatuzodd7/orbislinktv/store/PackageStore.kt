@@ -69,7 +69,7 @@ class PackageStore internal constructor(
         }
         if (!kept.exists()) return StoreList(emptyList(), error = error)
         return try {
-            StoreList(packagesIn(readTable(kept)), offline = error != null, error = error)
+            StoreList(packagesIn(readTable(kept)), offline = error != null, error = error, keptAt = kept.lastModified())
         } catch (e: StoreException) {
             StoreList(emptyList(), error = error ?: e)
         }

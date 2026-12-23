@@ -68,9 +68,30 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
-import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreItem
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ExamplePackages
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.failed
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
+import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreList
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEventLine
@@ -204,8 +225,6 @@ class ScreenshotTest {
         registered: Set<String> = emptySet(),
         size: UiSize = UiSize.Medium,
         gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
-        /** The Store offered on an unlocked console's card, as the app will once it has one. */
-        store: Boolean = false,
         /** What the first console's FTP probe answers, after [seed]'s GoldHEN. */
         unlock: Unlock? = null,
         ready: () -> Boolean,
@@ -217,7 +236,7 @@ class ScreenshotTest {
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
         try {
-            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size, onOpenStore = if (store) ({}) else null) } }
+            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
             rule.waitUntil(5_000) { ready() }
             rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
             shots()
@@ -906,85 +925,196 @@ class ScreenshotTest {
         }
     }
 
-    // The Store's mockups, made of the screens above and fed with example data: mockup-<screen>-<language>.png.
-    @Test fun mockupCardUnlockedEn() = mockupCard("en", locked = false)
+    // The Store, through its real rows, fed with example data: store-<state>-<language>.png.
+    @Test fun storeCardsEn() = storeCard("en", locked = false)
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun mockupCardUnlockedPt() = mockupCard("pt", locked = false)
+    fun storeCardsPt() = storeCard("pt", locked = false)
 
-    @Test fun mockupCardLockedEn() = mockupCard("en", locked = true)
-
-    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun mockupCardLockedPt() = mockupCard("pt", locked = true)
-
-    @Test fun mockupCardLostEn() = mockupCardLost("en")
+    @Test fun storeCardLockedEn() = storeCard("en", locked = true)
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun mockupCardLostPt() = mockupCardLost("pt")
+    fun storeCardLockedPt() = storeCard("pt", locked = true)
 
-    @Test fun mockupStoreEn() = mockupStore("en")
+    @Test fun storeInAppEn() = storeInApp("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun mockupStorePt() = mockupStore("pt")
+    fun storeInAppPt() = storeInApp("pt")
 
-    /**
-     * The console's card in the whole app: unlocked (GoldHEN found by the Payloads probe), Store after Payloads and
-     * focused; locked (the probe found Remote Play only), no Store at all.
-     */
-    private fun mockupCard(language: String, locked: Boolean) {
+    @Test fun heroSixActionsEn() = heroSixActions("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun heroSixActionsPt() = heroSixActions("pt")
+
+    @Test fun storeStatesEn() = storeStates("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storeStatesPt() = storeStates("pt")
+
+    // The viewer's larger system text, up to Android's 1.3.
+    @Test fun storeStatesFontScaleEn() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        storeStates("en-font130")
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storeStatesFontScalePt() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        storeStates("pt-font130")
+    }
+
+    /** The console's card in the whole app: unlocked, Store after Payloads and focused; locked, no Store at all. */
+    private fun storeCard(language: String, locked: Boolean) {
         val unlock = if (locked) Unlock.RemotePlayOnly else null
-        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), store = true, unlock = unlock, ready = listed(SampleConsoles[0].name)) {
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), unlock = unlock, ready = listed(SampleConsoles[0].name)) {
             if (locked) {
                 assertTrue(rule.onAllNodesWithText(string(R.string.console_store)).fetchSemanticsNodes().isEmpty())
-                saveFocused("mockup-card-locked-$language", string(R.string.unlock_remote_play_only))
+                saveFocused("store-card-locked-$language", string(R.string.unlock_remote_play_only))
             } else {
                 repeat(2) { press(Key.DirectionRight) }
                 assertEquals(string(R.string.console_store), focusedText())
-                saveFocused("mockup-card-unlocked-$language", string(R.string.console_store))
+                saveFocused("store-card-unlocked-$language", string(R.string.console_store))
             }
         }
     }
 
-    /** Back on the card after the console lost its jailbreak with the Store open: the hero's message, no Store. */
-    private fun mockupCardLost(language: String) {
-        val id = SampleConsoles[0].id
-        val state = ConsolesUiState(
-            consoles = SampleConsoles,
-            registeredIds = SampleConsoles.take(2).map { it.id }.toSet(),
-            selected = SelectedConsole(id, storeClosed = true),
-            unlocks = mapOf(id to Unlock.RemotePlayOnly),
-        )
-        shoot("mockup-card-lost-$language", string(R.string.hbstore_lost_unlock, SampleConsoles[0].name)) {
-            ConsolesScreen(state, object : ConsolesEvents {}, onOpenStore = {})
+    /**
+     * The whole app, from the card into the Store: the list, a sheet over it (no top bar) and, the console restarted
+     * meanwhile, the card again with its message, Play focused and the top bar.
+     */
+    private fun storeInApp(language: String) {
+        val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
+        val files = FakeConsole()
+        val previous = consoleStoreFactory
+        val dir = java.nio.file.Files.createTempDirectory("store").toFile()
+        consoleStoreFactory = { _, console, unlock, jobs ->
+            val packages = PackageStore(dir, web.downloader) {
+                ExamplePackages.map { mapOf("id" to it.titleId, "name" to it.name, "desc" to it.description, "author" to it.author, "version" to it.version, "size" to it.sizeText, "apptype" to it.type, "package" to it.packageUrl) }
+            }
+            ConsoleStore(console, unlock, jobs, dir, files, web.downloader, web.downloader, packages = packages)
         }
-        assertTrue(rule.onAllNodesWithText(string(R.string.console_store)).fetchSemanticsNodes().isEmpty())
+        val console = SampleConsoles[0]
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles.take(2).map { it.id } }
+        seed(repository)
+        val previousRepository = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_play) }
+            repeat(2) { press(Key.DirectionRight) }
+            press(Key.DirectionCenter)
+            rule.waitUntil(10_000) { focusedText()?.startsWith("Emulador") == true } // no counts yet: by name
+            save("store-app-list-$language", string(R.string.hbstore_title, console.name))
+            press(Key.DirectionCenter)
+            saveFocused("store-app-sheet-$language", string(R.string.hbstore_on_console))
+            press(Key.DirectionCenter)
+            press(Key.DirectionDown)
+            files.gone = true
+            repository.unlocks[console.id] = Unlock.RemotePlayOnly
+            press(Key.DirectionCenter)
+            rule.waitUntil(10_000) { focusedText() == string(R.string.hero_play) }
+            rule.mainClock.advanceTimeBy(1_000)
+            saveFocused("store-card-lost-$language", string(R.string.hbstore_lost_unlock))
+        } finally {
+            consoleStoreFactory = previous
+            remotePlayRepositoryFactory = previousRepository
+            dir.deleteRecursively()
+        }
     }
 
-    /** The Store of Sala PS4 (a PS4: PKG-Zone only), then one app's sheet through each of its steps. */
-    private fun mockupStore(language: String) {
+    /** Play, Payloads, NOVA, Store, Trophies and More, the last focused, at Medium and Large: none past the screen's edge. */
+    private fun heroSixActions(language: String) {
+        val console = SampleConsoles[0]
+        val state = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), unlocks = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18")))
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size) {
+                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    OrbitBackground(OrbisTheme.appearance, videoAllowed = false)
+                    Scrims()
+                    Box(Modifier.padding(overscanPadding())) { ConsolesScreen(state, object : ConsolesEvents {}, onOpenNova = {}, onOpenStore = {}, onOpenTrophies = {}) }
+                }
+            }
+        }
+        for (each in listOf(UiSize.Medium, UiSize.Large)) {
+            size = each
+            rule.mainClock.advanceTimeBy(500)
+            if (each == UiSize.Medium) {
+                // Entering the row lands on Play, as it does in the app.
+                rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+                rule.mainClock.advanceTimeBy(500)
+                saveFocused("store-hero-six-play-$language", string(R.string.hero_play))
+                repeat(5) { press(Key.DirectionRight) }
+            }
+            val more = rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name))
+            rule.mainClock.advanceTimeBy(500)
+            more.assertIsFocused()
+            saveFocused("store-hero-six-${each.name.lowercase()}-$language", string(R.string.console_trophies))
+            assertTrue(more.fetchSemanticsNode().boundsInRoot.right <= 912 * 2f)
+        }
+    }
+
+    /** Every state of the Store page, with the room the app's top bar leaves it. */
+    private fun storeStates(language: String) {
+        // A TV: Compose brings what is focused up to a third of the way down, not just into view.
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         val console = SampleConsoles[0].name
-        val apps = ExampleStoreItems
-        val app = apps[0]
-        var open by mutableStateOf<StoreItem?>(null)
-        var step by mutableStateOf<StoreStep>(StoreStep.Details)
-        shoot("mockup-store-list-$language", string(R.string.hbstore_title, console)) { StoreScreen(console, apps, open, step, object : StoreEvents {}) }
-        rule.onNode(androidx.compose.ui.test.hasText(app.name, substring = true) and androidx.compose.ui.test.hasClickAction())
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        save("mockup-store-list-$language", app.name)
-        open = app
-        saveFocused("mockup-store-details-$language", string(R.string.hbstore_on_console))
-        step = StoreStep.ConfirmInstall
-        saveFocused("mockup-store-confirm-install-$language", string(R.string.hbstore_confirm_install, app.name, console))
-        rule.mainClock.autoAdvance = false // the bar's sweep held at its first frame
-        step = StoreStep.Progress(StoreStep.Stage.Sending, 12_897_485, app.sizeBytes, 3_355_443)
-        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        rule.mainClock.advanceTimeBy(300)
-        saveFocused("mockup-store-progress-$language", string(R.string.hbstore_stage_sending))
-        rule.mainClock.autoAdvance = true
-        step = StoreStep.Failed(R.string.hbstore_error_md5)
-        saveFocused("mockup-store-error-$language", "MD5")
-        step = StoreStep.ConfirmRemove
-        saveFocused("mockup-store-confirm-remove-$language", string(R.string.hbstore_confirm_remove, app.name, console))
+        var name by mutableStateOf(console)
+        var state by mutableStateOf(StoreUiState(replacesPackages = true))
+        shoot("store-loading-$language", string(R.string.hbstore_reading)) {
+            Box(Modifier.padding(top = 72.dp)) { StoreScreen(name, state, object : StoreEvents {}, onDone = {}, above = 72.dp) }
+        }
+        fun shot(what: String, title: String, sheet: StoreSheet? = null, contents: StoreContents? = state.contents) {
+            state = state.copy(contents = contents, sheet = sheet)
+            rule.mainClock.advanceTimeBy(500)
+            save("store-$what-$language", title)
+            assertTrue("$what: nothing focused", rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+        }
+        val silent = StoreException(StoreFailure.PackagesSilent)
+        shot("empty", string(R.string.hbstore_empty), contents = ps4Contents(packages = StoreList(emptyList())))
+        shot("unreachable", string(R.string.hbstore_unreachable), contents = ps4Contents(packages = failed(StoreFailure.PackagesSilent), catalogue = failed(StoreFailure.CatalogueSilent)))
+        shot("list", "Leitor de Exemplo", contents = ps4Contents())
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        shot("chips", "Leitor de Exemplo")
+        press(Key.DirectionDown)
+        shot("offline", "PKG-Zone", contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = silent, keptAt = 1_765_000_000_000)))
+        val app = ps4Contents().rows[0]
+        val long = ps4Contents().rows[2]
+        val source = app.sources[0]
+        val running = StoreJob.Running(app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+        shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description))
+        shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
+        shot("details-installed", string(R.string.hbstore_install_again), StoreSheet(ps4Contents().rows[1], description = ""))
+        shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
+        shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))
+        shot("progress", string(R.string.hbstore_stage_sending), StoreSheet(app, StoreStep.Working(running)))
+        shot("confirm-stop", string(R.string.hbstore_keep_installing), StoreSheet(app, StoreStep.ConfirmStop(running)))
+        shot("done", string(R.string.hbstore_installed), StoreSheet(app, StoreStep.Done(app.name, StoreOutcome(R.string.hbstore_installed))))
+        shot("error", "MD5", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.PackageHash), canRetry = true)))
+        shot("no-installer", "Remote Package Installer", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.RpiClosed), canRetry = true)))
+        shot("error-old-removed", string(R.string.hbstore_old_removed), StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true)))
+        // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
+        name = SampleConsoles[1].name
+        state = StoreUiState(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
+        shot("ps5-list", "homebrew.page", contents = ps5Contents())
+        shot("ps5-one-silent", string(R.string.hbstore_source_silent, "homebrew.page"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        press(Key.DirectionDown)
+        shot("ps5-tools", "TITAN-CORE")
+        val folder = ps5Contents().rows.first { it.titleId == "PPSA99999" }
+        val coming = ps5Contents().rows.first { it.titleId == "PPSA99997" }
+        shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
+        shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
+        shot("ps5-confirm-remove", "/data/orbislink/removed", StoreSheet(folder, StoreStep.ConfirmRemove))
+        shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name, StoreStep.Stage.Removing))))
+        shot("ps5-removed", "/data/orbislink/removed", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_removed_app, "/data/orbislink/removed/PPSA99999"))))
+        shot("ps5-done-files-left", "save.dat", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999/save.dat", "/data/orbislink/previous/PPSA99999/config")))))
+        val most = List(3) { "/data/orbislink/previous/PPSA99999-1/savedata/profile$it/save.dat" }
+        shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name))))
+        shot("ps5-done-longest", "profile2", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed, left = most))))
+        shot("ps5-no-installer", "DPI v2", StoreSheet(ps5Contents().rows[0], StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.DpiOff), canRetry = true)))
+        val offer = ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")
+        shot("ps5-tool", string(R.string.hbstore_tool_put_action), StoreSheet(step = StoreStep.ConfirmTool(offer)))
     }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.
@@ -993,15 +1123,6 @@ class ScreenshotTest {
         ReceiveTransferScreen(ReceiveState.Confirm("PS5", "Player", "Desk PC", replacesNickname = null, sas = "969 544"), {}, {}, {}, {})
     }
 }
-
-// Made-up homebrew (no real app, author or ID), as PKG-Zone would list them for a PS4.
-private val ExampleStoreItems = listOf(
-    StoreItem("EXMP00001", "Jogo de Exemplo", "PlayerOne", "1.2", 27_262_976, "PKG-Zone", "A small homebrew game made for testing: move the orb and collect the stars.", installed = "1.1"),
-    StoreItem("EXMP00002", "Leitor de Exemplo", "PlayerOne", "0.9", 12_582_912, "PKG-Zone", "Plays video and music from a USB drive.", installed = "0.9"),
-    StoreItem("EXMP00003", "Explorador de Exemplo", "Exemplo Dev", "2.1", 4_194_304, "PKG-Zone", "Shows the console's own folders, read-only."),
-    StoreItem("EXMP00004", "Relógio de Exemplo", "Exemplo Dev", "1.0", 1_048_576, "PKG-Zone", "The time and the console's temperature in a corner of the screen."),
-    StoreItem("EXMP00005", "Emulador de Exemplo", "Exemplo Dev", "3.0", 9_437_184, "PKG-Zone", "Runs homebrew made for older systems."),
-)
 
 private val SampleConsoles = listOf(
     Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = false, systemVersion = "09000000"),

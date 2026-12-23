@@ -205,6 +205,8 @@ fun ConsolesScreen(
     noController: Boolean = false,
     /** The Store of an unlocked console; null: never offered. */
     onOpenStore: ((Console) -> Unit)? = null,
+    /** The trophies of a console; null, as in the app until they have their page: not offered. */
+    onOpenTrophies: ((Console) -> Unit)? = null,
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -363,6 +365,7 @@ fun ConsolesScreen(
                 onOpenNova = onOpenNova,
                 onOpenTip = onRemoveTip?.let { { tipSheet = true } },
                 onOpenStore = onOpenStore,
+                onOpenTrophies = onOpenTrophies,
                 previews = previews,
                 launching = launching,
                 noController = noController,

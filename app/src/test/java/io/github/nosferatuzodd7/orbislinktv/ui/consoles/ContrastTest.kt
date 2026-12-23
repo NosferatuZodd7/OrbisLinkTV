@@ -80,6 +80,10 @@ class ContrastTest {
     private fun screen(state: ConsolesUiState, launching: Launching? = null, noController: Boolean = false) =
         Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played, launching = launching, noController = noController) }
 
+    private fun store(selected: SelectedConsole, size: UiSize = UiSize.Medium, more: ((Console) -> Unit)? = {}) = Scene("", size) {
+        ConsolesScreen(ConsolesUiState(consoles, registeredIds = registered, selected = selected, unlocks = unlocks), events, lastSession = played, onOpenNova = more, onOpenStore = {}, onOpenTrophies = more)
+    }
+
     private val scenes = listOf(
         "ready" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id))),
         "standby" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps4.id, wakeSent = true))),
@@ -93,6 +97,13 @@ class ContrastTest {
         "ended in use" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Failed(Ps5, SessionError.InUse)))),
         "no controller" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id)), Launching(Ps5.id), noController = true),
         "ended console" to screen(ConsolesUiState(consoles, registeredIds = registered, selected = SelectedConsole(Ps5.id, ended = SessionState.Disconnected(Ps5, EndReason.ConsoleShutDown)))),
+        // The Store and Trophies past the text column, where the left scrim fades; the message of a Store that closed.
+        "six actions" to store(SelectedConsole(Ps5.id)),
+        "six actions large" to store(SelectedConsole(Ps5.id), UiSize.Large),
+        "store" to store(SelectedConsole(Ps5.id), more = null),
+        "store large" to store(SelectedConsole(Ps5.id), UiSize.Large, more = null),
+        "store closed" to store(SelectedConsole(Ps5.id, storeClosed = true)),
+        "store closed large" to store(SelectedConsole(Ps5.id, storeClosed = true), UiSize.Large),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
         "stream settings" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5, streamLevel = true) },
         "sheet ready" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5) },

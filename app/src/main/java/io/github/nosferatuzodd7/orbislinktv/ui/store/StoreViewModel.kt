@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.store
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
+import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The Store page of one unlocked console. The job under way is the app's ([StoreJobs]), not the page's: a page opened
+ * while one runs shows it. Whenever something goes wrong the console is asked first whether it is still unlocked
+ * ([stillOffered]); when it is not, the page closes ([StoreUiState.lost]) instead of showing the error.
+ */
+class StoreViewModel(
+    private val store: ConsoleStore,
+    private val jobs: StoreJobs,
+    private val tools: OfficialTools,
+    private val stillOffered: suspend () -> Boolean,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel(), StoreEvents {
+    private val _state = MutableStateFlow(StoreUiState(replacesPackages = store.replacesPackages, tools = store.offered(tools), toolFolder = store.toolFolder))
+    val state: StateFlow<StoreUiState> = _state.asStateFlow()
+
+    private var reading: Job? = null
+    private var counting: Job? = null
+    // Work of the open sheet that is not a job of the console: an app's own file, a tool's release, a job waiting to start.
+    private var asking: Job? = null
+    // The job of [asking] while it waits for a reading to end: under way to the user, not yet to [jobs].
+    private var waiting: StoreJob.Running? = null
+    private var again: (() -> Unit)? = null
+    // The sheet of a job nobody can stop was closed: its progress stays out of the way until it ends.
+    private var hidden = false
+
+    init {
+        viewModelScope.launch { jobs.state.collect { it?.let { job -> jobChanged(job) } } }
+        read()
+    }
+
+    override fun readAgain() = read()
+
+    /** After the job under way and the reading before it: the console's FTP server does not take kindly to two at once. */
+    private fun read() {
+        val before = reading
+        reading = viewModelScope.launch {
+            before?.join()
+            jobs.state.first { it !is StoreJob.Running }
+            _state.update { s -> s.copy(error = null, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
+            try {
+                val contents = withContext(io) { store.refresh() }
+                _state.update { s ->
+                    s.copy(contents = contents, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
+                }
+                if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
+            } catch (e: StoreException) {
+                if (!lost()) _state.update { it.copy(error = e) }
+            }
+        }
+    }
+
+    private suspend fun lost(): Boolean {
+        if (stillOffered()) return false
+        _state.update { it.copy(lost = true, sheet = null) }
+        return true
+    }
+
+    private fun show(step: StoreStep) = _state.update { it.copy(sheet = (it.sheet ?: StoreSheet()).copy(step = step)) }
+
+    private suspend fun jobChanged(job: StoreJob) {
+        if (job is StoreJob.Running) {
+            if (hidden) return
+            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable
+            return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
+        }
+        hidden = false
+        jobs.dismiss() // taken: the next job may end just like this one
+        when (job) {
+            is StoreJob.Done -> {
+                show(StoreStep.Done(job.name, job.outcome))
+                read()
+            }
+            is StoreJob.Failed -> {
+                if (lost()) return
+                show(StoreStep.Failed(job.name, job.error, canRetry = again != null))
+                if (job.error.oldRemoved || job.error.failure in setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut)) read()
+            }
+            else -> {
+                read()
+                stopped()
+            }
+        }
+    }
+
+    private fun stopped() = _state.update { s -> s.copy(sheet = s.sheet?.takeIf { it.row != null }?.copy(step = StoreStep.Details)) }
+
+    override fun open(row: StoreRow) {
+        if (showRunning()) return
+        again = null
+        val folder = row.sources.firstNotNullOfOrNull { it.folder }.takeIf { row.description.isBlank() }
+        _state.update { it.copy(sheet = StoreSheet(row, description = row.description.takeIf { folder == null })) }
+        // The catalogue's list has no descriptions: each is in the app's own file.
+        if (folder == null) return
+        asking = viewModelScope.launch {
+            val description = try {
+                withContext(io) { store.detail(folder) }.description
+            } catch (_: StoreException) {
+                "" // only the words are missing: installing reads the file again and says what is wrong
+            }
+            _state.update { s -> if (s.sheet?.row?.titleId == row.titleId) s.copy(sheet = s.sheet.copy(description = description)) else s }
+        }
+    }
+
+    private fun showRunning(): Boolean {
+        val running = jobs.state.value as? StoreJob.Running ?: waiting ?: return false
+        hidden = false
+        show(StoreStep.Working(running))
+        return true
+    }
+
+    override fun openTool(tool: OfficialTool) {
+        if (showRunning()) return
+        _state.update { it.copy(sheet = StoreSheet(step = StoreStep.FindingTool(tool))) }
+        toolStep(tool) { show(StoreStep.ConfirmTool(withContext(io) { tools.find(tool) })) }
+    }
+
+    private fun toolStep(tool: OfficialTool, block: suspend () -> Unit) {
+        asking = viewModelScope.launch {
+            try {
+                block()
+            } catch (e: StoreException) {
+                again = { openTool(tool) }
+                show(StoreStep.Failed(tool.label, e, canRetry = true))
+            }
+        }
+    }
+
+    override fun askInstall(source: StoreSource) = show(StoreStep.ConfirmInstall(source))
+
+    override fun askRemove() = show(StoreStep.ConfirmRemove)
+
+    override fun confirm() {
+        val sheet = _state.value.sheet ?: return
+        when (val step = sheet.step) {
+            is StoreStep.ConfirmInstall -> {
+                val replaces = step.source.pkg != null && sheet.row?.installedAs == InstalledAs.Package
+                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreedToReplace = replaces) }
+            }
+            StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, Stage.Removing) { store.remove(row) } }
+            is StoreStep.ConfirmTool -> toolStep(step.offer.tool) {
+                withContext(io) { tools.agree(step.offer) }
+                start(step.offer.tool.label) { store.putTool(tools, step.offer) }
+            }
+            is StoreStep.ConfirmStop -> if (jobs.state.value is StoreJob.Running) {
+                jobs.cancel()
+            } else {
+                asking?.cancel()
+                stopped()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun start(name: String, stage: Stage = Stage.Checking, job: () -> Boolean) {
+        again = { start(name, stage, job) }
+        val begins = StoreJob.Running(name, stage)
+        show(StoreStep.Working(begins))
+        asking = viewModelScope.launch {
+            waiting = begins
+            try {
+                // Closing the page does not stop one that cannot be stopped, not even while it waits.
+                withContext(if (begins.stoppable) EmptyCoroutineContext else NonCancellable) {
+                    reading?.join()
+                    job()
+                }
+            } finally {
+                waiting = null
+            }
+        }
+    }
+
+    override fun retry() {
+        again?.invoke()
+    }
+
+    override fun back() {
+        when (val step = _state.value.sheet?.step) {
+            is StoreStep.ConfirmInstall, StoreStep.ConfirmRemove -> show(StoreStep.Details)
+            is StoreStep.ConfirmStop -> show(StoreStep.Working(step.job))
+            is StoreStep.Working -> when {
+                step.job.cancelling -> Unit
+                step.job.stoppable -> show(StoreStep.ConfirmStop(step.job))
+                else -> {
+                    hidden = true
+                    close()
+                }
+            }
+            else -> {
+                asking?.cancel()
+                close()
+            }
+        }
+    }
+
+    private fun close() = _state.update { it.copy(sheet = null) }
+}

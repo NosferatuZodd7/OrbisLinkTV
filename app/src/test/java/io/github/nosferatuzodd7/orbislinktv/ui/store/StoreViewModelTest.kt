@@ -1,0 +1,199 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.store
+
+import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The Store's sheet over jobs on real threads, and the console asked again whenever one fails. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class StoreViewModelTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private val jobs = StoreJobs(scope)
+    private val console = FakeConsole()
+    private val gate = CountDownLatch(1)
+    private var offered = true
+    private var probes = 0
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() { gate.countDown(); scope.cancel(); Dispatchers.resetMain() }
+
+    private val viewModel by lazy {
+        val web = FakeStoreWeb()
+        web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val store = ConsoleStore(Ps5, Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, console, web.downloader, web.downloader, packages = packages)
+        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = false), { probes++; offered })
+    }
+
+    private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
+    private fun step() = viewModel.state.value.sheet?.step
+
+    /** Runs until cancelled or [gate]. */
+    private fun install(stoppable: Boolean = true) = jobs.start("Jogo de Exemplo") { control ->
+        control.at(Stage.Sending, 1, 10, stoppable)
+        while (gate.count > 0) { control.check(); Thread.sleep(5) }
+        StoreOutcome(R.string.hbstore_installed)
+    }
+
+    @Test
+    fun stoppingAnInstallIsAskedFirstAndItGoesOnMeanwhile() {
+        until { it.contents != null }
+        viewModel.open(viewModel.state.value.contents!!.rows.single())
+        install()
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
+        viewModel.back()
+        assertTrue(step() is StoreStep.ConfirmStop)
+        assertTrue(jobs.state.value is StoreJob.Running)
+        viewModel.back() // Keep installing
+        assertTrue(step() is StoreStep.Working)
+        viewModel.back()
+        viewModel.confirm()
+        until { it.sheet?.step == StoreStep.Details }
+        assertNull(jobs.state.value)
+        viewModel.back()
+        assertNull(viewModel.state.value.sheet)
+    }
+
+    @Test
+    fun aJobNobodyCanStopLeavesTheListFreeAndComesBackWhenItEnds() {
+        until { it.contents != null }
+        install(stoppable = false)
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stoppable == false }
+        viewModel.back()
+        assertNull(viewModel.state.value.sheet)
+        viewModel.open(viewModel.state.value.contents!!.rows.single()) // one at a time: the one under way
+        assertTrue(step() is StoreStep.Working)
+        viewModel.back()
+        gate.countDown()
+        until { it.sheet?.step is StoreStep.Done }
+    }
+
+    @Test
+    fun aRemovalSaysSoFromItsFirstMomentAndCannotBeStopped() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        console.refuses = { if (it.startsWith("rename")) gate.await(); false }
+        val steps = CopyOnWriteArrayList<StoreStep?>()
+        until { it.contents != null }
+        scope.launch(Dispatchers.Unconfined) { viewModel.state.collect { steps += it.sheet?.step } }
+        viewModel.open(viewModel.state.value.contents!!.rows.single())
+        viewModel.askRemove()
+        viewModel.confirm()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Running } } }
+        assertEquals(Stage.Removing, (step() as StoreStep.Working).job.stage)
+        gate.countDown()
+        until { it.sheet?.step is StoreStep.Done }
+        val shown = steps.filterIsInstance<StoreStep.Working>().map { it.job.stage to it.job.stoppable }.distinct()
+        assertEquals(listOf(Stage.Removing to false), shown)
+        assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
+    }
+
+    // The list is still being read again: the removal waits for it, closed or not, and nothing else begins meanwhile.
+    @Test
+    fun aRemovalClosedWhileItWaitsIsStillTheJobUnderWay() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        until { it.contents != null }
+        val row = viewModel.state.value.contents!!.rows.single()
+        console.refuses = { gate.await(); false }
+        viewModel.readAgain()
+        viewModel.open(row)
+        viewModel.askRemove()
+        viewModel.confirm()
+        assertNull(jobs.state.value)
+        viewModel.back()
+        assertNull(step())
+        viewModel.open(row)
+        assertEquals(Stage.Removing, (step() as StoreStep.Working).job.stage)
+        viewModel.back()
+        viewModel.viewModelScope.cancel() // the page is left
+        gate.countDown()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Done } } }
+        assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
+    }
+
+    // Twice the same: the second end is told too.
+    @Test
+    fun aFailureOnAConsoleStillUnlockedOffersToTryAgain() {
+        until { it.contents != null }
+        val asked = probes
+        viewModel.open(viewModel.state.value.contents!!.rows.single())
+        repeat(2) { round ->
+            if (round == 0) {
+                viewModel.askInstall(viewModel.state.value.contents!!.rows.single().sources.single())
+                viewModel.confirm()
+            } else {
+                viewModel.retry()
+            }
+            val failed = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+            assertTrue(failed.canRetry)
+        }
+        assertEquals(asked + 2, probes)
+        assertEquals(false, viewModel.state.value.lost)
+    }
+
+    @Test
+    fun aFailureOnAConsoleNoLongerUnlockedClosesThePageAndShowsNoError() {
+        until { it.contents != null }
+        val seen = mutableListOf<StoreStep?>()
+        offered = false
+        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.ConsoleLost) }
+        val state = until { it.lost.also { _ -> seen += step() } }
+        assertNull(state.sheet)
+        assertTrue(seen.none { it is StoreStep.Failed })
+        assertNull(jobs.state.value) // nor when it opens again
+    }
+
+    @Test
+    fun aConsoleLostWhileItIsReadClosesThePageToo() {
+        offered = false
+        console.gone = true
+        until { it.lost }
+        assertNull(viewModel.state.value.error)
+        offered = true
+    }
+
+    @Test
+    fun aPageOpenedWhileAJobRunsShowsItAndReadsAfterIt() {
+        install()
+        until { it.sheet?.step is StoreStep.Working }
+        assertNull(viewModel.state.value.contents)
+        gate.countDown()
+        until { it.sheet?.step is StoreStep.Done && it.contents != null }
+    }
+}

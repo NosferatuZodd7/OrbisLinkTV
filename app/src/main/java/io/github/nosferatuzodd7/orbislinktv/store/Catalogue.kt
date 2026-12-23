@@ -70,7 +70,7 @@ class Catalogue internal constructor(
             val parts = unpack(kept.readBytes())
             val apps = accept(parts.drop(1))
             base = parts.first().decodeToString()
-            StoreList(apps, offline = true, error = first)
+            StoreList(apps, offline = true, error = first, keptAt = kept.lastModified())
         } catch (_: IOException) {
             StoreList(emptyList(), error = first)
         } catch (_: StoreException) {

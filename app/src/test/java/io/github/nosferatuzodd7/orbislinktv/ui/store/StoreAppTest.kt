@@ -1,0 +1,152 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.store
+
+import android.view.KeyEvent
+import android.view.ViewGroup
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.MainActivity
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
+import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Where the Store is in the whole app: on an unlocked console's card, and nowhere else. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StoreAppTest {
+    private val defaultStore = consoleStoreFactory
+    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+    private val console = FakeConsole()
+    private val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
+
+    @get:Rule(order = 0) val temp = TemporaryFolder()
+
+    // Before the rule below: the activity is created when the rule starts.
+    init {
+        RemotePlaySession.reset()
+        remotePlayRepositoryFactory = { repository }
+        consoleStoreFactory = { _, at, unlock, jobs ->
+            val packages = PackageStore(temp.root, web.downloader) {
+                (0..4).map { mapOf("id" to "LAPY0000$it", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
+            }
+            ConsoleStore(at, unlock, jobs, temp.root, console, web.downloader, web.downloader, packages = packages)
+        }
+    }
+
+    @After fun tearDown() {
+        consoleStoreFactory = defaultStore
+        RemotePlaySession.reset()
+    }
+
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()
+    private fun waitForFocus(text: String) = try {
+        rule.waitUntil(10_000) { focused()?.startsWith(text) == true }
+    } catch (e: Throwable) {
+        throw AssertionError("the focus is on ${focused()}, not $text", e)
+    }
+    private fun press(key: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    // OK through the window, as the remote sends it (see OrbisLinkTvAppTest.ok).
+    private fun ok() = rule.runOnUiThread {
+        val decor = rule.activity.window.decorView
+        val attachInfo = android.view.View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+        rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).requestFocus()
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    private fun openStore() {
+        waitForFocus(string(R.string.hero_play))
+        rule.waitUntil(5_000) { shown(string(R.string.console_store)) }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.console_store), focused())
+        ok()
+        waitForFocus("Exemplo 0")
+    }
+
+    @Test
+    fun anUnlockedConsoleHasAStoreAndBackReturnsToItsButton() {
+        openStore()
+        assertTrue(shown(string(R.string.hbstore_title, Ps5.name)))
+        rule.mainClock.advanceTimeBy(2_000) // it stays open: the focus did not fall to the Consoles tab
+        press(Key.DirectionRight)
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        press(Key.DirectionUp) // the sheet keeps the focus from the top bar
+        press(Key.ButtonR1) // nor does a shoulder button leave for another tab
+        assertEquals(string(R.string.hbstore_install), focused())
+        back()
+        waitForFocus("Exemplo 1")
+        back()
+        waitForFocus(string(R.string.console_store))
+        assertFalse(shown(string(R.string.hbstore_lost_unlock)))
+    }
+
+    @Test
+    fun aConsoleThatLosesItsUnlockIsLeftForItsCardWithOneMessage() {
+        openStore()
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        ok()
+        waitForFocus(string(R.string.consoles_add_cancel))
+        press(Key.DirectionDown)
+        console.gone = true // it restarted
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        ok()
+        waitForFocus(string(R.string.hero_play))
+        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(shown(string(R.string.hbstore_lost_unlock)))
+        assertFalse(shown(string(R.string.hbstore_error_console_lost)))
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_store), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertEquals(string(R.string.hero_play), focused())
+    }
+}
+
+/** No console is unlocked: the Store is nowhere. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NoStoreAppTest {
+    init {
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.RemotePlayOnly } }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun aConsoleThatIsNotUnlockedHasNoStore() {
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(rule.activity.getString(R.string.unlock_remote_play_only)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText(rule.activity.getString(R.string.console_store), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+}

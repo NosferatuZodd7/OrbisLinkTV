@@ -95,6 +95,8 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     }
 }
 
-class StoreException(val failure: StoreFailure, val detail: String = "") : Exception("$failure $detail") {
-    fun text(context: Context, app: String): String = context.getString(failure.message, app, detail)
+/** [oldRemoved]: the installed version was already gone from the console when the new one failed. */
+class StoreException(val failure: StoreFailure, val detail: String = "", val oldRemoved: Boolean = false) : Exception("$failure $detail") {
+    fun text(context: Context, app: String): String =
+        context.getString(failure.message, app, detail) + if (oldRemoved) " " + context.getString(R.string.hbstore_old_removed) else ""
 }

@@ -2,6 +2,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import android.animation.ValueAnimator
+import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -10,9 +11,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,214 +30,551 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.Origin
+import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreList
+import io.github.nosferatuzodd7.orbislinktv.store.StoreNote
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
+import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
+import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailRow
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import java.util.Date
 
-/** One app as the Store lists it: from the catalogues later, example data in the screenshots for now. */
-data class StoreItem(
-    val id: String,
-    val name: String,
-    val author: String,
-    val version: String,
-    val sizeBytes: Long,
-    /** The catalogue it comes from, by name (homebrew.page, PKG-Zone). */
-    val source: String,
-    val description: String,
-    /** The version on the console, or null when it is not installed. */
-    val installed: String? = null,
+data class StoreUiState(
+    /** Null until the lists and what is on the console were read. */
+    val contents: StoreContents? = null,
+    /** Why the console could not be read; without [contents] it is all there is to show. */
+    val error: StoreException? = null,
+    val sheet: StoreSheet? = null,
+    /** The console's installer removes an installed package itself, so one can be updated from here. */
+    val replacesPackages: Boolean = false,
+    val tools: List<OfficialTool> = emptyList(),
+    /** Where a tool goes on this console. */
+    val toolFolder: String = "",
+    /** The console is no longer unlocked: the page closes. */
+    val lost: Boolean = false,
 )
 
-/** Where the open app's sheet is: its details, a confirmation, an install under way or how one failed. */
+/** The side sheet open over the list. [row]: its app; null for a tool, or a job begun before the page opened. */
+data class StoreSheet(
+    val row: StoreRow? = null,
+    val step: StoreStep = StoreStep.Details,
+    /** Null while it is being read. */
+    val description: String? = null,
+)
+
 sealed interface StoreStep {
     data object Details : StoreStep
-    data object ConfirmInstall : StoreStep
+    data class ConfirmInstall(val source: StoreSource) : StoreStep
     data object ConfirmRemove : StoreStep
-    data class Progress(val stage: Stage, val doneBytes: Long, val totalBytes: Long, val bytesPerSecond: Long) : StoreStep
-    /** [message]: a plain-word failure that may name the app (%1$s). */
-    data class Failed(@param:StringRes val message: Int) : StoreStep
+    data class FindingTool(val tool: OfficialTool) : StoreStep
+    data class ConfirmTool(val offer: ToolOffer) : StoreStep
+    data class Working(val job: StoreJob.Running) : StoreStep
+    /** The job goes on while this asks. */
+    data class ConfirmStop(val job: StoreJob.Running) : StoreStep
+    data class Done(val name: String, val outcome: StoreOutcome) : StoreStep
+    data class Failed(val name: String, val error: StoreException, val canRetry: Boolean) : StoreStep
 
     enum class Stage(@param:StringRes val label: Int) {
         Checking(R.string.hbstore_stage_checking),
         Sending(R.string.hbstore_stage_sending),
         Installing(R.string.hbstore_stage_installing),
         HomeScreen(R.string.hbstore_stage_home),
+        Removing(R.string.hbstore_stage_removing),
     }
 }
 
 interface StoreEvents {
-    fun open(item: StoreItem) {}
-    fun close() {}
-    fun askInstall() {}
+    fun readAgain() {}
+    fun open(row: StoreRow) {}
+    fun openTool(tool: OfficialTool) {}
+    fun askInstall(source: StoreSource) {}
     fun askRemove() {}
     fun confirm() {}
-    fun cancel() {}
+    fun retry() {}
+    /** The safe way out of the sheet's step: Close, Cancel, Keep installing and the remote's Back. */
+    fun back() {}
+}
+
+/** [above]: the room over the page past the screen's margins. */
+@Composable
+fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone: () -> Unit) {
+    val state by viewModel.state.collectAsState()
+    LaunchedEffect(state.lost) { if (state.lost) onDone() }
+    // A TV that goes to sleep takes the download with it.
+    val view = LocalView.current
+    val working = state.sheet?.step.let { it is StoreStep.Working || it is StoreStep.ConfirmStop }
+    DisposableEffect(view, working) {
+        view.keepScreenOn = working
+        onDispose { view.keepScreenOn = false }
+    }
+    StoreScreen(consoleName, state, viewModel, onDone, above)
 }
 
 /**
- * A console's Store, laid out as its Payloads page: the title with the console's name, one quiet line, then the apps as
- * Payloads' cards, three a row, under the name of the catalogue they come from. OK on a card opens its side sheet, the
- * console's sheet with the app's details, the confirmations, the progress and the errors.
+ * A console's Store, laid out as its Payloads page: the title with the console's name, one quiet line, the filters, then
+ * the apps as Payloads' cards, three a row, under the name of the store they come from. OK on a card opens its side
+ * sheet, the console's sheet with the app's details, the confirmations, the progress, the errors and how it ended;
+ * closed, the focus goes back to the card.
  */
 @Composable
-fun StoreScreen(consoleName: String, items: List<StoreItem>, open: StoreItem?, step: StoreStep, events: StoreEvents) {
-    BackHandler(enabled = open != null) { events.cancel() }
+fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, onDone: () -> Unit, above: Dp = 0.dp) {
+    val sheet = state.sheet
+    val contents = state.contents
+    // The card whose sheet is open, and once it closes the one the focus goes back to ("": the first).
+    var opened by remember { mutableStateOf("") }
+    var returnTo by remember { mutableStateOf<String?>(null) }
+    val hadSheet = remember { booleanArrayOf(false) }
+    LaunchedEffect(sheet == null) {
+        if (sheet == null && hadSheet[0]) returnTo = opened
+        hadSheet[0] = sheet != null
+    }
+    BackHandler(enabled = sheet != null, onBack = events::back)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.hbstore_hint), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-            StoreList(items, events)
+            // Every state keeps a focused control: with none, focus falls to the tab row.
+            when {
+                contents != null && contents.rows.isNotEmpty() -> StoreList(
+                    contents,
+                    state.tools,
+                    returnTo,
+                    takesFocus = sheet == null,
+                    onReturned = { returnTo = null },
+                    onOpen = { opened = it.titleId; events.open(it) },
+                    onOpenTool = { opened = it.label; events.openTool(it) },
+                )
+                contents != null -> {
+                    val errors = listOfNotNull(contents.packages.error?.let { Origin.Packages to it }, contents.catalogue.error?.let { Origin.Catalogue to it })
+                    when {
+                        errors.isEmpty() -> {
+                            Text(stringResource(R.string.hbstore_empty))
+                            FocusedButton(onDone, stringResource(R.string.payloads_back), contents)
+                        }
+                        else -> {
+                            if (errors.size == 2 && errors.all { it.second.silent }) ErrorText(stringResource(R.string.hbstore_unreachable))
+                            else errors.forEach { (origin, error) -> ErrorText(error.ofSource(origin)) }
+                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents)
+                        }
+                    }
+                }
+                state.error != null -> {
+                    ErrorText(state.error.text(LocalContext.current, consoleName))
+                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error)
+                }
+                else -> {
+                    Text(stringResource(R.string.hbstore_reading))
+                    FocusedButton(onDone, stringResource(R.string.payloads_back), Unit)
+                }
+            }
         }
-        open?.let { StoreSheet(it, consoleName, step, events) }
+        sheet?.let { StoreSheetPanel(it, consoleName, state, events, above) }
     }
 }
 
+private val StoreException.silent get() = failure == StoreFailure.CatalogueSilent || failure == StoreFailure.PackagesSilent
+
+/** Why nothing of a store is shown. */
 @Composable
-private fun StoreList(items: List<StoreItem>, events: StoreEvents) {
+private fun StoreException.ofSource(origin: Origin): String = when (failure) {
+    StoreFailure.CatalogueSilent, StoreFailure.PackagesSilent -> stringResource(R.string.hbstore_source_silent, origin.label)
+    StoreFailure.CatalogueUnreadable, StoreFailure.PackagesUnreadable -> text(LocalContext.current, "")
+    else -> stringResource(R.string.hbstore_source_refused, origin.label)
+}
+
+private const val ALL = "all"
+private const val INSTALLED = "installed"
+private const val UPDATES = "updates"
+private const val KIND = "kind:"
+
+private fun StoreRow.passes(filter: String) = when (filter) {
+    ALL -> true
+    INSTALLED -> installedAs != null
+    UPDATES -> update
+    else -> KIND + kind == filter
+}
+
+@Composable
+private fun filterLabel(filter: String): String = when (filter) {
+    ALL -> stringResource(R.string.hbstore_filter_all)
+    INSTALLED -> stringResource(R.string.hbstore_filter_installed)
+    UPDATES -> stringResource(R.string.hbstore_filter_updates)
+    else -> kindLabel(filter.removePrefix(KIND))
+}
+
+/** The PC's names; a kind it has no name for is shown as the store writes it. */
+@Composable
+private fun kindLabel(kind: String): String = when (kind) {
+    "app" -> R.string.hbstore_kind_app
+    "game" -> R.string.hbstore_kind_game
+    "tool" -> R.string.hbstore_kind_tool
+    "emulator" -> R.string.hbstore_kind_emulator
+    "media" -> R.string.hbstore_kind_media
+    "theme" -> R.string.hbstore_kind_theme
+    "mod" -> R.string.hbstore_kind_mod
+    else -> null
+}?.let { stringResource(it) } ?: kind.replaceFirstChar { it.titlecase() }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StoreList(
+    contents: StoreContents,
+    tools: List<OfficialTool>,
+    returnTo: String?,
+    takesFocus: Boolean,
+    onReturned: () -> Unit,
+    onOpen: (StoreRow) -> Unit,
+    onOpenTool: (OfficialTool) -> Unit,
+) {
+    val muted = OrbisTheme.colors.textMuted
+    val small = MaterialTheme.typography.bodySmall
+    val kept = listOfNotNull(contents.packages.keptLine(Origin.Packages), contents.catalogue.keptLine(Origin.Catalogue))
+    Text(kept.joinToString("\n").ifEmpty { stringResource(R.string.hbstore_hint) }, style = small, color = muted)
+
+    // The PC's filters, in its order; the chosen one stays while an update or a removal leaves it empty.
+    var filter by rememberSaveable { mutableStateOf(ALL) }
+    val filters = buildList {
+        add(ALL)
+        contents.rows.mapTo(sortedSetOf()) { it.kind }.forEach { add(KIND + it) }
+        add(INSTALLED)
+        add(UPDATES)
+    }.filter { each -> each == ALL || each == filter || contents.rows.any { it.passes(each) } }
+    val chosen = remember { FocusRequester() }
+    FlowRow(
+        Modifier.focusRestorer(chosen).focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+    ) {
+        filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, if (each == filter) Modifier.focusRequester(chosen) else Modifier) }
+    }
+
+    val rows = contents.rows.filter { it.passes(filter) }
+    // Each store's apps under its name, in the PC's order; one that could not be read says why there.
+    val groups = Origin.entries.sortedByDescending { it == Origin.Packages }.map { origin ->
+        val error = (if (origin == Origin.Packages) contents.packages else contents.catalogue).let { list -> list.error?.takeIf { list.apps.isEmpty() && filter == ALL } }
+        Triple(origin, rows.filter { it.group == origin }, error)
+    }.filter { (_, apps, error) -> apps.isNotEmpty() || error != null }
+    var focused by remember { mutableStateOf(false) }
+    val hadFocus = focused // read while composing the change, before it removes anything
+    if (rows.isEmpty()) {
+        Text(stringResource(R.string.hbstore_empty_filter), style = MaterialTheme.typography.bodyMedium)
+        // The focused card, or the one to go back to, went with the last of its filter: the filter takes the focus.
+        LaunchedEffect(returnTo) {
+            if (hadFocus || returnTo != null) chosen.requestFocus()
+            focused = false
+            if (returnTo != null) onReturned()
+        }
+        return
+    }
+
     val listState = rememberLazyListState()
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
-    val columns = 3
-    LazyColumn(state = listState, contentPadding = PaddingValues(vertical = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        items.groupBy { it.source }.forEach { (source, group) ->
-            item(key = source) {
-                Text(source, Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.textMuted)
+    val cards = remember { HashMap<String, FocusRequester>() }
+    val card = { id: String -> cards.getOrPut(id) { FocusRequester() } }
+    val first = groups.first { it.second.isNotEmpty() }.second.first().titleId
+    val toTop: suspend () -> Unit = {
+        listState.scrollToItem(0)
+        withFrameNanos {} // the first card is placed
+        card(first).requestFocus()
+    }
+    LaunchedEffect(Unit) { if (takesFocus && returnTo == null) card(first).requestFocus() }
+    LaunchedEffect(returnTo) {
+        if (returnTo == null) return@LaunchedEffect
+        if (rows.any { it.titleId == returnTo } || tools.any { it.label == returnTo }) card(returnTo).requestFocus() else toTop()
+        onReturned()
+    }
+    LaunchedEffect(filter) { listState.scrollToItem(0) }
+    // A list read again without the focused card (updated, in Updates): the first one, not the top bar.
+    LaunchedEffect(rows) { if (hadFocus && !focused) toTop() }
+
+    LazyColumn(
+        Modifier.onFocusChanged { focused = it.hasFocus },
+        state = listState,
+        contentPadding = PaddingValues(vertical = Spacing.Medium),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+    ) {
+        groups.forEach { (origin, apps, error) ->
+            item(key = origin.name) { Heading(origin.label, error?.ofSource(origin)) }
+            items(apps.chunked(COLUMNS), key = { "${origin.name} ${it.first().titleId}" }) { line ->
+                CardRow(line, if (line.first().titleId == first) Modifier.showsPageTop(listState) else Modifier) { app, modifier ->
+                    StoreCard(app, { onOpen(app) }, modifier.focusRequester(card(app.titleId)))
+                }
             }
-            items(group.chunked(columns), key = { it.first().id }) { row ->
-                val top = row.first() == items.first()
-                Row((if (top) Modifier.showsPageTop(listState) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                    row.forEach { item ->
-                        StoreCard(item, { events.open(item) }, Modifier.weight(1f).fillMaxHeight().then(if (item == items.first()) Modifier.focusRequester(first) else Modifier))
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+        if (tools.isNotEmpty() && filter == ALL) {
+            item(key = "tools") { Heading(stringResource(R.string.hbstore_tools)) }
+            items(tools.chunked(COLUMNS), key = { it.first().label }) { line ->
+                CardRow(line) { tool, modifier ->
+                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, modifier.focusRequester(card(tool.label)))
                 }
             }
         }
     }
 }
 
-/** Payloads' card: name and version, two lines of description, and what the console has (a word, never a colour alone). */
+private const val COLUMNS = 3
+
+/** For a store whose list shown is the last good copy kept: which, from when and why. */
 @Composable
-private fun StoreCard(item: StoreItem, onClick: () -> Unit, modifier: Modifier) {
-    val colors = OrbisTheme.colors
-    val (tag, tone, icon) = when (item.installed) {
-        null -> Triple(listOf(item.author, size(item.sizeBytes)), colors.textMuted, null)
-        item.version -> Triple(listOf(stringResource(R.string.hbstore_installed)), colors.ok, OrbisIcons.Check)
-        else -> Triple(listOf(stringResource(R.string.hbstore_update_to, item.version)), colors.text, OrbisIcons.Refresh)
-    }
-    InfoCard("${item.name} · ${item.version}", item.description, tag, tone, icon, onClick, modifier)
+private fun StoreList<*>.keptLine(origin: Origin): String? {
+    if (!offline || apps.isEmpty()) return null
+    val date = DateFormat.getMediumDateFormat(LocalContext.current).format(Date(keptAt))
+    return stringResource(if (error?.silent != false) R.string.hbstore_kept else R.string.hbstore_kept_refused, origin.label, date)
 }
 
-/** The console's side sheet for one app; the first control of each step has the focus, never Remove. */
 @Composable
-private fun StoreSheet(item: StoreItem, consoleName: String, step: StoreStep, events: StoreEvents) {
+private fun Heading(text: String, error: String? = null) = Column(Modifier.padding(top = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.textMuted)
+    error?.let { ErrorText(it) }
+}
+
+@Composable
+private fun <T> CardRow(line: List<T>, modifier: Modifier = Modifier, card: @Composable (T, Modifier) -> Unit) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        line.forEach { card(it, Modifier.weight(1f).fillMaxHeight()) }
+        repeat(COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+/** Payloads' card: the name, two lines of description, and what the console has (a word, never a colour alone). */
+@Composable
+private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
+    val colors = OrbisTheme.colors
+    val note = row.briefNote()
+    val (tags, tone, icon) = when {
+        row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.version)), colors.text, OrbisIcons.Refresh)
+        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.installedVersion), colors.ok, OrbisIcons.Check)
+        note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
+        // The author last: a long one is cut, never the size.
+        else -> Triple(listOf(row.version, row.sources.first().size(), row.author), colors.textMuted, null)
+    }
+    // The catalogue's own list has no descriptions (the sheet reads them): its kind, not a "No description" that is not so.
+    val description = row.description.ifBlank { if (row.sources.any { it.folder != null }) kindLabel(row.kind) else stringResource(R.string.payloads_no_description) }
+    InfoCard(row.name, description, tags.filter { it.isNotBlank() }, tone, icon, onClick, modifier)
+}
+
+/** Why none of its stores can put it on this console, in a word or two; null when one can, or only the installer is unknown. */
+private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.firstOrNull { it != StoreNote.InstallerUnknown }?.brief
+
+/** Kept on one line inside a sentence. */
+@Composable
+private fun StoreSource.size(): String = (pkg?.sizeText ?: folder!!.sizeBytes.takeIf { it >= 0 }?.let { size(it) }.orEmpty()).replace(' ', '\u00A0')
+
+/** The console's side sheet for one app; the first control of each step has the focus, never Remove nor Stop. */
+@Composable
+private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: StoreUiState, events: StoreEvents, above: Dp) {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
+    val context = LocalContext.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(step) { first.requestFocus() }
-    SideSheet {
+    val step = sheet.step
+    val row = sheet.row
+    // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update) { first.requestFocus() }
+    SideSheet(above = above) {
         when (step) {
-            StoreStep.Details -> {
-                Text(item.name, Modifier.semantics { heading() }, style = type.displaySmall)
-                Text(item.description, style = type.bodyMedium, color = muted)
-                // Two short values side by side, as in the console's sheet, so it fits a 540 dp screen without scrolling.
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                    DetailRow(R.string.hbstore_author, item.author, Modifier.weight(1f))
-                    DetailRow(R.string.hbstore_source, item.source, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                    DetailRow(R.string.hbstore_version, item.version, Modifier.weight(1f))
-                    DetailRow(
-                        R.string.hbstore_on_console,
-                        item.installed?.let { stringResource(R.string.hbstore_installed_version, it) } ?: stringResource(R.string.hbstore_not_installed),
-                        Modifier.weight(1f),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                    DetailRow(R.string.hbstore_size, size(item.sizeBytes), Modifier.weight(1f))
-                    DetailRow(R.string.hbstore_id, item.id, Modifier.weight(1f), mono = true)
-                }
-                if (item.installed != item.version) {
-                    OrbisButton(onClick = events::askInstall, modifier = Modifier.focusRequester(first)) {
-                        Text(stringResource(if (item.installed == null) R.string.hbstore_install else R.string.hbstore_update))
-                    }
-                }
-                OrbisButton(onClick = events::close, modifier = if (item.installed == item.version) Modifier.focusRequester(first) else Modifier) {
-                    Text(stringResource(R.string.sheet_close))
-                }
-                if (item.installed != null) {
-                    Spacer(Modifier.height(Spacing.Medium)) // apart from the rest, last, as the console's Forget
-                    OrbisButton(onClick = events::askRemove, danger = true) { Text(stringResource(R.string.hbstore_remove)) }
-                }
+            StoreStep.Details -> row?.let { Details(it, sheet.description, state.replacesPackages, first, events) }
+            is StoreStep.ConfirmInstall -> {
+                val name = row?.name.orEmpty()
+                val source = step.source
+                val update = row?.update == true && source.version.isNotBlank()
+                val size = source.size()
+                val explain = if (size.isBlank()) stringResource(R.string.hbstore_confirm_install_explain_no_size, consoleName, source.origin.label)
+                else stringResource(R.string.hbstore_confirm_install_explain, consoleName, size, source.origin.label)
+                SheetConfirm(
+                    if (update) stringResource(R.string.hbstore_confirm_update, name, source.version) else stringResource(R.string.hbstore_confirm_install, name),
+                    if (source.pkg != null && row?.installedAs == InstalledAs.Package) explain + "\n" + stringResource(R.string.hbstore_confirm_replace_explain) else explain,
+                    stringResource(if (update) R.string.hbstore_update else R.string.hbstore_install),
+                    first,
+                    events::back,
+                    events::confirm,
+                    danger = false,
+                )
             }
-            StoreStep.ConfirmInstall -> SheetConfirm(
-                stringResource(R.string.hbstore_confirm_install, item.name, consoleName),
-                stringResource(R.string.hbstore_confirm_install_explain, size(item.sizeBytes), item.source),
-                stringResource(R.string.hbstore_install),
-                first,
-                events::cancel,
-                events::confirm,
-                danger = false,
-            )
             StoreStep.ConfirmRemove -> SheetConfirm(
-                stringResource(R.string.hbstore_confirm_remove, item.name, consoleName),
-                stringResource(R.string.hbstore_confirm_remove_explain),
+                stringResource(R.string.hbstore_confirm_remove, row?.name.orEmpty()),
+                stringResource(R.string.hbstore_confirm_remove_explain, consoleName, StoreWork.REMOVED),
                 stringResource(R.string.hbstore_remove),
                 first,
-                events::cancel,
+                events::back,
                 events::confirm,
             )
-            is StoreStep.Progress -> {
-                Text(item.name, Modifier.semantics { heading() }, style = type.displaySmall)
-                Text(stringResource(step.stage.label), style = type.bodyLarge)
-                ProgressLine()
-                Text(
-                    stringResource(R.string.hbstore_progress, size(step.doneBytes), size(step.totalBytes), size(step.bytesPerSecond)),
-                    style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = muted,
+            is StoreStep.FindingTool -> {
+                Title(step.tool.label)
+                Text(stringResource(R.string.hbstore_tool_finding), style = type.bodyLarge)
+                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            }
+            is StoreStep.ConfirmTool -> {
+                val tool = step.offer.tool
+                val licence = if (tool.licence.isEmpty()) stringResource(R.string.hbstore_tool_no_licence) else stringResource(R.string.hbstore_tool_licence, tool.licence)
+                SheetConfirm(
+                    stringResource(R.string.hbstore_tool_confirm, tool.label, step.offer.tag),
+                    stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder) + "\n" + licence,
+                    stringResource(R.string.hbstore_tool_put_action),
+                    first,
+                    events::back,
+                    events::confirm,
+                    danger = false,
                 )
-                OrbisButton(onClick = events::cancel, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.consoles_add_cancel)) }
+            }
+            is StoreStep.Working -> {
+                val job = step.job
+                Title(job.name)
+                Text(stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
+                // How much is only known while bytes move.
+                val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
+                ProgressLine(if (known) job.doneBytes.toFloat() / job.totalBytes else null)
+                if (known) {
+                    Text(
+                        stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
+                        style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = muted,
+                    )
+                }
+                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) {
+                    Text(stringResource(if (job.stoppable) R.string.consoles_add_cancel else R.string.sheet_close))
+                }
+            }
+            is StoreStep.ConfirmStop -> SheetConfirm(
+                stringResource(R.string.hbstore_confirm_stop, step.job.name),
+                // Its installer has the new package by now, so the old one is off the console.
+                stringResource(if (step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
+                stringResource(R.string.hbstore_stop),
+                first,
+                events::back,
+                events::confirm,
+                cancel = stringResource(R.string.hbstore_keep_installing),
+            )
+            is StoreStep.Done -> {
+                Title(step.name)
+                Text(step.outcome.text(context, step.name), style = type.bodyLarge)
+                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
             }
             is StoreStep.Failed -> {
-                Text(item.name, Modifier.semantics { heading() }, style = type.displaySmall)
-                ErrorText(stringResource(step.message, item.name))
-                OrbisButton(onClick = events::close, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
+                Title(step.name)
+                ErrorText(step.error.text(context, step.name))
+                if (step.canRetry) OrbisButton(onClick = events::retry, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.payloads_retry)) }
+                OrbisButton(onClick = events::back, modifier = if (step.canRetry) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
             }
         }
     }
 }
 
+@Composable
+private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+
+@Composable
+private fun Details(row: StoreRow, description: String?, replacesPackages: Boolean, first: FocusRequester, events: StoreEvents) {
+    val type = MaterialTheme.typography
+    val muted = OrbisTheme.colors.textMuted
+    val ready = row.ready(replacesPackages)
+    val source = ready.firstOrNull() ?: row.sources.first()
+    Title(row.name)
+    description?.let {
+        Text(it.ifBlank { stringResource(R.string.payloads_no_description) }, style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    }
+    if (row.author.isNotBlank()) DetailRow(R.string.hbstore_author, row.author)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        DetailRow(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label }, Modifier.weight(1f))
+        source.size().takeIf { it.isNotBlank() }?.let { DetailRow(R.string.hbstore_size, it, Modifier.weight(1f)) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+        DetailRow(R.string.hbstore_version, source.version.ifBlank { row.version }, Modifier.weight(1f))
+        val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.installedVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
+        DetailRow(R.string.hbstore_on_console, installed, Modifier.weight(1f))
+    }
+    // What stands in the way, when no store can put it on this console.
+    if (ready.isEmpty()) {
+        val note = row.sources.firstOrNull { it.note != null }
+        val why = when {
+            row.update -> stringResource(R.string.hbstore_delete_to_update)
+            row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
+            else -> null
+        }
+        why?.let { Text(it, style = type.bodyMedium, color = muted) }
+    }
+    val installs = @Composable {
+        ready.forEachIndexed { i, each ->
+            val label = when {
+                ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
+                row.update -> stringResource(R.string.hbstore_update)
+                row.installedAs != null -> stringResource(R.string.hbstore_install_again)
+                else -> stringResource(R.string.hbstore_install)
+            }
+            OrbisButton(onClick = { events.askInstall(each) }, modifier = if (i == 0 && row.offersFirst) Modifier.focusRequester(first) else Modifier) { Text(label) }
+        }
+    }
+    // Up to date, there is nothing to press for: Close first.
+    if (row.offersFirst) installs()
+    OrbisButton(onClick = events::back, modifier = if (row.offersFirst && ready.isNotEmpty()) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
+    if (!row.offersFirst) installs()
+    if (row.installedAs == InstalledAs.Folder) {
+        Spacer(Modifier.height(Spacing.Medium)) // apart from the rest, last, as the console's Forget
+        OrbisButton(onClick = events::askRemove, danger = true) { Text(stringResource(R.string.hbstore_remove)) }
+    }
+}
+
+private val StoreRow.offersFirst get() = installedAs == null || update
+
 /**
- * The launch's bar under Play ([drawProgress]: 3 dp, the track at 20%, one segment crossing), in the content colour: the
- * words under it carry the amounts. As on the billboard, only the system's "Remove animations" takes it away.
+ * The launch's bar under Play ([drawProgress]) in the content colour: filled up to [fraction], or, when nobody knows how
+ * much is left, one segment crossing. As on the billboard the system's "Remove animations" takes that one away; the
+ * filled bar is information and stays.
  */
 @Composable
-private fun ProgressLine() {
-    if (!remember { ValueAnimator.areAnimatorsEnabled() }) return
+private fun ProgressLine(fraction: Float?) {
     val color = OrbisTheme.colors.text
+    val info = Modifier.fillMaxWidth().height(Spacing.Small).semantics { progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate }
+    if (fraction != null) return Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, 0f, fraction) })
+    if (!remember { ValueAnimator.areAnimatorsEnabled() }) return
     val sweep = rememberInfiniteTransition(label = "store progress").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
-    Spacer(Modifier.fillMaxWidth().height(Spacing.Small).drawBehind { drawProgress(color, 0f, 0f, size.width, sweep.value) })
+    Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, sweep.value) })
 }
 
 @Composable

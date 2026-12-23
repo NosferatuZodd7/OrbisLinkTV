@@ -107,7 +107,8 @@ private val DisabledFill = Color.White.copy(alpha = 0.10f)
  * The app's button: glass at rest, and the screen's one white fill, with black content, while it has the focus (no
  * ring, no glow). [primary] is a screen's main action, in its first slot, where its focus lands: at least 176 dp wide,
  * the same glass as the rest (one white, one glass: its place tells it apart, not a tint). [compact] is
- * shorter, with smaller text and less padding, for dense panels (the stream menu, keypads, dialogs).
+ * shorter, with smaller text and less padding, for dense panels (the stream menu, keypads, dialogs). [resting] is its
+ * fill at rest where the glass would let too much of the backdrop through.
  */
 @Composable
 fun OrbisButton(
@@ -117,6 +118,7 @@ fun OrbisButton(
     primary: Boolean = false,
     compact: Boolean = false,
     danger: Boolean = false,
+    resting: Color = OrbisTheme.colors.glass,
     onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -128,7 +130,7 @@ fun OrbisButton(
         onClick = onClick,
         onLongClick = onLongClick,
         // A primary button opens a row at the page's keyline: it grows from its left edge, so it keeps that line.
-        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else c.glass, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
+        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else resting, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -137,7 +139,7 @@ fun OrbisButton(
         colors = ButtonDefaults.colors(
             // A destructive action is red text on no fill at rest (a lighter red, for 7:1 on a dark panel); focused it is
             // the one white fill like any other.
-            containerColor = if (on) c.focus else if (danger) Color.Transparent else c.glass,
+            containerColor = if (on) c.focus else if (danger) Color.Transparent else resting,
             contentColor = if (on) c.onFocus else if (danger) DangerText else c.text,
             focusedContainerColor = c.focus,
             focusedContentColor = c.onFocus,

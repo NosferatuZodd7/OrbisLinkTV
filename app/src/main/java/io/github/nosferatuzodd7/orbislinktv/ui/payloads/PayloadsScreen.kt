@@ -437,7 +437,7 @@ private fun PayloadOutcome.color() = when (this) {
 }
 
 @Composable
-private fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
+internal fun FocusedButton(onClick: () -> Unit, label: String, key: Any) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(key) { focus.requestFocus() }
     OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }

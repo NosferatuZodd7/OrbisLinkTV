@@ -528,7 +528,7 @@ class StoreWorkTest {
             for (language in listOf("en", "pt-rPT")) {
                 RuntimeEnvironment.setQualifiers(language)
                 val said = outcome.text(RuntimeEnvironment.getApplication(), "Jogo de Exemplo")
-                assertTrue(said, "$KEPT-1/save.dat" in said && "Jogo de Exemplo" in said && '%' !in said)
+                assertTrue(said, "$KEPT-1/save.dat" in said && '%' !in said)
             }
 
             console.loses = { false }

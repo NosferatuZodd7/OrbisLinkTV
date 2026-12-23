@@ -24,7 +24,7 @@ sealed interface StoreJob {
         val bytesPerSecond: Long = 0,
         val cancelling: Boolean = false,
         /** False past the point where cancelling still stops anything. */
-        val stoppable: Boolean = true,
+        val stoppable: Boolean = stage != Stage.Removing,
     ) : StoreJob
 
     data class Done(override val name: String, val outcome: StoreOutcome) : StoreJob
@@ -50,11 +50,11 @@ class StoreJobs(
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 
     /** False, and nothing done, while another job runs. */
-    internal fun start(name: String, work: (JobControl) -> StoreOutcome): Boolean {
+    internal fun start(name: String, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome): Boolean {
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
-            if (_state.compareAndSet(current, StoreJob.Running(name))) break
+            if (_state.compareAndSet(current, StoreJob.Running(name, stage))) break
         }
         scope.launch(io) {
             _state.value = try {

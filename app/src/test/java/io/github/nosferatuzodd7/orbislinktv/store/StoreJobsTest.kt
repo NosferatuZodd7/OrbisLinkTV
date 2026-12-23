@@ -61,7 +61,7 @@ class StoreJobsTest {
 
     @Test
     fun cancellingOrTheScopesEndStopsTheWork() {
-        jobs.start("um", ::endless)
+        jobs.start("um", work = ::endless)
         started.await(5, TimeUnit.SECONDS)
         jobs.cancel()
         ended(StoreJob.Cancelled::class.java)

@@ -24,7 +24,7 @@ data class StoreOutcome(@param:StringRes val message: Int, val detail: String = 
         val message = context.getString(message, app, detail)
         if (left.isEmpty()) return message
         val more = if (left.size > SHOWN) " (+${left.size - SHOWN})" else ""
-        return message + " " + context.getString(R.string.hbstore_files_left, left.take(SHOWN).joinToString() + more)
+        return message + " " + context.getString(R.string.hbstore_files_left, left.take(SHOWN).joinToString("\n") + more)
     }
 
     private companion object {
@@ -80,7 +80,11 @@ internal class StoreWork(
             val finished = (if (installer.takesPath) null else serve(staged, size, console, installer.local!!)).use { server ->
                 // Last: nothing that can still go wrong on this TV comes after it.
                 if (installed) talking(installer) { uninstall(app.titleId) }
-                follow(installer, server?.url ?: staged, app.titleId, size, server)
+                try {
+                    follow(installer, server?.url ?: staged, app.titleId, size, server)
+                } catch (e: StoreException) {
+                    throw if (installed) StoreException(e.failure, e.detail, oldRemoved = true) else e
+                }
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
@@ -441,7 +445,7 @@ internal class StoreWork(
 
     /** Takes a catalogue app off the home screen's folder. Its saves are the system's and stay. */
     fun remove(titleId: String): StoreOutcome {
-        control.at(Stage.HomeScreen, stoppable = false)
+        control.at(Stage.Removing, stoppable = false)
         requirePlain(titleId)
         return onConsole {
             val target = "$HOMEBREW/$titleId"

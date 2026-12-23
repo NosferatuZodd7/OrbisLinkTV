@@ -388,15 +388,18 @@ class ConsolesViewModel(
     override fun openStore(console: Console, open: (Console) -> Unit) {
         if (openingStore?.isActive == true) return
         openingStore = viewModelScope.launch {
-            probe(console.id)
-            val now = _state.value
-            val offered = now.consoles.firstOrNull { it.id == console.id }?.let { storeOffered(it, now.unlocks[it.id]) } == true
-            when {
-                now.selected?.consoleId != console.id -> Unit // the user moved on meanwhile
-                offered -> open(console)
-                else -> _state.update { it.copy(selected = it.selected?.copy(storeClosed = true, wakeSent = false)) }
-            }
+            val offered = storeStillOffered(console.id)
+            if (offered && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
         }
+    }
+
+    /** Asks the console once more, before its Store opens and when something went wrong in it; false: its hero says why it closed. */
+    suspend fun storeStillOffered(consoleId: String): Boolean {
+        probe(consoleId)
+        val now = _state.value
+        val offered = now.consoles.firstOrNull { it.id == consoleId }?.let { storeOffered(it, now.unlocks[it.id]) } == true
+        if (!offered) _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(storeClosed = true, wakeSent = false, error = null) else it }) }
+        return offered
     }
 
     override fun openAddForm() = _state.update { it.copy(addForm = it.addForm ?: AddConsoleForm()) }

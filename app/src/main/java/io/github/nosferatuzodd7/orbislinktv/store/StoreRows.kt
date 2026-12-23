@@ -3,17 +3,18 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import androidx.annotation.StringRes
 import io.github.nosferatuzodd7.orbislinktv.R
+import java.text.Collator
 
 /** The two stores, by the names the PC shows. */
 enum class Origin(val label: String) { Catalogue("homebrew.page"), Packages("PKG-Zone") }
 
-/** Why a source does not go on this console, in full; [detail] on the source is its %1$s. */
-enum class StoreNote(@param:StringRes val text: Int) {
+/** Why a source does not go on this console, in full ([StoreSource.noteDetail] is its %1$s) and in [brief] for a card. */
+enum class StoreNote(@param:StringRes val text: Int, @param:StringRes val brief: Int = text) {
     Soon(R.string.hbstore_note_soon),
     NotAFolder(R.string.hbstore_note_not_folder),
-    Ps5Folder(R.string.hbstore_note_ps5_folder),
-    Ps4Only(R.string.hbstore_note_ps4),
-    Ps5Build(R.string.hbstore_note_ps5_build),
+    Ps5Folder(R.string.hbstore_note_ps5_folder, R.string.hbstore_note_ps5),
+    Ps4Only(R.string.hbstore_note_ps4, R.string.hbstore_note_ps4_brief),
+    Ps5Build(R.string.hbstore_note_ps5_build, R.string.hbstore_note_ps4_brief),
     Ps5Only(R.string.hbstore_note_ps5),
     InstallerUnknown(R.string.hbstore_error_installer_unknown),
 }
@@ -49,8 +50,16 @@ data class StoreRow(
     val installedVersion: String,
     val update: Boolean,
 ) {
-    val installable get() = sources.any { it.installable }
+    /** PKG-Zone's when it has the title, for only its apps have counts: the PC's order keeps them before the others. */
+    val group get() = if (sources.any { it.pkg != null }) Origin.Packages else Origin.Catalogue
+
+    /** The stores it can come from onto this console now; [replaces]: its installer removes an installed package itself. */
+    fun ready(replaces: Boolean) = sources.filter { it.installable && (it.pkg == null || installedAs != InstalledAs.Package || replaces) }
 }
+
+/** The PC's order (`StoreView.qml`): the most downloaded first, then those no store counts, each by name. */
+fun List<StoreRow>.inStoreOrder(downloads: Map<String, Long>, names: Comparator<Any> = Collator.getInstance()): List<StoreRow> =
+    sortedWith(compareBy<StoreRow> { it.group != Origin.Packages }.thenByDescending { downloads[it.titleId] ?: -1L }.thenBy(names) { it.name })
 
 /** What is on the console, by title ID: the version, "" when the console does not say it. */
 data class Installed(val folders: Map<String, String> = emptyMap(), val packages: Map<String, String> = emptyMap())

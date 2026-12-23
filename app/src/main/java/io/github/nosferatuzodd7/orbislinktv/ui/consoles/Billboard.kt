@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.runtime.rememberCoroutineScope
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.produceState
@@ -252,6 +255,8 @@ private class Action(
     val onClick: () -> Unit,
     /** Folded to its icon until focused; read out as this. */
     val description: String? = null,
+    /** Its icon alone, focused too. */
+    val iconOnly: Boolean = false,
 )
 
 /**
@@ -278,6 +283,7 @@ internal fun Billboard(
     onOpenTip: (() -> Unit)? = null,
     /** The Store of an unlocked console; null: never offered. */
     onOpenStore: ((Console) -> Unit)? = null,
+    onOpenTrophies: ((Console) -> Unit)? = null,
     previews: PreviewStore? = null,
     /** The hero's launch in flight, if any: the primary slot shows its progress and holds the focus; Back cancels it. */
     launching: Launching? = null,
@@ -295,7 +301,7 @@ internal fun Billboard(
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
     val bottomEdge = overscan.calculateBottomPadding()
-    val openers = rememberOpeners(5)
+    val openers = rememberOpeners(6)
 
     var pendingHero by remember { mutableStateOf<String?>(null) }
     var focusedTile by remember { mutableStateOf<String?>(null) }
@@ -394,6 +400,7 @@ internal fun Billboard(
                     onOpenPayloads = onOpenPayloads,
                     onOpenNova = onOpenNova,
                     onOpenStore = onOpenStore,
+                    onOpenTrophies = onOpenTrophies,
                     launch = launch,
                     modifier = Modifier
                         .padding(horizontal = edge)
@@ -527,7 +534,8 @@ private fun HeroText(
                 val selected = state.selected?.takeIf { it.consoleId == console.id }
                 // How the last session ended: the latest thing that happened, so it comes before the other messages.
                 val ended = selected?.ended?.takeIf { !busy }
-                val message = ended != null || (!busy && selected?.error != null)
+                val storeClosed = !busy && ended == null && selected?.storeClosed == true && selected.error == null
+                val message = ended != null || storeClosed || (!busy && selected?.error != null)
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 HeroName(console.name)
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
@@ -544,11 +552,14 @@ private fun HeroText(
                     }
                 }
                 EndedMessage(ended)
+                HeroMessage(R.string.hbstore_lost_unlock.takeIf { storeClosed }, 0) {
+                    Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
+                }
                 ConnectingLine(launch, noController)
                 if (ended == null && !busy) when {
                     selected?.error != null -> ErrorText(selected.error.message(address = console.name))
-                    selected?.storeClosed == true || selected?.wakeSent == true -> Text(
-                        if (selected.storeClosed) stringResource(R.string.hbstore_lost_unlock, console.name) else stringResource(R.string.console_wake_sent),
+                    selected?.wakeSent == true -> Text(
+                        stringResource(R.string.console_wake_sent),
                         Modifier.widthIn(max = 560.dp),
                         style = type.bodyLarge,
                     )
@@ -836,6 +847,7 @@ private fun HeroActions(
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
     onOpenStore: ((Console) -> Unit)?,
+    onOpenTrophies: ((Console) -> Unit)?,
     launch: Launching?,
     modifier: Modifier = Modifier,
 ) {
@@ -867,9 +879,13 @@ private fun HeroActions(
             if (onOpenStore != null && storeOffered(hero, state.unlocks[hero.id])) {
                 add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
             }
-            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name)))
+            if (onOpenTrophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { onOpenTrophies(hero) }))
+            // With six actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
+            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = onOpenTrophies != null))
         }
     }
+    // A row this long reaches past the left scrim, over the backdrop's bright part: opaque there, as the sheet.
+    val fill = if (actions.size > 3) PanelColor else OrbisTheme.colors.glass
     // The focused action, by label: a search that ends can turn it into another under the focus (Search again into
     // Payloads) or take it away (Receive from PC). The focus then goes to the primary slot, not out of the screen.
     var focusedAction by remember { mutableStateOf<String?>(null) }
@@ -933,6 +949,7 @@ private fun HeroActions(
                     },
                 ),
             primary = true,
+            resting = fill,
             onLongClick = hero?.takeIf { !busy }?.let { { onOpenSheet(it.id, focus.primary) } },
         ) {
             // Play, Wake and the launch's two words are all laid out, the others invisible, so the slot keeps one width
@@ -968,7 +985,7 @@ private fun HeroActions(
         // While connecting the focus cannot reach them: they step back, so a press at them is not expected to work.
         val dim by animateFloatAsState(if (busy) 0.4f else 1f, if (motion) tween(150) else snap(), label = "actions")
         actions.forEach { action ->
-            ActionButton(action, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
+            ActionButton(action, fill, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
         }
     }
 }
@@ -985,12 +1002,16 @@ private fun Modifier.progressBar(color: Color, sweep: State<Float>) = drawBehind
 /**
  * An indeterminate bar, 3 dp tall: the track at 20% of [color], and a segment 30% of its width at [at] (0 to 1) of its
  * crossing, which takes 1.2 s. It starts from the middle of the track, so the first frame already shows it moving; it
- * wraps unseen, past the right end.
+ * wraps unseen, past the right end. With a [fraction] the bar is filled from the left up to it instead.
  */
-internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float) {
+internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float, fraction: Float? = null) {
     val h = 3.dp.toPx()
     val corner = CornerRadius(h / 2)
     drawRoundRect(color, Offset(left, top), Size(width, h), corner, alpha = 0.2f)
+    if (fraction != null) {
+        drawRoundRect(color, Offset(left, top), Size(width * fraction.coerceIn(0f, 1f), h), corner)
+        return
+    }
     val x = (at + 0.5f) % 1f
     val segment = width * 0.3f
     clipRect(left, top, left + width, top + h) {
@@ -999,15 +1020,16 @@ internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width
 }
 
 @Composable
-private fun ActionButton(action: Action, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit) {
+private fun ActionButton(action: Action, resting: Color, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val folded = action.description != null && !focused
+    val folded = action.iconOnly || action.description != null && !focused
     OrbisButton(
         onClick = action.onClick,
         modifier = modifier
             .then(if (action.requester != null) Modifier.focusRequester(action.requester) else Modifier)
             .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .then(if (action.description != null) Modifier.semantics { contentDescription = action.description } else Modifier),
+        resting = resting,
     ) {
         if (action.icon != null) Icon(action.icon, contentDescription = null, Modifier.size(20.dp))
         if (action.icon != null && !folded) Spacer(Modifier.width(10.dp))
@@ -1433,12 +1455,15 @@ internal fun ConsoleSheet(
 /**
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. [modifier] goes
- * where the console's sheet keeps its focus in.
+ * where the console's sheet keeps its focus in; [above] is the room the screen has over it past the margins (the top
+ * bar's, on a page that does not scroll under it).
  */
 @Composable
-internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     val overscan = overscanPadding()
     val bar = LocalTopBar.current
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
@@ -1446,7 +1471,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
     Box(
         Modifier
             .fillMaxSize()
-            .bleed(overscan.calculateLeftPadding(LayoutDirection.Ltr), overscan.calculateBottomPadding(), overscan.calculateTopPadding())
+            .bleed(overscan.calculateLeftPadding(LayoutDirection.Ltr), overscan.calculateBottomPadding(), overscan.calculateTopPadding() + above)
             .semantics { this[Underlay] = listOf(SheetDim) }
             .background(SheetDim),
     ) {
@@ -1457,9 +1482,15 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .then(modifier)
-                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusProperties {
+                    onExit = {
+                        // Up from the first control shows the text above it, which takes no focus.
+                        if (requestedFocusDirection == FocusDirection.Up) scope.launch { scroll.animateScrollTo(0) }
+                        cancelFocusChange()
+                    }
+                }
                 .focusGroup()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(
                     start = 32.dp,
                     end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
@@ -1474,7 +1505,8 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
 
 /**
  * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
- * will happen under it, then Cancel, focused through [cancelFocus], and the action, red text when [danger].
+ * will happen under it, then the safe answer ([cancel]), focused through [cancelFocus], and the action, red text when
+ * [danger].
  */
 @Composable
 internal fun SheetConfirm(
@@ -1485,12 +1517,13 @@ internal fun SheetConfirm(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     danger: Boolean = true,
+    cancel: String = stringResource(R.string.consoles_add_cancel),
 ) {
     Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
     Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
     Spacer(Modifier.height(8.dp))
     OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
-        Text(stringResource(R.string.consoles_add_cancel))
+        Text(cancel)
     }
     OrbisButton(onClick = onConfirm, danger = danger) { Text(action) }
 }

@@ -116,6 +116,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
+import io.github.nosferatuzodd7.orbislinktv.consoleStore
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.storeDir
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
@@ -160,6 +166,7 @@ private const val TV_NAME_ROUTE = "settings/tv-name"
 private const val RECEIVE_ROUTE = "consoles/receive"
 private const val PAYLOADS_ROUTE = "consoles/payloads"
 private const val NOVA_ROUTE = "consoles/nova"
+private const val STORE_ROUTE = "consoles/store"
 
 /**
  * Whether focusing the tab at [tabRoute] leaves [currentRoute]. Not for the tab the screen belongs to: when a
@@ -176,7 +183,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -193,8 +200,6 @@ fun OrbisLinkTvApp(
     onUiSizeChange: (UiSize) -> Unit = {},
     appearance: Appearance = Appearance(),
     onAppearanceChange: (Appearance) -> Unit = {},
-    /** The Store of an unlocked console, from its card; null (the app today): not offered anywhere. */
-    onOpenStore: ((Console) -> Unit)? = null,
 ) {
     val navController = rememberNavController()
     // Experimental and off by default: without it no button, Settings item or route reaches the transfer receiver.
@@ -216,7 +221,7 @@ fun OrbisLinkTvApp(
     val topBar = remember { TopBarState() }
     val windowHeight = LocalWindowInfo.current.containerSize.height
     val fullHeight = route in fullHeightRoutes
-    val barHidden = fullHeight && screenHasFocus && (topBar.scrolled || topBar.covered || focusedTop > (topBar.hideBelow ?: (windowHeight * 0.35f)))
+    val barHidden = screenHasFocus && (topBar.covered || fullHeight && (topBar.scrolled || focusedTop > (topBar.hideBelow ?: (windowHeight * 0.35f))))
     val focusedTopReader = remember { FocusedTop() }
     val frames = rememberCoroutineScope()
     // After the frame that placed it: a control focused by a request (a page opening, Back) may not be placed yet.
@@ -316,6 +321,8 @@ fun OrbisLinkTvApp(
             else -> return@onPreviewKeyEvent false
         }
         if (launch != null) return@onPreviewKeyEvent true // the launch grows from the hero's tile: no other tab meanwhile
+        // An app going to the console asks before it is stopped: a stray press does not leave it.
+        if (route == STORE_ROUTE && topBar.covered) return@onPreviewKeyEvent true
         // From the nav controller, not `selected`: a second press can come before the recomposition.
         val current = topLevelOf(navController.currentDestination?.route)
         if (event.type == KeyEventType.KeyDown) TopLevel.entries.getOrNull(current.ordinal + step)?.let(::open)
@@ -411,7 +418,10 @@ fun OrbisLinkTvApp(
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
-                            onOpenStore = onOpenStore,
+                            onOpenStore = { console ->
+                                RemotePlaySession.target = console
+                                navController.navigate(STORE_ROUTE)
+                            },
                         )
                     }
                     if (nova) composable(NOVA_ROUTE) {
@@ -440,6 +450,28 @@ fun OrbisLinkTvApp(
                             PayloadsRoute(
                                 viewModel { PayloadsViewModel(console) },
                                 consoleName = console.name,
+                                onDone = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                    composable(STORE_ROUTE) { entry ->
+                        val context = LocalContext.current.applicationContext
+                        val console = RemotePlaySession.target
+                        // The billboard's, below this page: it probes the consoles, one at a time, and says on the
+                        // console's card why the Store closed. With no target (a new process) it does not exist yet.
+                        val consoles = if (console == null) null else viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
+                        // Read once: what the page does when it changes is the view model's.
+                        val unlock = remember { consoles?.state?.value?.unlocks?.get(console?.id) as? Unlock.Hen }
+                        if (console == null || consoles == null || unlock == null) {
+                            // shortcut: the target console is not kept across process death; the user picks it again.
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            StoreRoute(
+                                viewModel {
+                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(), OfficialTools(storeDir(context)), { consoles.storeStillOffered(console.id) })
+                                },
+                                consoleName = console.name,
+                                above = TopBarInset,
                                 onDone = { navController.popBackStack() },
                             )
                         }

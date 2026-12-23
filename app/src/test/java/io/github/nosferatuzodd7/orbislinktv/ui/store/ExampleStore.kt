@@ -1,0 +1,58 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.store
+
+import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
+import io.github.nosferatuzodd7.orbislinktv.store.Installed
+import io.github.nosferatuzodd7.orbislinktv.store.PackageApp
+import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreList
+import io.github.nosferatuzodd7.orbislinktv.store.inStoreOrder
+import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+
+// Made-up homebrew (no real app, author or ID), through the Store's own rows, as its stores would list them.
+internal fun examplePackage(id: String, name: String, version: String = "1.0", type: String = "Homebrew", description: String = "", author: String = "Exemplo Dev", size: String = "4.2 MB", firmware: String = "all") =
+    PackageApp(id, name, description, author, version, size, type, firmware, "", "https://api.pkg-zone.com/download.php?tid=$id", "", "", "", "")
+
+internal fun exampleFolder(id: String, name: String, version: String = "1.0", kind: String = "app", author: String = "Exemplo Dev", available: Boolean = true, contentVersion: String = "01.000.000") =
+    CatalogueApp(id, name, kind, author, version, contentVersion, available, available, 9_437_184, "")
+
+/** An update, one up to date, a long name, a long author, no description: what a PS4 finds at PKG-Zone. */
+internal val ExamplePackages = listOf(
+    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB"),
+    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Plays video and music from a USB drive.", "PlayerOne", "12 MB"),
+    examplePackage("LAPY00002", "Explorador de Exemplo: A Viagem – Edição Total", "2.1", "Utility", LONG_WORDS, "PlayerOne, Exemplo Dev, a Equipa de Exemplo e outros quatro"),
+    examplePackage("LAPY00003", "Relógio de Exemplo", type = "Utility", size = "1 MB"),
+    examplePackage("LAPY00004", "Emulador de Exemplo", "3.0", "Emulator", "Runs homebrew made for older systems.", size = "9 MB"),
+    examplePackage("LAPY00005", "Tema de Exemplo", type = "Theme", description = "A dark theme with a slow orbit.", size = "3 MB"),
+    examplePackage("LAPY00006", "Puzzle de Exemplo", "1.4", "Homebrew Game", "Blocks fall, lines go.", size = "7 MB"),
+)
+
+private const val LONG_WORDS = "Shows the console's own folders, read-only. It opens pictures, text and music in place, remembers the folder it was left in, " +
+    "sorts by name, date or size, and copies to a USB drive when asked. It lists hidden folders too, tells how much room is left, and searches by " +
+    "name in every folder below the one open. Made for testing how a long description is cut before it pushes the buttons off the screen."
+
+internal val ExampleDownloads = mapOf("LAPY00000" to 900L, "LAPY00001" to 800, "LAPY00002" to 700, "LAPY00003" to 600, "LAPY00004" to 500, "LAPY00005" to 400)
+
+internal val OnThePs4 = Installed(packages = mapOf("LAPY00000" to "1.1", "LAPY00001" to "0.9"))
+
+internal fun ps4Contents(installed: Installed = OnThePs4, packages: StoreList<PackageApp> = StoreList(ExamplePackages), catalogue: StoreList<CatalogueApp> = StoreList(emptyList())) =
+    contents(packages, catalogue, installed, isPs5 = false)
+
+internal fun ps5Contents(packages: StoreList<PackageApp> = StoreList(ExamplePs5Packages), catalogue: StoreList<CatalogueApp> = StoreList(ExampleFolders)) =
+    contents(packages, catalogue, Installed(folders = mapOf("PPSA99999" to "01.000.000")), isPs5 = true)
+
+private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<CatalogueApp>, installed: Installed, isPs5: Boolean) =
+    StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, packagesInstall = true).inStoreOrder(ExampleDownloads), catalogue, packages)
+
+internal val ExamplePs5Packages = listOf(
+    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB", "ps5"),
+    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Plays video and music from a USB drive.", "PlayerOne", "12 MB"),
+)
+internal val ExampleFolders = listOf(
+    exampleFolder("PPSA99999", "Loja de Exemplo", "1.3", "tool", contentVersion = "01.000.001"),
+    exampleFolder("PPSA99998", "Mapa de Exemplo", "2.0"),
+    exampleFolder("PPSA99997", "Rádio de Exemplo", "0.4", "media", available = false),
+    exampleFolder("PPSA99996", "Xadrez de Exemplo", "1.1", "game"),
+)
+
+internal fun <T> failed(failure: io.github.nosferatuzodd7.orbislinktv.store.StoreFailure) = StoreList<T>(emptyList(), error = StoreException(failure))

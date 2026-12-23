@@ -10,8 +10,11 @@ import java.io.InputStream
 import java.security.MessageDigest
 import org.json.JSONObject
 
-/** A store's list as it is shown: [offline] when it is the last good copy kept, [error] why the store's own was not used. */
-data class StoreList<T>(val apps: List<T>, val offline: Boolean = false, val error: StoreException? = null)
+/**
+ * A store's list as it is shown: [offline] when it is the last good copy kept, fetched at [keptAt] (the clock's
+ * milliseconds); [error] why the store's own was not used.
+ */
+data class StoreList<T>(val apps: List<T>, val offline: Boolean = false, val error: StoreException? = null, val keptAt: Long = 0)
 
 internal fun hexOf(algorithm: String, bytes: ByteArray): String = hex(MessageDigest.getInstance(algorithm).digest(bytes))
 

@@ -1,0 +1,212 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.store
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.Installed
+import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreList
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
+import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The Store page with the remote: where the focus is in each state, and which answers it offers. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StoreScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var state by mutableStateOf(StoreUiState())
+    private val calls = mutableListOf<String>()
+
+    // The sheet's own steps, as the view model takes them.
+    private val events = object : StoreEvents {
+        override fun open(row: StoreRow) { state = state.copy(sheet = StoreSheet(row, description = row.description)) }
+        override fun askInstall(source: StoreSource) = step(StoreStep.ConfirmInstall(source))
+        override fun askRemove() = step(StoreStep.ConfirmRemove)
+        override fun back() { calls += "back"; state = state.copy(sheet = null) }
+        override fun retry() { calls += "retry" }
+        override fun readAgain() { calls += "read" }
+        override fun confirm() { calls += "confirm" }
+    }
+
+    private fun step(step: StoreStep) { state = state.copy(sheet = (state.sheet ?: StoreSheet()).copy(step = step)) }
+
+    private fun show(contents: StoreContents?, replaces: Boolean = true) {
+        state = StoreUiState(contents, replacesPackages = replaces)
+        rule.setContent { OrbisLinkTvTheme { StoreScreen("Sala PS4", state, events, onDone = { calls += "done" }) } }
+        rule.waitForIdle()
+    }
+
+    private fun press(key: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+
+    private fun focused(): String {
+        rule.waitForIdle()
+        return rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "<nothing>"
+    }
+
+    private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun focusedOn(text: String) = assertTrue(focused(), focused().startsWith(text))
+
+    @Test
+    fun theFocusGoesBackToTheCardWhoseSheetClosed() {
+        show(ps4Contents())
+        focusedOn("Jogo de Exemplo")
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.hbstore_install), focused())
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        focusedOn("Emulador de Exemplo")
+    }
+
+    @Test
+    fun upFromTheFirstRowGoesToTheChosenFilterAndAFilterWithNothingKeepsIt() {
+        show(ps4Contents())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_filter_all), focused())
+        val filters = mutableListOf(focused())
+        repeat(8) { press(Key.DirectionRight); if (focused() != filters.last()) filters += focused() }
+        val names = listOf(R.string.hbstore_filter_all, R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates)
+        assertEquals(names.map { string(it) }, filters)
+
+        press(Key.DirectionCenter) // Updates
+        assertEquals(string(R.string.hbstore_filter_updates), focused())
+        assertFalse(shown("Leitor de Exemplo"))
+        press(Key.DirectionDown)
+        focusedOn("Jogo de Exemplo")
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_filter_updates), focused())
+        press(Key.DirectionDown)
+        state = state.copy(contents = ps4Contents(Installed(packages = mapOf("LAPY00000" to "1.2")))) // updated
+        assertTrue(shown(string(R.string.hbstore_empty_filter)))
+        assertEquals(string(R.string.hbstore_filter_updates), focused())
+    }
+
+    // Narrower than a TV: the tests' letters are, too.
+    @Test
+    @Config(qualifiers = "pt-rPT-w280dp-h540dp-port-television-xhdpi")
+    fun filtersThatDoNotFitOnOneLineGoOnTheNextWholeAndWithinReach() {
+        show(ps4Contents())
+        val ids = listOf(R.string.hbstore_filter_all, R.string.hbstore_kind_emulator, R.string.hbstore_kind_game, R.string.hbstore_kind_media, R.string.hbstore_kind_theme, R.string.hbstore_kind_tool, R.string.hbstore_filter_installed, R.string.hbstore_filter_updates)
+        val chips = ids.map { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().first() }
+        chips.forEach { assertEquals(it.size.width.toFloat(), it.boundsInRoot.width, 0.5f) }
+        assertTrue(chips.last().positionInRoot.y > chips.first().positionInRoot.y)
+
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_filter_all), focused())
+        val seen = mutableListOf(focused())
+        repeat(4) { press(Key.DirectionRight); seen += focused() }
+        press(Key.DirectionDown)
+        repeat(2) { press(Key.DirectionLeft) }
+        seen += focused()
+        repeat(2) { press(Key.DirectionRight); seen += focused() }
+        assertEquals(ids.map { string(it) }, seen)
+        press(Key.DirectionDown)
+        focusedOn("Leitor de Exemplo")
+    }
+
+    @Test
+    fun everyStateWithoutAListHasItsWordsAndAFocusedControl() {
+        show(null)
+        assertTrue(shown(string(R.string.hbstore_reading)))
+        assertEquals(string(R.string.payloads_back), focused())
+
+        state = state.copy(contents = ps4Contents(packages = StoreList(emptyList())))
+        assertTrue(shown(string(R.string.hbstore_empty)))
+        assertEquals(string(R.string.payloads_back), focused())
+
+        state = state.copy(contents = ps4Contents(packages = failed(StoreFailure.PackagesSilent), catalogue = failed(StoreFailure.CatalogueSilent)))
+        assertTrue(shown(string(R.string.hbstore_unreachable)))
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals("read", calls.last())
+
+        state = state.copy(contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
+        assertTrue(shown(string(R.string.hbstore_source_refused, "homebrew.page")))
+        focusedOn("Jogo de Exemplo")
+
+        state = state.copy(contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = StoreException(StoreFailure.PackagesSilent), keptAt = 1_700_000_000_000)))
+        assertFalse(shown(string(R.string.hbstore_hint)))
+        assertTrue(shown("PKG-Zone") && shown("2023"))
+    }
+
+    @Test
+    fun confirmationsStartOnTheSafeAnswerAndSayWhenTheOldVersionGoes() {
+        show(ps4Contents())
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.hbstore_update), focused())
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertTrue(shown(string(R.string.hbstore_confirm_update, "Jogo de Exemplo", "1.2")))
+        assertTrue(shown(string(R.string.hbstore_confirm_replace_explain)))
+
+        step(StoreStep.ConfirmStop(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Installing)))
+        assertEquals(string(R.string.hbstore_keep_installing), focused())
+        assertTrue(shown(string(R.string.hbstore_confirm_stop_removed)))
+        step(StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true))
+        assertEquals(string(R.string.payloads_retry), focused())
+        assertTrue(shown(string(R.string.hbstore_old_removed)))
+        step(StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999/save.dat"))))
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown("/data/orbislink/previous/PPSA99999/save.dat"))
+    }
+
+    // Text takes no focus: longer than the sheet, Up from its only button is what brings its start back.
+    @Test
+    fun upInASheetShowsTheTextAboveItsFirstButton() {
+        show(ps4Contents())
+        step(StoreStep.Working(StoreJob.Running("Jogo de Exemplo")))
+        rule.waitForIdle()
+        step(StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999\n".repeat(60)))))
+        assertEquals(string(R.string.sheet_close), focused())
+        val title = { rule.onAllNodesWithText("Jogo de Exemplo").fetchSemanticsNodes().last().positionInRoot.y }
+        assertTrue("${title()}", title() < 0)
+        press(Key.DirectionUp)
+        assertTrue("${title()}", title() > 0)
+        assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    @Test
+    fun whatThisConsolesInstallerCannotDoIsNotOffered() {
+        show(ps4Contents(), replaces = false) // an update of a package it cannot take off
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown(string(R.string.hbstore_delete_to_update)))
+        assertFalse(shown(string(R.string.hbstore_remove)))
+
+        state = StoreUiState(ps5Contents())
+        rule.waitForIdle()
+        state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
+        assertEquals(string(R.string.hbstore_update), focused())
+        assertTrue(shown(string(R.string.hbstore_remove))) // an app folder can
+        state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "LAPY00001" }))
+        assertTrue(shown(string(R.string.hbstore_note_ps4)))
+        assertTrue(rule.onAllNodesWithText(string(R.string.hbstore_install), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+}
