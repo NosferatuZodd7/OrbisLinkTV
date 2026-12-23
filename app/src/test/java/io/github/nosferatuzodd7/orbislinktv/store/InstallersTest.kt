@@ -203,23 +203,24 @@ class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String
     val asked = CopyOnWriteArrayList<Pair<String, String>>()
     val heads = CopyOnWriteArrayList<String>()
 
-    init {
-        thread(isDaemon = true) {
-            while (true) {
-                val client = try { socket.accept() } catch (_: IOException) { return@thread }
-                client.use {
-                    val input = it.getInputStream().buffered()
-                    val lines = ConsoleHttp.readHead(input) ?: return@use
-                    heads += lines.joinToString("\n")
-                    val body = ByteArray(ConsoleHttp.headerOf(lines, "Content-Length")?.toInt() ?: 0).also { b -> var n = 0; while (n < b.size) n += input.read(b, n, b.size - n) }.decodeToString()
-                    val call = lines.first().substringBeforeLast(' ')
-                    asked += call to body
-                    val (status, reply) = answer(call, body)
-                    it.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size}\r\n\r\n$reply".toByteArray())
-                }
+    private val server = thread(isDaemon = true) {
+        while (true) {
+            val client = try { socket.accept() } catch (_: IOException) { return@thread }
+            client.use {
+                val input = it.getInputStream().buffered()
+                val lines = ConsoleHttp.readHead(input) ?: return@use
+                heads += lines.joinToString("\n")
+                val body = ByteArray(ConsoleHttp.headerOf(lines, "Content-Length")?.toInt() ?: 0).also { b -> var n = 0; while (n < b.size) n += input.read(b, n, b.size - n) }.decodeToString()
+                val call = lines.first().substringBeforeLast(' ')
+                asked += call to body
+                val (status, reply) = answer(call, body)
+                it.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size}\r\n\r\n$reply".toByteArray())
             }
         }
     }
 
-    override fun close() = socket.close()
+    override fun close() {
+        socket.close()
+        server.join(5_000) // until then the port still answers
+    }
 }
