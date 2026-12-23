@@ -42,6 +42,13 @@ class UnlockTest {
         assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 GoldHEN v2.4b18", null))
     }
 
+    // The Store chooses the package installer by these: the port that answered, and whether the name is certain.
+    @Test
+    fun theUnlockKeepsItsPortAndSaysWhenSeveralEnablersLeftFolders() {
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), UnlockProbe { _, _ -> "220 ftp" to dir("etaHEN") }.probe(ps5))
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337, several = true), UnlockProbe { _, _ -> "220 ftp" to dir("etaHEN", "nexHEN") }.probe(ps5))
+    }
+
     @Test
     fun aPs5AsksEtahensPortFirstThenNexhensAndNothingAnsweringIsRemotePlayOnly() {
         val asked = mutableListOf<Int>()

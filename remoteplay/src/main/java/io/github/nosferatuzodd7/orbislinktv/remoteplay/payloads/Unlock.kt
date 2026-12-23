@@ -5,8 +5,11 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 
 /** Whether a console runs a homebrew enabler, as its FTP server shows it (OrbisLink's `detectJailbreak`). */
 sealed interface Unlock {
-    /** [name] is GoldHEN, etaHEN or nexHEN (from its folder in /data), or "HEN" for any other FTP server. */
-    data class Hen(val name: String, val version: String?) : Unlock
+    /**
+     * [name] is GoldHEN, etaHEN or nexHEN (from its folder in /data), or "HEN" for any other FTP server. [port] is where
+     * its FTP server answered; [several] when /data holds the folders of more than one, so [name] may not be the one running.
+     */
+    data class Hen(val name: String, val version: String?, val port: Int = 2121, val several: Boolean = false) : Unlock
 
     /** No FTP server answered on the enabler's ports: only Remote Play. */
     data object RemotePlayOnly : Unlock
@@ -18,8 +21,10 @@ object UnlockDetect {
     const val OTHER = "HEN"
 
     /** The enabler whose folder is in a listing of /data, matched without case; null when none is. */
-    fun henFolder(entries: List<FtpEntry>): String? =
-        entries.firstNotNullOfOrNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }
+    fun henFolder(entries: List<FtpEntry>): String? = henFolders(entries).firstOrNull()
+
+    private fun henFolders(entries: List<FtpEntry>): List<String> =
+        entries.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct()
 
     /**
      * The version the greeting gives right after [hen] ("220 GoldHEN v2.4b18 FTP" → "2.4b18"), as OrbisLink's
@@ -40,9 +45,10 @@ object UnlockDetect {
     }
 
     /** What a server that answered says: its greeting, and its /data listing (null when the listing failed). */
-    fun detect(greeting: String, data: List<FtpEntry>?): Unlock.Hen {
-        val name = data?.let(::henFolder) ?: return Unlock.Hen(OTHER, null)
-        return Unlock.Hen(name, versionInGreeting(greeting, name))
+    fun detect(greeting: String, data: List<FtpEntry>?, port: Int = 2121): Unlock.Hen {
+        val found = data?.let(::henFolders).orEmpty()
+        val name = found.firstOrNull() ?: return Unlock.Hen(OTHER, null, port)
+        return Unlock.Hen(name, versionInGreeting(greeting, name), port, several = found.size > 1)
     }
 }
 
@@ -60,7 +66,7 @@ class UnlockProbe(private val ftp: FtpProbe = FtpProbe(::probeFtp)) {
     fun probe(console: Console): Unlock {
         for (port in ports(console)) {
             val (greeting, data) = ftp.probe(console.address, port) ?: continue
-            return UnlockDetect.detect(greeting, data)
+            return UnlockDetect.detect(greeting, data, port)
         }
         return Unlock.RemotePlayOnly
     }
