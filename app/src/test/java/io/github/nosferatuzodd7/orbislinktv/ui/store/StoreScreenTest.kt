@@ -156,6 +156,44 @@ class StoreScreenTest {
         assertTrue(shown("PKG-Zone") && shown("2023"))
     }
 
+    // A job nobody can stop, met on the way in and closed before the list is read.
+    @Test
+    fun aSheetClosedOverAPageWithoutAListLeavesItsButtonFocused() {
+        state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Removing))))
+        rule.setContent { OrbisLinkTvTheme { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        for ((page, button) in listOf(
+            StoreUiState() to R.string.payloads_back,
+            StoreUiState(ps4Contents(packages = StoreList(emptyList()))) to R.string.payloads_back,
+            StoreUiState(ps4Contents(packages = failed(StoreFailure.PackagesSilent))) to R.string.payloads_retry,
+            StoreUiState(error = StoreException(StoreFailure.ConsoleLost)) to R.string.payloads_retry,
+        )) {
+            state = page.copy(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Removing))))
+            assertEquals(string(R.string.sheet_close), focused())
+            press(Key.DirectionCenter)
+            assertEquals(string(button), focused())
+        }
+    }
+
+    @Test
+    fun aListThatCouldNotBeReadAgainSaysSo() {
+        show(ps4Contents())
+        assertFalse(shown(string(R.string.hbstore_not_read_again)))
+        state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
+        assertTrue(shown(string(R.string.hbstore_not_read_again)))
+        focusedOn("Jogo de Exemplo")
+    }
+
+    @Test
+    fun aListReadAgainInAnotherOrderKeepsTheFocusOnItsCard() {
+        val apps = (10..69).map { examplePackage("LAPY000$it", "Exemplo $it") }
+        show(ps4Contents(packages = StoreList(apps)))
+        press(Key.DirectionRight)
+        focusedOn("Exemplo 11")
+        val contents = state.contents!!
+        state = state.copy(contents = contents.copy(rows = contents.rows.filter { it.name != "Exemplo 11" } + contents.rows[1]))
+        focusedOn("Exemplo 11")
+    }
+
     @Test
     fun confirmationsStartOnTheSafeAnswerAndSayWhenTheOldVersionGoes() {
         show(ps4Contents())
@@ -205,6 +243,7 @@ class StoreScreenTest {
         state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
         assertEquals(string(R.string.hbstore_update), focused())
         assertTrue(shown(string(R.string.hbstore_remove))) // an app folder can
+        assertFalse(shown("01.000.000")) // not in the numbers of the version beside it
         state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "LAPY00001" }))
         assertTrue(shown(string(R.string.hbstore_note_ps4)))
         assertTrue(rule.onAllNodesWithText(string(R.string.hbstore_install), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())

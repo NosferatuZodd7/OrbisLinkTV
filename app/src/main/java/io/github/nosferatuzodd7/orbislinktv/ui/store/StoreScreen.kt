@@ -90,7 +90,7 @@ import java.util.Date
 data class StoreUiState(
     /** Null until the lists and what is on the console were read. */
     val contents: StoreContents? = null,
-    /** Why the console could not be read; without [contents] it is all there is to show. */
+    /** Why the console could not be read; without [contents] it is all there is to show, with them they may be out of date. */
     val error: StoreException? = null,
     val sheet: StoreSheet? = null,
     /** The console's installer removes an installed package itself, so one can be updated from here. */
@@ -148,9 +148,10 @@ interface StoreEvents {
 fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(state.lost) { if (state.lost) onDone() }
-    // A TV that goes to sleep takes the download with it.
+    // A TV that goes to sleep takes the download with it, its sheet open or closed.
     val view = LocalView.current
-    val working = state.sheet?.step.let { it is StoreStep.Working || it is StoreStep.ConfirmStop }
+    val job by viewModel.job.collectAsState()
+    val working = job is StoreJob.Running
     DisposableEffect(view, working) {
         view.keepScreenOn = working
         onDispose { view.keepScreenOn = false }
@@ -168,13 +169,13 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone
 fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, onDone: () -> Unit, above: Dp = 0.dp) {
     val sheet = state.sheet
     val contents = state.contents
-    // The card whose sheet is open, and once it closes the one the focus goes back to ("": the first).
-    var opened by remember { mutableStateOf("") }
+    // The card last focused ("": none yet), the one that was when the open sheet came, and once it closes the one to go back to.
+    val lastCard = remember { arrayOf("") }
+    val under = remember { arrayOfNulls<String>(1) }
     var returnTo by remember { mutableStateOf<String?>(null) }
-    val hadSheet = remember { booleanArrayOf(false) }
     LaunchedEffect(sheet == null) {
-        if (sheet == null && hadSheet[0]) returnTo = opened
-        hadSheet[0] = sheet != null
+        if (sheet == null) under[0]?.let { returnTo = it }
+        under[0] = if (sheet == null) null else lastCard[0]
     }
     BackHandler(enabled = sheet != null, onBack = events::back)
     Box(Modifier.fillMaxSize()) {
@@ -182,36 +183,40 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
-                contents != null && contents.rows.isNotEmpty() -> StoreList(
-                    contents,
-                    state.tools,
-                    returnTo,
-                    takesFocus = sheet == null,
-                    onReturned = { returnTo = null },
-                    onOpen = { opened = it.titleId; events.open(it) },
-                    onOpenTool = { opened = it.label; events.openTool(it) },
-                )
+                contents != null && contents.rows.isNotEmpty() -> {
+                    if (state.error != null) ErrorText(stringResource(R.string.hbstore_not_read_again))
+                    StoreList(
+                        contents,
+                        state.tools,
+                        returnTo,
+                        lastCard,
+                        takesFocus = sheet == null,
+                        onReturned = { returnTo = null },
+                        onOpen = { lastCard[0] = it.titleId; events.open(it) },
+                        onOpenTool = { lastCard[0] = it.label; events.openTool(it) },
+                    )
+                }
                 contents != null -> {
                     val errors = listOfNotNull(contents.packages.error?.let { Origin.Packages to it }, contents.catalogue.error?.let { Origin.Catalogue to it })
                     when {
                         errors.isEmpty() -> {
                             Text(stringResource(R.string.hbstore_empty))
-                            FocusedButton(onDone, stringResource(R.string.payloads_back), contents)
+                            FocusedButton(onDone, stringResource(R.string.payloads_back), contents, takesFocus = sheet == null)
                         }
                         else -> {
                             if (errors.size == 2 && errors.all { it.second.silent }) ErrorText(stringResource(R.string.hbstore_unreachable))
                             else errors.forEach { (origin, error) -> ErrorText(error.ofSource(origin)) }
-                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents)
+                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents, takesFocus = sheet == null)
                         }
                     }
                 }
                 state.error != null -> {
                     ErrorText(state.error.text(LocalContext.current, consoleName))
-                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error)
+                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error, takesFocus = sheet == null)
                 }
                 else -> {
                     Text(stringResource(R.string.hbstore_reading))
-                    FocusedButton(onDone, stringResource(R.string.payloads_back), Unit)
+                    FocusedButton(onDone, stringResource(R.string.payloads_back), Unit, takesFocus = sheet == null)
                 }
             }
         }
@@ -268,6 +273,7 @@ private fun StoreList(
     contents: StoreContents,
     tools: List<OfficialTool>,
     returnTo: String?,
+    lastCard: Array<String>,
     takesFocus: Boolean,
     onReturned: () -> Unit,
     onOpen: (StoreRow) -> Unit,
@@ -302,7 +308,9 @@ private fun StoreList(
         Triple(origin, rows.filter { it.group == origin }, error)
     }.filter { (_, apps, error) -> apps.isNotEmpty() || error != null }
     var focused by remember { mutableStateOf(false) }
-    val hadFocus = focused // read while composing the change, before it removes anything
+    // Read while composing the change, before it removes anything.
+    val hadFocus = focused
+    val focusedCard = lastCard[0]
     if (rows.isEmpty()) {
         Text(stringResource(R.string.hbstore_empty_filter), style = MaterialTheme.typography.bodyMedium)
         // The focused card, or the one to go back to, went with the last of its filter: the filter takes the focus.
@@ -317,21 +325,34 @@ private fun StoreList(
     val listState = rememberLazyListState()
     val cards = remember { HashMap<String, FocusRequester>() }
     val card = { id: String -> cards.getOrPut(id) { FocusRequester() } }
+    val focusable = { modifier: Modifier, id: String -> modifier.focusRequester(card(id)).onFocusChanged { if (it.isFocused) lastCard[0] = id } }
+    val shownTools = if (filter == ALL) tools else emptyList()
     val first = groups.first { it.second.isNotEmpty() }.second.first().titleId
-    val toTop: suspend () -> Unit = {
-        listState.scrollToItem(0)
-        withFrameNanos {} // the first card is placed
-        card(first).requestFocus()
+    // The focus on a card wherever it now is in the list, for only the lines near the screen are there to take it; gone, on the first.
+    val toCard: suspend (String) -> Unit = { id ->
+        // The list's items: each heading, then its lines.
+        val items = groups.flatMap { (_, apps, _) -> listOf(emptyList<String>()) + apps.map { it.titleId }.chunked(COLUMNS) } +
+            listOf(emptyList<String>()) + shownTools.map { it.label }.chunked(COLUMNS)
+        val at = items.indexOfFirst { id in it }
+        if (at < 0 || listState.layoutInfo.visibleItemsInfo.none { it.index == at }) {
+            listState.scrollToItem(maxOf(at, 0))
+            withFrameNanos {} // the card is placed
+        }
+        card(if (at < 0) first else id).requestFocus()
     }
     LaunchedEffect(Unit) { if (takesFocus && returnTo == null) card(first).requestFocus() }
     LaunchedEffect(returnTo) {
         if (returnTo == null) return@LaunchedEffect
-        if (rows.any { it.titleId == returnTo } || tools.any { it.label == returnTo }) card(returnTo).requestFocus() else toTop()
+        toCard(returnTo)
         onReturned()
     }
     LaunchedEffect(filter) { listState.scrollToItem(0) }
-    // A list read again without the focused card (updated, in Updates): the first one, not the top bar.
-    LaunchedEffect(rows) { if (hadFocus && !focused) toTop() }
+    // A list read again: the focus stays on its card, moved by the new order or not.
+    LaunchedEffect(rows) {
+        if (!hadFocus || !takesFocus) return@LaunchedEffect
+        withFrameNanos {} // the new list is placed
+        toCard(focusedCard)
+    }
 
     LazyColumn(
         Modifier.onFocusChanged { focused = it.hasFocus },
@@ -343,15 +364,15 @@ private fun StoreList(
             item(key = origin.name) { Heading(origin.label, error?.ofSource(origin)) }
             items(apps.chunked(COLUMNS), key = { "${origin.name} ${it.first().titleId}" }) { line ->
                 CardRow(line, if (line.first().titleId == first) Modifier.showsPageTop(listState) else Modifier) { app, modifier ->
-                    StoreCard(app, { onOpen(app) }, modifier.focusRequester(card(app.titleId)))
+                    StoreCard(app, { onOpen(app) }, focusable(modifier, app.titleId))
                 }
             }
         }
-        if (tools.isNotEmpty() && filter == ALL) {
+        if (shownTools.isNotEmpty()) {
             item(key = "tools") { Heading(stringResource(R.string.hbstore_tools)) }
-            items(tools.chunked(COLUMNS), key = { it.first().label }) { line ->
+            items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
-                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, modifier.focusRequester(card(tool.label)))
+                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label))
                 }
             }
         }
@@ -389,7 +410,7 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val note = row.briefNote()
     val (tags, tone, icon) = when {
         row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.version)), colors.text, OrbisIcons.Refresh)
-        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.installedVersion), colors.ok, OrbisIcons.Check)
+        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion), colors.ok, OrbisIcons.Check)
         note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
         // The author last: a long one is cut, never the size.
         else -> Triple(listOf(row.version, row.sources.first().size(), row.author), colors.textMuted, null)
@@ -398,6 +419,9 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val description = row.description.ifBlank { if (row.sources.any { it.folder != null }) kindLabel(row.kind) else stringResource(R.string.payloads_no_description) }
     InfoCard(row.name, description, tags.filter { it.isNotBlank() }, tone, icon, onClick, modifier)
 }
+
+/** What the console has, in the numbers its store shows; an app folder's own (01.000.000) are not homebrew.page's (1.3). */
+private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Folder) "" else installedVersion
 
 /** Why none of its stores can put it on this console, in a word or two; null when one can, or only the installer is unknown. */
 private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.firstOrNull { it != StoreNote.InstallerUnknown }?.brief
@@ -526,7 +550,7 @@ private fun Details(row: StoreRow, description: String?, replacesPackages: Boole
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
         DetailRow(R.string.hbstore_version, source.version.ifBlank { row.version }, Modifier.weight(1f))
-        val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.installedVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
+        val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.comparableVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
         DetailRow(R.string.hbstore_on_console, installed, Modifier.weight(1f))
     }
     // What stands in the way, when no store can put it on this console.

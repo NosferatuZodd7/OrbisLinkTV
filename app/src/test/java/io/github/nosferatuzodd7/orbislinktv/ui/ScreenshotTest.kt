@@ -1078,6 +1078,9 @@ class ScreenshotTest {
         press(Key.DirectionRight)
         shot("chips", "Leitor de Exemplo")
         press(Key.DirectionDown)
+        state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
+        shot("not-read-again", string(R.string.hbstore_not_read_again))
+        state = state.copy(error = null)
         shot("offline", "PKG-Zone", contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = silent, keptAt = 1_765_000_000_000)))
         val app = ps4Contents().rows[0]
         val long = ps4Contents().rows[2]

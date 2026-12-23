@@ -23,6 +23,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +53,7 @@ class StoreAppTest {
         remotePlayRepositoryFactory = { repository }
         consoleStoreFactory = { _, at, unlock, jobs ->
             val packages = PackageStore(temp.root, web.downloader) {
-                (0..4).map { mapOf("id" to "LAPY0000$it", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
+                (0..59).map { mapOf("id" to "LAPY000${it + 10}", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
             }
             ConsoleStore(at, unlock, jobs, temp.root, console, web.downloader, web.downloader, packages = packages)
         }
@@ -112,6 +113,53 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertFalse(shown(string(R.string.hbstore_lost_unlock)))
+    }
+
+    private fun removeExample10() {
+        repeat(2) { press(Key.DirectionRight) }
+        ok()
+        waitForFocus(string(R.string.sheet_close))
+        repeat(4) { press(Key.DirectionDown) }
+        assertEquals(string(R.string.hbstore_remove), focused())
+        ok()
+        waitForFocus(string(R.string.consoles_add_cancel))
+        press(Key.DirectionDown)
+        ok()
+        waitForFocus(string(R.string.sheet_close))
+    }
+
+    // PKG-Zone's counts, learnt while the page is open, order the list read after the job.
+    @Test
+    fun theFocusGoesBackToACardThatTheNewOrderMovedOffTheScreen() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        openStore()
+        java.io.File(temp.root, "downloads.json").writeText((10..69).filter { it != 20 }.joinToString(",", "{", "}") { "\"LAPY000$it\":[9,0]" })
+        removeExample10()
+        rule.waitUntil(10_000) { shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()) }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Exemplo 10", useUnmergedTree = true).fetchSemanticsNodes().size == 1 } // the sheet's title
+        ok()
+        waitForFocus("Exemplo 10")
+    }
+
+    @Test
+    fun aJobThatEndsWithItsSheetClosedGivesTheFocusBackWhereItWas() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        val gate = CountDownLatch(1)
+        console.refuses = { if (it.startsWith("rename")) gate.await(); false }
+        val awake = { (rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0).keepScreenOn }
+        openStore()
+        removeExample10()
+        ok()
+        waitForFocus("Exemplo 10")
+        assertTrue(awake())
+        repeat(12) { press(Key.DirectionDown) }
+        val card = focused()!!
+        assertTrue(card, card.startsWith("Exemplo") && !shown("Exemplo 10"))
+        gate.countDown()
+        waitForFocus(string(R.string.sheet_close))
+        rule.waitUntil(5_000) { !awake() }
+        ok()
+        waitForFocus(card)
     }
 
     @Test

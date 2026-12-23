@@ -42,6 +42,9 @@ class StoreViewModel(
     private val _state = MutableStateFlow(StoreUiState(replacesPackages = store.replacesPackages, tools = store.offered(tools), toolFolder = store.toolFolder))
     val state: StateFlow<StoreUiState> = _state.asStateFlow()
 
+    /** The job under way, also once its sheet is closed. */
+    val job: StateFlow<StoreJob?> get() = jobs.state
+
     private var reading: Job? = null
     private var counting: Job? = null
     // Work of the open sheet that is not a job of the console: an app's own file, a tool's release, a job waiting to start.
