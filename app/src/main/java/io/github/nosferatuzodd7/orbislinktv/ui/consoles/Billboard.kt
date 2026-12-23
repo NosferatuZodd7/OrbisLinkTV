@@ -2,6 +2,12 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import android.graphics.BitmapFactory
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1424,12 +1430,16 @@ internal fun ConsoleSheet(
 
 /**
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
- * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. [modifier] goes
- * where the console's sheet keeps its focus in.
+ * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
+ * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
+ * focus in.
  */
 @Composable
 internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val overscan = overscanPadding()
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val bar = LocalTopBar.current
     DisposableEffect(bar) {
         bar.covered = true
@@ -1449,9 +1459,17 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .then(modifier)
+                .onKeyEvent {
+                    val down = it.key == Key.DirectionDown
+                    if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
+                    if (!focus.moveFocus(if (down) FocusDirection.Down else FocusDirection.Up)) {
+                        scope.launch { scroll.animateScrollBy(if (down) scroll.viewportSize / 2f else -scroll.viewportSize / 2f) }
+                    }
+                    true
+                }
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(
                     start = 32.dp,
                     end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
