@@ -433,14 +433,32 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   reply (the PC's client reads it so too), and to the install request only a refusal means that nothing began.
 - **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
   title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
-  goes to `/data/orbislink/previous/<ID>`, and what that copy has and the new version lacks carries over. A file both have
-  is the new version's, as on the PC; the old one stays in the copy until the next update.
-- **What the user added is never deleted or left unsaid** by an update. What could not carry over (a refused rename, a file
-  where the new version has a folder, a folder that cannot be read) is named with its path (`StoreOutcome.left`). The
-  next update tries again before it touches `previous/<ID>`; if anything still stays, that copy is set aside as
-  `previous/<ID>-2` and every later update says it is there. An update cut between its two renames (no app folder, a
-  whole `previous/<ID>`) is picked up by the next install. Links are moved or deleted as links and never followed. **Por
-  confirmar**: that each FTP server lists a link as a link, and takes names with `..` inside.
+  is set aside in `/data/orbislink/previous`, and what that copy has and the new version's archive lacks goes on into the
+  new folder. A file both have is the new version's, as on the PC; the old one stays in the copy until the next update.
+- **What the user added is never deleted or left unsaid** by an update. The names in `previous/` say how far each copy got.
+  They and the rules are the PC Store's, so either app goes on with what the other left:
+
+  | Name | State | The next update |
+  |---|---|---|
+  | `<ID>-moving-<n>` | files still going on, or an update that was cut | goes on with it, the app's folder there or not |
+  | `<ID>-replaced` | nothing of the user's is only there | deletes it |
+  | `<ID>-<n>` | something could not go on, and the user was told its path | does not touch it |
+  | `<ID>` | an older OrbisLink's | goes through it like a moving one, as the oldest |
+
+  - What the new version ships is read from its archive, never from the live folder, where the app may have made files.
+    A name the live folder has and the archive lacks is not replaced: the copy's file stays and is said.
+  - The newest copy goes first. A name it could not move, and all of a folder it could not list, stays free: an older
+    copy's file never takes that place. A file where the new version has a folder, or the reverse, stays and is said.
+  - The number is given last, after every copy was gone through. A copy still "moving" is said again by the next update.
+  - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
+    is there and the old one is seen gone.
+  - An update that fails with the app or the user's files not back in place says which copy they are in, and that
+    installing again brings them back.
+  - A replaced copy that the server will not delete gets a number and is said: it may hold something no listing shows.
+  - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
+  - Links are moved or deleted as links and never followed. **Por confirmar**: that each FTP server lists a link as a
+    link (one that shows it as a folder would be gone through; to check on each server before the Store page is
+    connected), and takes names with `..` inside.
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so. Open question for the owner:
   delete it instead (one line, `StoreWork.remove`). ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
