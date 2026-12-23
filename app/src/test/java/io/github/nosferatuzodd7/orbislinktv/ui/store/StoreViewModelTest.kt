@@ -194,8 +194,7 @@ class StoreViewModelTest {
         assertEquals(false, before.reading)
         console.refuses = { gate.await(); false }
         viewModel.readAgain()
-        assertTrue(viewModel.state.value.reading)
-        assertEquals(before.contents, viewModel.state.value.contents)
+        assertEquals(before.contents, until { it.reading }.contents) // it waits for the reading before it to end
         gate.countDown()
         until { !it.reading }
         console.gone = true
