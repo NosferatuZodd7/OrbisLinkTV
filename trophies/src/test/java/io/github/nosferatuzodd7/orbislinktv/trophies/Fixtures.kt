@@ -164,8 +164,8 @@ object Fixtures {
                 "/user/trophy2/nobackup/conf/$SET/TROPHY.UCP",
                 ucp(
                     "tropconf.json" to conf.toByteArray(),
-                    "tropmeta_en-US.json" to tropmeta("Example Game", "0000" to "Platinum", "0001" to "Gold one", "0002" to "Secret").toByteArray(),
                     "tropmeta_pt-PT.json" to tropmeta("Jogo de Exemplo", "0000" to "Platina", "0001" to "Ouro", "0002" to "Segredo").toByteArray(),
+                    "tropmeta_en-US.json" to tropmeta("Example Game", "0000" to "Platinum", "0001" to "Gold one", "0002" to "Secret").toByteArray(),
                     "icon0_en-US.png" to png("ps5 icon"),
                     "trop0001.png" to png("ps5 gold"),
                 ),
