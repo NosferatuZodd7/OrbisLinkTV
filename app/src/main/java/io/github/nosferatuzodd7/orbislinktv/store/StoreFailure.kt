@@ -33,6 +33,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
 
     // The console and its installer.
     ConsoleLost(R.string.hbstore_error_console_lost),
+    FtpSilent(R.string.hbstore_error_ftp_silent),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
     DeleteUnsure(R.string.hbstore_error_delete_unsure),
     DeleteRefused(R.string.hbstore_error_delete_refused),
@@ -68,6 +69,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ToolHash(R.string.hbstore_error_tool_hash),
     ToolChanged(R.string.hbstore_error_tool_changed),
     ToolNotKept(R.string.hbstore_error_tool_not_kept),
+    ToolNoFolder(R.string.hbstore_error_tool_no_folder),
     ;
 
     companion object {

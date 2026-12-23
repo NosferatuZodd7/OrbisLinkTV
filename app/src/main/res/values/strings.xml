@@ -73,16 +73,17 @@
     <string name="hbstore_error_other_app">The archive holds another app (%2$s), not %1$s. Nothing was installed.</string>
     <string name="hbstore_error_archive">The archive of %1$s is damaged. Nothing was installed.</string>
     <string name="hbstore_error_console_lost">The console stopped answering. It may have been turned off or restarted.</string>
+    <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
     <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. Install the app again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
-    <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4, then try again.</string>
-    <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN\'s settings on the console, then try again.</string>
-    <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). Make sure it is running, then try again.</string>
-    <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer. With nexHEN, make sure its package server is running (port 12800). Then try again.</string>
-    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 in its settings. With nexHEN, make sure its package server is running (port 9090). Then try again.</string>
+    <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
+    <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
+    <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). It is on by default: turn it on again in nexHEN, then try again.</string>
+    <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer and leave it on the screen. With nexHEN, turn on its package server (port 12800). Then try again.</string>
+    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 (DPI_v2=1 in its config.ini). With nexHEN, turn on its package server (port 9090). Then try again.</string>
     <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see how to turn it on.</string>
     <string name="hbstore_error_installer_changed">The console\'s package installer answered in a way this app does not know. It may be a newer version.</string>
     <string name="hbstore_error_delete_first">%1$s is already installed, and this console\'s installer cannot replace it. Delete it on the console first.</string>
@@ -105,6 +106,7 @@
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
     <string name="hbstore_error_tool_changed">This release of %1$s now gives another file than the one checked before under the same version. It was not downloaded.</string>
     <string name="hbstore_error_tool_not_kept">This TV could not keep the check for %1$s, so nothing was put on the console. The TV may be out of space.</string>
+    <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN, turn on DPI v2. With nexHEN, turn on its package server. Then try again.</string>
     <string name="hbstore_note_soon">Coming soon</string>
     <string name="hbstore_note_not_folder">Not an app folder</string>
     <string name="hbstore_note_ps5_folder">For the PS5: an app folder ShadowMountPlus puts on its home screen</string>

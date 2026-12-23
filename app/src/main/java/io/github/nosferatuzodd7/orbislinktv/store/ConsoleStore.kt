@@ -28,7 +28,7 @@ class ConsoleStore internal constructor(
     unlock: Unlock.Hen,
     private val jobs: StoreJobs,
     dir: File,
-    private val files: ConsoleFiles,
+    private val files: (port: Int) -> ConsoleFiles,
     private val folderWeb: Downloader,
     private val packageWeb: Downloader,
     private val catalogue: Catalogue = Catalogue(dir, folderWeb),
@@ -38,7 +38,7 @@ class ConsoleStore internal constructor(
 ) {
     constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File) : this(
         console, unlock, jobs, dir,
-        files = FtpClient(FtpClient.Config(host = console.address, port = unlock.port, readTimeoutMs = 30_000)),
+        files = { FtpClient(FtpClient.Config(host = console.address, port = it, readTimeoutMs = 30_000)) },
         folderWeb = catalogueWeb(BuildConfig.VERSION_NAME),
         packageWeb = packagesWeb(),
     )
@@ -54,19 +54,19 @@ class ConsoleStore internal constructor(
     /** Said while no package installer answers; app folders need none. */
     val silent get() = silentInstaller(console, unlock)
 
-    /** Where [putTool] puts a tool on the console. */
+    /** Where [putTool] puts a tool on the console; null when that is not known. */
     val toolFolder get() = OfficialTools.folder(unlock)
 
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    private fun work(control: JobControl) = StoreWork(files, control, jobs.reading(console.id))
+    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, jobs.reading(console.id))
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents {
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
-        val installed = readInstalled(files, console.isPs5, pkgs.apps.mapTo(HashSet()) { it.titleId })
+        val installed = readInstalled(files(unlock.port), console.isPs5, pkgs.apps.mapTo(HashSet()) { it.titleId })
         val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known())
         return StoreContents(rows.inStoreOrder(), folders, pkgs)
     }
@@ -107,6 +107,6 @@ class ConsoleStore internal constructor(
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
     fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(offer.tool.label) { control ->
         require(offer.tool in tools.offered(console))
-        work(control).putTool(toolFolder, offer.fileName) { tools.download(offer) }
+        work(control).putTool(toolFolder ?: throw StoreException(StoreFailure.ToolNoFolder), offer.fileName) { tools.download(offer) }
     }
 }

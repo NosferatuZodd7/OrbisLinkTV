@@ -34,8 +34,8 @@ class PayloadsViewModel(
         FtpClient(FtpClient.Config(host = console.address, port = 2121))
     },
     loader: LoaderSender = TcpLoaderSender(),
-    /** The enabler the console's card names. */
-    hen: String? = null,
+    /** The enabler that answers now, asked before each reading of the list; null when none said its name. */
+    hen: suspend () -> String? = { null },
 ) : ViewModel() {
     private val coordinator = PayloadsCoordinator(
         PayloadsEngine(
@@ -43,8 +43,8 @@ class PayloadsViewModel(
             host = console.address,
             transport = transport,
             loader = loader,
-            hen = hen,
         ),
+        hen = hen,
     )
 
     val state: StateFlow<PayloadsState> = coordinator.state

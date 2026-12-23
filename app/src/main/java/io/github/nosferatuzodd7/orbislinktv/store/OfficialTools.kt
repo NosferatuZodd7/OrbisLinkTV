@@ -116,10 +116,14 @@ class OfficialTools internal constructor(
 
         /**
          * The payload folder Payloads reads: etaHEN's own only when etaHEN answered, else the autoloader's, which belongs to
-         * no jailbreak and is listed under each; never its autoload.txt or a boot marker.
+         * no jailbreak and is listed under each; never its autoload.txt or a boot marker. Null, nothing to be written: etaHEN's
+         * folder is there and nobody knows whether etaHEN runs.
          */
-        fun folder(unlock: Unlock.Hen): String =
-            if (unlock.name == "etaHEN" && !unlock.folderOnly) "/data/etaHEN/payloads" else "/data/ps5_autoloader"
+        fun folder(unlock: Unlock.Hen): String? = when {
+            unlock.etahenLeft -> null
+            unlock.name == "etaHEN" -> "/data/etaHEN/payloads"
+            else -> "/data/ps5_autoloader"
+        }
 
         private fun releaseIn(json: String): JSONObject = try {
             when (val root = JSONTokener(json).nextValue()) {

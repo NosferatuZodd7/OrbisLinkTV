@@ -80,6 +80,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.failed
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
 import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
+import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
@@ -92,6 +93,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
@@ -1198,11 +1200,19 @@ class ScreenshotTest {
         val files = FakeConsole()
         val previous = consoleStoreFactory
         val dir = java.nio.file.Files.createTempDirectory("store").toFile()
+        // Both stores answer; prosperostore.net's list, signed here, has nothing for a PS4.
+        val pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val index = """{"schema":3,"apps":[{"titleid":"PPSA99999","status":"available","name":"Loja de Exemplo","kind":"tool","author":"Exemplo Dev","version":"1.3","format":"zip","size":9437184}]}"""
+        val manifest = """{"files":{"index.json":"${hexOf("SHA-256", index.toByteArray())}"},"sequence":1}"""
+        val base = Catalogue.BASES[0]
+        web.body(base + "manifest.json", manifest).body(base + "index.json", index)
+            .body(base + "manifest.sig", java.security.Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
+        val catalogue = Catalogue(dir, web.downloader, listOf(pair.public.encoded.takeLast(32).toByteArray()))
         consoleStoreFactory = { _, console, unlock, jobs ->
             val packages = PackageStore(dir, web.downloader) {
                 ExamplePackages.map { mapOf("id" to it.titleId, "name" to it.name, "desc" to it.description, "author" to it.author, "version" to it.version, "size" to it.sizeText, "apptype" to it.type, "package" to it.packageUrl) }
             }
-            ConsoleStore(console, unlock, jobs, dir, files, web.downloader, web.downloader, packages = packages)
+            ConsoleStore(console, unlock, jobs, dir, { files }, web.downloader, web.downloader, catalogue = catalogue, packages = packages)
         }
         val console = SampleConsoles[0]
         val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles.take(2).map { it.id } }
@@ -1375,7 +1385,7 @@ class ScreenshotTest {
         shot("not-read-again", string(R.string.hbstore_not_read_again))
         state = state.copy(error = null)
         val tight = size == UiSize.Large
-        for (silent in listOf(StoreFailure.NoInstallerPs4, StoreFailure.NexhenSilent, StoreFailure.RpiClosed)) {
+        for (silent in listOf(StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5, StoreFailure.NexhenSilent, StoreFailure.RpiClosed)) {
             state = state.copy(silent = silent)
             shot("silent-${silent.name.lowercase()}", if (tight) string(R.string.hbstore_silent_brief) else string(silent.message), contents = ps4Contents())
         }
@@ -1388,7 +1398,7 @@ class ScreenshotTest {
         val long = ps4Contents().rows[2]
         val source = app.sources[0]
         val running = StoreJob.Running(app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
-        shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description))
+        shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description), contents = ps4Contents())
         shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
         shot("details-installed", string(R.string.hbstore_install_again), StoreSheet(ps4Contents().rows[1], description = ""))
         shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
@@ -1398,6 +1408,7 @@ class ScreenshotTest {
         shot("done", string(R.string.hbstore_installed), StoreSheet(app, StoreStep.Done(app.name, StoreOutcome(R.string.hbstore_installed))))
         shot("error", "MD5", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.PackageHash), canRetry = true)))
         shot("no-installer", "Remote Package Installer", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.RpiClosed), canRetry = true)))
+        shot("tool-no-folder", string(R.string.hbstore_error_tool_no_folder), StoreSheet(step = StoreStep.Failed("etaHEN", StoreException(StoreFailure.ToolNoFolder), canRetry = true)))
         shot("error-old-removed", string(R.string.hbstore_old_removed), StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true)))
         // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
         name = SampleConsoles[1].name

@@ -456,10 +456,10 @@ fun OrbisLinkTvApp(
                             // shortcut: the target console is not kept across process death; the user picks it again.
                             LaunchedEffect(Unit) { navController.popBackStack() }
                         } else {
-                            // The loader rules follow the name on the console's card.
+                            // The billboard's, below this page: it asks which jailbreak answers, for the card's name and the loader rules.
                             val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                             PayloadsRoute(
-                                viewModel { PayloadsViewModel(console, hen = (consoles.state.value.unlocks[console.id] as? Unlock.Hen)?.name) },
+                                viewModel { PayloadsViewModel(console, hen = { consoles.answeringHen(console.id) }) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )

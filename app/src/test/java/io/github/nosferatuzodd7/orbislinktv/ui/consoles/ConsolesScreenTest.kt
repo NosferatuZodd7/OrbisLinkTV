@@ -486,11 +486,11 @@ class ConsolesScreenTest {
     fun theCardNamesWhoAnsweredAndTheSheetSaysWhenNobodyDid() {
         val ps4 = Ps4.copy(state = ConsoleState.Ready)
         val both = listOf("GoldHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }
-        fun found(installer: PackageInstaller?, data: List<FtpEntry> = both) = mapOf(ps4.id to UnlockDetect.detect("220 ftp", data, installer = installer))
+        fun found(installer: PackageInstaller?, data: List<FtpEntry> = both, greeting: String = "220 ftp") = mapOf(ps4.id to UnlockDetect.detect(greeting, data, installer = installer))
         var state by mutableStateOf(ConsolesUiState(listOf(ps4), registeredIds = setOf(ps4.id), selected = SelectedConsole(ps4.id), unlocks = found(PackageInstaller.NexhenPs4)))
         rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}, onOpenStore = {}) } }
         fun named(name: String) = rule.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().size
-        for ((name, unlocks) in listOf("nexHEN" to found(PackageInstaller.NexhenPs4), "GoldHEN" to found(PackageInstaller.Rpi), "HEN" to found(null))) {
+        for ((name, unlocks) in listOf("nexHEN" to found(PackageInstaller.NexhenPs4), "HEN" to found(PackageInstaller.Rpi), "GoldHEN" to found(PackageInstaller.Rpi, greeting = "220 GoldHEN FTP Server"), "HEN" to found(null))) {
             state = state.copy(unlocks = unlocks)
             rule.mainClock.advanceTimeBy(500)
             assertEquals(name, 2, named(name)) // the hero's line and the tile's pill

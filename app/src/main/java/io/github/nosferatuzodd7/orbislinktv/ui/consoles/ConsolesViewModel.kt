@@ -98,7 +98,10 @@ internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = register
 
 /** Only while [console] is awake and unlocked by the last probe, as its Store. */
 internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
-    console.state == ConsoleState.Ready && unlocks[console.id] is Unlock.Hen && console.id in trophies
+    trophiesReachable(console, unlocks[console.id]) && console.id in trophies
+
+/** They are read over FTP: a package installer that answers alone is not enough. */
+private fun trophiesReachable(console: Console, unlock: Unlock?) = console.state == ConsoleState.Ready && unlock is Unlock.Hen && !unlock.ftpSilent
 
 internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
@@ -360,7 +363,7 @@ class ConsolesViewModel(
 
     /**
      * Which enabler each ready console runs, and whether it has trophies: after a discovery, when a tile takes the focus
-     * ([lookAgain]) and before the Store or the trophies open ([openStore], [openTrophies]). A console keeps what was found before while it is asked again, so its label never
+     * ([lookAgain]), before the Store or the trophies open ([openStore], [openTrophies]) and before Payloads reads its list ([answeringHen]). A console keeps what was found before while it is asked again, so its label never
      * flickers; one in standby is not asked.
      */
     private fun probeUnlocks() {
@@ -383,8 +386,8 @@ class ConsolesViewModel(
             oneProbe.withLock {
                 val console = _state.value.consoles.firstOrNull { it.id == consoleId && it.state == ConsoleState.Ready } ?: return
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
-                _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (found is Unlock.Hen) it.trophies else it.trophies - consoleId) }
-                if (found !is Unlock.Hen) return
+                _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
+                if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
                     _state.update { it.copy(trophies = if (readable) it.trophies + consoleId else it.trophies - consoleId) }
                 }
@@ -415,13 +418,20 @@ class ConsolesViewModel(
 
     /** As [storeStillOffered], for its trophies: a console still unlocked opens them, and they say what there is to read. */
     suspend fun trophiesStillOffered(consoleId: String): Boolean =
-        stillOffered(consoleId, R.string.trophies_lost_unlock) { console, unlock -> console.state == ConsoleState.Ready && unlock is Unlock.Hen }
+        stillOffered(consoleId, R.string.trophies_lost_unlock, ::trophiesReachable)
+
+    /** Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer). */
+    suspend fun answeringHen(consoleId: String): String? {
+        probe(consoleId)
+        return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.name
+    }
 
     private suspend fun stillOffered(consoleId: String, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
         probe(consoleId)
         val now = _state.value
         if (now.consoles.firstOrNull { it.id == consoleId }?.let { offered(it, now.unlocks[it.id]) } == true) return true
-        _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(closed = closed, wakeSent = false, error = null) else it }) }
+        val why = if ((now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true) R.string.hbstore_error_ftp_silent else closed
+        _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(closed = why, wakeSent = false, error = null) else it }) }
         return false
     }
 

@@ -62,9 +62,11 @@ class UnlockTest {
         val dpi = PackageInstaller.EtahenDpi2
         assertEquals(Unlock.Hen("etaHEN", null, installer = dpi), told(dpi, ftpsrv, ps5Both))
         assertEquals(Unlock.Hen("etaHEN", "2.5B", 1337, dpi), told(dpi, etahen, dir("nexHEN"), port = 1337))
-        // 3. Remote Package Installer: GoldHEN's with its greeting or its folder, else some enabler's.
+        // 3. Remote Package Installer: GoldHEN's with its greeting, or with its folder and no other's, else some enabler's.
         val rpi = PackageInstaller.Rpi
-        assertEquals(Unlock.Hen("GoldHEN", null, installer = rpi), told(rpi, "220 ftp", both))
+        assertEquals(Unlock.Hen("HEN", null, installer = rpi), told(rpi, "220 ftp", both))
+        assertEquals(Unlock.Hen("GoldHEN", null, installer = rpi, folderOnly = true), told(rpi, "220 ftp", dir("GoldHEN")))
+        assertEquals(Unlock.Hen("GoldHEN", "2.4b18", installer = rpi), told(rpi, goldhen, both))
         assertEquals(Unlock.Hen("GoldHEN", "2.4b18", installer = rpi), told(rpi, goldhen, emptyList()))
         assertEquals(Unlock.Hen("HEN", null, installer = rpi), told(rpi, "220 ftp", dir("nexHEN")))
         assertEquals(Unlock.Hen("HEN", null, installer = rpi), told(rpi, etahen, null))
@@ -77,7 +79,11 @@ class UnlockTest {
         assertEquals(Unlock.Hen("etaHEN", null, port = 1337), told(null, "220 ftp", dir("nexHEN"), port = 1337))
         // 5. The folders: one is a name, said to be by its folder; several or none, nobody knows.
         assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), told(null, ftpsrv, dir("GoldHEN")))
-        for (data in listOf(both, ps5Both, dir("GoldHEN", "etaHEN", "nexHEN"), emptyList(), null)) assertEquals(Unlock.Hen("HEN", null), told(null, ftpsrv, data))
+        for (data in listOf(both, emptyList(), null)) assertEquals(Unlock.Hen("HEN", null), told(null, ftpsrv, data))
+        for (data in listOf(ps5Both, dir("GoldHEN", "etaHEN", "nexHEN"))) assertEquals(Unlock.Hen("HEN", null, etahenLeft = true), told(null, ftpsrv, data))
+        assertEquals(Unlock.Hen("etaHEN", null, folderOnly = true, etahenLeft = true), told(null, ftpsrv, dir("etaHEN")))
+        // A file of that name is no folder; a link to one is.
+        assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), told(null, ftpsrv, listOf(FtpEntry("GoldHEN", "/data/GoldHEN", isSymlink = true), FtpEntry("nexHEN", "/data/nexHEN", size = 5))))
         // Words that are not a greeting's, or not the name's.
         for (greeting in listOf("530 GoldHEN says no", "GoldHEN", "220 MyGoldHENx", "220-ftpsrv.elf\n220 GoldHEN")) assertEquals(greeting, Unlock.Hen("HEN", null), told(null, greeting, both))
     }
@@ -111,6 +117,15 @@ class UnlockTest {
         assertEquals(listOf(2121), asked)
 
         assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, _ -> null }.probe(ps5))
+    }
+
+    // Its installer proves an enabler runs, whatever its FTP server does.
+    @Test
+    fun anInstallerThatAnswersWithoutTheFtpServerStillNamesTheEnabler() {
+        fun alone(installer: PackageInstaller, console: Console) = UnlockProbe({ installer }) { _, _ -> null }.probe(console)
+        assertEquals(Unlock.Hen("nexHEN", null, 2121, PackageInstaller.NexhenPs4, ftpSilent = true), alone(PackageInstaller.NexhenPs4, ps4))
+        assertEquals(Unlock.Hen("HEN", null, 2121, PackageInstaller.Rpi, ftpSilent = true), alone(PackageInstaller.Rpi, ps4))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, ftpSilent = true), alone(PackageInstaller.EtahenDpi2, ps5))
     }
 
     @Test

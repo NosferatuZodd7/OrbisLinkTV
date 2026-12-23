@@ -6,10 +6,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -152,6 +154,36 @@ class ConsolesViewModelTest {
         assertEquals(setOf(Ps5.id, other.id), repository.unlockCalls.toSet())
         assertTrue(repository.unlockCalls.size <= 3)
         assertFalse(repository.probesOverlapped)
+    }
+
+    // Restarted under another jailbreak: the card and the loader rules follow, and the one before is not kept.
+    @Test
+    fun theAnswerIsAskedAgainForPayloadsAndFollowsARestart() = runBlocking {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        val viewModel = viewModel(repository)
+        val nexhen = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs4)
+        val goldhen = Unlock.Hen("GoldHEN", "2.4b18", installer = PackageInstaller.Rpi)
+        for ((now, name) in listOf(nexhen to "nexHEN", goldhen to "GoldHEN", nexhen to "nexHEN", Unlock.Hen("GoldHEN", null, folderOnly = true) to null, goldhen to "GoldHEN", Unlock.RemotePlayOnly to null)) {
+            repository.unlocks[Ps5.id] = now
+            assertEquals(name, viewModel.answeringHen(Ps5.id))
+            assertEquals(now, viewModel.state.value.unlocks[Ps5.id])
+        }
+    }
+
+    // Its FTP server silent, an installer alone keeps the Store, which says so, and takes the trophies away.
+    @Test
+    fun aConsoleWhoseFtpServerIsSilentKeepsItsStoreButNotItsTrophies() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5) }
+        val viewModel = viewModel(repository) { true }
+        viewModel.openConsole(Ps5.id)
+        assertTrue(viewModel.state.value.trophiesOffered(Ps5))
+        repository.unlocks[Ps5.id] = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5, ftpSilent = true)
+        val opened = mutableListOf<String>()
+        viewModel.openTrophies(Ps5) { opened += "trophies" }
+        assertEquals(R.string.hbstore_error_ftp_silent, viewModel.state.value.selected!!.closed)
+        viewModel.openStore(Ps5) { opened += "store" }
+        assertEquals(listOf("store"), opened)
+        assertFalse(viewModel.state.value.trophiesOffered(Ps5))
     }
 
     // The Store opens on a fresh answer only: a console that restarted without its enabler says so instead.

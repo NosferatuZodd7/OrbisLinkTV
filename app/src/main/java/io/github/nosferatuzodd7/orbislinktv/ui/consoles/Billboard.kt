@@ -878,8 +878,8 @@ private fun HeroActions(
             if (onReceiveFromPc != null) add(Action(stringResource(R.string.receive_from_pc), OrbisIcons.Laptop, openers.requester(3), openers.open(3, onReceiveFromPc)))
         } else {
             if (registered) {
-                // The open padlock once the probe found an enabler: what Payloads needs.
-                val unlocked = state.unlocks[hero.id] is Unlock.Hen
+                // The open padlock once the probe found an enabler and its FTP server: what Payloads needs.
+                val unlocked = (state.unlocks[hero.id] as? Unlock.Hen)?.ftpSilent == false
                 add(Action(stringResource(R.string.console_payloads), if (unlocked) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
                 if (onOpenNova != null) add(Action(stringResource(R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }))
             }

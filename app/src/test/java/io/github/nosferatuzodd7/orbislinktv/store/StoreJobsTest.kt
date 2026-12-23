@@ -109,7 +109,7 @@ class StoreJobsTest {
         web.body("${PackageStore.BASE}/api.php?db_check_hash=true", """{"hash":"${hexOf("MD5", database)}"}""").body("${PackageStore.BASE}/store.db", database)
         var answering: PackageInstaller? = null
         val store = ConsoleStore(
-            Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, console, web.downloader, web.downloader,
+            Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
             packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to app[0].titleId, "package" to app[0].packageUrl)) },
             answering = { answering },
         )
@@ -144,7 +144,7 @@ class StoreJobsTest {
             .body(base + "manifest.sig", Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
         val console = FakeConsole().file("/data/orbislink/staging/LAPY00000.pkg", "being read").file("/data/orbislink/staging/LAPY00001.pkg", "left over")
         val store = ConsoleStore(
-            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, console, web.downloader, web.downloader,
+            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
             catalogue = Catalogue(temp.root, web.downloader, listOf(pair.public.encoded.takeLast(32).toByteArray())),
         )
         jobs.reading(Ps5.id) += "/data/orbislink/staging/LAPY00000.pkg"

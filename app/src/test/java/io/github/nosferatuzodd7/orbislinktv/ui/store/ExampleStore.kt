@@ -18,18 +18,18 @@ internal fun exampleFolder(id: String, name: String, version: String = "1.0", ki
 
 /** An update, one up to date, a long name, a long author, no description: what a PS4 finds at PKG-Zone. */
 internal val ExamplePackages = listOf(
-    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB"),
-    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Plays video and music from a USB drive.", "PlayerOne", "12 MB"),
+    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "Um pequeno jogo homebrew feito para testes: move a esfera e apanha as estrelas.", "PlayerOne", "26 MB"),
+    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Reproduz vídeo e música de uma pen USB.", "PlayerOne", "12 MB"),
     examplePackage("LAPY00002", "Explorador de Exemplo: A Viagem – Edição Total", "2.1", "Utility", LONG_WORDS, "PlayerOne, Exemplo Dev, a Equipa de Exemplo e outros quatro"),
     examplePackage("LAPY00003", "Relógio de Exemplo", type = "Utility", size = "1 MB"),
-    examplePackage("LAPY00004", "Emulador de Exemplo", "3.0", "Emulator", "Runs homebrew made for older systems.", size = "9 MB"),
-    examplePackage("LAPY00005", "Tema de Exemplo", type = "Theme", description = "A dark theme with a slow orbit.", size = "3 MB"),
-    examplePackage("LAPY00006", "Puzzle de Exemplo", "1.4", "Homebrew Game", "Blocks fall, lines go.", size = "7 MB"),
+    examplePackage("LAPY00004", "Emulador de Exemplo", "3.0", "Emulator", "Corre homebrew feito para sistemas antigos.", size = "9 MB"),
+    examplePackage("LAPY00005", "Tema de Exemplo", type = "Theme", description = "Um tema escuro com uma órbita lenta.", size = "3 MB"),
+    examplePackage("LAPY00006", "Puzzle de Exemplo", "1.4", "Homebrew Game", "Caem blocos, somem-se linhas.", size = "7 MB"),
 )
 
-private const val LONG_WORDS = "Shows the console's own folders, read-only. It opens pictures, text and music in place, remembers the folder it was left in, " +
-    "sorts by name, date or size, and copies to a USB drive when asked. It lists hidden folders too, tells how much room is left, and searches by " +
-    "name in every folder below the one open. Made for testing how a long description is cut before it pushes the buttons off the screen."
+private const val LONG_WORDS = "Mostra as pastas da própria consola, só para leitura. Abre imagens, texto e música no lugar, lembra-se da pasta onde ficou, " +
+    "ordena por nome, data ou tamanho e copia para uma pen USB quando lhe pedes. Também lista as pastas escondidas, diz quanto espaço resta e procura " +
+    "por nome em todas as pastas abaixo da que está aberta. Feito para testar como se corta uma descrição longa antes de empurrar os botões para fora do ecrã."
 
 internal val ExampleDownloads = mapOf("LAPY00000" to 900L, "LAPY00001" to 800, "LAPY00002" to 700, "LAPY00003" to 600, "LAPY00004" to 500, "LAPY00005" to 400)
 
@@ -45,8 +45,8 @@ private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<Catal
     StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, counts = ExampleDownloads).inStoreOrder(), catalogue, packages)
 
 internal val ExamplePs5Packages = listOf(
-    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB", "ps5"),
-    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Plays video and music from a USB drive.", "PlayerOne", "12 MB"),
+    examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "Um pequeno jogo homebrew feito para testes: move a esfera e apanha as estrelas.", "PlayerOne", "26 MB", "ps5"),
+    examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Reproduz vídeo e música de uma pen USB.", "PlayerOne", "12 MB"),
 )
 internal val ExampleFolders = listOf(
     exampleFolder("PPSA99999", "Loja de Exemplo", "1.3", "tool", contentVersion = "01.000.001", downloads = 850),

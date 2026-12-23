@@ -52,7 +52,7 @@ object PayloadLayout {
     enum class Activator(val label: String) { NEXHEN("nexHEN"), GOLDHEN("GoldHEN"), ETAHEN("etaHEN"), UNKNOWN("") }
 
     /**
-     * The activator: [hen], what the console's card names ([UnlockDetect.detect]). When that is none of them, from the ids
+     * The activator: [hen], the enabler that answers ([UnlockDetect.detect]). When that is none of them, from the ids
      * of the [folders] that exist on the console: nexHEN wins when its folder is there, even next to a GoldHEN or etaHEN
      * folder, as its rules are the strictest (never an ELF to 9090).
      */

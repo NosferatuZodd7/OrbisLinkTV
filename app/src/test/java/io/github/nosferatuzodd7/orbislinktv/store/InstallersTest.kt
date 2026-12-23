@@ -148,8 +148,8 @@ class InstallersTest {
 
     /** Who answers on [console], and the ports asked. */
     private fun answering(console: Console, readMs: Int = 5_000): Pair<PackageInstaller?, List<Int>> {
-        val ports = mutableListOf<Int>()
-        return answeringInstaller(console) { ports += it.port; ConsoleHttp("127.0.0.1", port.port, 2_000, readMs) } to ports.distinct()
+        val ports = CopyOnWriteArrayList<Int>() // a PS5's two are asked at the same time
+        return answeringInstaller(console) { ports += it.port; ConsoleHttp("127.0.0.1", port.port, 2_000, readMs) } to ports.distinct().sorted()
     }
 
     @Test
@@ -170,9 +170,11 @@ class InstallersTest {
     fun aPs5sInstallerIsTheOneThatAnswersInItsOwnForm() {
         val ps5 = ps4.copy(isPs5 = true)
         replies = mapOf("GET /state" to (200 to queue))
-        assertEquals(PackageInstaller.NexhenPs5 to listOf(9090), answering(ps5))
+        assertEquals(PackageInstaller.NexhenPs5 to listOf(9090, 12800), answering(ps5))
         replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
         assertEquals(PackageInstaller.EtahenDpi2 to listOf(9090, 12800), answering(ps5))
+        replies = mapOf("GET /" to (500 to "etaHEN DPIv2"))
+        assertNull(answering(ps5).first)
         replies = mapOf("POST /api/is_exists" to (200 to exists))
         port.asked.clear()
         assertNull(answering(ps5).first)
@@ -185,11 +187,13 @@ class InstallersTest {
         val padding = " ".repeat(2 shl 20)
         for (reply in listOf(
             page, "", "[]", "{}", """{"items":{}}""", """{"items":[1]}""", """{"items":[{"state":"done"}]}""", """{"items":[{"id":"7","state":"done"}]}""",
-            """{"items":[{"id":0x7,"state":"done"}]}""", """{"items":[{"id":7,"state":done}]}""", """{"items":[]} more""", """{"items":[""", queue.dropLast(1) + padding + "}",
+            """{"items":[{"id":0x7,"state":"done"}]}""", """{"items":[{"id":7,"state":done}]}""", """{"items":[]} more""", """{"items":[""", queue.dropLast(1) + padding + "}", """{"items":""" + "[".repeat(400_000) + "]".repeat(400_000) + "}",
         )) {
             replies = mapOf("GET /state" to (200 to reply))
             assertNull(reply.take(60), answering(ps4).first)
         }
+        replies = mapOf("GET /state" to (200 to """{"items":""" + "[".repeat(400_000) + "]".repeat(400_000) + "}"))
+        assertEquals(StoreFailure.InstallerChanged, failureOf { NexhenInstaller(http()).check() }) // not a crash of the job that asks
         replies = mapOf("GET /state" to (404 to queue))
         assertNull(answering(ps4).first)
         for (reply in listOf(page, "", """{ "status": "ok" }""", """{ "status": "success" }""", """{ "status": "success", "exists": "true"""", exists.dropLast(1) + padding + "}")) {
@@ -211,6 +215,19 @@ class InstallersTest {
         val begun = System.nanoTime()
         assertNull(answering(ps4, readMs = 400).first)
         assertTrue((System.nanoTime() - begun) / 1_000_000 < 3_000)
+    }
+
+    // One connection and one answer at most: a PS4's port is not asked again once it did not answer in time, a PS5's two are asked together.
+    @Test
+    fun aPortThatTakesTheConnectionAndSaysNothingIsWaitedForOnce() {
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { mute ->
+            for (console in listOf(ps4, ps4.copy(isPs5 = true))) {
+                val begun = System.nanoTime()
+                assertNull(answeringInstaller(console) { ConsoleHttp("127.0.0.1", mute.localPort, 2_000, 1_500) })
+                val ms = (System.nanoTime() - begun) / 1_000_000
+                assertTrue("$ms ms", ms in 1_400..2_700)
+            }
+        }
     }
 
     // ── the staged file, for the installer that only takes addresses ─────────────

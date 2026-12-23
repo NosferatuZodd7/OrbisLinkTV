@@ -66,7 +66,7 @@ class StoreViewModel(
     override fun readAgain() = read(asks = true)
 
     /** What follows from the console's last probe. */
-    private fun StoreUiState.asProbed() = copy(replacesPackages = store.replacesPackages, toolFolder = store.toolFolder, silent = store.silent)
+    private fun StoreUiState.asProbed() = copy(replacesPackages = store.replacesPackages, toolFolder = store.toolFolder.orEmpty(), silent = store.silent)
 
     /**
      * After the job under way and the reading before it: the console's FTP server does not take kindly to two at once.
@@ -86,7 +86,7 @@ class StoreViewModel(
                 }
                 if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
             } catch (e: StoreException) {
-                if (!lost()) _state.update { it.copy(error = e, reading = false) }
+                if (!lost()) _state.update { it.copy(error = said(e), reading = false) }
             }
         }
     }
@@ -96,6 +96,16 @@ class StoreViewModel(
         now?.let { store.unlock = it }
         _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = null) }
         return now == null
+    }
+
+    /** [e] after [lost] asked again: the console may have only lost its FTP server, or run another jailbreak than when the installer was asked. */
+    private fun said(e: StoreException): StoreException {
+        val now = when (e.failure) {
+            StoreFailure.ConsoleLost -> StoreFailure.FtpSilent.takeIf { store.unlock.ftpSilent }
+            in INSTALLER_SILENT -> store.silent
+            else -> null
+        }
+        return if (now == null) e else StoreException(now, e.detail, e.oldRemoved, e.deleted)
     }
 
     private fun show(step: StoreStep) = _state.update { it.copy(sheet = (it.sheet ?: StoreSheet()).copy(step = step)) }
@@ -115,7 +125,7 @@ class StoreViewModel(
             }
             is StoreJob.Failed -> {
                 if (lost()) return
-                show(StoreStep.Failed(job.name, job.error, canRetry = again != null))
+                show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null))
                 if (job.error.oldRemoved || job.error.failure in setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut)) read()
             }
             else -> {
@@ -154,7 +164,12 @@ class StoreViewModel(
     override fun openTool(tool: OfficialTool) {
         if (showRunning()) return
         _state.update { it.copy(sheet = StoreSheet(step = StoreStep.FindingTool(tool))) }
-        toolStep(tool) { show(StoreStep.ConfirmTool(withContext(io) { tools.find(tool) })) }
+        toolStep(tool) {
+            // Where it goes follows what runs now.
+            if (lost()) return@toolStep
+            if (store.toolFolder == null) throw StoreException(StoreFailure.ToolNoFolder)
+            show(StoreStep.ConfirmTool(withContext(io) { tools.find(tool) }))
+        }
     }
 
     private fun toolStep(tool: OfficialTool, block: suspend () -> Unit) {
@@ -236,4 +251,8 @@ class StoreViewModel(
     }
 
     private fun close() = _state.update { it.copy(sheet = null) }
+
+    private companion object {
+        val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
+    }
 }

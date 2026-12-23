@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
@@ -52,6 +53,7 @@ class StoreViewModelTest {
     private var offered = true
     private var running = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2)
     private var probes = 0
+    @Volatile private var ftpPort = 0
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() { gate.countDown(); scope.cancel(); Dispatchers.resetMain() }
@@ -60,7 +62,7 @@ class StoreViewModelTest {
         val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, console, web.downloader, web.downloader, packages = packages, answering = { null })
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
         StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = false), { probes++; running.takeIf { offered } })
     }
 
@@ -230,6 +232,40 @@ class StoreViewModelTest {
         jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
         until { it.sheet?.step is StoreStep.Failed }
         assertEquals("/data/ps5_autoloader", viewModel.state.value.toolFolder)
+    }
+
+    // It says what is down, and what to turn on for the jailbreak that runs now, not for the one the page opened under.
+    @Test
+    fun aSilentFtpServerOrAnotherJailbreaksInstallerIsSaidAsItIsNow() {
+        until { it.contents != null }
+        assertEquals(1337, ftpPort)
+        running = Unlock.Hen("GoldHEN", null)
+        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
+        val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
+        assertEquals(viewModel.state.value.silent, error.failure)
+        assertTrue(error.oldRemoved && error.failure != StoreFailure.NexhenSilent)
+        running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5, ftpSilent = true)
+        console.gone = true
+        viewModel.readAgain()
+        assertEquals(StoreFailure.FtpSilent, until { it.error != null }.error!!.failure)
+        running = running.copy(ftpSilent = false)
+        console.gone = false
+        viewModel.readAgain()
+        until { it.error == null && !it.reading }
+        assertEquals(2121, ftpPort) // its FTP server is another too
+    }
+
+    // The folder is the one of the jailbreak that answers when the tool is asked for; with none known, nothing is offered.
+    @Test
+    fun aToolGoesWhereTheJailbreakThatRunsNowReadsItOrNowhere() {
+        until { it.contents != null }
+        assertEquals("/data/etaHEN/payloads", viewModel.state.value.toolFolder)
+        running = Unlock.Hen("HEN", null, etahenLeft = true)
+        viewModel.openTool(OfficialTool.TitanCore)
+        assertEquals(StoreFailure.ToolNoFolder, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+        running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
+        viewModel.retry()
+        until { it.toolFolder == "/data/ps5_autoloader" }
     }
 
     @Test

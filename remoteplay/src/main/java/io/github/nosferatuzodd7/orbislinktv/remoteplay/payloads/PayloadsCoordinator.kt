@@ -55,6 +55,8 @@ class PayloadsCoordinator(
     private val engine: PayloadsEngine,
     /** For the blocking FTP/loader calls. */
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
+    /** Asks the console, before each reading, which enabler runs: it may have restarted under another ([PayloadsEngine.loadCatalog]). */
+    private val hen: suspend () -> String? = { null },
 ) {
     private val _state = MutableStateFlow<PayloadsState>(PayloadsState.Loading)
     val state: StateFlow<PayloadsState> = _state.asStateFlow()
@@ -66,7 +68,8 @@ class PayloadsCoordinator(
     suspend fun refresh() {
         _state.value = PayloadsState.Loading
         _state.value = try {
-            val catalog = withContext(blocking) { engine.loadCatalog() }
+            val name = hen()
+            val catalog = withContext(blocking) { engine.loadCatalog(name) }
             // No folder answered: the console's FTP server is off or out of reach, not "no payloads".
             if (catalog.searchedFolders.isNotEmpty() && catalog.unreachableFolders.size == catalog.searchedFolders.size) PayloadsState.Error
             else PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders, catalog.activator)

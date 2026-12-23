@@ -10,7 +10,8 @@ sealed interface Unlock {
     /**
      * [name] is GoldHEN, etaHEN or nexHEN, or "HEN" when it is not known which runs ([UnlockDetect.detect] decides).
      * [port] is where its FTP server answered. [installer] is the package installer that answered; null: none did.
-     * [folderOnly]: only its folder in /data gives the name, nothing that runs now.
+     * [folderOnly]: only its folder in /data gives the name, nothing that runs now. [etahenLeft]: etaHEN's folder is there
+     * and nothing says what runs. [ftpSilent]: only [installer] answered; [port] is then where its FTP server would be.
      */
     data class Hen(
         val name: String,
@@ -18,9 +19,11 @@ sealed interface Unlock {
         val port: Int = 2121,
         val installer: PackageInstaller? = null,
         val folderOnly: Boolean = false,
+        val etahenLeft: Boolean = false,
+        val ftpSilent: Boolean = false,
     ) : Unlock
 
-    /** No FTP server answered on the enabler's ports: only Remote Play. */
+    /** Neither an FTP server nor a package installer answered on the enabler's ports: only Remote Play. */
     data object RemotePlayOnly : Unlock
 }
 
@@ -47,7 +50,7 @@ object UnlockDetect {
     fun henFolder(entries: List<FtpEntry>): String? = henFolders(entries).firstOrNull()
 
     private fun henFolders(entries: List<FtpEntry>): List<String> =
-        entries.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct()
+        entries.filter { it.isDirectory || it.isSymlink }.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct()
 
     /**
      * The version the greeting gives right after [hen] ("220 GoldHEN v2.4b18 FTP" → "2.4b18"), as OrbisLink's
@@ -89,12 +92,12 @@ object UnlockDetect {
             PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> "nexHEN"
             PackageInstaller.EtahenDpi2 -> "etaHEN"
             // An app other enablers can run too.
-            PackageInstaller.Rpi -> if (greeted == "GoldHEN" || "GoldHEN" in folders) "GoldHEN" else OTHER
+            PackageInstaller.Rpi -> greeted.takeIf { it == "GoldHEN" }
             null -> greeted ?: "etaHEN".takeIf { port == 1337 }
         }
-        val left = folders.singleOrNull().takeIf { name == null }
+        val left = folders.singleOrNull().takeIf { name == null && (installer == null || it == "GoldHEN") }
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders)
     }
 }
 
@@ -111,13 +114,15 @@ fun interface FtpProbe {
 class UnlockProbe(private val answering: (Console) -> PackageInstaller? = { null }, private val ftp: FtpProbe = FtpProbe(::probeFtp)) {
     fun probe(console: Console): Unlock {
         // Beside the FTP server, not after it: a port that swallows what it is sent does not add its wait to the card's.
-        val installer = FutureTask { answering(console) }
-        thread(isDaemon = true, name = "installer-probe") { installer.run() }
+        val asked = FutureTask { answering(console) }
+        thread(isDaemon = true, name = "installer-probe") { asked.run() }
+        fun installer() = runCatching { asked.get() }.getOrNull()
         for (port in ports(console)) {
             val (greeting, data) = ftp.probe(console.address, port) ?: continue
-            return UnlockDetect.detect(greeting, data, port, runCatching { installer.get() }.getOrNull())
+            return UnlockDetect.detect(greeting, data, port, installer())
         }
-        return Unlock.RemotePlayOnly
+        val alone = installer() ?: return Unlock.RemotePlayOnly
+        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2) 1337 else 2121, alone).copy(ftpSilent = true)
     }
 
     companion object {

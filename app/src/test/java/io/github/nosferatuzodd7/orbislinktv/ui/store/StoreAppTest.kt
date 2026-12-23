@@ -56,7 +56,7 @@ class StoreAppTest {
             val packages = PackageStore(temp.root, web.downloader) {
                 (0..59).map { mapOf("id" to "LAPY000${it + 10}", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
             }
-            ConsoleStore(at, unlock, jobs, temp.root, console, web.downloader, web.downloader, packages = packages)
+            ConsoleStore(at, unlock, jobs, temp.root, { console }, web.downloader, web.downloader, packages = packages)
         }
     }
 
@@ -133,6 +133,22 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertTrue(shown("nexHEN"))
+    }
+
+    // It restarted under another jailbreak while its card was on screen: opening Payloads asks, and the card follows.
+    @Test
+    fun openingPayloadsAsksTheConsoleAgain() {
+        waitForFocus(string(R.string.hero_play))
+        rule.waitUntil(5_000) { shown("etaHEN") }
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.console_payloads), focused())
+        repository.unlocks[Ps5.id] = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
+        val asked = repository.unlockCalls.size
+        ok()
+        rule.waitUntil(5_000) { !shown(string(R.string.console_store)) }
+        rule.waitUntil(5_000) { repository.unlockCalls.size == asked + 1 }
+        back()
+        rule.waitUntil(10_000) { shown("nexHEN") && !shown("etaHEN") }
     }
 
     private fun awake() = (rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0).keepScreenOn

@@ -70,16 +70,17 @@
     <string name="hbstore_error_other_app">O arquivo tem outra app (%2$s), não %1$s. Nada foi instalado.</string>
     <string name="hbstore_error_archive">O arquivo de %1$s está danificado. Nada foi instalado.</string>
     <string name="hbstore_error_console_lost">A consola deixou de responder. Pode ter sido desligada ou reiniciada.</string>
+    <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Instala a app de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
-    <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4 e tenta de novo.</string>
-    <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 nas definições do etaHEN, na consola, e tenta de novo.</string>
-    <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Confirma que está a correr e tenta de novo.</string>
-    <string name="hbstore_error_no_installer_ps4">O instalador de pacotes da consola não responde. Com o GoldHEN, abre o Remote Package Installer. Com o nexHEN, confirma que o servidor de pacotes está a correr (porta 12800). Depois tenta de novo.</string>
-    <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 nas definições dele. Com o nexHEN, confirma que o servidor de pacotes está a correr (porta 9090). Depois tenta de novo.</string>
+    <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>
+    <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 no etaHEN (DPI_v2=1 no config.ini) e tenta de novo.</string>
+    <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Vem ligado de origem: volta a ligá-lo no nexHEN e tenta de novo.</string>
+    <string name="hbstore_error_no_installer_ps4">O instalador de pacotes da consola não responde. Com o GoldHEN, abre o Remote Package Installer e deixa-o no ecrã. Com o nexHEN, liga o servidor de pacotes (porta 12800). Depois tenta de novo.</string>
+    <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 (DPI_v2=1 no config.ini). Com o nexHEN, liga o servidor de pacotes (porta 9090). Depois tenta de novo.</string>
     <string name="hbstore_silent_brief">O instalador de pacotes não responde. Abre uma app da PKG-Zone para veres como o ligar.</string>
     <string name="hbstore_error_installer_changed">O instalador de pacotes da consola respondeu de uma forma que esta app não conhece. Pode ser uma versão mais recente.</string>
     <string name="hbstore_error_delete_first">%1$s já está instalada e o instalador desta consola não a consegue substituir. Apaga-a primeiro na consola.</string>
@@ -102,6 +103,7 @@
     <string name="hbstore_error_tool_hash">A transferência de %1$s não é o ficheiro que o lançamento indica (o SHA-256 é diferente). Nada foi posto na consola.</string>
     <string name="hbstore_error_tool_changed">Este lançamento de %1$s indica agora um ficheiro diferente do que foi verificado antes com a mesma versão. Não foi transferido.</string>
     <string name="hbstore_error_tool_not_kept">Esta TV não conseguiu guardar a verificação de %1$s, por isso nada foi posto na consola. A TV pode não ter espaço.</string>
+    <string name="hbstore_error_tool_no_folder">Não se sabe que jailbreak está a correr na consola, por isso nada foi escrito. Com o etaHEN, liga o DPI v2. Com o nexHEN, liga o servidor de pacotes. Depois tenta de novo.</string>
     <string name="hbstore_note_soon">Em breve</string>
     <string name="hbstore_note_not_folder">Não é uma pasta de app</string>
     <string name="hbstore_note_ps5_folder">Para a PS5: uma pasta de app que o ShadowMountPlus põe no ecrã inicial</string>

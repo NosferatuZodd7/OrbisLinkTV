@@ -12,6 +12,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -132,7 +133,7 @@ class OfficialToolsTest {
     fun theFileGoesToThePayloadFolderAndNothingElseHappens() {
         val known = PayloadLayout.folders(PayloadLayout.Kind.PS5).map { it.path }
         for (unlock in listOf(Unlock.Hen("etaHEN", null, port = 1337), Unlock.Hen("nexHEN", null), Unlock.Hen("HEN", null, port = 1337))) {
-            val folder = OfficialTools.folder(unlock)
+            val folder = OfficialTools.folder(unlock)!!
             assertTrue(folder in known)
             val console = FakeConsole().folder(folder.substringBeforeLast('/')).file("/data/ps5_autoloader/autoload.txt", "own.elf\n")
             val before = console.files.keys.toSet()
@@ -150,8 +151,9 @@ class OfficialToolsTest {
         val both = listOf("etaHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }
         fun folder(port: Int, installer: PackageInstaller?, data: List<FtpEntry> = both) = OfficialTools.folder(UnlockDetect.detect("220-ftpsrv.elf", data, port, installer))
         for ((port, installer) in listOf(1337 to PackageInstaller.EtahenDpi2, 1337 to null, 2121 to PackageInstaller.EtahenDpi2)) assertEquals("/data/etaHEN/payloads", folder(port, installer))
-        for ((port, installer) in listOf(2121 to PackageInstaller.NexhenPs5, 1337 to PackageInstaller.NexhenPs5, 2121 to null)) assertEquals("/data/ps5_autoloader", folder(port, installer))
-        assertEquals("/data/ps5_autoloader", folder(2121, null, both.take(1)))
+        for ((port, installer) in listOf(2121 to PackageInstaller.NexhenPs5, 1337 to PackageInstaller.NexhenPs5)) assertEquals("/data/ps5_autoloader", folder(port, installer))
+        for (left in listOf(both, both.take(1))) assertNull(folder(2121, null, left)) // nobody knows: nothing is written
+        for (none in listOf(both.drop(1), emptyList())) assertEquals("/data/ps5_autoloader", folder(2121, null, none))
         // Payloads lists it whichever enabler runs, and its files have a loader under each.
         for (hen in UnlockDetect.HENS + UnlockDetect.OTHER) assertEquals(9021, PayloadLayout.loaderPort(PayloadLayout.Kind.PS5, PayloadLayout.activator(PayloadLayout.Kind.PS5, setOf("autoloader"), hen), "titan.elf"))
     }

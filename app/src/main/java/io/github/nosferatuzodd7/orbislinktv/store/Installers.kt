@@ -50,8 +50,8 @@ internal abstract class Installer(protected val http: ConsoleHttp, val silent: S
 
     protected fun ask(call: ConsoleHttp.() -> ConsoleHttp.Reply): ConsoleHttp.Reply = try {
         http.call().also { local = it.local }
-    } catch (_: IOException) {
-        throw StoreException(silent)
+    } catch (e: IOException) {
+        throw StoreException(silent).apply { initCause(e) }
     }
 
     companion object {
@@ -190,6 +190,8 @@ internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
         JSONObject(body)
     } catch (_: JSONException) {
         throw StoreException(StoreFailure.InstallerChanged)
+    } catch (_: StackOverflowError) { // hundreds of thousands of arrays, one in another
+        throw StoreException(StoreFailure.InstallerChanged)
     }
 }
 
@@ -199,7 +201,8 @@ internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
     override val stops = false
 
     override fun check() {
-        if ("DPIv2" !in ask { get("/") }.body) throw StoreException(StoreFailure.InstallerChanged)
+        val reply = ask { get("/") }
+        if (reply.status != 200 || "DPIv2" !in reply.body) throw StoreException(StoreFailure.InstallerChanged)
     }
 
     override fun install(target: String): String {

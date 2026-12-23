@@ -166,21 +166,24 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
 - Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
-  same time its package installer's port (1.2 s to connect, 2 s for a whole answer). No FTP answer is "Remote Play
-  only". Nothing shows while it asks; the answer stays until the next one.
+  same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
+  not asked again, a PS5's two are asked together). No answer from either is "Remote Play only"; an installer that answers
+  without the FTP server still names the jailbreak, keeps the Store, which says that FTP is off, and hides the trophies.
+  Nothing shows while it asks; the answer stays until the next one. Payloads asks again before each reading of its list.
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
   (`UnlockDetect.detect`), the same rule as the PC app, in this order; an answer that is wrong, cut, over 1 MiB or slow is none:
   1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs.
   2. PS5: etaHEN's DPI v2 page on 12800: etaHEN, and DPI v2 installs.
   3. PS4: `POST /api/is_exists` (a reading) in Remote Package Installer's form on 12800: it installs. The name is GoldHEN
-     with GoldHEN's greeting or folder, else "HEN": other jailbreaks can run that app.
+     with GoldHEN's greeting, or with its folder and no other jailbreak's, else "HEN": other jailbreaks can run that app.
   4. The FTP greeting that names GoldHEN or etaHEN, or a PS5's FTP on 1337 (etaHEN's): the name; the installer is silent.
   5. The folders: a single known one is the name, and the console's sheet says it is only by its folder. Several or none:
      "HEN", "not known which" in the sheet.
 
   The version shown is the greeting's, only when it names the same jailbreak. A PS4 is never asked on 9090, where a payload
   loader may listen. The name on the card, the Store's installer, the folder tools go to and Payloads' loader rules (when
-  the name is known; else its folders, nexHEN's strictest rules first) all follow this. **Por confirmar** on a console: the
+  a jailbreak answered with its name; else its folders, nexHEN's strictest rules first) all follow this. The cases are one
+  table, the same file in both apps' tests (`app/src/test/resources/jailbreak_cases.tsv`). **Por confirmar** on a console: the
   answers themselves, and whether etaHEN's DPI v1, when it is on, shows a notification on the PS5 each time 9090 is asked.
 - Previews (`session/PreviewStore.kt`), with no live connection: when the stream menu opens and when a session ends,
   the stream's last picture is copied (PixelCopy from its SurfaceView, 640 px wide, WebP at quality 70) into the
@@ -428,7 +431,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   probed: hidden.
 - **Installer**: the one that answers when the install starts, asked then and not kept from the page's opening. While none
   does, the page says so above the cards, and how to turn it on: the known jailbreak's way (open Remote Package Installer on
-  the PS4; nexHEN's package server and its port; DPI v2 in etaHEN's settings), or each one's when it is not known which
+  the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's `config.ini`), or each one's when it is not known which
   runs; at Large or with the largest text, a line that sends to an app's sheet for that, alone above the filters. With text over
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
 - **A package** is streamed by the TV into `/data/orbislink/staging/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
@@ -499,7 +502,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
   build refuses it with a stable tag; the Release workflow does not pass it). PS5 only. The project's own latest
   release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. The file goes
-  to the payload folder (etaHEN's only when etaHEN answers; else `/data/ps5_autoloader`, which belongs to no jailbreak and Payloads lists under each), where an earlier one is set aside as `<name>.old` (`<name>.old-2` when the user has a file of that name, which stays) until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
+  to the payload folder (etaHEN's only when etaHEN answers, asked when the tool is opened; none, and the sheet says so, when nothing answers and etaHEN's folder is there; else `/data/ps5_autoloader`, which belongs to no jailbreak and Payloads lists under each), where an earlier one is set aside as `<name>.old` (`<name>.old-2` when the user has a file of that name, which stays) until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).
 
 - **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
