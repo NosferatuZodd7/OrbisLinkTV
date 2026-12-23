@@ -92,6 +92,8 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
@@ -899,6 +901,9 @@ class ScreenshotTest {
         shot("ps5-users", string(R.string.trophies_card_ps4))
         show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps5User))
         shot("ps5-games", string(R.string.trophies_ps5_test))
+        val first = rule.onNode(isFocused()).fetchSemanticsNode()
+        val page = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("$language: $page ${first.positionInRoot} ${first.size}", first.positionInRoot.y + first.size.height * 1.06f <= page.bottom) // under four lines, whole
         show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps4OnlyUser))
         shot("ps4-games-on-ps5", string(R.string.trophies_ps4_on_ps5))
         show("Quarto PS5", TrophiesState.Reading(TrophyStep(2, 2, 12, 48)))
@@ -1133,6 +1138,17 @@ class ScreenshotTest {
         storeStates("pt-font130")
     }
 
+    @Test fun storeStatesLargestEn() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        storeStates("en-large-font130", UiSize.Large)
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storeStatesLargestPt() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        storeStates("pt-large-font130", UiSize.Large)
+    }
+
     /** The console's card in the whole app: unlocked, Store after Payloads and focused; locked, no Store at all. */
     private fun storeCard(language: String, locked: Boolean) {
         val unlock = if (locked) Unlock.RemotePlayOnly else null
@@ -1239,24 +1255,28 @@ class ScreenshotTest {
         }
     }
 
-    /** Play, Payloads, NOVA, Store, Trophies and More, the last focused, at Medium and Large: none past the screen's edge. */
+    /** Play, Payloads, NOVA, Store, Trophies and More, the last focused, at Medium and Large, the system's text at 1 and 1.3: none cut or past the screen's edge. */
     private fun heroSixActions(language: String) {
         val console = SampleConsoles[0]
         val state = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), unlocks = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18")), trophies = setOf(console.id))
         var size by mutableStateOf(UiSize.Medium)
+        var text by mutableStateOf(1f)
         rule.setContent {
-            OrbisLinkTvTheme(size) {
-                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
-                    OrbitBackground(OrbisTheme.appearance, videoAllowed = false)
-                    Scrims()
-                    Box(Modifier.padding(overscanPadding())) { ConsolesScreen(state, object : ConsolesEvents {}, onOpenNova = {}, onOpenStore = {}, onOpenTrophies = {}) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, text)) {
+                OrbisLinkTvTheme(size) {
+                    Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                        OrbitBackground(OrbisTheme.appearance, videoAllowed = false)
+                        Scrims()
+                        Box(Modifier.padding(overscanPadding())) { ConsolesScreen(state, object : ConsolesEvents {}, onOpenNova = {}, onOpenStore = {}, onOpenTrophies = {}) }
+                    }
                 }
             }
         }
-        for (each in listOf(UiSize.Medium, UiSize.Large)) {
+        for ((each, scale) in listOf(UiSize.Medium to 1f, UiSize.Large to 1f, UiSize.Medium to 1.3f, UiSize.Large to 1.3f)) {
             size = each
+            text = scale
             rule.mainClock.advanceTimeBy(500)
-            if (each == UiSize.Medium) {
+            if (each == UiSize.Medium && scale == 1f) {
                 // Entering the row lands on Play, as it does in the app.
                 rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
                 rule.mainClock.advanceTimeBy(500)
@@ -1266,26 +1286,47 @@ class ScreenshotTest {
             val more = rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name))
             rule.mainClock.advanceTimeBy(500)
             more.assertIsFocused()
-            saveFocused("store-hero-six-${each.name.lowercase()}-$language", string(R.string.console_trophies))
-            assertTrue(more.fetchSemanticsNode().boundsInRoot.right <= 912 * 2f)
+            saveFocused("store-hero-six-${each.name.lowercase()}${if (scale > 1f) "-font130" else ""}-$language", string(R.string.console_trophies))
+            val node = more.fetchSemanticsNode()
+            assertTrue(node.boundsInRoot.right <= 912 * 2f)
+            // Its 20 dp icon between 20 dp of padding: the last of the row, so what the others leave no room for comes off it.
+            assertEquals("$each $scale", 60 * 2 * each.factor, node.size.width.toFloat(), 1f)
+            for (label in listOf(R.string.console_payloads, R.string.console_nova, R.string.console_store, R.string.console_trophies)) {
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                rule.onNodeWithText(string(label), useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertTrue("$each $scale: ${string(label)}", layouts.none { it.hasVisualOverflow })
+            }
         }
     }
 
-    /** Every state of the Store page, with the room the app's top bar leaves it. */
-    private fun storeStates(language: String) {
+    /** Every state of the Store page, with the room the app's top bar leaves it and its own pivot. */
+    private fun storeStates(language: String, size: UiSize = UiSize.Medium) {
         // A TV: Compose brings what is focused up to a third of the way down, not just into view.
         org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         val console = SampleConsoles[0].name
         var name by mutableStateOf(console)
         var state by mutableStateOf(StoreUiState(replacesPackages = true))
         shoot("store-loading-$language", string(R.string.hbstore_reading)) {
-            Box(Modifier.padding(top = 72.dp)) { StoreScreen(name, state, object : StoreEvents {}, onDone = {}) }
+            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+                Box(Modifier.padding(top = 72.dp)) { StoreScreen(name, state, object : StoreEvents {}, onDone = {}) }
+            } }
         }
+        val cut = mutableListOf<String>()
         fun shot(what: String, title: String, sheet: StoreSheet? = null, contents: StoreContents? = state.contents) {
+            // Another app's sheet, or the same step again, opens from the list, as in the app.
+            if (sheet != null && state.sheet?.let { it.step::class == sheet.step::class } == true) { state = state.copy(sheet = null); rule.waitForIdle() }
+            // A description that is still being read comes under the focus.
+            if (sheet?.step == StoreStep.Details) { state = state.copy(contents = contents, sheet = sheet.copy(description = null)); rule.waitForIdle() }
             state = state.copy(contents = contents, sheet = sheet)
             rule.mainClock.advanceTimeBy(500)
             save("store-$what-$language", title)
-            assertTrue("$what: nothing focused", rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+            val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
+            assertTrue("$what: nothing focused", focused.isNotEmpty())
+            // Whole in view: grown (a card from its top left), and its ring. A confirmation's answer after it too.
+            val bottom = if (sheet != null) 1080f else rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.bottom ?: 1080f
+            val answer = if (sheet?.step?.let { it is StoreStep.ConfirmInstall || it is StoreStep.ConfirmRemove || it is StoreStep.ConfirmTool || it is StoreStep.ConfirmStop } == true)
+                rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().last().let { it.positionInRoot.y + it.size.height } else 0f
+            if (maxOf(focused[0].positionInRoot.y + focused[0].size.height * 1.06f + 11, answer) > bottom) cut += "$what: ${focused[0].positionInRoot} ${focused[0].size}"
         }
         val silent = StoreException(StoreFailure.PackagesSilent)
         shot("empty", string(R.string.hbstore_empty), contents = ps4Contents(packages = StoreList(emptyList())))
@@ -1316,7 +1357,7 @@ class ScreenshotTest {
         shot("error-old-removed", string(R.string.hbstore_old_removed), StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true)))
         // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
         name = SampleConsoles[1].name
-        state = StoreUiState(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
+        state = StoreUiState(isPs5 = true, toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
         shot("ps5-list", "Loja de Exemplo", contents = ps5Contents())
         shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
@@ -1337,6 +1378,7 @@ class ScreenshotTest {
         shot("ps5-no-installer", "DPI v2", StoreSheet(ps5Contents().rows[0], StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.DpiOff), canRetry = true)))
         val offer = ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")
         shot("ps5-tool", string(R.string.hbstore_tool_put_action), StoreSheet(step = StoreStep.ConfirmTool(offer)))
+        assertEquals("focused controls past the bottom edge", emptyList<String>(), cut)
     }
 
     // Receive from PC (experimental, off by default), step 2: the shared-registration warning above Cancel / Save.

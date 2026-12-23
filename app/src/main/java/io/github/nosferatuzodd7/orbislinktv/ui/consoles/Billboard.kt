@@ -190,6 +190,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PremiereColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
@@ -887,7 +888,7 @@ private fun HeroActions(
             }
             val trophies = onOpenTrophies?.takeIf { state.trophiesOffered(hero) }
             if (trophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { trophies(hero) }))
-            // With six actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
+            // With this many actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
             add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = trophies != null))
         }
     }
@@ -917,82 +918,88 @@ private fun HeroActions(
         else -> stringResource(R.string.session_connecting, hero.name)
     }
     val busyT by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "busy")
-    Row(
-        modifier.focusRestorer(focus.primary).focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OrbisButton(
-            onClick = when (slot) {
-                Slot.Play -> openers.open(0) { hero?.let { events.connect(it, focus.tileRects[it.id], focus.tileArt[it.id]) } }
-                Slot.Wake -> events::wake
-                Slot.Register -> onRegister
-                Slot.Add -> { { onOpenForm(focus.primary) } }
-                Slot.Search -> events::searchAgain
-                // Stays enabled while connecting: a disabled button would drop the focus. A press does nothing.
-                Slot.Connecting, Slot.Cancelling -> { {} }
-            },
-            modifier = Modifier
-                .focusRequester(focus.primary)
-                .focusRequester(openers.requester(0))
-                .graphicsLayer { translationX = nudge.value.dp.toPx() }
-                // The progress, its console and its cancel (Back) stay in one place: no move leaves the button meanwhile.
-                .focusProperties {
-                    if (busy) {
-                        up = FocusRequester.Cancel
-                        down = FocusRequester.Cancel
-                        left = FocusRequester.Cancel
-                        right = FocusRequester.Cancel
-                    }
-                }
-                .then(
-                    if (progress != null) {
-                        Modifier.semantics {
-                            stateDescription = progress
-                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-            primary = true,
-            resting = fill,
-            onLongClick = hero?.takeIf { !busy }?.let { { onOpenSheet(it.id, focus.primary) } },
+    // Six actions at Large with the system's larger text would squeeze the last one out of the row (the English words,
+    // the longest, are 74 px too wide at 1.3): there the text is Large's own and hardly more. At Medium 1.3 fits.
+    val density = LocalDensity.current
+    val text = if (actions.size > 4 && OrbisTheme.uiSize == UiSize.Large) minOf(density.fontScale, 1.05f) else density.fontScale
+    CompositionLocalProvider(LocalDensity provides Density(density.density, text)) {
+        Row(
+            modifier.focusRestorer(focus.primary).focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Play, Wake and the launch's two words are all laid out, the others invisible, so the slot keeps one width
-            // between them; icon and label centred in it, cross-faded in 150 ms. Register, Add and Search are states of
-            // their own; none goes past 240 dp.
-            Box(Modifier.widthIn(min = PrimaryMinWidth - 40.dp, max = 200.dp), contentAlignment = Alignment.Center) {
-                val group = if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)
-                group.forEach { s ->
-                    val shown = s == slot
-                    val alpha by animateFloatAsState(if (shown) 1f else 0f, if (motion) tween(150) else snap(), label = "slot label")
-                    Row(
-                        // The words rise 3 dp over the bar, with it.
-                        Modifier.graphicsLayer { this.alpha = alpha; translationY = if (motion) -3.dp.toPx() * busyT else 0f }
-                            .then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (s.icon != null) {
-                            Icon(s.icon, contentDescription = null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
+            OrbisButton(
+                onClick = when (slot) {
+                    Slot.Play -> openers.open(0) { hero?.let { events.connect(it, focus.tileRects[it.id], focus.tileArt[it.id]) } }
+                    Slot.Wake -> events::wake
+                    Slot.Register -> onRegister
+                    Slot.Add -> { { onOpenForm(focus.primary) } }
+                    Slot.Search -> events::searchAgain
+                    // Stays enabled while connecting: a disabled button would drop the focus. A press does nothing.
+                    Slot.Connecting, Slot.Cancelling -> { {} }
+                },
+                modifier = Modifier
+                    .focusRequester(focus.primary)
+                    .focusRequester(openers.requester(0))
+                    .graphicsLayer { translationX = nudge.value.dp.toPx() }
+                    // The progress, its console and its cancel (Back) stay in one place: no move leaves the button meanwhile.
+                    .focusProperties {
+                        if (busy) {
+                            up = FocusRequester.Cancel
+                            down = FocusRequester.Cancel
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
                         }
-                        Text(stringResource(s.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-                // Information, not decoration: only the system's "Remove animations" takes it away (the word says it all).
-                if (group === ConsoleSlots && motion && busyT > 0f) {
-                    val sweep = rememberInfiniteTransition(label = "connecting").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
-                    Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = busyT }.progressBar(LocalContentColor.current, sweep))
+                    .then(
+                        if (progress != null) {
+                            Modifier.semantics {
+                                stateDescription = progress
+                                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                primary = true,
+                resting = fill,
+                onLongClick = hero?.takeIf { !busy }?.let { { onOpenSheet(it.id, focus.primary) } },
+            ) {
+                // Play, Wake and the launch's two words are all laid out, the others invisible, so the slot keeps one width
+                // between them; icon and label centred in it, cross-faded in 150 ms. Register, Add and Search are states of
+                // their own; none goes past 240 dp.
+                Box(Modifier.widthIn(min = PrimaryMinWidth - 40.dp, max = 200.dp), contentAlignment = Alignment.Center) {
+                    val group = if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)
+                    group.forEach { s ->
+                        val shown = s == slot
+                        val alpha by animateFloatAsState(if (shown) 1f else 0f, if (motion) tween(150) else snap(), label = "slot label")
+                        Row(
+                            // The words rise 3 dp over the bar, with it.
+                            Modifier.graphicsLayer { this.alpha = alpha; translationY = if (motion) -3.dp.toPx() * busyT else 0f }
+                                .then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (s.icon != null) {
+                                Icon(s.icon, contentDescription = null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(stringResource(s.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    // Information, not decoration: only the system's "Remove animations" takes it away (the word says it all).
+                    if (group === ConsoleSlots && motion && busyT > 0f) {
+                        val sweep = rememberInfiniteTransition(label = "connecting").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
+                        Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = busyT }.progressBar(LocalContentColor.current, sweep))
+                    }
                 }
             }
-        }
-        // Room for the primary's 5% growth to the right: focused, it still keeps the 12 dp gap.
-        Spacer(Modifier.width(0.dp))
-        // While connecting the focus cannot reach them: they step back, so a press at them is not expected to work.
-        val dim by animateFloatAsState(if (busy) 0.4f else 1f, if (motion) tween(150) else snap(), label = "actions")
-        actions.forEach { action ->
-            ActionButton(action, fill, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
+            // Room for the primary's 5% growth to the right: focused, it still keeps the 12 dp gap.
+            Spacer(Modifier.width(0.dp))
+            // While connecting the focus cannot reach them: they step back, so a press at them is not expected to work.
+            val dim by animateFloatAsState(if (busy) 0.4f else 1f, if (motion) tween(150) else snap(), label = "actions")
+            actions.forEach { action ->
+                ActionButton(action, fill, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
+            }
         }
     }
 }
