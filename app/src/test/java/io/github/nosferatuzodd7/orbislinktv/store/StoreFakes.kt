@@ -1,0 +1,160 @@
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** A console's disk in memory. [log] is what was done to it, in order; [gone] makes every call fail as a dead console does. */
+class FakeConsole : ConsoleFiles {
+    val files: MutableMap<String, ByteArray> = ConcurrentHashMap()
+    val folders: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { addAll(listOf("/", "/data", "/user", "/user/app")) }
+    val opened = CopyOnWriteArrayList<String>()
+    val log = CopyOnWriteArrayList<String>()
+    @Volatile var gone = false
+    var chmod = true
+    var renames = true
+
+    /** Switched off once an upload has taken this many bytes. */
+    var diesAfter = Long.MAX_VALUE
+
+    fun folder(path: String) = apply { generateSequence(path) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }.forEach(folders::add) }
+    fun file(path: String, bytes: ByteArray) = apply { folder(path.substringBeforeLast('/')); files[path] = bytes }
+    fun file(path: String, text: String) = file(path, text.toByteArray())
+    fun under(path: String) = files.keys.filter { it.startsWith("$path/") }.map { it.removePrefix("$path/") }.toSet()
+
+    private fun <T> live(block: () -> T): T = if (gone) throw FtpException("no answer") else block()
+
+    override fun list(dir: String): List<FtpEntry> = live {
+        if (dir !in folders) throw FtpException("no such folder", final = true, missing = true)
+        fun inside(path: String) = path.startsWith("$dir/") && '/' !in path.removePrefix("$dir/")
+        folders.filter(::inside).map { FtpEntry(it.substringAfterLast('/'), it, isDirectory = true) } +
+            files.filterKeys(::inside).map { (path, bytes) -> FtpEntry(path.substringAfterLast('/'), path, bytes.size.toLong()) }
+    }
+
+    override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
+    override fun size(path: String): Long? = live { files[path]?.size?.toLong() }
+    override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
+    override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live {
+        val bytes = files[path] ?: throw FtpException("no such file", final = true)
+        for (at in offset until minOf(offset + length, bytes.size.toLong()) step 1000) sink.write(bytes, at.toInt(), minOf(1000, offset + length - at, bytes.size - at).toInt())
+    }
+
+    private fun minOf(a: Int, b: Long, c: Long) = kotlin.comparisons.minOf(a.toLong(), b, c)
+
+    override fun upload(path: String, write: (OutputStream) -> Unit) = live {
+        if (path.substringBeforeLast('/') !in folders) throw FtpException("no such folder", final = true)
+        log += "upload $path"
+        val got = ByteArrayOutputStream()
+        try {
+            write(object : OutputStream() {
+                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                    got.write(bytes, offset, length)
+                    if (got.size() > diesAfter) {
+                        gone = true
+                        throw FtpException("connection reset")
+                    }
+                }
+            })
+        } finally {
+            files[path] = got.toByteArray() // what arrived stays, as on a real server
+        }
+    }
+
+    override fun delete(path: String): Unit = live {
+        log += "delete $path"
+        files.remove(path) ?: throw FtpException("no such file", final = true)
+    }
+
+    override fun makeDir(path: String): Unit = live {
+        if (path.substringBeforeLast('/').ifEmpty { "/" } !in folders) throw FtpException("no parent", final = true)
+        folders += path
+    }
+
+    override fun removeDir(path: String): Unit = live {
+        if (list(path).isNotEmpty()) throw FtpException("not empty", final = true)
+        folders -= path
+    }
+
+    override fun rename(from: String, to: String): Unit = live {
+        if (!renames || (from !in folders && from !in files) || to in folders || to.substringBeforeLast('/') !in folders) throw FtpException("cannot rename", final = true)
+        log += "rename $from $to"
+        files.remove(from)?.let { files[to] = it }
+        if (folders.remove(from)) {
+            folders += to
+            folders.filter { it.startsWith("$from/") }.forEach { folders -= it; folders += to + it.removePrefix(from) }
+            files.keys.filter { it.startsWith("$from/") }.forEach { files[to + it.removePrefix(from)] = files.remove(it)!! }
+        }
+    }
+
+    override fun openToAll(path: String): Unit = live {
+        if (!chmod) throw FtpException("not supported", final = true)
+        opened += path
+    }
+}
+
+/** HTTPS answers by URL, with ranges as GitHub and PKG-Zone give them. [cuts]: the connection breaks after so many bytes, once each. */
+class FakeStoreWeb {
+    val bodies: MutableMap<String, ByteArray> = ConcurrentHashMap()
+    val statuses = HashMap<String, Int>()
+    val asked = CopyOnWriteArrayList<String>()
+    val ranges = CopyOnWriteArrayList<String>()
+    val cuts = ArrayDeque<Int>()
+    var down = false
+
+    fun body(url: String, bytes: ByteArray) = apply { bodies[url] = bytes }
+    fun body(url: String, text: String) = body(url, text.toByteArray())
+    val downloader = Downloader(allowedHosts = null, userAgent = "test", open = ::Answer)
+
+    inner class Answer(url: URL) : HttpURLConnection(url) {
+        private val name = url.toString()
+        private val bytes = bodies[name]
+        private var told = false
+        private val range: LongRange? get() = getRequestProperty("Range")?.removePrefix("bytes=")?.split('-')
+            ?.let { (from, to) -> from.toLong()..minOf(to.toLongOrNull() ?: Long.MAX_VALUE, bytes!!.size - 1L) }
+
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun getResponseCode(): Int {
+            if (down) throw IOException("no route")
+            if (!told) {
+                told = true
+                asked += name
+                getRequestProperty("Range")?.let { ranges += it.removePrefix("bytes=") }
+            }
+            return statuses[name] ?: if (bytes == null) 404 else if (range != null) 206 else 200
+        }
+
+        override fun getHeaderField(header: String?): String? = when (header) {
+            "Content-Length" -> "${bytes!!.size}"
+            "Content-Range" -> range?.let { "bytes ${it.first}-${it.last}/${bytes!!.size}" }
+            else -> null
+        }
+
+        override fun getInputStream(): InputStream {
+            val part = range?.let { bytes!!.copyOfRange(it.first.toInt(), it.last.toInt() + 1) } ?: bytes!!
+            val cut = if (part.size > 5_000) cuts.removeFirstOrNull() else null // the big download, not a list or a range before it
+            return ByteArrayInputStream(if (cut == null) part else part.copyOf(minOf(cut, part.size)))
+        }
+    }
+}
+
+fun failureOf(block: () -> Unit): StoreFailure = try {
+    block()
+    throw AssertionError("it did not fail")
+} catch (e: StoreException) {
+    e.failure
+}
+
+fun hexBytes(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
