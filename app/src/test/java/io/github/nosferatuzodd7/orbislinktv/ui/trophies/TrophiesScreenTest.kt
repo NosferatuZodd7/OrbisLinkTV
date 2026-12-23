@@ -235,6 +235,7 @@ class TrophiesScreenTest {
     fun whileReadingItSaysWhatIsReadAndBackIsFocused() {
         show(TrophiesState.Reading())
         assertTrue(shown(string(R.string.trophies_reading)))
+        assertTrue(shown(string(R.string.trophies_reading_start))) // also while the last read stops
         assertEquals(string(R.string.payloads_back), focused())
         state = TrophiesState.Reading(TrophyStep(1, 2))
         assertEquals(string(R.string.payloads_back), focused())
@@ -298,6 +299,7 @@ class TrophiesScreenTest {
         assertTrue(shown("2 games could not be read"))
         back()
         press(Key.DirectionRight)
+        assertTrue(focused(), focused().contains(string(R.string.trophies_card_ps4))) // short: a card cuts the whole sentence
         press(Key.DirectionCenter)
         assertTrue(shown(string(R.string.trophies_ps4_on_ps5)))
         assertFalse(shown(string(R.string.trophies_user_empty)))
@@ -338,22 +340,24 @@ class TrophiesScreenTest {
         copy(name = name.chunked(40).joinToString("\n"), trophies = trophies.map { it.copy(name = it.name.chunked(18).joinToString("\n"), detail = it.detail.chunked(30).joinToString("\n")) })
     }
 
-    // The text takes no focus, so Close alone could not bring the name back: Up and Down scroll the sheet.
+    // It opens on the trophy's name with Close under it; the text takes no focus, so Up and Down scroll it.
     @Test
     fun aSheetTallerThanTheScreenScrollsWithUpAndDown() {
         RuntimeEnvironment.setFontScale(1.3f)
         show(done(TrophyExamples.playerOne.copy(games = listOf(wrappedGame))))
         repeat(2) { press(Key.DirectionCenter) }
         assertEquals(string(R.string.sheet_close), focused())
-        val height = rule.activity.window.decorView.height
-        fun whole(what: SemanticsMatcher) = rule.onNode(what).fetchSemanticsNode().let { it.positionInRoot.y >= 0 && it.positionInRoot.y + it.size.height <= height }
+        fun whole(what: SemanticsMatcher) = rule.onNode(what, useUnmergedTree = true).fetchSemanticsNode().let { it.boundsInRoot.height >= it.size.height } // not clipped
         val name = hasText(wrappedGame.trophies[0].name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-        assertFalse("the example no longer overflows", whole(name))
-        press(Key.DirectionUp)
-        assertTrue(whole(name))
+        val end = hasText(string(R.string.trophies_earned))
+        assertTrue(whole(name) && whole(isFocused()))
+        assertFalse("the example no longer overflows", whole(end))
+        repeat(6) { press(Key.DirectionDown) }
+        assertTrue(whole(end) && whole(isFocused()))
+        assertFalse(whole(name))
+        repeat(6) { press(Key.DirectionUp) }
+        assertTrue(whole(name) && whole(isFocused()))
         assertEquals(string(R.string.sheet_close), focused())
-        repeat(2) { press(Key.DirectionDown) }
-        assertTrue(whole(isFocused()))
         press(Key.DirectionCenter)
         assertFocused(wrappedGame.trophies[0].name)
     }
@@ -367,7 +371,7 @@ class TrophiesScreenTest {
         val large = top(offset = 400f, size = 355f, view = 487f)
         assertTrue("$large", large > 355 * 0.03f + 10 && large + 355 * 1.03f + 10 < 487)
         assertEquals(large, top(large, 355f, 487f), 0.01f) // and there it stays
-        assertEquals(0f, top(offset = 50f, size = 480f, view = 487f), 0.01f)
+        assertEquals(11.5f, top(offset = 100f, size = 450f, view = 500f), 0.01f) // hardly fits: grown, the same room above and below
         assertEquals(0f, top(offset = 50f, size = 600f, view = 487f), 0.01f)
     }
 

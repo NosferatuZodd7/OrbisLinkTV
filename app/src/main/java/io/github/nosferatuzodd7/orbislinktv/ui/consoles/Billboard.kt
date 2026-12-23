@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -116,6 +117,7 @@ import androidx.compose.ui.platform.testTag
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -1432,15 +1434,18 @@ internal fun ConsoleSheet(
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
  * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
- * focus in.
+ * focus in. Controls in [footer] stay on screen under a content taller than the window, which then opens at its top and
+ * fades where it goes on.
  */
 @Composable
-internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun SideSheet(modifier: Modifier = Modifier, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val overscan = overscanPadding()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val bar = LocalTopBar.current
+    val sides = Modifier.padding(start = 32.dp, end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp)
+    val bottom = overscan.calculateBottomPadding() + 24.dp
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
@@ -1468,18 +1473,31 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                     true
                 }
                 .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup()
-                .verticalScroll(scroll)
-                .padding(
-                    start = 32.dp,
-                    end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
-                    top = overscan.calculateTopPadding() + 24.dp,
-                    bottom = overscan.calculateBottomPadding() + 24.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+                .focusGroup(),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(sides)
+                    .then(if (footer == null) Modifier else Modifier.fadeCutText(scroll))
+                    .verticalScroll(scroll)
+                    .padding(top = overscan.calculateTopPadding() + 24.dp, bottom = if (footer == null) bottom else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+            if (footer != null) Column(sides.padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp), content = footer)
+        }
     }
+}
+
+/** Fades text into the panel at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
+private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
+    drawContent()
+    val clear = PanelColor.copy(alpha = 0f)
+    val above = minOf(48.dp.toPx(), scroll.value.toFloat())
+    val below = minOf(48.dp.toPx(), (scroll.maxValue - scroll.value).toFloat())
+    if (above > 0) drawRect(Brush.verticalGradient(listOf(PanelColor, clear), endY = above), size = Size(size.width, above))
+    if (below > 0) drawRect(Brush.verticalGradient(listOf(clear, PanelColor), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below))
 }
 
 /**

@@ -565,14 +565,14 @@ private val fullHeightRoutes = setOf(TopLevel.Consoles.route, TopLevel.Settings.
 
 /**
  * Scrolls a focused control that would sit above the view or in its bottom fifth (the overscan) up to 30% from the
- * top, the TV pivot, or as far up as shows all of it with room for its focus growth and ring (10%: a card grows 6%);
- * one that fits elsewhere does not move the page. Taller than the view: its top edge.
+ * top, the TV pivot, or as far up as shows all of it with room for its focus growth and ring (10%: a card grows 6%),
+ * or in the middle when it hardly fits; one that fits elsewhere does not move the page. Taller than the view: its top edge.
  */
 @OptIn(ExperimentalFoundationApi::class)
 internal object PivotBringIntoView : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
         size >= containerSize -> offset
-        offset < 0 || offset + size > containerSize * 0.8f -> offset - minOf(containerSize * 0.3f, containerSize - size * 1.1f).coerceAtLeast(0f)
+        offset < 0 || offset + size > containerSize * 0.8f -> offset - minOf(containerSize * 0.3f, maxOf(containerSize - size * 1.1f, (containerSize - size * 1.06f) / 2, 0f))
         else -> 0f
     }
 }

@@ -101,14 +101,16 @@
     <string name="payloads_qr_description">Código QR da página oficial de %1$s</string>
     <string name="trophies_title">Troféus · %1$s</string>
     <string name="trophies_reading">A ler os troféus da consola…</string>
+    <string name="trophies_reading_start">A começar…</string>
     <string name="trophies_reading_user">Utilizador %1$d de %2$d</string>
     <string name="trophies_reading_game">"Utilizador %1$d de %2$d  ·  jogo %3$d de %4$d"</string>
     <string name="trophies_none">Nenhum utilizador desta consola tem uma lista de troféus.</string>
     <string name="trophies_users_unread">Não foi possível ler a lista de utilizadores da consola.</string>
     <string name="trophies_lost">A consola deixou de responder, talvez por ter reiniciado. Desbloqueia-a para voltares a ver os troféus.</string>
     <string name="trophies_ps5_build">Esta versão da app não lê os troféus de uma PS5.</string>
-    <string name="trophies_ps5_test">Versão de teste: a leitura dos troféus de uma PS5 ainda não foi experimentada numa consola.</string>
+    <string name="trophies_ps5_test">Versão de teste: ainda não experimentada numa PS5.</string>
     <string name="trophies_ps4_on_ps5">Os troféus de jogos de PS4 jogados numa PS5 não são suportados.</string>
+    <string name="trophies_card_ps4">Jogos de PS4: não suportados.</string>
     <string name="trophies_choose_user">Escolhe de quem queres ver os troféus.</string>
     <string name="trophies_user_unread">Não foi possível ler os troféus de %1$s.</string>
     <string name="trophies_card_unread">Não foi possível ler estes troféus.</string>

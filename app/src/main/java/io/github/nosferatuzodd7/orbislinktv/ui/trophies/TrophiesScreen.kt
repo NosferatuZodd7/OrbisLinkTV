@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -100,7 +101,7 @@ internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: Trophies
             // Two lines from the start: the button does not move when the first step is known.
             Column {
                 Text(stringResource(R.string.trophies_reading))
-                Text(state.step?.text().orEmpty(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
+                Text(state.step?.text() ?: stringResource(R.string.trophies_reading_start), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
             }
             Buttons(null, onDone)
         }
@@ -179,9 +180,9 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, pict
 
 /** A page as the Payloads one: the title, its quiet lines, then [content]. */
 @Composable
-private fun Page(title: String, lines: List<String> = emptyList(), content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun Page(title: String, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
         if (lines.isNotEmpty()) Column {
             lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
         }
@@ -234,35 +235,43 @@ private fun UserCard(item: UserTrophies, onClick: () -> Unit, modifier: Modifier
         description = when {
             unread -> stringResource(R.string.trophies_card_unread)
             item.games.isNotEmpty() -> games(item.games.size)
-            else -> stringResource(item.notSupported?.text() ?: R.string.trophies_user_empty)
+            else -> stringResource(if (item.notSupported != null) R.string.trophies_card_ps4 else R.string.trophies_user_empty)
         },
         tags = listOfNotNull(if (unread) stringResource(R.string.trophies_unread) else earned(item).takeIf { item.games.isNotEmpty() }),
         tone = if (unread) colors.warn else colors.textMuted,
         icon = if (unread) OrbisIcons.Alert else null,
         onClick = onClick,
         modifier = modifier,
+        tagLines = 2,
     )
 }
 
 /** Payloads' card with a picture beside its title, for the games and the trophies. */
 @Composable
-private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier, titleLines: Int = 2, content: @Composable ColumnScope.() -> Unit) {
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 picture()
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             }
             content()
         }
     }
 }
 
+/**
+ * A large interface and large text together. A two-line title over a game's trophies would leave the list less room than
+ * one card takes, so there it is one line, closer to the rest, and the game's own card has the name in three.
+ */
+@Composable
+private fun largest() = OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1.4f
+
 @Composable
 private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
     val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
-    PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier) {
+    PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, fraction = game.progress.coerceIn(0, 100) / 100f) })
@@ -292,6 +301,8 @@ private fun GamePage(game: TrophyGame, user: TrophyUser, pictures: TrophyPicture
         Page(
             game.label(),
             listOf(listOf(user.label(), stringResource(R.string.trophies_percent, game.progress), pluralStringResource(R.plurals.trophies_of, game.total, game.earned, game.total)).joinToString(SEPARATOR)),
+            titleLines = if (largest()) 1 else 2,
+            gap = if (largest()) Spacing.Small else Spacing.Medium,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
                 Grade.entries.forEach { grade ->
@@ -335,7 +346,7 @@ private fun TrophyCard(game: TrophyGame, trophy: Trophy, pictures: TrophyPicture
             TrophyGlyph(trophy.grade, 22.dp, dim = !trophy.earned)
             Text(
                 listOf(stringResource(trophy.grade.label()), if (trophy.earned) date(trophy, withTime = false) else stringResource(R.string.trophies_not_earned)).joinToString(SEPARATOR),
-                style = type.labelMedium, color = if (trophy.earned) colors.text else colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = type.labelMedium, color = if (trophy.earned) colors.text else colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -349,7 +360,10 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
     val first = remember { FocusRequester() }
     LaunchedEffect(concealed) { first.requestFocus() } // Show it, then Close once it is shown
     val type = MaterialTheme.typography
-    SideSheet {
+    SideSheet(footer = {
+        if (concealed) OrbisButton(onClick = { concealed = false }, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.trophies_show)) }
+        OrbisButton(onClick = onClose, modifier = if (concealed) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
+    }) {
         Text(if (concealed) stringResource(R.string.trophies_hidden) else trophy.label(), Modifier.semantics { heading() }, style = type.displaySmall)
         Text(
             if (concealed) stringResource(R.string.trophies_hidden_sheet) else trophy.detail.ifBlank { stringResource(R.string.payloads_no_description) },
@@ -364,8 +378,6 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
                 DetailRow(R.string.trophies_earned, if (trophy.earned) date(trophy, withTime = true) else stringResource(R.string.trophies_not_yet))
             }
         }
-        if (concealed) OrbisButton(onClick = { concealed = false }, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.trophies_show)) }
-        OrbisButton(onClick = onClose, modifier = if (concealed) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
     }
 }
 
