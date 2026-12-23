@@ -314,8 +314,12 @@ private fun StoreList(
     val cards = remember { HashMap<String, FocusRequester>() }
     val card = { id: String -> cards.getOrPut(id) { FocusRequester() } }
     val focusable = { modifier: Modifier, id: String -> modifier.focusRequester(card(id)).onFocusChanged { if (it.isFocused) lastCard[0] = id } }
+    var onFilters by remember { mutableStateOf(false) }
+    // Read while composing the change, before it removes the one with the focus: then the chosen one takes it.
+    val hadFilter = onFilters
+    LaunchedEffect(filters) { if (hadFilter && takesFocus && lastCard[0] !in filters) chosen.requestFocus() }
     FlowRow(
-        Modifier.focusRestorer(chosen).focusGroup(),
+        Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {

@@ -199,6 +199,17 @@ class StoreScreenTest {
         assertEquals(filter, focused())
     }
 
+    // The last installed app is gone once the console is read again, and with it the filter the user had just reached.
+    @Test
+    fun aFilterThatGoesWhileFocusedLeavesTheFocusOnTheChosenOne() {
+        show(ps4Contents())
+        press(Key.DirectionUp)
+        repeat(6) { press(Key.DirectionRight) }
+        assertEquals(string(R.string.hbstore_filter_installed), focused())
+        state = state.copy(contents = ps4Contents(Installed()))
+        assertEquals(string(R.string.hbstore_filter_all), focused())
+    }
+
     // The end of a job closed while it ran brings its sheet back wherever the user is by then.
     @Test
     fun aSheetThatCameOverAFilterGivesTheFocusBackToIt() {
