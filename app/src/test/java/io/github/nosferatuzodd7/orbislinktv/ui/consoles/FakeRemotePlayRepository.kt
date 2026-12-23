@@ -79,8 +79,16 @@ class FakeRemotePlayRepository(
     val unlocks = mutableMapOf<String, Unlock>()
     val unlockCalls = mutableListOf<String>()
 
+    /** When set, a probe waits for it. */
+    var unlockGate: CompletableDeferred<Unit>? = null
+    private var probing = false
+
     override suspend fun unlock(console: Console): Result<Unlock> {
+        check(!probing) { "two probes at once" }
         unlockCalls += console.id
+        probing = true
+        unlockGate?.await()
+        probing = false
         return unlocks[console.id]?.let { Result.success(it) } ?: Result.failure(IOException("not probed"))
     }
 

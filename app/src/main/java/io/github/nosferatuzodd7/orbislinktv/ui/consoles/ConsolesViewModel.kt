@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
@@ -24,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class ConsolesError {
@@ -110,6 +113,10 @@ class ConsolesViewModel(
     private var search: Job? = null
     private var add: Job? = null
     private var probing: Job? = null
+    private var openingStore: Job? = null
+    private val oneProbe = Mutex()
+    // The consoles being probed or in line for it: asking twice adds nothing.
+    private val waiting = mutableSetOf<String>()
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
@@ -152,6 +159,7 @@ class ConsolesViewModel(
     override fun openConsole(consoleId: String) {
         _state.update { it.copy(selected = SelectedConsole(consoleId)) }
         loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
+        lookAgain(consoleId)
     }
 
     override fun closeConsole() = _state.update { it.copy(selected = null) }
@@ -231,7 +239,7 @@ class ConsolesViewModel(
     }
 
     /** The screen went away (another tab, the app stopped): the ending was said; it does not come back later. */
-    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null)) }
+    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, storeClosed = false)) }
 
     override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
 
@@ -285,7 +293,7 @@ class ConsolesViewModel(
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
-        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, ended = null)) }
+        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, storeClosed = false, ended = null)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
@@ -319,7 +327,7 @@ class ConsolesViewModel(
             discoveryAnswered = true
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null).withoutSleepers() },
                     onFailure = { s.copy(isSearching = false, searchError = ConsolesError.DiscoveryFailed) },
                 ).answered()
             }
@@ -327,11 +335,6 @@ class ConsolesViewModel(
         }
     }
 
-    /**
-     * Once per discovery, one console at a time (the HEN servers dislike parallel connections), off the main thread:
-     * which enabler each ready console runs. A console keeps what was found before while it is asked again, so its
-     * label never flickers; one in standby or not answering is not asked. Never on a hero swap.
-     */
     /** An unlocked console running a game: its icon, from the console, once per title id; kept for next time. */
     private suspend fun fetchGameIcon(console: Console) {
         val store = previews ?: return
@@ -345,6 +348,11 @@ class ConsolesViewModel(
         if (saved) _state.update { it.copy(previews = it.previews + 1) }
     }
 
+    /**
+     * Which enabler each ready console runs: after a discovery, when a tile takes the focus ([lookAgain]) and before the
+     * Store opens ([openStore]). A console keeps what was found before while it is asked again, so its label never
+     * flickers; one in standby is not asked.
+     */
     private fun probeUnlocks() {
         if (probing?.isActive == true) return
         probing = viewModelScope.launch {
@@ -353,9 +361,40 @@ class ConsolesViewModel(
             while (true) {
                 val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked } ?: break
                 asked += console.id
-                val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: continue
-                _state.update { it.copy(unlocks = it.unlocks + (console.id to found)) }
+                if (console.id !in waiting) probe(console.id)
+            }
+        }
+    }
+
+    /** One at a time, in the order asked, off the main thread: the HEN servers dislike parallel connections. */
+    private suspend fun probe(consoleId: String) {
+        waiting += consoleId
+        try {
+            oneProbe.withLock {
+                val console = _state.value.consoles.firstOrNull { it.id == consoleId && it.state == ConsoleState.Ready } ?: return
+                val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
+                _state.update { it.copy(unlocks = it.unlocks + (consoleId to found)) }
                 if (found is Unlock.Hen) fetchGameIcon(console)
+            }
+        } finally {
+            waiting -= consoleId
+        }
+    }
+
+    override fun lookAgain(consoleId: String) {
+        if (consoleId !in waiting) viewModelScope.launch { probe(consoleId) }
+    }
+
+    override fun openStore(console: Console, open: (Console) -> Unit) {
+        if (openingStore?.isActive == true) return
+        openingStore = viewModelScope.launch {
+            probe(console.id)
+            val now = _state.value
+            val offered = now.consoles.firstOrNull { it.id == console.id }?.let { storeOffered(it, now.unlocks[it.id]) } == true
+            when {
+                now.selected?.consoleId != console.id -> Unit // the user moved on meanwhile
+                offered -> open(console)
+                else -> _state.update { it.copy(selected = it.selected?.copy(storeClosed = true, wakeSent = false)) }
             }
         }
     }
@@ -380,7 +419,7 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers() },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -392,6 +431,10 @@ class ConsolesViewModel(
 // A console found again (rescan, or by address after a scan) replaces its old entry in place: same id, fresher data.
 // shortcut: consoles that stop answering stay listed until the app restarts; drop them when a rescan is authoritative.
 private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
+
+/** A console found in standby is not known to be unlocked any more: it may wake without its enabler. */
+private fun ConsolesUiState.withoutSleepers() =
+    copy(unlocks = unlocks.filterKeys { id -> consoles.any { it.id == id && it.state == ConsoleState.Ready } })
 
 private fun Throwable.storeError(): ConsolesError? = when (this) {
     is CredentialsUnreadableException -> ConsolesError.StoreUnreadable

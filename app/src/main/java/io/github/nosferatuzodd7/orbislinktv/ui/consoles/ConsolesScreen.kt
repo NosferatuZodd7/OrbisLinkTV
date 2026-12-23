@@ -88,6 +88,10 @@ interface ConsolesEvents {
     fun closeAddForm() {}
     fun submitAddress(input: String) {}
     fun openConsole(consoleId: String) {}
+    /** Asks a console again which enabler it runs, unless that is already under way. */
+    fun lookAgain(consoleId: String) {}
+    /** Asks [console] once more, then [open]s its Store, or says on the hero that it is no longer unlocked. */
+    fun openStore(console: Console, open: (Console) -> Unit) {}
     fun closeConsole() {}
     fun register(pin: String, accountId: String) {}
     fun wake() {}
@@ -170,7 +174,7 @@ fun ConsolesRoute(
         onStreamSettingsChange = { settings = it; streamStore.save(it) },
         hevcAllowed = { it.isPs5 && hevcDecoder.value },
         noController = !controllerConnected,
-        onOpenStore = onOpenStore,
+        onOpenStore = onOpenStore?.let { open -> { console -> viewModel.openStore(console, open) } },
     )
 }
 

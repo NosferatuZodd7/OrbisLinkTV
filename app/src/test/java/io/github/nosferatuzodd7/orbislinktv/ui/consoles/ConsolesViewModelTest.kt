@@ -107,7 +107,7 @@ class ConsolesViewModelTest {
     }
 
     // The unlock label: nothing until the probe tells (checking); then the enabler or Remote Play only, kept while a new
-    // discovery asks again, so it never flickers; consoles in standby are not asked; a hero swap asks nothing.
+    // discovery asks again, so it never flickers; consoles in standby are not asked, a console that becomes the hero is.
     @Test
     fun eachReadyConsoleIsProbedOncePerDiscoveryAndKeepsItsAnswer() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { discoveryGate = CompletableDeferred() }
@@ -121,17 +121,72 @@ class ConsolesViewModelTest {
 
         viewModel.openConsole(Ps4.id)
         viewModel.openConsole(Ps5.id)
-        assertEquals(1, repository.unlockCalls.size)
+        assertEquals(listOf(Ps5.id, Ps5.id), repository.unlockCalls)
 
         // Asked again on the next discovery; a probe that cannot tell keeps the last answer.
         repository.unlocks.clear()
         viewModel.searchAgain()
-        assertEquals(2, repository.unlockCalls.size)
+        assertEquals(3, repository.unlockCalls.size)
         assertEquals(Unlock.Hen("etaHEN", "1.9"), viewModel.state.value.unlocks[Ps5.id])
 
         repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
         viewModel.searchAgain()
         assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps5.id])
+    }
+
+    // Tiles passed over while a console is slow to answer: each asked once, after it, never two at a time.
+    @Test
+    fun probesNeverOverlapAndAConsoleWaitsInLineOnlyOnce() {
+        val other = Ps5.copy(id = "B1B2C3D4E5F6")
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, other))).apply { unlockGate = gate }
+        val viewModel = viewModel(repository)
+        repeat(3) {
+            viewModel.openConsole(other.id)
+            viewModel.lookAgain(Ps5.id)
+        }
+        assertEquals(listOf(Ps5.id), repository.unlockCalls)
+        gate.complete(Unit)
+        assertEquals(setOf(Ps5.id, other.id), repository.unlockCalls.toSet())
+        assertTrue(repository.unlockCalls.size <= 3)
+    }
+
+    // The Store opens on a fresh answer only: a console that restarted without its enabler says so instead.
+    @Test
+    fun theStoreOpensOnlyOnAConsoleStillUnlocked() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        viewModel.openConsole(Ps5.id)
+        val opened = mutableListOf<String>()
+        val asked = repository.unlockCalls.size
+        viewModel.openStore(Ps5) { opened += it.id }
+        assertEquals(listOf(Ps5.id), opened)
+        assertEquals(asked + 1, repository.unlockCalls.size)
+
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.openStore(Ps5) { opened += it.id }
+        assertEquals(1, opened.size)
+        assertTrue(viewModel.state.value.selected!!.storeClosed)
+        viewModel.clearEnded()
+        assertFalse(viewModel.state.value.selected!!.storeClosed) // said once
+
+        // Slow to answer, and the user is on another console by then: nothing opens over it.
+        repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337)
+        repository.unlockGate = CompletableDeferred()
+        viewModel.openStore(Ps5) { opened += it.id }
+        viewModel.openConsole("B1B2C3D4E5F6")
+        repository.unlockGate!!.complete(Unit)
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun aConsoleFoundInStandbyIsNoLongerKnownToBeUnlocked() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        assertEquals(1, viewModel.state.value.unlocks.size)
+        repository.discovered = Result.success(listOf(Ps5.copy(state = ConsoleState.Standby)))
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.unlocks.isEmpty())
     }
 
     @Test

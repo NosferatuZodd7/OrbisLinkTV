@@ -478,6 +478,20 @@ class ConsolesScreenTest {
         assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
     }
 
+    // The Store's button follows the probe: there while the console is unlocked, gone once it is not.
+    @Test
+    fun theStoresButtonIsThereOnlyWhileTheConsoleIsUnlocked() {
+        val state = ConsolesUiState(listOf(Ps5), registeredIds = setOf(Ps5.id), selected = SelectedConsole(Ps5.id))
+        var unlocks by mutableStateOf(mapOf<String, Unlock>(Ps5.id to Unlock.Hen("etaHEN", null, port = 1337)))
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state.copy(unlocks = unlocks), object : ConsolesEvents {}, onOpenStore = {}) } }
+        rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertExists()
+        for (lost in listOf(mapOf(Ps5.id to Unlock.RemotePlayOnly), emptyMap())) {
+            unlocks = lost
+            rule.mainClock.advanceTimeBy(500)
+            rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
     @Test
     fun addByAddressRejectsInvalidInputThenShowsTheRepositoryFailure() {
         val repository = FakeRemotePlayRepository()

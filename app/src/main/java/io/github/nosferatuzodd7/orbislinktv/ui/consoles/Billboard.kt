@@ -98,6 +98,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.TextStyle
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryMinWidth
 import androidx.compose.ui.Alignment
@@ -302,7 +303,7 @@ internal fun Billboard(
     LaunchedEffect(pendingHero) {
         val id = pendingHero ?: return@LaunchedEffect
         delay(HERO_DEBOUNCE_MS)
-        if (id != currentHero) events.openConsole(id)
+        if (id != currentHero) events.openConsole(id) else events.lookAgain(id)
     }
     // A focused control comes no closer than this to the top and the bottom edges (the bottom overscan, and room for a
     // tile's ring): the page moves only as far as it must, so the hero stays in view over the row.
@@ -862,8 +863,8 @@ private fun HeroActions(
                 add(Action(stringResource(R.string.console_payloads), if (unlocked) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
                 if (onOpenNova != null) add(Action(stringResource(R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }))
             }
-            // Only while this console's probe finds it unlocked, the same answer as Payloads' padlock: gone when it is not.
-            if (onOpenStore != null && state.unlocks[hero.id] is Unlock.Hen) {
+            // Only while the last probe says the Store can do something there: gone when the console is no longer unlocked.
+            if (onOpenStore != null && storeOffered(hero, state.unlocks[hero.id])) {
                 add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
             }
             add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name)))
