@@ -484,7 +484,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
   PC's: All, the kinds there are, Installed, Updates, on a second line when one is not enough; Up from the first row goes to the chosen one. No text search. The line
   gives way to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
-  keeps the list, under a line saying that what it shows as installed may be out of date.
+  keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
@@ -493,12 +493,13 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
   is there only for an app folder, red, apart and last. An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. Up from the first button scrolls long text back to its start. Closed, the focus is
-  back on the card that had it when the sheet came, wherever the order has it by then (the list is scrolled to it), or on the
-  first one when it is gone; a list read again under the focus keeps it on its card too.
+  back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
+  to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
+  open the page under it takes no focus, so its list stays still from step to step.
 - **Progress**: a filled bar with the amounts while bytes move, else the launch's crossing bar (none with the system's "Remove
   animations"). Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
   stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends. The TV stays awake while a
-  job runs and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
+  job runs, or waits for a reading to end, and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
 
 ## Trophy Vault (owner decisions, 2026-12-21)
