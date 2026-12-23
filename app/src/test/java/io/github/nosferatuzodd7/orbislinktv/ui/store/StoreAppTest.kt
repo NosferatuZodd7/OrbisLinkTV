@@ -206,7 +206,7 @@ class StoreAppTest {
     }
 }
 
-/** No console is unlocked: the Store is nowhere. */
+/** No console is unlocked: neither the Store nor the trophies are anywhere. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class NoStoreAppTest {
@@ -217,8 +217,8 @@ class NoStoreAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun aConsoleThatIsNotUnlockedHasNoStore() {
+    fun aConsoleThatIsNotUnlockedHasNeither() {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(rule.activity.getString(R.string.unlock_remote_play_only)).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(rule.onAllNodesWithText(rule.activity.getString(R.string.console_store), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        for (page in listOf(R.string.console_store, R.string.console_trophies)) assertTrue(rule.onAllNodesWithText(rule.activity.getString(page), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 }

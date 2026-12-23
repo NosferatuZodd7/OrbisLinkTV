@@ -236,6 +236,7 @@
     <string name="trophies_none">No user of this console has a list of trophies.</string>
     <string name="trophies_users_unread">The console\'s list of users could not be read.</string>
     <string name="trophies_lost">The console stopped answering, maybe after a restart. Unlock it to see its trophies again.</string>
+    <string name="trophies_lost_unlock">The console is no longer unlocked, maybe after a restart. Unlock it to see its trophies again.</string>
     <string name="trophies_ps5_build">This version of the app does not read a PS5\'s trophies.</string>
     <string name="trophies_ps5_test">Test version: not tried on a PS5 yet.</string>
     <string name="trophies_ps4_on_ps5">The trophies of PS4 games played on a PS5 are not supported.</string>

@@ -80,11 +80,13 @@ import java.util.Date
 /**
  * The Trophy Vault's one entry: every screen of it, for one unlocked console. [viewModel] reads the console it was made
  * for; [consoleName] is the console's name in the title; [onDone] goes back to the console's card (the vault's own Back
- * button, and what Back does on its first screen is left to the caller, as on the Payloads page).
+ * button, and what Back does on its first screen is left to the caller, as on the Payloads page), and is
+ * also called when the console is no longer unlocked.
  */
 @Composable
 fun TrophiesRoute(viewModel: TrophiesViewModel, consoleName: String, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(state) { if (state == TrophiesState.Closed) onDone() }
     TrophiesScreen(consoleName, viewModel.isPs5, state, viewModel, onRetry = viewModel::refresh, onDone = onDone)
 }
 
@@ -97,6 +99,7 @@ fun TrophiesRoute(viewModel: TrophiesViewModel, consoleName: String, onDone: () 
 internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: TrophiesState, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
     val title = stringResource(R.string.trophies_title, consoleName)
     when (state) {
+        TrophiesState.Closed -> Page(title) {}
         is TrophiesState.Reading -> Page(title) {
             // Two lines from the start: the button does not move when the first step is known.
             Column {

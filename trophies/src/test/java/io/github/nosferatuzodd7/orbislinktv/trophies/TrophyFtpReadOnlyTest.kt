@@ -63,7 +63,7 @@ class TrophyFtpReadOnlyTest {
     fun aWholePs4ReadSendsNoWriteCommand() {
         FakeFtpServer(Fixtures.ps4Tree(Fixtures.ps4Database(tmp.root))).use { server ->
             val ftp = ftp(server)
-            assertTrue(TrophyVault.trophiesReadable(ftp, isPs5 = false, ps5Enabled = false, payloadsFtpAnswers = true))
+            assertEquals(true, TrophyVault.trophiesReadable(ftp, isPs5 = false, ps5Enabled = false, payloadsFtpAnswers = true))
             val read = TrophyVault(ftp, tmp.newFolder(), isPs5 = false, ps5Enabled = false).read() as TrophyRead.Users
             val images = TrophyImages(ftp, isPs5 = false, ps5Enabled = false)
             for (game in read.users.single().games) {
@@ -79,7 +79,7 @@ class TrophyFtpReadOnlyTest {
     fun aWholePs5ReadSendsNoWriteCommand() {
         FakeFtpServer(Fixtures.ps5Tree()).use { server ->
             val ftp = ftp(server)
-            assertTrue(TrophyVault.trophiesReadable(ftp, isPs5 = true, ps5Enabled = true, payloadsFtpAnswers = true))
+            assertEquals(true, TrophyVault.trophiesReadable(ftp, isPs5 = true, ps5Enabled = true, payloadsFtpAnswers = true))
             val read = TrophyVault(ftp, tmp.root, isPs5 = true, ps5Enabled = true).read() as TrophyRead.Users
             assertEquals(1, read.users.single().games.size)
             val images = TrophyImages(ftp, isPs5 = true, ps5Enabled = true)

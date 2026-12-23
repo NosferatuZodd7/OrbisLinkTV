@@ -3,10 +3,11 @@ package io.github.nosferatuzodd7.orbislinktv.trophies
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import java.util.Locale
+import kotlin.concurrent.withLock
 
 /**
  * The pictures of a console's trophy sets, read when a screen asks for them; nothing is kept on this device. Blocking,
- * and calls are serialised: the HEN FTP servers dislike parallel connections.
+ * and calls are serialised, with the vault's reads too: the HEN FTP servers dislike parallel connections.
  *
  * PS4: the loose `/user/trophy/conf/<set>/ICON0.PNG` and `TROPnnn.PNG` the PC app reads, else the same names inside
  * that folder's TROPHY.TRP, taking only entries flagged plain whose bytes are a PNG (the encrypted config is never
@@ -21,7 +22,6 @@ class TrophyImages(
     private val tables = HashMap<String, List<ArchiveEntry>?>()
     private val missingLoose = HashSet<String>()
 
-    @Synchronized
     fun gameIcon(npCommId: String): TrophyPicture = picture(npCommId) { conf ->
         if (isPs5) {
             val names = listOf("icon0_$language.png", "icon0_en-US.png", "icon0_en-GB.png", "icon0.png")
@@ -31,7 +31,6 @@ class TrophyImages(
         }
     }
 
-    @Synchronized
     fun trophyImage(npCommId: String, trophyId: Int): TrophyPicture = picture(npCommId) { conf ->
         when {
             trophyId !in 0..9999 -> null
@@ -49,7 +48,7 @@ class TrophyImages(
         if (!SET_ID.matches(npCommId)) return TrophyPicture.None
         val conf = (if (isPs5) "/user/trophy2/nobackup/conf/" else "/user/trophy/conf/") + npCommId
         return try {
-            find(conf)?.let(TrophyPicture::Png) ?: TrophyPicture.None
+            TrophyVault.oneRead.withLock { find(conf) }?.let(TrophyPicture::Png) ?: TrophyPicture.None
         } catch (e: FtpException) {
             if (e.final) TrophyPicture.None else TrophyPicture.ConsoleLost
         }

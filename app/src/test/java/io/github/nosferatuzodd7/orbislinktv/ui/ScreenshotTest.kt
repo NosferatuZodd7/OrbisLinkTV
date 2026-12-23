@@ -1187,7 +1187,7 @@ class ScreenshotTest {
     /** Play, Payloads, NOVA, Store, Trophies and More, the last focused, at Medium and Large: none past the screen's edge. */
     private fun heroSixActions(language: String) {
         val console = SampleConsoles[0]
-        val state = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), unlocks = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18")))
+        val state = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), unlocks = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18")), trophies = setOf(console.id))
         var size by mutableStateOf(UiSize.Medium)
         rule.setContent {
             OrbisLinkTvTheme(size) {

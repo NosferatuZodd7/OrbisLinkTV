@@ -18,6 +18,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyVault
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,9 @@ import java.util.concurrent.ConcurrentHashMap
 sealed interface TrophiesState {
     data class Reading(val step: TrophyStep? = null) : TrophiesState
     data class Done(val read: TrophyRead) : TrophiesState
+
+    /** The console is no longer unlocked: the vault closes, and its card says why. */
+    data object Closed : TrophiesState
 }
 
 /** A picture of the console's: a trophy set's, or one of its trophies'. */
@@ -56,6 +60,8 @@ class TrophiesViewModel(
     ps5Enabled: Boolean = BuildConfig.PS5_TROPHIES_ENABLED,
     language: String = Locale.getDefault().toLanguageTag(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Asked when the console stops answering, before saying so. */
+    private val stillUnlocked: suspend () -> Boolean = { true },
 ) : ViewModel(), TrophyPictures {
     internal val isPs5 = console.isPs5
     private val vault = TrophyVault(ftp, cacheDir, isPs5, ps5Enabled, language)
@@ -68,6 +74,8 @@ class TrophiesViewModel(
     private val onePicture = io.limitedParallelism(1)
     private val pictures = LruCache<TrophyArt, ImageBitmap>(48) // a few screens' worth
     private val none = ConcurrentHashMap.newKeySet<TrophyArt>()
+
+    private var asking: Job? = null
 
     init {
         refresh()
@@ -83,8 +91,18 @@ class TrophiesViewModel(
                     _state.value = TrophiesState.Reading(step)
                 }
             }
-            _state.value = TrophiesState.Done(read)
+            if (read == TrophyRead.ConsoleLost) lost() else _state.value = TrophiesState.Done(read)
         }
+    }
+
+    /** Whoever asks may leave (a card off the screen); the answer still comes, once. */
+    private suspend fun lost() {
+        if (asking?.isActive != true) {
+            asking = viewModelScope.launch {
+                _state.value = if (stillUnlocked()) TrophiesState.Done(TrophyRead.ConsoleLost) else TrophiesState.Closed
+            }
+        }
+        asking?.join()
     }
 
     override fun cached(art: TrophyArt): ImageBitmap? = pictures[art]
@@ -101,7 +119,7 @@ class TrophiesViewModel(
             if (image != null) pictures.put(art, image) else if (picture != TrophyPicture.ConsoleLost) none += art
             picture
         }
-        if (answer == TrophyPicture.ConsoleLost) _state.value = TrophiesState.Done(TrophyRead.ConsoleLost)
+        if (answer == TrophyPicture.ConsoleLost) lost()
         return cached(art)
     }
 

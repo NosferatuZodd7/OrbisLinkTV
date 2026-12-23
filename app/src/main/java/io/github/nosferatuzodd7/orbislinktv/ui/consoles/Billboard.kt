@@ -287,7 +287,7 @@ internal fun Billboard(
     onOpenPayloads: (Console) -> Unit,
     onOpenNova: ((Console) -> Unit)?,
     onOpenTip: (() -> Unit)? = null,
-    /** The Store of an unlocked console; null: never offered. */
+    /** The Store and the trophies of an unlocked console; null: never offered. */
     onOpenStore: ((Console) -> Unit)? = null,
     onOpenTrophies: ((Console) -> Unit)? = null,
     previews: PreviewStore? = null,
@@ -540,8 +540,8 @@ private fun HeroText(
                 val selected = state.selected?.takeIf { it.consoleId == console.id }
                 // How the last session ended: the latest thing that happened, so it comes before the other messages.
                 val ended = selected?.ended?.takeIf { !busy }
-                val storeClosed = !busy && ended == null && selected?.storeClosed == true && selected.error == null
-                val message = ended != null || storeClosed || (!busy && selected?.error != null)
+                val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
+                val message = ended != null || closed != null || (!busy && selected?.error != null)
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 HeroName(console.name)
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
@@ -558,7 +558,7 @@ private fun HeroText(
                     }
                 }
                 EndedMessage(ended)
-                HeroMessage(R.string.hbstore_lost_unlock.takeIf { storeClosed }, 0) {
+                HeroMessage(closed, 0) {
                     Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
                 }
                 ConnectingLine(launch, noController)
@@ -885,9 +885,10 @@ private fun HeroActions(
             if (onOpenStore != null && storeOffered(hero, state.unlocks[hero.id])) {
                 add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
             }
-            if (onOpenTrophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { onOpenTrophies(hero) }))
+            val trophies = onOpenTrophies?.takeIf { state.trophiesOffered(hero) }
+            if (trophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { trophies(hero) }))
             // With six actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
-            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = onOpenTrophies != null))
+            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = trophies != null))
         }
     }
     // A row this long reaches past the left scrim, over the backdrop's bright part: opaque there, as the sheet.

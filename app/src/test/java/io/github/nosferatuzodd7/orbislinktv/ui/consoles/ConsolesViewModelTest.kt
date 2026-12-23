@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
@@ -30,7 +32,7 @@ class ConsolesViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(repository: FakeRemotePlayRepository) = ConsolesViewModel(repository, dispatcher)
+    private fun viewModel(repository: FakeRemotePlayRepository, trophies: (Console) -> Boolean? = { false }) = ConsolesViewModel(repository, dispatcher, trophiesReadable = trophies)
 
     @get:Rule val temp = TemporaryFolder()
 
@@ -167,9 +169,9 @@ class ConsolesViewModelTest {
         repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
         viewModel.openStore(Ps5) { opened += it.id }
         assertEquals(1, opened.size)
-        assertTrue(viewModel.state.value.selected!!.storeClosed)
+        assertEquals(R.string.hbstore_lost_unlock, viewModel.state.value.selected!!.closed)
         viewModel.clearEnded()
-        assertFalse(viewModel.state.value.selected!!.storeClosed) // said once
+        assertNull(viewModel.state.value.selected!!.closed) // said once
 
         // Slow to answer, and the user is on another console by then: nothing opens over it.
         repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337)
@@ -178,6 +180,50 @@ class ConsolesViewModelTest {
         viewModel.openConsole("B1B2C3D4E5F6")
         repository.unlockGate!!.complete(Unit)
         assertEquals(1, opened.size)
+    }
+
+    // The same probe, one step longer: only an unlocked console is asked for its trophies, and never beside another probe.
+    @Test
+    fun theTrophiesAreAskedAboutOnlyOnAnUnlockedConsoleAndGoWithItsUnlock() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.RemotePlayOnly }
+        var answer: Boolean? = true
+        val asked = mutableListOf<Int>()
+        val viewModel = viewModel(repository) { asked += repository.unlockCalls.size; answer }
+        fun offered() = viewModel.state.value.trophiesOffered(Ps5)
+        assertEquals(emptyList<Int>(), asked)
+        assertFalse(offered())
+
+        repository.unlocks[Ps5.id] = Unlock.Hen("GoldHEN", "2.4b18")
+        viewModel.openConsole(Ps5.id)
+        assertEquals(listOf(2), asked) // after the unlock's own answer, once
+        assertTrue(offered())
+        answer = null // a vault is being read: it cannot tell now
+        viewModel.lookAgain(Ps5.id)
+        assertTrue(offered())
+        answer = false
+        viewModel.lookAgain(Ps5.id)
+        assertFalse(offered())
+
+        // Still unlocked, it opens: the vault says what there is to read. Not unlocked any more, its hero says so, once.
+        val opened = mutableListOf<String>()
+        viewModel.openTrophies(Ps5) { opened += it.id }
+        assertEquals(listOf(Ps5.id), opened)
+        answer = true
+        viewModel.lookAgain(Ps5.id)
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.openTrophies(Ps5) { opened += it.id }
+        assertEquals(1, opened.size)
+        assertFalse(offered())
+        assertEquals(R.string.trophies_lost_unlock, viewModel.state.value.selected!!.closed)
+        viewModel.clearEnded()
+        assertNull(viewModel.state.value.selected!!.closed)
+        assertFalse(repository.probesOverlapped)
+
+        // Unlocked again: nothing from before the restart counts.
+        answer = null
+        repository.unlocks[Ps5.id] = Unlock.Hen("GoldHEN", "2.4b18")
+        viewModel.lookAgain(Ps5.id)
+        assertFalse(offered())
     }
 
     @Test

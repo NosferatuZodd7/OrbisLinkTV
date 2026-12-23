@@ -478,17 +478,23 @@ class ConsolesScreenTest {
         assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
     }
 
-    // The Store's button follows the probe: there while the console is unlocked, gone once it is not.
+    // The Store's and the trophies' buttons follow the probe: there while the console is unlocked, gone once it is not.
     @Test
-    fun theStoresButtonIsThereOnlyWhileTheConsoleIsUnlocked() {
+    fun theStoreAndTheTrophiesAreThereOnlyWhileTheConsoleIsUnlocked() {
         val state = ConsolesUiState(listOf(Ps5), registeredIds = setOf(Ps5.id), selected = SelectedConsole(Ps5.id))
         var unlocks by mutableStateOf(mapOf<String, Unlock>(Ps5.id to Unlock.Hen("etaHEN", null, port = 1337)))
-        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state.copy(unlocks = unlocks), object : ConsolesEvents {}, onOpenStore = {}) } }
+        var trophies by mutableStateOf(emptySet<String>())
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state.copy(unlocks = unlocks, trophies = trophies), object : ConsolesEvents {}, onOpenStore = {}, onOpenTrophies = {}) } }
         rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(string(R.string.console_trophies), useUnmergedTree = true).assertDoesNotExist() // none to read there
+        trophies = setOf(Ps5.id)
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText(string(R.string.console_trophies), useUnmergedTree = true).assertExists()
         for (lost in listOf(mapOf(Ps5.id to Unlock.RemotePlayOnly), emptyMap())) {
             unlocks = lost
             rule.mainClock.advanceTimeBy(500)
             rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText(string(R.string.console_trophies), useUnmergedTree = true).assertDoesNotExist()
         }
     }
 

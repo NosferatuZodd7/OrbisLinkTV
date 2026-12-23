@@ -27,6 +27,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
@@ -81,7 +82,7 @@ class ContrastTest {
         Scene("") { ConsolesScreen(state.copy(unlocks = unlocks), events, lastSession = played, launching = launching, noController = noController) }
 
     private fun store(selected: SelectedConsole, size: UiSize = UiSize.Medium, more: ((Console) -> Unit)? = {}) = Scene("", size) {
-        ConsolesScreen(ConsolesUiState(consoles, registeredIds = registered, selected = selected, unlocks = unlocks), events, lastSession = played, onOpenNova = more, onOpenStore = {}, onOpenTrophies = more)
+        ConsolesScreen(ConsolesUiState(consoles, registeredIds = registered, selected = selected, unlocks = unlocks, trophies = setOf(Ps5.id)), events, lastSession = played, onOpenNova = more, onOpenStore = {}, onOpenTrophies = more)
     }
 
     private val scenes = listOf(
@@ -102,8 +103,8 @@ class ContrastTest {
         "six actions large" to store(SelectedConsole(Ps5.id), UiSize.Large),
         "store" to store(SelectedConsole(Ps5.id), more = null),
         "store large" to store(SelectedConsole(Ps5.id), UiSize.Large, more = null),
-        "store closed" to store(SelectedConsole(Ps5.id, storeClosed = true)),
-        "store closed large" to store(SelectedConsole(Ps5.id, storeClosed = true), UiSize.Large),
+        "store closed" to store(SelectedConsole(Ps5.id, closed = R.string.hbstore_lost_unlock)),
+        "store closed large" to store(SelectedConsole(Ps5.id, closed = R.string.hbstore_lost_unlock), UiSize.Large),
         "sheet" to Scene("") { Sheet(SelectedConsole(Ps4.id)) },
         "stream settings" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5, streamLevel = true) },
         "sheet ready" to Scene("") { Sheet(SelectedConsole(Ps5.id), Ps5) },

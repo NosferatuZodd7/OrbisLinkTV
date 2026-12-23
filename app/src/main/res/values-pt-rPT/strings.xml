@@ -233,6 +233,7 @@
     <string name="trophies_none">Nenhum utilizador desta consola tem uma lista de troféus.</string>
     <string name="trophies_users_unread">Não foi possível ler a lista de utilizadores da consola.</string>
     <string name="trophies_lost">A consola deixou de responder, talvez por ter reiniciado. Desbloqueia-a para voltares a ver os troféus.</string>
+    <string name="trophies_lost_unlock">A consola já não está desbloqueada, talvez por ter reiniciado. Desbloqueia-a para voltares a ver os troféus.</string>
     <string name="trophies_ps5_build">Esta versão da app não lê os troféus de uma PS5.</string>
     <string name="trophies_ps5_test">Versão de teste: ainda não experimentada numa PS5.</string>
     <string name="trophies_ps4_on_ps5">Os troféus de jogos de PS4 jogados numa PS5 não são suportados.</string>

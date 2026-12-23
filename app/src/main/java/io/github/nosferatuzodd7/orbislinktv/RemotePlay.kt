@@ -21,6 +21,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionCoordinator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
+import io.github.nosferatuzodd7.orbislinktv.trophies.FtpTrophyFiles
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyFtp
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyVault
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import java.io.File
@@ -97,6 +100,16 @@ internal var consoleStoreFactory: (Context, Console, Unlock.Hen, StoreJobs) -> C
 fun consoleStore(context: Context, console: Console, unlock: Unlock.Hen): ConsoleStore =
     consoleStoreFactory(context, console, unlock, RemotePlaySession.storeJobs())
 
+/**
+ * A console's files for its Trophy Vault, read-only, over the FTP ports the Payloads page uses. Swappable for tests.
+ */
+@VisibleForTesting
+internal var trophyFtpFactory: (Console) -> TrophyFtp = { FtpTrophyFiles.forConsole(it.address, it.isPs5) }
+
+/** Whether an unlocked console has trophies this build reads ([TrophyVault.trophiesReadable]). Blocking. */
+fun trophiesReadable(console: Console): Boolean? =
+    TrophyVault.trophiesReadable(trophyFtpFactory(console), console.isPs5, BuildConfig.PS5_TROPHIES_ENABLED, payloadsFtpAnswers = true)
+
 fun storeDir(context: Context): File = File(context.filesDir, "store")
 
 /** The registration credential store, for the PC-transfer receiver; swappable for tests. Instances share a process-wide lock. */
@@ -117,7 +130,7 @@ internal object RemotePlaySession {
     private var storeScope: CoroutineScope? = null
     private var storeJobs: StoreJobs? = null
 
-    /** The console Payloads, NOVA and the Store are for. */
+    /** The console Payloads, NOVA, the Store and the Trophy Vault are for. */
     var target: Console? = null
 
     fun coordinator(context: Context): SessionCoordinator = coordinator ?: SessionCoordinator(

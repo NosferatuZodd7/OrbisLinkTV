@@ -5,6 +5,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import java.io.File
 import java.text.Collator
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * A console's trophies, read over its FTP and only read (docs/design.md, "Trophy Vault"). Blocking: call it off the
@@ -26,7 +28,7 @@ class TrophyVault(
         if (isPs5 && !ps5Enabled) return TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)
         // One read at a time, also when the vault is left and opened again: the first one stops at its next step. Two at
         // once would crowd the console's FTP, and the PS4 reader's clean-up would take the other's copy.
-        return synchronized(Companion) { readUsers(onStep) }
+        return oneRead.withLock { readUsers(onStep) }
     }
 
     private fun readUsers(onStep: (TrophyStep) -> Unit): TrophyRead = try {
@@ -37,20 +39,27 @@ class TrophyVault(
     }
 
     companion object {
+        /** Held by whoever reads trophies or their pictures; the card's check gives way to it. */
+        internal val oneRead = ReentrantLock()
+
         /**
          * Whether a console's card offers "Trophies". [payloadsFtpAnswers] is the signal the Payloads page already has
          * (the console's FTP server answered); without it the answer is no and nothing is sent. NOVA is not an input: it
          * cannot read trophies, so NOVA alone never offers them. With it, one more question over that same server (no
          * new port): on a PS4, whether a user has a trophy_local.db; on a PS5 (test builds only), whether
-         * /user/trophy2/nobackup/conf holds a set. Never throws: a console that stops answering is "no".
+         * /user/trophy2/nobackup/conf holds a set. Never throws: a console that stops answering is "no". Null, with nothing
+         * sent, while a vault is being read: it cannot tell now.
          */
-        fun trophiesReadable(ftp: TrophyFtp, isPs5: Boolean, ps5Enabled: Boolean, payloadsFtpAnswers: Boolean): Boolean {
+        fun trophiesReadable(ftp: TrophyFtp, isPs5: Boolean, ps5Enabled: Boolean, payloadsFtpAnswers: Boolean): Boolean? {
             if (!payloadsFtpAnswers || (isPs5 && !ps5Enabled)) return false
+            if (!oneRead.tryLock()) return null
             return try {
                 if (isPs5) ftp.list(PS5_CONF).any { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }
                 else users(ftp).any { u -> listOrNull(ftp, "/user/home/$u/trophy/db")?.any { !it.isDirectory && it.name == "trophy_local.db" } == true }
             } catch (e: FtpException) {
                 false
+            } finally {
+                oneRead.unlock()
             }
         }
 

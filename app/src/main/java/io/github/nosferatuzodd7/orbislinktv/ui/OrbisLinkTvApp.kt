@@ -122,6 +122,10 @@ import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.storeDir
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreViewModel
+import io.github.nosferatuzodd7.orbislinktv.trophiesReadable
+import io.github.nosferatuzodd7.orbislinktv.trophyFtpFactory
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesScreen
@@ -167,6 +171,7 @@ private const val RECEIVE_ROUTE = "consoles/receive"
 private const val PAYLOADS_ROUTE = "consoles/payloads"
 private const val NOVA_ROUTE = "consoles/nova"
 private const val STORE_ROUTE = "consoles/store"
+private const val TROPHIES_ROUTE = "consoles/trophies"
 
 /**
  * Whether focusing the tab at [tabRoute] leaves [currentRoute]. Not for the tab the screen belongs to: when a
@@ -183,7 +188,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE, TROPHIES_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -380,7 +385,7 @@ fun OrbisLinkTvApp(
                         BackToMenu(TopLevel.Consoles)
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context)) }
+                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
                         ConsolesRoute(
@@ -421,6 +426,10 @@ fun OrbisLinkTvApp(
                             onOpenStore = { console ->
                                 RemotePlaySession.target = console
                                 navController.navigate(STORE_ROUTE)
+                            },
+                            onOpenTrophies = { console ->
+                                RemotePlaySession.target = console
+                                navController.navigate(TROPHIES_ROUTE)
                             },
                         )
                     }
@@ -470,6 +479,22 @@ fun OrbisLinkTvApp(
                                 viewModel {
                                     StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(), OfficialTools(storeDir(context)), { consoles.storeStillOffered(console.id) })
                                 },
+                                consoleName = console.name,
+                                onDone = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                    composable(TROPHIES_ROUTE) { entry ->
+                        val context = LocalContext.current.applicationContext
+                        val console = RemotePlaySession.target
+                        if (console == null) {
+                            // shortcut: the target console is not kept across process death; the user picks it again.
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            // As the Store: the billboard's probes the console and says on its card why the vault closed.
+                            val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
+                            TrophiesRoute(
+                                viewModel { TrophiesViewModel(console, context.cacheDir, trophyFtpFactory(console), stillUnlocked = { consoles.trophiesStillOffered(console.id) }) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )

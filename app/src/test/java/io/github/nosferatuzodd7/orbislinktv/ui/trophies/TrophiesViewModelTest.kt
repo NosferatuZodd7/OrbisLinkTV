@@ -63,7 +63,7 @@ class TrophiesViewModelTest {
     private val png = png(240, 240)
 
     /** Files by path, their folders implied. [lost]: how many of the next requests go unanswered. */
-    private class FakeFtp(val files: Map<String, ByteArray>) : TrophyFtp {
+    class FakeFtp(val files: Map<String, ByteArray>) : TrophyFtp {
         var lost = 0
         var onRequest: (String) -> Unit = {}
         val requests = mutableListOf<String>()
@@ -98,10 +98,10 @@ class TrophiesViewModelTest {
         ),
     )
 
-    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false, io: CoroutineDispatcher = this.io) =
+    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false, io: CoroutineDispatcher = this.io, stillUnlocked: suspend () -> Boolean = { true }) =
         TrophiesViewModel(
             Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = isPs5, systemVersion = ""),
-            tmp.root, ftp, ps5Enabled = false, language = "en-US", io = io,
+            tmp.root, ftp, ps5Enabled = false, language = "en-US", io = io, stillUnlocked = stillUnlocked,
         )
 
     /** What the read under way comes to. */
@@ -117,6 +117,28 @@ class TrophiesViewModelTest {
         assertEquals(TrophyRead.ConsoleLost, read(viewModel))
         viewModel.refresh()
         assertTrue(read(viewModel) is TrophyRead.Users)
+    }
+
+    // Asked only when the console stops answering; no longer unlocked, the vault closes without saying anything itself.
+    @Test
+    fun aConsoleNoLongerUnlockedClosesTheVault() {
+        var unlocked = true
+        var asked = 0
+        val viewModel = viewModel(ps4) { asked++; unlocked }
+        read(viewModel)
+        assertEquals(0, asked)
+        unlocked = false
+        ps4.lost = 1
+        viewModel.refresh()
+        idle()
+        assertEquals(TrophiesState.Closed, viewModel.state.value)
+
+        val another = viewModel(ps4) { asked++; unlocked }
+        read(another)
+        ps4.lost = 2 // a picture, asked twice
+        runTest(dispatcher) { assertNull(another.load(TrophyArt("NPWR00000_00"))) }
+        assertEquals(TrophiesState.Closed, another.state.value)
+        assertEquals(2, asked)
     }
 
     @Test

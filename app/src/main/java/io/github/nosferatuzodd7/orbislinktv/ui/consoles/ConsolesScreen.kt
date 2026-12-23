@@ -92,6 +92,8 @@ interface ConsolesEvents {
     fun lookAgain(consoleId: String) {}
     /** Asks [console] once more, then [open]s its Store, or says on the hero that it is no longer unlocked. */
     fun openStore(console: Console, open: (Console) -> Unit) {}
+    /** As [openStore], for its trophies. */
+    fun openTrophies(console: Console, open: (Console) -> Unit) {}
     fun closeConsole() {}
     fun register(pin: String, accountId: String) {}
     fun wake() {}
@@ -138,6 +140,7 @@ fun ConsolesRoute(
     onOpenNova: ((Console) -> Unit)? = null,
     onRemoveTip: (() -> Unit)? = null,
     onOpenStore: ((Console) -> Unit)? = null,
+    onOpenTrophies: ((Console) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onPlay, onCancelPlay, onSubmitLoginPin) {
@@ -175,6 +178,7 @@ fun ConsolesRoute(
         hevcAllowed = { it.isPs5 && hevcDecoder.value },
         noController = !controllerConnected,
         onOpenStore = onOpenStore?.let { open -> { console -> viewModel.openStore(console, open) } },
+        onOpenTrophies = onOpenTrophies?.let { open -> { console -> viewModel.openTrophies(console, open) } },
     )
 }
 

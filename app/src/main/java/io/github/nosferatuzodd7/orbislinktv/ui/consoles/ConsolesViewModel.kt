@@ -1,8 +1,10 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
@@ -51,8 +53,8 @@ data class SelectedConsole(
     val confirmingForget: Boolean = false,
     /** How the last session of this console ended, when worth saying: [SessionState.Failed] or [SessionState.Disconnected]. */
     val ended: SessionState? = null,
-    /** The Store closed because this console was no longer unlocked: the hero says so, once. */
-    val storeClosed: Boolean = false,
+    /** Its Store or its Trophies closed because it was no longer unlocked: what the hero says of it, once. */
+    @param:StringRes val closed: Int? = null,
 )
 
 /** The add-by-address form; null in [ConsolesUiState] when it is closed. The text being typed stays in the field. */
@@ -81,6 +83,8 @@ data class ConsolesUiState(
     val selected: SelectedConsole? = null,
     /** What each console's FTP probe found, by [Console.id]; none yet (checking, or not probed) shows nothing. */
     val unlocks: Map<String, Unlock> = emptyMap(),
+    /** The consoles whose trophies this build reads, as the last probe of each found; see [trophiesOffered]. */
+    val trophies: Set<String> = emptySet(),
     /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
     val loading: Boolean = false,
     /** Only the stored registrations: the hero's text placeholders end then, while the row may still wait for discovery. */
@@ -91,6 +95,10 @@ data class ConsolesUiState(
 
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
 internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = registeredIds.any { it.equals(consoleId, ignoreCase = true) }
+
+/** Only while [console] is awake and unlocked by the last probe, as its Store. */
+internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
+    console.state == ConsoleState.Ready && unlocks[console.id] is Unlock.Hen && console.id in trophies
 
 internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
@@ -106,6 +114,8 @@ class ConsolesViewModel(
     private val accounts: PsnAccountStore? = null,
     // The consoles' stored pictures (last screens, game icons). Null in tests that do not exercise them.
     private val previews: PreviewStore? = null,
+    // Whether an unlocked console has trophies to read; null when that cannot be told now. Blocking.
+    private val trophiesReadable: (Console) -> Boolean? = { false },
 ) : ViewModel(), ConsolesEvents {
     private val _state = MutableStateFlow(ConsolesUiState(loading = true, heroLoading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
@@ -113,7 +123,7 @@ class ConsolesViewModel(
     private var search: Job? = null
     private var add: Job? = null
     private var probing: Job? = null
-    private var openingStore: Job? = null
+    private var opening: Job? = null
     private val oneProbe = Mutex()
     // The consoles being probed or in line for it: asking twice adds nothing.
     private val waiting = mutableSetOf<String>()
@@ -239,7 +249,7 @@ class ConsolesViewModel(
     }
 
     /** The screen went away (another tab, the app stopped): the ending was said; it does not come back later. */
-    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, storeClosed = false)) }
+    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, closed = null)) }
 
     override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
 
@@ -293,7 +303,7 @@ class ConsolesViewModel(
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
-        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, storeClosed = false, ended = null)) }
+        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, closed = null, ended = null)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
@@ -349,8 +359,8 @@ class ConsolesViewModel(
     }
 
     /**
-     * Which enabler each ready console runs: after a discovery, when a tile takes the focus ([lookAgain]) and before the
-     * Store opens ([openStore]). A console keeps what was found before while it is asked again, so its label never
+     * Which enabler each ready console runs, and whether it has trophies: after a discovery, when a tile takes the focus
+     * ([lookAgain]) and before the Store or the trophies open ([openStore], [openTrophies]). A console keeps what was found before while it is asked again, so its label never
      * flickers; one in standby is not asked.
      */
     private fun probeUnlocks() {
@@ -373,8 +383,12 @@ class ConsolesViewModel(
             oneProbe.withLock {
                 val console = _state.value.consoles.firstOrNull { it.id == consoleId && it.state == ConsoleState.Ready } ?: return
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
-                _state.update { it.copy(unlocks = it.unlocks + (consoleId to found)) }
-                if (found is Unlock.Hen) fetchGameIcon(console)
+                _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (found is Unlock.Hen) it.trophies else it.trophies - consoleId) }
+                if (found !is Unlock.Hen) return
+                withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
+                    _state.update { it.copy(trophies = if (readable) it.trophies + consoleId else it.trophies - consoleId) }
+                }
+                fetchGameIcon(console)
             }
         } finally {
             waiting -= consoleId
@@ -385,21 +399,30 @@ class ConsolesViewModel(
         if (consoleId !in waiting) viewModelScope.launch { probe(consoleId) }
     }
 
-    override fun openStore(console: Console, open: (Console) -> Unit) {
-        if (openingStore?.isActive == true) return
-        openingStore = viewModelScope.launch {
-            val offered = storeStillOffered(console.id)
-            if (offered && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
+    override fun openStore(console: Console, open: (Console) -> Unit) = openIf(::storeStillOffered, console, open)
+
+    override fun openTrophies(console: Console, open: (Console) -> Unit) = openIf(::trophiesStillOffered, console, open)
+
+    private fun openIf(stillOffered: suspend (String) -> Boolean, console: Console, open: (Console) -> Unit) {
+        if (opening?.isActive == true) return
+        opening = viewModelScope.launch {
+            if (stillOffered(console.id) && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
         }
     }
 
     /** Asks the console once more, before its Store opens and when something went wrong in it; false: its hero says why it closed. */
-    suspend fun storeStillOffered(consoleId: String): Boolean {
+    suspend fun storeStillOffered(consoleId: String): Boolean = stillOffered(consoleId, R.string.hbstore_lost_unlock, ::storeOffered)
+
+    /** As [storeStillOffered], for its trophies: a console still unlocked opens them, and they say what there is to read. */
+    suspend fun trophiesStillOffered(consoleId: String): Boolean =
+        stillOffered(consoleId, R.string.trophies_lost_unlock) { console, unlock -> console.state == ConsoleState.Ready && unlock is Unlock.Hen }
+
+    private suspend fun stillOffered(consoleId: String, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
         probe(consoleId)
         val now = _state.value
-        val offered = now.consoles.firstOrNull { it.id == consoleId }?.let { storeOffered(it, now.unlocks[it.id]) } == true
-        if (!offered) _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(storeClosed = true, wakeSent = false, error = null) else it }) }
-        return offered
+        if (now.consoles.firstOrNull { it.id == consoleId }?.let { offered(it, now.unlocks[it.id]) } == true) return true
+        _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(closed = closed, wakeSent = false, error = null) else it }) }
+        return false
     }
 
     override fun openAddForm() = _state.update { it.copy(addForm = it.addForm ?: AddConsoleForm()) }
@@ -437,7 +460,7 @@ private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old 
 
 /** A console found in standby is not known to be unlocked any more: it may wake without its enabler. */
 private fun ConsolesUiState.withoutSleepers() =
-    copy(unlocks = unlocks.filterKeys { id -> consoles.any { it.id == id && it.state == ConsoleState.Ready } })
+    consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet().let { ready -> copy(unlocks = unlocks.filterKeys { it in ready }, trophies = trophies intersect ready) }
 
 private fun Throwable.storeError(): ConsolesError? = when (this) {
     is CredentialsUnreadableException -> ConsolesError.StoreUnreadable
