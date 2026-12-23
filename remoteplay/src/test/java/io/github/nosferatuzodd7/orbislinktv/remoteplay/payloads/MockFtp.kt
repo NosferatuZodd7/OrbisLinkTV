@@ -27,6 +27,7 @@ class MockFtp(
     private val dropOnSize: Boolean = false,
     private val refuseRetr: String? = null,
     private val noSize: Boolean = false,
+    private val pasvReply: String? = null, // sent instead of the real address
 ) {
     data class Node(
         val name: String,
@@ -88,7 +89,7 @@ class MockFtp(
                 "PASV" -> {
                     dataListener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
                     val p = dataListener.localPort
-                    send("227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
+                    send(pasvReply ?: "227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
                 }
                 "CWD" -> if (listings.containsKey(norm(arg))) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {
