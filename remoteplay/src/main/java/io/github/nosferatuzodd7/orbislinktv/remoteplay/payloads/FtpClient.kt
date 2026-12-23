@@ -160,20 +160,23 @@ class FtpClient(private val config: Config) : PayloadTransport {
             return (reply.lineSequence().any { it.trim().equals("MLSD", ignoreCase = true) }).also { mlsd = it }
         }
 
+        // Only an answer without a size is null; a console gone while asked throws, as everywhere else.
         fun size(path: String): Long? {
-            val reply = runCatching { command("SIZE $path", expect = 213) }.getOrNull() ?: return null
-            return reply.substringAfterLast(' ').trim().toLongOrNull()
+            val reply = command("SIZE $path", expect = null)
+            return if (reply.startsWith("213")) reply.substringAfterLast(' ').trim().toLongOrNull() else null
         }
 
         /** Runs a data command whose data connection carries text (LIST/MLSD), returning what the server sent. */
         fun transferIn(dataCommand: String): String {
             val data = openPassive()
+            var replyDue = false
             try {
                 command(dataCommand, expect = 150) // 150/125: about to open the data connection
+                replyDue = true
                 return data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
             } finally {
                 runCatching { data.close() }
-                readReply() // the 226 that follows the data connection closing
+                if (replyDue) readReply() // the 226 that follows the data connection closing; a refusal has none
             }
         }
 

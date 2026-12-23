@@ -98,6 +98,25 @@ class FtpClientTest {
         assertEquals(null, c.size("/user/home/00000001/username.dat"))
     }
 
+    // As for a refused RETR: no second reply comes, so the server's "no" must not become a timeout.
+    @Test
+    fun aRefusedListingFailsAtOnceAndFinal() {
+        val s = MockFtp(mlsd = false, refuseList = true).also { server = it; it.start() }
+        s.dir("/system_data/priv/appmeta", emptyList())
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        val started = System.currentTimeMillis()
+        assertTrue(assertThrows(FtpException::class.java) { c.list("/system_data/priv/appmeta") }.final)
+        assertTrue(System.currentTimeMillis() - started < 2_000)
+    }
+
+    // "No size" is an answer; a console gone while asked is not.
+    @Test
+    fun aConsoleGoneWhileAskedASizeIsNotAnAnswer() {
+        val s = MockFtp(mlsd = false, dropOnSize = true).also { server = it; it.start() }
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        assertFalse(assertThrows(FtpException::class.java) { c.size("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP") }.final)
+    }
+
     // A transfer that broke off (426) is not a whole file, even though the data connection closed normally.
     @Test
     fun aTransferTheServerReportsAbortedIsNotAWholeFile() {
