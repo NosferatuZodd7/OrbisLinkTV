@@ -500,7 +500,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   a kind, and a text search: not here. As there, the list opens on All, with what this console cannot install. The line gives way to
   "Reading the list of apps…" while it is read again, and to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
   keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it, in place of the quiet line. A store that was not read either, or whose list is an old copy, is named in that same line, so
-  that the first card is whole at Large.
+  that the first card is whole at Large. For the same reason, at Large and over 1.4 times, both stores without a good new list share one line, and only "Reading the
+  list of apps…" is shown while it is read again.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this

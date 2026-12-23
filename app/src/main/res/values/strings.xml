@@ -125,6 +125,7 @@
     <string name="hbstore_empty_filter">Nothing here for this console.</string>
     <string name="hbstore_kept">%1$s did not answer: this is the list kept from %2$s.</string>
     <string name="hbstore_kept_refused">The new list from %1$s did not pass its check: this is the list kept from %2$s.</string>
+    <string name="hbstore_no_new_lists">No usable new list from %1$s or %2$s: this one may be incomplete or out of date.</string>
     <string name="hbstore_unreachable">The Store could not be reached. Check this TV\'s internet connection.</string>
     <string name="hbstore_source_silent">%1$s did not answer.</string>
     <string name="hbstore_source_refused">The list from %1$s did not pass its check, so it is not shown.</string>

@@ -194,6 +194,45 @@ class StoreScreenTest {
         assertTrue(shown("PKG-Zone") && shown("prosperostore.net"))
     }
 
+    // The same with both stores and the console read: one line at Large, each store's own reason where there is room.
+    @Test
+    fun bothStoresWithANoticeAreSaidInOneLineAtLarge() {
+        val hash = StoreException(StoreFailure.PackagesHash)
+        val signature = StoreException(StoreFailure.CatalogueSignature)
+        val packages = StoreList(ExamplePs5Packages, offline = true, error = hash)
+        val both = string(R.string.hbstore_no_new_lists, "PKG-Zone", "prosperostore.net")
+        fun notices() = rule.onAllNodesWithText("prosperostore.net", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size +
+            rule.onAllNodesWithText("PKG-Zone", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+        var size by mutableStateOf(UiSize.Large)
+        state = StoreUiState(ps5Contents())
+        rule.setContent { OrbisLinkTvTheme(size) { StoreScreen("Quarto PS5", state, events, onDone = {}) } }
+        for (contents in listOf(
+            ps5Contents(packages, failed(StoreFailure.CatalogueSignature)),
+            ps5Contents(packages, StoreList(ExampleFolders, offline = true, error = signature)),
+            ps5Contents(packages.copy(error = StoreException(StoreFailure.PackagesSilent)), failed(StoreFailure.CatalogueUnreadable)),
+        )) {
+            size = UiSize.Large
+            state = StoreUiState(contents)
+            rule.waitForIdle()
+            assertTrue(shown(both))
+            assertEquals(2, notices()) // the one line names both
+            state = StoreUiState(contents, reading = true)
+            rule.waitForIdle()
+            assertTrue(shown(string(R.string.hbstore_reading)))
+            assertEquals(0, notices())
+            size = UiSize.Medium
+            state = StoreUiState(contents)
+            rule.waitForIdle()
+            assertFalse(shown(both))
+            assertEquals(2, notices())
+        }
+        // One store alone keeps its own reason at Large.
+        size = UiSize.Large
+        state = StoreUiState(ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_source_refused, "prosperostore.net")))
+    }
+
     @Test
     fun everyStateWithoutAListHasItsWordsAndAFocusedControl() {
         show(null)

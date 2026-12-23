@@ -319,12 +319,20 @@ private fun StoreList(
     // The PC's filters, in its order, with this console's own of its two; the chosen one stays while an update or a removal leaves it empty.
     var filter by rememberSaveable { mutableStateOf(ALL) }
     // A store that could not be read says why above the other's apps, not among them, where a list already open would scroll it away.
-    val unread = if (filter != ALL || state.error != null) emptyList() else listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
+    val refused = if (filter != ALL || state.error != null) emptyList() else listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
         .mapNotNull { (origin, list) -> list.error?.takeIf { list.apps.isEmpty() }?.ofSource(origin) }
     val kept = listOfNotNull(contents.packages.keptLine(Origin.Packages), contents.catalogue.keptLine(Origin.Catalogue))
+    // At Large, or with the largest text, one card has room under one notice and one line of filters, not under two of either.
+    val tight = OrbisTheme.uiSize == UiSize.Large || largest()
+    val both = tight && state.error == null && kept.size + refused.size > 1
+    val unread = when {
+        tight && state.reading -> emptyList()
+        both -> listOf(stringResource(R.string.hbstore_no_new_lists, Origin.Packages.label, Origin.Catalogue.label))
+        else -> refused
+    }
     when {
         state.reading -> stringResource(R.string.hbstore_reading)
-        state.error != null -> null // the line above says it all, and the room is the cards'
+        state.error != null || both -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint)
@@ -349,9 +357,8 @@ private fun StoreList(
         filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, focusable(if (each == filter) Modifier.focusRequester(chosen) else Modifier, each)) }
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
-    // A second line of them would leave the list less room than one card takes at Large, or with the largest text: there they are
-    // one that scrolls, with room inside for a focused end, which grows.
-    if (OrbisTheme.uiSize == UiSize.Large || largest()) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    // One line of them scrolls, with room inside for a focused end, which grows.
+    if (tight) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
