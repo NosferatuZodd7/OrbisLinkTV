@@ -112,7 +112,7 @@
     <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha nas notificações dela.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
     <string name="hbstore_removed_app">%1$s foi removido da pasta do ecrã inicial. Os ficheiros foram movidos para %2$s na consola.</string>
-    <string name="payloads_title">Payloads em %1$s</string>
+    <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
     <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN), na mesma rede.</string>
     <string name="payloads_activator">Regras do loader: %1$s</string>
@@ -144,7 +144,7 @@
 
     <!-- NOVA (experimental, só em versões -dev.N): o estado e os eventos da consola pela NOVA Bridge, só leitura -->
     <string name="console_nova">NOVA</string>
-    <string name="nova_title">NOVA em %1$s</string>
+    <string name="nova_title">NOVA · %1$s</string>
     <string name="nova_experimental">Experimental</string>
     <string name="nova_state_disconnected">Sem ligação</string>
     <string name="nova_state_connecting">A ligar…</string>

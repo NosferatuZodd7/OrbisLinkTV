@@ -115,7 +115,7 @@
     <string name="hbstore_install_followed">The console is installing %1$s. Follow it in its notifications.</string>
     <string name="hbstore_tool_put">%1$s is on the console, in %2$s. It was not run: do that from Payloads.</string>
     <string name="hbstore_removed_app">%1$s was removed from the home screen\'s folder. Its files were moved to %2$s on the console.</string>
-    <string name="payloads_title">Payloads on %1$s</string>
+    <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
     <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN), on the same network.</string>
     <string name="payloads_activator">Loader rules: %1$s</string>
@@ -147,7 +147,7 @@
 
     <!-- NOVA (experimental, -dev.N builds only): the console's status and events through the NOVA Bridge, read-only -->
     <string name="console_nova">NOVA</string>
-    <string name="nova_title">NOVA on %1$s</string>
+    <string name="nova_title">NOVA · %1$s</string>
     <string name="nova_experimental">Experimental</string>
     <string name="nova_state_disconnected">Not connected</string>
     <string name="nova_state_connecting">Connecting…</string>
