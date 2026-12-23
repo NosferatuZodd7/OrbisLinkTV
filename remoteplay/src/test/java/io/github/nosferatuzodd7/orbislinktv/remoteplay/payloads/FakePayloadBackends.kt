@@ -24,7 +24,7 @@ class FakeTransport : PayloadTransport {
 
     override fun fetch(path: String, maxBytes: Int): ByteArray {
         fetched.add(path)
-        val bytes = files[path] ?: throw FtpException("no such file", final = true)
+        val bytes = files[path] ?: throw FtpException("no such file", final = true, missing = true)
         if (bytes.size > maxBytes) throw FtpException("too large", final = true)
         return bytes
     }

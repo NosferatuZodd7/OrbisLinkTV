@@ -83,8 +83,8 @@ class PayloadsEngine(
         val text = try {
             transport.fetch(item.configPath, maxConfigBytes).toString(StandardCharsets.UTF_8)
         } catch (e: FtpException) {
-            // A missing config file is an empty one to start from; a transient read failure must not clobber it.
-            if (e.final) "" else return BootResult.Failed
+            // A missing config file is an empty one to start from; any other failure to read it must not clobber it.
+            if (e.missing) "" else return BootResult.Failed
         }
         val changed = if (item.bootMechanism == AutoStart.LIST) {
             PayloadLayout.autoloadSet(text, item.name, on)
