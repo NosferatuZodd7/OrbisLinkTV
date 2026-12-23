@@ -1,0 +1,351 @@
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The jobs on a console in memory: what ends up on it when all goes well, and what does not when something breaks. */
+@RunWith(RobolectricTestRunner::class) // org.json
+class StoreWorkTest {
+    private val console = FakeConsole()
+    private val web = FakeStoreWeb()
+    private val control = FakeControl()
+    private var clock = 0L
+    private val work = StoreWork(console, control, sleep = { clock += it }, now = { clock })
+    private val loopback = InetAddress.getByName("127.0.0.1")
+
+    /** Does what a console's installer does with the target it is given, as the test says. */
+    private inner class TestInstaller(
+        override val takesPath: Boolean = true,
+        override val uninstalls: Boolean = false,
+        override val stops: Boolean = true,
+        val steps: ArrayDeque<InstallStep?> = ArrayDeque(listOf(InstallStep(true))),
+        val onInstall: (String) -> Unit = {},
+    ) : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.NexhenSilent) {
+        val calls = mutableListOf<String>()
+        var closed = false
+
+        override fun check() { if (closed) throw StoreException(silent) }
+        override fun install(target: String): String { calls += "install"; onInstall(target); return "7" }
+        override fun progress(task: String): InstallStep? = if (steps.size > 1) steps.removeFirst() else steps.first()
+        override fun stop(task: String) { calls += "stop" }
+        override fun uninstall(titleId: String) {
+            calls += "uninstall $titleId, staged ${console.files[STAGED]?.size}"
+            console.folders -= "/user/app/$titleId"
+        }
+    }
+
+    // ── packages ────────────────────────────────────────────────────────────────
+
+    private val pkg = byteArrayOf(0x7F) + "CNT".toByteArray() + ByteArray(200_000) { (it % 251).toByte() }
+    private val url = "https://api.pkg-zone.com/download.php?tid=LAPY00000"
+    private val app = PackageApp("LAPY00000", "Jogo de Exemplo", "", "", "1.0", "", "", "", hexOf("MD5", pkg), url, "", "", "", "")
+    private fun install(app: PackageApp = this.app, installer: Installer = TestInstaller(), agreed: Boolean = false) =
+        work.installPackage(app, web.downloader, installer, loopback, agreed)
+
+    @Test
+    fun aPackageIsWholeOnTheConsoleBeforeTheInstallerHearsOfItAndGoesOnceInstalled() {
+        web.body(url, pkg)
+        console.file("$STAGING_DIR/OLD000000.pkg", "left over").folder("$STAGING_DIR/PPSA99998") // the folder is another app's
+        var handed: ByteArray? = null
+        val installer = TestInstaller(onInstall = { handed = console.files[it] })
+        assertEquals(R.string.hbstore_installed, install(installer = installer).message)
+        assertTrue(handed!!.contentEquals(pkg))
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        assertTrue("$STAGING_DIR/PPSA99998" in console.folders)
+        assertEquals("delete $STAGING_DIR/OLD000000.pkg", console.log.first())
+        assertEquals(listOf(Stage.Checking, Stage.Sending, Stage.Installing), control.stages)
+    }
+
+    @Test
+    fun aPackageThatIsNotTheOneListedNeverReachesTheInstaller() {
+        val installer = TestInstaller()
+        web.body(url, pkg.copyOf().also { it[100_000] = 1 })
+        assertEquals(StoreFailure.PackageHash, failureOf { install(installer = installer) })
+        web.body(url, "<html>not found</html>")
+        assertEquals(StoreFailure.NotAPackage, failureOf { install(installer = installer) })
+        assertEquals(1, console.log.count { it.startsWith("upload") }) // the page was not even sent
+        assertEquals(StoreFailure.NotHttps, failureOf { install(app.copy(packageUrl = "http://example.com/a.pkg"), installer) })
+        assertEquals(emptyList<String>(), installer.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun aDownloadThatBreaksIsPickedUpWhereItStopped() {
+        web.body(url, pkg)
+        web.cuts += listOf(70_000, 6_000)
+        install()
+        assertEquals(listOf("70000-", "76000-"), web.ranges)
+
+        web.cuts += List(5) { 0 } // nothing more comes
+        val before = clock
+        assertEquals(StoreFailure.DownloadBroke, failureOf { install() })
+        assertTrue(clock > before)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun theInstalledVersionGoesOnlyOnceTheNewOneIsVerifiedAndTheUserAgreed() {
+        console.folder("/user/app/LAPY00000")
+        web.body(url, pkg)
+        val rpi = TestInstaller(uninstalls = true)
+        assertEquals(StoreFailure.AlreadyInstalled, failureOf { install(installer = rpi) }) // not confirmed
+        web.body(url, pkg.copyOf().also { it[9] = 9 })
+        assertEquals(StoreFailure.PackageHash, failureOf { install(installer = rpi, agreed = true) })
+        assertEquals(emptyList<String>(), rpi.calls)
+        assertTrue("/user/app/LAPY00000" in console.folders)
+
+        web.body(url, pkg)
+        install(installer = rpi, agreed = true)
+        assertEquals(listOf("uninstall LAPY00000, staged ${pkg.size}", "install"), rpi.calls)
+
+        // An installer that cannot uninstall: said before anything is downloaded.
+        console.folder("/user/app/LAPY00000")
+        web.asked.clear()
+        assertEquals(StoreFailure.DeleteFirst, failureOf { install(installer = TestInstaller(), agreed = true) })
+        assertEquals(emptyList<String>(), web.asked)
+    }
+
+    @Test
+    fun anInstallerThatTakesAddressesGetsTheStagedFileFromThisTv() {
+        web.body(url, pkg)
+        var got: ByteArray? = null
+        val port = FakeInstallerPort { _, _ -> 200 to """{ "status": "success", "exists": "false", "task_id": 0x7, "error": 0, "length_total": ${pkg.size}, "transferred_total": ${pkg.size} }""" }
+        val rpi = object : Installer(ConsoleHttp("127.0.0.1", port.port), StoreFailure.RpiClosed) {
+            private val real = RpiInstaller(http)
+            override val takesPath = false
+            override fun check() { ask { postJson("/api/is_exists", "{}") } }
+            override fun install(target: String): String { got = URL(target).readBytes(); return real.install(target) }
+            override fun progress(task: String) = real.progress(task)
+        }
+        port.use { install(installer = rpi) }
+        assertTrue(got!!.contentEquals(pkg))
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun aConsoleThatNeverFetchesIsToldApartFromOneThatIsGone() {
+        web.body(url, pkg)
+        val port = FakeInstallerPort { _, _ -> 200 to "{}" }
+        class Idle(val onPoll: () -> Unit) : Installer(ConsoleHttp("127.0.0.1", port.port), StoreFailure.RpiClosed) {
+            var stopped = false
+            override val takesPath = false
+            override fun check() { ask { postJson("/", "{}") } }
+            override fun install(target: String) = "7"
+            override fun progress(task: String): InstallStep { onPoll(); return InstallStep(false) }
+            override fun stop(task: String) { stopped = true }
+        }
+        port.use {
+            val idle = Idle {}
+            assertEquals(StoreFailure.NotFetched, failureOf { install(installer = idle) })
+            assertTrue(idle.stopped)
+            assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = Idle { console.gone = true }) })
+        }
+    }
+
+    // etaHEN says nothing after "SUCCESS": the console's own copy tells, and a file it may still be reading stays.
+    @Test
+    fun anInstallNobodyCountsIsFollowedByTheConsolesCopy() {
+        web.body(url, pkg)
+        val copy = "/user/app/LAPY00000/app.pkg"
+        val dpi = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)), onInstall = { console.file(copy, pkg) })
+        assertEquals(R.string.hbstore_installed, install(installer = dpi).message)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+
+        console.files -= copy
+        console.folders -= "/user/app/LAPY00000"
+        val quiet = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)))
+        assertEquals(R.string.hbstore_install_followed, install(installer = quiet).message)
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun aClosedInstallerIsSaidBeforeTheDownload() {
+        web.body(url, pkg)
+        assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = TestInstaller().apply { closed = true }) })
+        assertEquals(emptyList<String>(), web.asked)
+        // The console itself gone: that, and not "turn the installer on".
+        console.gone = true
+        assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = TestInstaller().apply { closed = true }) })
+    }
+
+    @Test
+    fun cancellingLeavesNothingBehind() {
+        web.body(url, pkg)
+        control.cancelAt = { stage, done -> stage == Stage.Sending && done > 60_000 }
+        val installer = TestInstaller()
+        assertThrows(StoreCancelled::class.java) { install(installer = installer) }
+        assertEquals(emptyList<String>(), installer.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun cancellingAnInstallStopsTheConsolesTask() {
+        web.body(url, pkg)
+        control.cancelAt = { stage, _ -> stage == Stage.Installing }
+        val installer = TestInstaller(steps = ArrayDeque(listOf(InstallStep(false))))
+        assertThrows(StoreCancelled::class.java) { install(installer = installer) }
+        assertEquals(listOf("install", "stop"), installer.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun aConsoleLostInTheMiddleIsSaidAndItsLeftoverGoesNextTime() {
+        web.body(url, pkg)
+        console.diesAfter = 90_000
+        assertEquals(StoreFailure.ConsoleLost, failureOf { install() })
+        console.gone = false
+        console.diesAfter = Long.MAX_VALUE
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        install()
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    // ── catalogue apps ──────────────────────────────────────────────────────────
+
+    private val zipUrl = "https://files.example.com/app.zip"
+    private val eboot = ByteArray(150_000) { (it * 31 % 256).toByte() }
+    private fun param(id: String = "PPSA99999") = """{"titleId":"$id","contentVersion":"01.000.002"}""".toByteArray()
+
+    /** Stored and deflated entries, as `zip` writes them. */
+    private fun zip(vararg files: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { bytes ->
+        ZipOutputStream(bytes).use { zip ->
+            files.forEachIndexed { i, (name, content) ->
+                zip.putNextEntry(ZipEntry(name).apply { if (i % 2 == 1) { method = ZipEntry.STORED; size = content.size.toLong(); crc = CRC32().apply { update(content) }.value } })
+                zip.write(content)
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    private val good = zip("LICENCE.txt" to "x".toByteArray(), "rel/PPSA99999/eboot.bin" to eboot, "rel/PPSA99999/sce_sys/param.json" to param(), "rel/PPSA99999/data/levels/1.dat" to byteArrayOf(1, 2, 3), "rel/other.bin" to eboot)
+    private val folderApp = CatalogueApp("PPSA99999", "Jogo de Exemplo", "app", "", "1.0", "01.000.002", true, true, good.size.toLong(), "")
+    private fun installFolder(zip: ByteArray = good, sha256: String = hexOf("SHA-256", zip)): StoreOutcome {
+        web.body(zipUrl, zip)
+        return work.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader)
+    }
+
+    @Test
+    fun anAppFolderIsUnpackedOnTheWayAndGoesLiveOnlyThen() {
+        assertEquals(R.string.hbstore_installed_app, installFolder().message)
+        assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat"), console.under("/data/homebrew/PPSA99999"))
+        assertTrue(console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.contentEquals(eboot))
+        assertTrue(console.log.takeWhile { !it.startsWith("rename") }.none { "/data/homebrew" in it })
+        // Everything open to everyone before it moves: the console does not start it otherwise.
+        assertEquals(setOf("", "/data", "/data/levels", "/data/levels/1.dat", "/eboot.bin", "/sce_sys", "/sce_sys/param.json"), console.opened.map { it.removePrefix("$STAGING_DIR/PPSA99999") }.toSet())
+        assertFalse(control.stoppable)
+    }
+
+    @Test
+    fun anArchiveThatIsNotTheSignedOneNeverGoesLive() {
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "the installed one")
+        assertEquals(StoreFailure.ArchiveHash, failureOf { installFolder(sha256 = "0".repeat(64)) })
+        assertEquals(StoreFailure.ArchiveOtherApp, failureOf { installFolder(zip("PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to param("PPSA99998"))) })
+        assertEquals("the installed one", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
+        assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
+        assertTrue(console.log.none { it.startsWith("rename") })
+    }
+
+    @Test
+    fun aNewVersionKeepsTheOldCopyAndTheUsersFiles() {
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "old").file("/data/homebrew/PPSA99999/data/save.dat", "mine").file("/data/homebrew/PPSA99999/roms/a.rom", "mine too")
+            .file("/data/orbislink/previous/PPSA99999/eboot.bin", "older")
+        installFolder()
+        assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "data/save.dat", "roms/a.rom"), console.under("/data/homebrew/PPSA99999"))
+        assertEquals("old", console.files["/data/orbislink/previous/PPSA99999/eboot.bin"]!!.decodeToString())
+        assertEquals("mine", console.files["/data/homebrew/PPSA99999/data/save.dat"]!!.decodeToString())
+    }
+
+    @Test
+    fun aServerWithoutPermissionChangesIsSaidNotFatal() {
+        console.chmod = false
+        assertEquals(R.string.hbstore_installed_app_closed, installFolder().message)
+        assertTrue("/data/homebrew/PPSA99999" in console.folders)
+    }
+
+    @Test
+    fun aLostConsoleOrACancelLeavesTheInstalledAppAlone() {
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "the installed one")
+        control.cancelAt = { stage, done -> stage == Stage.Sending && done > 60_000 }
+        assertThrows(StoreCancelled::class.java) { installFolder() }
+        assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
+
+        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl())
+        web.body(zipUrl, good)
+        assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader) })
+        console.gone = false
+        assertEquals("the installed one", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
+    }
+
+    @Test
+    fun theAppFolderIsFoundAsOnThePc() {
+        val app = param()
+        assertEquals(StoreFailure.ArchiveNoApp, failureOf { installFolder(zip("eboot.bin" to eboot, "a/sce_sys/param.json" to app)) })
+        assertEquals(StoreFailure.ArchiveNoApp, failureOf { installFolder(zip("a/b/c/d/eboot.bin" to eboot, "a/b/c/d/sce_sys/param.json" to app)) })
+        assertEquals(StoreFailure.ArchiveSeveralApps, failureOf { installFolder(zip("a/eboot.bin" to eboot, "a/sce_sys/param.json" to app, "b/eboot.bin" to eboot, "b/sce_sys/param.json" to app)) })
+        // Two at the same depth: the one named after the title.
+        installFolder(zip("a/eboot.bin" to byteArrayOf(9), "a/sce_sys/param.json" to app, "PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to app))
+        assertTrue(console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.contentEquals(eboot))
+    }
+
+    @Test
+    fun anArchiveThatLeadsElsewhereOrIsDamagedIsRefused() {
+        fun refused(zip: ByteArray) = assertEquals(StoreFailure.ArchiveDamaged, failureOf { installFolder(zip) })
+        for (name in listOf("../evil.txt", "/etc/x", "a/../../x", "C:/x", "a//b", "a\r\nDELE x")) refused(zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), name to byteArrayOf(1)))
+        refused("not a zip at all, but long enough".toByteArray())
+        // A byte of a stored file changed, with the hash of the changed archive: its own checksum tells.
+        val at = String(good, Charsets.ISO_8859_1).indexOf("rel/PPSA99999/eboot.bin") + 50_000
+        refused(good.copyOf().also { it[at] = (it[at] + 1).toByte() })
+        assertEquals(emptySet<String>(), console.under("/data/homebrew"))
+        assertNull(console.files["/data/evil.txt"])
+    }
+
+    // ── removal ─────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aRemovedAppIsMovedAsideNeverOverAnEarlierOne() {
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "one")
+        assertEquals(StoreOutcome(R.string.hbstore_removed_app, "/data/orbislink/removed/PPSA99999"), work.remove("PPSA99999"))
+        assertFalse("/data/homebrew/PPSA99999" in console.folders)
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "two")
+        assertEquals("/data/orbislink/removed/PPSA99999-2", work.remove("PPSA99999").detail)
+        assertEquals("one", console.files["/data/orbislink/removed/PPSA99999/eboot.bin"]!!.decodeToString())
+        assertEquals("two", console.files["/data/orbislink/removed/PPSA99999-2/eboot.bin"]!!.decodeToString())
+
+        console.file("/data/homebrew/PPSA99999/eboot.bin", "three").renames = false
+        assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { work.remove("PPSA99999") })
+        assertEquals("three", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
+    }
+
+    private companion object {
+        const val STAGING_DIR = "/data/orbislink/staging"
+        const val STAGED = "$STAGING_DIR/LAPY00000.pkg"
+    }
+}
+
+/** Says yes to everything, until [cancelAt] says the user cancelled. */
+class FakeControl(var cancelAt: (Stage, Long) -> Boolean = { _, _ -> false }) : JobControl {
+    val stages = CopyOnWriteArrayList<Stage>()
+    var stoppable = true
+    private var cancelled = false
+    override fun check() { if (cancelled) throw StoreCancelled() }
+    override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
+        if (stages.lastOrNull() != stage) stages += stage
+        this.stoppable = stoppable
+        if (cancelAt(stage, done)) cancelled = true
+    }
+}

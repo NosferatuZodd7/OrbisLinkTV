@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import androidx.annotation.StringRes
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.security.MessageDigest
+
+/** How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). */
+data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "")
+
+/** The user stopped the job. */
+internal class StoreCancelled : Exception()
+
+/** What a running job tells and is told. */
+internal interface JobControl {
+    /** Throws [StoreCancelled] once the user has cancelled; called between blocks. */
+    fun check()
+
+    /** [stoppable] false: past the point where cancelling still does something. */
+    fun at(stage: Stage, done: Long = 0, total: Long = 0, stoppable: Boolean = true)
+}
+
+/**
+ * The Store's work on one console, one job at a time ([StoreJobs]). Files only pass through the TV: they are checked on
+ * the way into [STAGING] on the console and count only once whole. Blocking; every failure is a [StoreException].
+ */
+internal class StoreWork(
+    private val files: ConsoleFiles,
+    private val control: JobControl,
+    private val sleep: (Long) -> Unit = Thread::sleep,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    /**
+     * A package, OrbisLink's way (`StoreController::installPackage`): whole and verified first, and only then is the
+     * installed version removed ([agreedToReplace], after a confirmation that says so) and the new one installed.
+     */
+    fun installPackage(app: PackageApp, web: Downloader, installer: Installer, console: InetAddress, agreedToReplace: Boolean): StoreOutcome {
+        control.at(Stage.Checking)
+        requirePlain(app.titleId)
+        talking(installer) { check() }
+        val installed = onConsole { files.listOrNull(APPS) }.orEmpty().any { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }
+        if (installed && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
+        if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
+
+        makeStaging()
+        // Leftovers of an earlier run: only the TV puts files here (the PC's Store has folders).
+        onConsole { files.list(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) } }
+        val staged = "$STAGING/${app.titleId}.pkg"
+        var handedOver = false
+        try {
+            val size = send(app, web, staged)
+            control.check()
+            if (installed) talking(installer) { uninstall(app.titleId) }
+            val finished = if (installer.takesPath) {
+                follow(installer, staged, app.titleId, size, server = null)
+            } else {
+                StagedFileServer(files, staged, size, console, installer.local!!).use { follow(installer, it.url, app.titleId, size, it) }
+            }
+            // The console may still be reading it: it stays, and goes before the next install.
+            handedOver = !finished
+            return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
+        } finally {
+            if (!handedOver) runCatching { files.delete(staged) }
+        }
+    }
+
+    /** Streams the package into [staged], its first bytes and its MD5 checked on the way; returns its size. */
+    private fun send(app: PackageApp, web: Downloader, staged: String): Long {
+        if (!app.packageUrl.startsWith("https://", ignoreCase = true)) throw StoreException(StoreFailure.NotHttps)
+        val md5 = MessageDigest.getInstance("MD5")
+        var sent = 0L
+        SteadyDownload(web, app.packageUrl, pause = sleep).use { input ->
+            val buffer = ByteArray(BLOCK)
+            var filled = 0
+            while (filled < MAGIC.size) filled += input.read(buffer, filled, MAGIC.size - filled).also { if (it < 0) throw StoreException(StoreFailure.NotAPackage) }
+            // Nothing of it reaches the console when it is something else (a web page, a PS5 image).
+            if (!buffer.copyOf(filled).contentEquals(MAGIC)) throw StoreException(StoreFailure.NotAPackage)
+            onConsole {
+                files.upload(staged) { out ->
+                    while (filled >= 0) {
+                        control.check()
+                        out.write(buffer, 0, filled)
+                        md5.update(buffer, 0, filled)
+                        sent += filled
+                        control.at(Stage.Sending, sent, input.total)
+                        filled = input.read(buffer, 0, buffer.size)
+                    }
+                }
+            }
+            // Without an MD5 the size is all there is to tell a whole file from a cut one.
+            if (app.md5.isEmpty() && input.total != sent) throw StoreException(StoreFailure.DownloadBroke)
+        }
+        if (app.md5.isNotEmpty() && hex(md5.digest()) != app.md5) throw StoreException(StoreFailure.PackageHash)
+        onConsole { files.size(staged) }?.let { if (it != sent) throw StoreException(StoreFailure.ConsoleWouldNotWrite) }
+        return sent
+    }
+
+    /**
+     * Starts the install and stays until the console has the whole package. True when it said so (or the task left its
+     * list, as the PC reads it); false when nothing moves any more and nothing says why: the console goes on by itself.
+     */
+    private fun follow(installer: Installer, target: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
+        control.at(Stage.Installing, 0, size, stoppable = installer.stops)
+        val task = talking(installer) { install(target) }
+        val started = now()
+        var moved = started
+        var done = 0L
+        var gone = 0
+        while (true) {
+            sleep(POLL_MS)
+            if (installer.stops) {
+                try {
+                    control.check()
+                } catch (e: StoreCancelled) {
+                    installer.stop(task)
+                    throw e
+                }
+            }
+            var answered = installer.stops
+            val step = try {
+                installer.progress(task)
+            } catch (e: StoreException) {
+                if (e.failure != installer.silent) {
+                    installer.stop(task)
+                    throw e
+                }
+                // Closed meanwhile (the console downloads on without it), or the whole console went away.
+                onConsole { files.listOrNull(STAGING) }
+                answered = false
+                null
+            }
+            if (step?.finished == true) return true
+            // What the installer does not count is seen elsewhere: in what this TV served, or in the console's own copy.
+            val seen = when {
+                server != null -> maxOf(step?.doneBytes ?: 0, server.served)
+                step != null -> (size * step.percent / 100).toLong()
+                else -> onConsole { files.size("$APPS/$titleId/app.pkg") } ?: 0
+            }
+            // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
+            gone = if (step == null && (answered || seen >= size)) gone + 1 else 0
+            if (gone >= 3 && (server == null || seen >= size)) return true
+            if (seen > done) {
+                done = seen
+                moved = now()
+                control.at(Stage.Installing, minOf(done, size), size, stoppable = installer.stops)
+            }
+            if (server != null && done == 0L && now() - started > NO_START_MS) {
+                installer.stop(task)
+                onConsole { files.listOrNull(STAGING) } // gone altogether?
+                throw StoreException(StoreFailure.NotFetched)
+            }
+            if (now() - moved > STALLED_MS) {
+                onConsole { files.listOrNull(STAGING) }
+                if (server == null) return false
+                installer.stop(task)
+                throw StoreException(StoreFailure.CouldNotFetch)
+            }
+        }
+    }
+
+    /** Runs an installer's call; when it does not answer, whether that is the installer or the whole console. */
+    private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {
+        installer.call()
+    } catch (e: StoreException) {
+        if (e.failure == installer.silent) onConsole { files.listOrNull(STAGING) }
+        throw e
+    }
+
+    /**
+     * A catalogue app (PS5): its folder unpacked into staging as the archive streams by, moved to where ShadowMountPlus
+     * looks only once the archive's SHA-256 is the signed one's. The copy it replaces is kept in [PREVIOUS], and what
+     * the user added to it goes on into the new one (`StoreInstaller::install` on the PC).
+     */
+    fun installFolder(app: CatalogueApp, detail: CatalogueDetail, web: Downloader): StoreOutcome {
+        control.at(Stage.Checking)
+        val id = app.titleId
+        requirePlain(id)
+        if (!Regex("[0-9a-f]{64}").matches(detail.sha256)) throw StoreException(StoreFailure.ArchiveHash)
+        val size = online(StoreFailure.DownloadBroke) { web.body(detail.artifactUrl, "0-0").use { it.total } }
+        val archive = AppArchive.open(size, id) { offset, length ->
+            online(StoreFailure.DownloadBroke) {
+                web.body(detail.artifactUrl, "$offset-${offset + length - 1}").use { it.input.readUpTo(length) }
+            }
+        }
+        makeStaging()
+        val staging = "$STAGING/$id"
+        onConsole { removeTree(staging) }
+        var live = false
+        try {
+            onConsole {
+                files.makeDir(staging)
+                archive.folders.forEach { files.makeDir("$staging/$it") }
+            }
+            val param = ByteArrayOutputStream()
+            val sha256 = SteadyDownload(web, detail.artifactUrl, pause = sleep).use { input ->
+                archive.unpack(input, passed = { control.check(); control.at(Stage.Sending, it, size) }) { path, write ->
+                    onConsole { files.upload("$staging/$path") { out -> write(if (path == AppArchive.PARAM) Copied(out, param) else out) } }
+                }
+            }
+            if (sha256 != detail.sha256) throw StoreException(StoreFailure.ArchiveHash)
+            val declared = (param(param.toByteArray()) ?: throw StoreException(StoreFailure.ArchiveDamaged)).text("titleId")
+            if (declared.isNotEmpty() && declared != id) throw StoreException(StoreFailure.ArchiveOtherApp, declared.take(32))
+
+            control.check()
+            control.at(Stage.HomeScreen, stoppable = false)
+            val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
+            onConsole { goLive(id, staging, archive.folders.toSet() + archive.files.map { it.first }) }
+            live = true
+            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed)
+        } finally {
+            if (!live) runCatching { removeTree(staging) }
+        }
+    }
+
+    /** The console starts an app only when its files are open to everyone; a server that will not do it is said, not fatal. */
+    private fun openToAll(paths: List<String>): Boolean {
+        for (path in paths) {
+            try {
+                files.openToAll(path)
+            } catch (e: FtpException) {
+                if (!e.final) throw StoreException(StoreFailure.ConsoleLost)
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun goLive(id: String, staging: String, shipped: Set<String>) {
+        val target = "$HOMEBREW/$id"
+        val previous = "$PREVIOUS/$id"
+        files.makeDir(HOMEBREW)
+        val replacing = files.listOrNull(target) != null
+        if (replacing) {
+            files.makeDir(PREVIOUS)
+            removeTree(previous)
+            files.rename(target, previous)
+        }
+        try {
+            files.rename(staging, target)
+        } catch (e: FtpException) {
+            if (replacing) runCatching { files.rename(previous, target) }
+            throw e
+        }
+        // The app is in place: a file of the user's that cannot be moved stays in the copy kept, and is not a failure.
+        if (replacing) runCatching { carryOver(previous, target, "", shipped) }
+    }
+
+    /** What the user put in the app's folder, and the new version does not ship, goes on into the new folder. */
+    private fun carryOver(from: String, to: String, inside: String, shipped: Set<String>) {
+        for (entry in files.list(from + inside)) {
+            val child = "$inside/${entry.name}"
+            when {
+                child.drop(1) !in shipped -> runCatching { files.rename(from + child, to + child) }
+                entry.isDirectory -> carryOver(from, to, child, shipped)
+            }
+        }
+    }
+
+    /** Takes a catalogue app off the home screen's folder. Its saves are the system's and stay. */
+    fun remove(titleId: String): StoreOutcome {
+        control.at(Stage.HomeScreen, stoppable = false)
+        requirePlain(titleId)
+        return onConsole {
+            val target = "$HOMEBREW/$titleId"
+            if (files.listOrNull(target) == null) return@onConsole StoreOutcome(R.string.hbstore_not_installed)
+            // Open question for the owner, delete instead of move: `removeTree(target); val kept = ""` is the whole change.
+            val kept = moveAside(target, titleId)
+            StoreOutcome(R.string.hbstore_removed_app, kept)
+        }
+    }
+
+    private fun moveAside(target: String, titleId: String): String {
+        files.makeDir(ROOT)
+        files.makeDir(REMOVED)
+        val there = files.list(REMOVED).mapTo(HashSet()) { it.name }
+        // An app removed twice keeps both copies.
+        val name = generateSequence(1) { it + 1 }.map { if (it == 1) titleId else "$titleId-$it" }.first { it !in there }
+        return "$REMOVED/$name".also { files.rename(target, it) }
+    }
+
+    /** An official tool ([verified] gives its checked bytes) into the payload folder; nothing is run or set to start. */
+    fun putTool(folder: String, fileName: String, verified: () -> ByteArray): StoreOutcome {
+        control.at(Stage.Checking)
+        val bytes = verified()
+        control.check()
+        control.at(Stage.Sending, 0, bytes.size.toLong())
+        onConsole {
+            files.makeDir(folder)
+            val part = "$folder/$fileName.part"
+            try {
+                files.upload(part) { it.write(bytes) }
+                if (files.list(folder).any { it.name == fileName }) files.delete("$folder/$fileName")
+                files.rename(part, "$folder/$fileName")
+            } catch (e: Exception) {
+                runCatching { files.delete(part) }
+                throw e
+            }
+        }
+        return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
+    }
+
+    private fun makeStaging() = onConsole {
+        files.makeDir(ROOT)
+        files.makeDir(STAGING)
+    }
+
+    private fun removeTree(path: String) {
+        for (entry in files.listOrNull(path) ?: return) if (entry.isDirectory) removeTree(entry.path) else files.delete(entry.path)
+        files.removeDir(path)
+    }
+
+    private fun requirePlain(titleId: String) = require(Regex("[A-Z0-9]{9}").matches(titleId)) { "not a title ID" }
+
+    private class Copied(private val out: OutputStream, private val copy: ByteArrayOutputStream) : OutputStream() {
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            out.write(bytes, offset, length)
+            if (copy.size() < 1 shl 20) copy.write(bytes, offset, length)
+        }
+    }
+
+    companion object {
+        const val ROOT = "/data/orbislink"
+        const val STAGING = "$ROOT/staging"
+        const val PREVIOUS = "$ROOT/previous"
+        const val REMOVED = "$ROOT/removed"
+        private const val BLOCK = 64 * 1024
+        private const val POLL_MS = 1_000L
+        private const val NO_START_MS = 60_000L
+        private const val STALLED_MS = 180_000L
+        private val MAGIC = byteArrayOf(0x7F, 'C'.code.toByte(), 'N'.code.toByte(), 'T'.code.toByte())
+    }
+}
+
+private fun java.io.InputStream.readUpTo(size: Int): ByteArray {
+    val out = ByteArray(size)
+    var got = 0
+    while (got < size) {
+        val n = read(out, got, size - got)
+        if (n < 0) break
+        got += n
+    }
+    return out.copyOf(got)
+}
