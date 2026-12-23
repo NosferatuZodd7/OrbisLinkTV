@@ -283,23 +283,22 @@ class FtpClientTest {
     @Test
     fun onlyAClearAnswerAboutThePathAskedForSaysAFolderIsNotEmpty() {
         val path = "/data/one"
-        for (reason in listOf("Directory not empty", "Directory is not empty.")) {
-            for (answer in listOf("%w", "%w.", "%a: %w", "%a/: %w", "%w: %a", "%w: %a/", "%w (%a)", "%a: %w (39)", "\"%a\": %w", "RMD %a: %w: %a", "`%a': %w", "'%a/' %w",
-                "%a - %w", "Can't remove %a, %w", "%a: %w (os error 39)", "%w (os error 39)", "ENOTEMPTY: %w, rmdir '%a'",
-                "Could not delete dir %a: remove %a: %w", "Directory delete failed: remove %a: %w", "[Errno 39] %w: '%a'", "%w: %a.", "Can't remove directory: %w")) {
-                val said = "server said: 550 " + answer.replace("%w", reason).replace("%a", path)
-                assertTrue(said, FtpClient.saysNotEmpty(said, path))
-                assertTrue(said, FtpClient.saysNotEmpty(said, "$path/"))
-            }
+        for (answer in listOf("%w", "%w.", "%a: %w", "%a/: %w", "%w: %a", "%w: %a/", "%w (%a)", "%a: %w (39)", "\"%a\": %w", "RMD %a: %w: %a", "`%a': %w", "'%a/' %w",
+            "%a - %w", "Can't remove %a, %w", "%a: %w (os error 39)", "%w (os error 39)", "ENOTEMPTY: %w, rmdir '%a'",
+            "Could not delete dir %a: remove %a: %w", "Directory delete failed: remove %a: %w", "[Errno 39] %w: '%a'", "Can't remove directory: %w")) {
+            val said = "server said: 550 " + answer.replace("%w", "Directory not empty").replace("%a", path)
+            assertTrue(said, FtpClient.saysNotEmpty(said, path))
+            assertTrue(said, FtpClient.saysNotEmpty(said, "$path/"))
         }
-        for (answer in listOf("$path is not empty", "Directory $path is not empty.", "The directory $path/ is not empty", "The directory is not empty.")) {
+        for (answer in listOf("$path is not empty", "Directory $path is not empty.", "The directory $path/ is not empty", "The directory is not empty.", "Directory is not empty.")) {
             assertTrue(answer, FtpClient.saysNotEmpty("server said: 550 $answer", path))
         }
         for (real in listOf(
             "/data/one: Two", "/data/one, Two", "/data/one - Two", "/data/one' old", "/data/one: 2", "/data/one (2)", "/data/one directory",
             "/data/one2", "/data/one 2", "/data/one/2", "/data/One", "/x/data/one", "x/data/one", "/mnt/usual/one", "\\mnt\\usual",
-            "/data/one'", "mnt/usb0/games", "data/one", "mnt\\games", "games", "%2Fmnt%2Fgames",
-        )) for (answer in listOf("%r: %w", "%r/: %w", "'%r': %w", "%w: %r", "%w (%r)", "Cannot remove %r: %w", "ENOTEMPTY: %w, rmdir '%r'")) {
+            "/data/one'", "/data/one.", "/data/one ", "/data/one:", "/data/one: Directory", "/data/one - Directory", "mnt/usb0/games", "data/one", "mnt\\games", "games", "%2Fmnt%2Fgames",
+        )) for (answer in listOf("%r: %w", "%r/: %w", "'%r': %w", "%w: %r", "%w (%r)", "Cannot remove %r: %w", "ENOTEMPTY: %w, rmdir '%r'", "%r is not empty",
+            "Cannot remove %r\n550 %w", "%w\n550-%r\n550 %w")) {
             val said = "server said: 550 " + answer.replace("%w", "Directory not empty").replace("%r", real)
             assertFalse(said, FtpClient.saysNotEmpty(said, path))
         }
@@ -368,6 +367,13 @@ class FtpClientTest {
         assertTrue(entries.first { it.name == "link.elf" }.isSymlink)
         assertTrue(entries.first { it.name == "plugins" }.isDirectory)
         assertEquals("/data/payloads/goldhen.bin", entries.first { it.name == "goldhen.bin" }.path)
+    }
+
+    /** Without its spaces, a name is that of another file or folder. */
+    @Test
+    fun keepsTheSpacesAroundAName() {
+        val listing = "-rw-r--r-- 1 root root 1 Mar 15  2024  a \r\n01-15-24  10:22AM       <DIR>          b \r\nc \r\n"
+        assertEquals(listOf("/data/b ", "/data/ a ", "/data/c "), FtpClient.parseListing(listing, "/data").map { it.path })
     }
 
     @Test

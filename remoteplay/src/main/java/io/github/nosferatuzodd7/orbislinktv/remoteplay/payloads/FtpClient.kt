@@ -341,7 +341,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         /** Sends a command that is done once answered. Any 2xx is a yes: older ftpsrv code says 226 to DELE, RNTO and RMD. */
         fun done(line: String) {
             val reply = command(line, expect = null)
-            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trim()}", final = reply.startsWith("4") || reply.startsWith("5"))
+            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trimEnd('\n')}", final = reply.startsWith("4") || reply.startsWith("5"))
         }
 
         /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"). */
@@ -395,9 +395,9 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         // The forms servers are known to use, the whole answer to the letter; \u0001 is the very path asked for.
         private val NOT_EMPTY = Regex(
-            "(?:(?:enotempty|error|\\[errno [0-9]+\\]|rmd|rmdir|remove|directory delete failed|(?:can't|cannot|could not) (?:remove|delete)(?: (?:the )?(?:directory|dir))?|(?:the )?directory):? )*" +
-                "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?(?:(?:the )?directory )?|\u0001/? )?(?:is )?not empty" +
-                "\\.{0,2}(?: \\((?:os error |errno )?[0-9]+\\))?(?:(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]])\\.?)?",
+            "(?:(?:enotempty|error|\\[errno [0-9]+\\]|rmd|rmdir|remove|directory delete failed|(?:can't|cannot|could not) (?:remove|delete)(?: (?:the )?(?:directory|dir))?|(?:the )?directory):? ){0,4}" +
+                "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?directory not empty|(?:(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]) is |is )?not empty)" +
+                "\\.?(?: \\((?:os error |errno )?[0-9]+\\))?(?: *|(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]))",
         )
 
         /**
@@ -406,7 +406,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
          * folder reached through a link, which some servers say instead. In doubt it is a no, and nobody goes in.
          */
         internal fun saysNotEmpty(answer: String, path: String): Boolean {
-            val reply = answer.removePrefix("server said: ").trim()
+            val reply = answer.removePrefix("server said: ")
             // As on the PC, only a 5xx is final.
             if (!reply.startsWith("5") || '\u0001' in reply || listOf("not empty", "not a directory").any { path.contains(it, ignoreCase = true) }) return false
             val said = reply.replace(Regex("^[0-9]{3}[ -]"), "").replace(path.trimEnd('/'), "\u0001").lowercase(Locale.ROOT)
@@ -420,7 +420,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             for (rawLine in listing.split('\n')) {
                 val line = rawLine.removeSuffix("\r")
                 if (line.isBlank()) continue
-                val e = parseUnixLine(line) ?: parseDosLine(line) ?: FtpEntry(name = line.trim(), path = "")
+                val e = parseUnixLine(line) ?: parseDosLine(line) ?: FtpEntry(name = line, path = "")
                 if (e.name.isEmpty() || e.name == "." || e.name == "..") continue
                 entries.add(e.copy(path = PayloadPaths.normalize("$base/${e.name}")))
             }
@@ -464,6 +464,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             return sortEntries(entries)
         }
 
+        private val BEFORE_NAME = Regex("^(?:\\S+\\s+){7}\\S+\\s")
+
         // Field order of a Unix LIST: drwxr-xr-x  2 user group  4096 Jan 01 00:00 name with spaces
         private fun parseUnixLine(line: String): FtpEntry? {
             if (line.length < 10) return null
@@ -471,7 +473,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             if (first !in "d-lbcps") return null
             val fields = line.trimStart().split(Regex("\\s+"), limit = 9)
             if (fields.size < 9) return null
-            var name = fields[8].trim()
+            // One space before it: any other is the name's, and "one " is not "one".
+            var name = BEFORE_NAME.replaceFirst(line, "")
             if (name.isEmpty()) return null
             val symlink = first == 'l'
             if (symlink) {
@@ -483,11 +486,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         // MS-DOS format, in case some server uses it: 01-01-70  00:00AM       <DIR>          name
         private fun parseDosLine(line: String): FtpEntry? {
-            val fields = line.trim().split(Regex("\\s+"), limit = 4)
+            val fields = line.trimStart().split(Regex("\\s+"), limit = 4)
             if (fields.size < 4) return null
             val date = fields[0]
             if (date.length < 6 || !date.contains('-')) return null
-            val name = fields[3].trim()
+            val name = fields[3]
             if (name.isEmpty()) return null
             return if (fields[2] == "<DIR>") FtpEntry(name = name, path = "", isDirectory = true)
             else fields[2].toLongOrNull()?.let { FtpEntry(name = name, path = "", size = it) }
