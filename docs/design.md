@@ -497,8 +497,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
   is there only for an app folder, red, apart and last. An update the console's installer cannot do has no button: a line says
-  to delete the app on the console first. Up from the first button scrolls long text back to its start. Closed, the focus is
-  back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
+  to delete the app on the console first. Up from the first button goes back through a long text, three quarters of the sheet at
+  a time, and Down from the last returns. Closed, the focus is back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.
 - **Progress**: a filled bar with the amounts while bytes move, else the launch's crossing bar (none with the system's "Remove

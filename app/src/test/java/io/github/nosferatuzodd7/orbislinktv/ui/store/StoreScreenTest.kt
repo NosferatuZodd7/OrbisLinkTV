@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
+import android.content.pm.PackageManager
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -38,11 +39,13 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The Store page with the remote: where the focus is in each state, and which answers it offers. */
@@ -51,6 +54,9 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class StoreScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    // Compose brings what is focused into view another way on a TV.
+    @Before fun onATv() = shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
 
     private var state by mutableStateOf(StoreUiState())
     private val calls = mutableListOf<String>()
@@ -304,14 +310,17 @@ class StoreScreenTest {
         assertTrue(shown("/data/orbislink/previous/PPSA99999/save.dat"))
     }
 
+    /** Where the sheet's title is, above its top when the sheet has scrolled past it; the page's card has the name too. */
+    private fun titleTop(name: String) = rule.onAllNodesWithText(name).fetchSemanticsNodes().last().positionInRoot.y
+
     /** Why a deletion stopped, before and after the new version went in, at the largest interface size and system text. */
     private fun deletionStopped() {
         RuntimeEnvironment.setFontScale(1.3f)
-        val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/previous/PPSA99999-1/savedata/profile1", deleted = true)
+        val stops = (1..2).map { StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/previous/PPSA99999-$it/savedata/profile$it", deleted = true) }
         state = StoreUiState(ps5Contents())
         rule.setContent { OrbisLinkTvTheme(UiSize.Large) { StoreScreen("Sala PS5", state, events, onDone = {}) } }
-        val done = StoreOutcome(R.string.hbstore_installed_app_closed, left = listOf("/data/orbislink/previous/PPSA99999-1"), stops = listOf(stop))
-        for ((step, button) in listOf(StoreStep.Failed("Loja de Exemplo", stop, canRetry = true) to R.string.payloads_retry, StoreStep.Done("Loja de Exemplo", done) to R.string.sheet_close)) {
+        val done = StoreOutcome(R.string.hbstore_installed_app_closed, left = (1..5).map { "/data/orbislink/previous/PPSA99999-$it" }, stops = stops)
+        for ((step, button) in listOf(StoreStep.Failed("Loja de Exemplo", stops[0], canRetry = true) to R.string.payloads_retry, StoreStep.Done("Loja de Exemplo", done) to R.string.sheet_close)) {
             step(step)
             assertEquals(string(button), focused())
             rule.onNode(isFocused()).assertIsDisplayed()
@@ -319,32 +328,40 @@ class StoreScreenTest {
             val layouts = mutableListOf<TextLayoutResult>()
             text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
-            assertTrue(layouts.single().layoutInput.text.endsWith(string(R.string.hbstore_error_delete_unsure, "", stop.detail)))
-            press(Key.DirectionUp) // back to its start, were it longer than the sheet
-            assertTrue(rule.onAllNodesWithText("Loja de Exemplo").fetchSemanticsNodes().last().positionInRoot.y > 0)
+            assertTrue(layouts.single().layoutInput.text.endsWith(string(R.string.hbstore_error_delete_unsure, "", if (step is StoreStep.Done) "previous/PPSA99999-2/savedata/profile2" else "previous/PPSA99999-1/savedata/profile1")))
+            if (step is StoreStep.Done) assertTrue("longer than the sheet", titleTop("Loja de Exemplo") < 0)
+            press(Key.DirectionUp)
+            assertTrue("${titleTop("Loja de Exemplo")}", titleTop("Loja de Exemplo") > 0)
         }
     }
 
+    // Half a TV's height: the tests' letters are narrow, and the text must be longer than the sheet.
     @Test
+    @Config(qualifiers = "w960dp-h270dp-land-television-xhdpi")
     fun aDeletionThatStoppedIsReadWholeAtTheLargestText() = deletionStopped()
 
     @Test
-    @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "pt-rPT-w960dp-h270dp-land-television-xhdpi")
     fun aDeletionThatStoppedIsReadWholeAtTheLargestTextInPortuguese() = deletionStopped()
 
-    // Text takes no focus: longer than the sheet, Up from its only button is what brings its start back.
+    // Text takes no focus: longer than the sheet, Up and Down from its only button are what goes through it.
     @Test
-    fun upInASheetShowsTheTextAboveItsFirstButton() {
+    fun upInASheetShowsTheTextAboveItsFirstButtonAndDownGoesBack() {
         show(ps4Contents())
         step(StoreStep.Working(StoreJob.Running("Jogo de Exemplo")))
         rule.waitForIdle()
         step(StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999\n".repeat(60)))))
         assertEquals(string(R.string.sheet_close), focused())
-        val title = { rule.onAllNodesWithText("Jogo de Exemplo").fetchSemanticsNodes().last().positionInRoot.y }
-        assertTrue("${title()}", title() < 0)
-        press(Key.DirectionUp)
-        assertTrue("${title()}", title() > 0)
+        val tops = mutableListOf(titleTop("Jogo de Exemplo"))
+        assertTrue("$tops", tops.last() < 0)
+        repeat(4) { press(Key.DirectionUp); tops += titleTop("Jogo de Exemplo") }
+        assertTrue("$tops", tops.last() > 0)
+        // No line is passed over: never more than the sheet's height at a time.
+        assertTrue("$tops", tops.zipWithNext().all { (from, to) -> to - from < rule.activity.window.decorView.height })
         assertEquals(string(R.string.sheet_close), focused())
+        repeat(4) { press(Key.DirectionDown) }
+        assertTrue(titleTop("Jogo de Exemplo") <= tops.first())
+        rule.onNode(isFocused()).assertIsDisplayed()
     }
 
     @Test

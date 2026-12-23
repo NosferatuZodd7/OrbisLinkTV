@@ -58,6 +58,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -129,12 +130,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1464,6 +1467,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content:
     val bar = LocalTopBar.current
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
@@ -1482,12 +1486,18 @@ internal fun SideSheet(modifier: Modifier = Modifier, above: Dp = 0.dp, content:
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .then(modifier)
-                .focusProperties {
-                    onExit = {
-                        // Up from the first control shows the text above it, which takes no focus.
-                        if (requestedFocusDirection == FocusDirection.Up) scope.launch { scroll.animateScrollTo(0) }
-                        cancelFocusChange()
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .onKeyEvent { event ->
+                    // Text takes no focus: past the first or the last control, Up and Down go through it. The key ends
+                    // here: gone on, it brings the focused control, so the text's end, back on a TV.
+                    val (direction, way) = when {
+                        event.type != KeyEventType.KeyDown -> return@onKeyEvent false
+                        event.key == Key.DirectionUp && scroll.canScrollBackward -> FocusDirection.Up to -1
+                        event.key == Key.DirectionDown && scroll.canScrollForward -> FocusDirection.Down to 1
+                        else -> return@onKeyEvent false
                     }
+                    if (!focusManager.moveFocus(direction)) scope.launch { scroll.animateScrollBy(way * scroll.viewportSize * 0.75f) }
+                    true
                 }
                 .focusGroup()
                 .verticalScroll(scroll)
