@@ -39,7 +39,8 @@ internal abstract class Installer(protected val http: ConsoleHttp, val silent: S
     /** Null when it does not say: it cannot, or the task is gone from its list. */
     open fun progress(task: String): InstallStep? = null
 
-    open fun stop(task: String) {}
+    /** Stops the task and takes it off the installer's list. False when that is not certain: it may still be installing. */
+    open fun stop(task: String): Boolean = false
 
     open fun uninstall(titleId: String): Unit = throw StoreException(StoreFailure.DeleteFirst)
 
@@ -91,9 +92,9 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
     }
 
     // The task leaves the console's Downloads list too, so the next try is not refused as a duplicate.
-    override fun stop(task: String) {
-        for (command in listOf("stop_task", "unregister_task")) runCatching { call(command, """{ "task_id": $task }""") }
-    }
+    // Refusing is an answer: there is no such task any more.
+    override fun stop(task: String): Boolean =
+        listOf("stop_task", "unregister_task").map { runCatching { call(it, """{ "task_id": $task }""", failing = true) }.isSuccess }.all { it }
 
     override fun uninstall(titleId: String) {
         val id = """{ "title_id": "$titleId" }"""
@@ -136,18 +137,29 @@ internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
         }
     }
 
-    // Found by its target the first time (the newest, an earlier try may still be listed), by its id from then on.
+    // Its reply to an install has no id: found by its target the first time, by whichever call comes first (the newest,
+    // an earlier try may still be listed), and by its id from then on.
+    private fun find(target: String): JSONObject? {
+        val item = items(ask { get("/state") }.body).lastOrNull { if (id != null) it.optLong("id", -1) == id else it.text("target") == target }
+        if (item != null) id = item.optLong("id", -1).takeIf { it >= 0 }
+        return item
+    }
+
     override fun progress(task: String): InstallStep? {
-        val items = items(ask { get("/state") }.body)
-        val item = items.lastOrNull { if (id != null) it.optLong("id", -1) == id else it.text("target") == task } ?: return null
-        id = item.optLong("id", -1).takeIf { it >= 0 }
+        val item = find(task) ?: return null
         if (item.text("state") == "error") throw refusal(item.text("msg"))
         return InstallStep(finished = item.text("state") == "done", percent = item.optDouble("pct", 0.0))
     }
 
-    override fun stop(task: String) {
-        val item = id ?: return
-        for (command in listOf("cancel", "remove")) runCatching { ask { postJson("/$command?id=$item", "") } }
+    // It cancels in its own time ("Cancelling...") and ignores an id it does not know: only its list tells.
+    override fun stop(task: String): Boolean = try {
+        if (id == null) find(task)
+        id?.let { item ->
+            ask { postJson("/cancel?id=$item", "") }
+            items(ask { postJson("/remove?id=$item", "") }.body).none { it.optLong("id", -1) == item }
+        } ?: true
+    } catch (_: StoreException) {
+        false
     }
 
     private fun items(body: String): List<JSONObject> {

@@ -21,6 +21,9 @@ class FakeConsole : ConsoleFiles {
     val opened = CopyOnWriteArrayList<String>()
     val log = CopyOnWriteArrayList<String>()
     @Volatile var gone = false
+
+    /** Whether the answer to this one ("size /path", "list /path") is lost on the way. */
+    var loses: (String) -> Boolean = { false }
     var chmod = true
     var renames = true
 
@@ -32,9 +35,9 @@ class FakeConsole : ConsoleFiles {
     fun file(path: String, text: String) = file(path, text.toByteArray())
     fun under(path: String) = files.keys.filter { it.startsWith("$path/") }.map { it.removePrefix("$path/") }.toSet()
 
-    private fun <T> live(block: () -> T): T = if (gone) throw FtpException("no answer") else block()
+    private fun <T> live(call: String = "", block: () -> T): T = if (gone || loses(call)) throw FtpException("no answer") else block()
 
-    override fun list(dir: String): List<FtpEntry> = live {
+    override fun list(dir: String): List<FtpEntry> = live("list $dir") {
         if (dir !in folders) throw FtpException("no such folder", final = true, missing = true)
         fun inside(path: String) = path.startsWith("$dir/") && '/' !in path.removePrefix("$dir/")
         folders.filter(::inside).map { FtpEntry(it.substringAfterLast('/'), it, isDirectory = true) } +
@@ -42,7 +45,7 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
-    override fun size(path: String): Long? = live { files[path]?.size?.toLong() }
+    override fun size(path: String): Long? = live("size $path") { files[path]?.size?.toLong() }
     override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
     override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live {
         val bytes = files[path] ?: throw FtpException("no such file", final = true)

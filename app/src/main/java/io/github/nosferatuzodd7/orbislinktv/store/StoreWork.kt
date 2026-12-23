@@ -38,6 +38,9 @@ internal class StoreWork(
     private val sleep: (Long) -> Unit = Thread::sleep,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /** The staged package was handed over by its path, and nothing says the console is done with it: it must stay. */
+    private var inUse = false
+
     /**
      * A package, OrbisLink's way (`StoreController::installPackage`): whole and verified first, and only then is the
      * installed version removed ([agreedToReplace], after a confirmation that says so) and the new one installed.
@@ -52,7 +55,7 @@ internal class StoreWork(
 
         makeStaging()
         val staged = "$STAGING/${app.titleId}.pkg"
-        var handedOver = false
+        inUse = false
         try {
             val size = send(app, web, staged)
             control.check()
@@ -61,11 +64,10 @@ internal class StoreWork(
                 if (installed) talking(installer) { uninstall(app.titleId) }
                 follow(installer, server?.url ?: staged, app.titleId, size, server)
             }
-            // The console may still be reading it: it stays, and goes before the next install.
-            handedOver = !finished
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
-            if (!handedOver) runCatching { files.delete(staged) }
+            // Otherwise it goes before the next install.
+            if (!inUse) runCatching { files.delete(staged) }
         }
     }
 
@@ -109,35 +111,67 @@ internal class StoreWork(
     /**
      * Starts the install and stays until the console has the whole package. True when it said so (or the task left its
      * list, as the PC reads it); false when nothing moves any more and nothing says why: the console goes on by itself.
+     * However else it ends, the installer is told to stop.
      */
     private fun follow(installer: Installer, target: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
         control.at(Stage.Installing, 0, size, stoppable = installer.stops)
-        val task = talking(installer) { install(target) }
+        inUse = installer.takesPath
+        val task = talking(installer) {
+            try {
+                install(target)
+            } catch (e: StoreException) {
+                // A refusal is certain. No answer is not: it may have begun, and nexHEN can be asked by the path.
+                inUse = inUse && e.failure == silent && !stopped(installer, target)
+                throw e
+            }
+        }
+        try {
+            return watch(installer, task, titleId, size, server).also { finished -> if (finished) inUse = false }
+        } catch (e: Exception) {
+            if (stopped(installer, task)) inUse = false
+            if (e !is StoreCancelled || !inUse) throw e
+            // It could not be told, and has the file: it goes on by itself, unless the whole console went away.
+            onConsole { files.listOrNull(STAGING) }
+            return false
+        }
+    }
+
+    /** One lost answer says nothing: a few tries. */
+    private fun stopped(installer: Installer, task: String): Boolean {
+        if (!installer.stops) return false
+        repeat(STOP_TRIES) {
+            if (it > 0) sleep(POLL_MS)
+            if (installer.stop(task)) return true
+        }
+        return false
+    }
+
+    private fun watch(installer: Installer, task: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
         val started = now()
         var moved = started
         var done = 0L
         var gone = 0
+        var missed = 0 // polls in a row the console did not answer in any way
+        var missedSince = 0L
+
+        // An install takes hundreds of polls: one that gets no answer is not a console lost. Null then, or when refused.
+        fun <T> look(block: () -> T): T? = try {
+            block().also { missed = 0 }
+        } catch (e: FtpException) {
+            if (e.final) missed = 0 else if (missed++ == 0) missedSince = now()
+            null
+        }
         while (true) {
             sleep(POLL_MS)
-            if (installer.stops) {
-                try {
-                    control.check()
-                } catch (e: StoreCancelled) {
-                    installer.stop(task)
-                    throw e
-                }
-            }
+            if (installer.stops) control.check()
             var answered = installer.stops
             val step = try {
-                installer.progress(task)
+                installer.progress(task).also { if (answered) missed = 0 }
             } catch (e: StoreException) {
-                if (e.failure != installer.silent) {
-                    installer.stop(task)
-                    throw e
-                }
+                if (e.failure != installer.silent) throw e
                 // Closed meanwhile (the console downloads on without it), or the whole console went away.
-                onConsole { files.listOrNull(STAGING) }
                 answered = false
+                if (server != null) look { files.listOrNull(STAGING) }
                 null
             }
             if (step?.finished == true) return true
@@ -145,8 +179,9 @@ internal class StoreWork(
             val seen = when {
                 server != null -> maxOf(step?.doneBytes ?: 0, server.served)
                 step != null -> (size * step.percent / 100).toLong()
-                else -> onConsole { files.size("$APPS/$titleId/app.pkg") } ?: 0
+                else -> look { files.size("$APPS/$titleId/app.pkg") } ?: 0
             }
+            if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
             // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
             gone = if (step == null && (answered || seen >= size)) gone + 1 else 0
             if (gone >= 3 && (server == null || seen >= size)) return true
@@ -155,15 +190,10 @@ internal class StoreWork(
                 moved = now()
                 control.at(Stage.Installing, minOf(done, size), size, stoppable = installer.stops)
             }
-            if (server != null && done == 0L && now() - started > NO_START_MS) {
-                installer.stop(task)
-                onConsole { files.listOrNull(STAGING) } // gone altogether?
-                throw StoreException(StoreFailure.NotFetched)
-            }
+            if (missed > 0) continue // first whether the console is still there
+            if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(StoreFailure.NotFetched)
             if (now() - moved > STALLED_MS) {
-                onConsole { files.listOrNull(STAGING) }
                 if (server == null) return false
-                installer.stop(task)
                 throw StoreException(StoreFailure.CouldNotFetch)
             }
         }
@@ -342,6 +372,9 @@ internal class StoreWork(
         private const val POLL_MS = 1_000L
         private const val NO_START_MS = 60_000L
         private const val STALLED_MS = 180_000L
+        private const val STOP_TRIES = 3
+        private const val LOST_POLLS = 3
+        private const val LOST_MS = 30_000L
         private val MAGIC = byteArrayOf(0x7F, 'C'.code.toByte(), 'N'.code.toByte(), 'T'.code.toByte())
     }
 }

@@ -421,7 +421,13 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
   confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications; the
-  staged file then stays until the next install. In every other case it goes at the end, on failure and on cancel.
+  staged file then stays until the next install.
+- **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
+  still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
+  (`/cancel` answers before it has stopped; **por confirmar** how long it takes). It then stays until the next install,
+  and a cancel nexHEN did not take says the console is still installing.
+- **A lost answer** during an install is not a lost console: that takes three polls in a row, over 30 s, with neither
+  the installer nor the FTP server answering. The installer is told to stop then too.
 - **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
   title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
   goes to `/data/orbislink/previous/<ID>`, and files the user added carry over.

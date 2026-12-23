@@ -42,7 +42,7 @@ class StoreWorkTest {
         override fun check() { if (closed) throw StoreException(silent) }
         override fun install(target: String): String { calls += "install"; onInstall(target); return "7" }
         override fun progress(task: String): InstallStep? = if (steps.size > 1) steps.removeFirst() else steps.first()
-        override fun stop(task: String) { calls += "stop" }
+        override fun stop(task: String): Boolean { calls += "stop"; return stops }
         override fun uninstall(titleId: String) {
             calls += "uninstall $titleId, staged ${console.files[STAGED]?.size}"
             console.folders -= "/user/app/$titleId"
@@ -147,19 +147,24 @@ class StoreWorkTest {
     fun aConsoleThatNeverFetchesIsToldApartFromOneThatIsGone() {
         web.body(url, pkg)
         val port = FakeInstallerPort { _, _ -> 200 to "{}" }
-        class Idle(val onPoll: () -> Unit) : Installer(ConsoleHttp("127.0.0.1", port.port), StoreFailure.RpiClosed) {
+        class Idle(val leaves: Boolean) : Installer(ConsoleHttp("127.0.0.1", port.port), StoreFailure.RpiClosed) {
             var stopped = false
             override val takesPath = false
             override fun check() { ask { postJson("/", "{}") } }
             override fun install(target: String) = "7"
-            override fun progress(task: String): InstallStep { onPoll(); return InstallStep(false) }
-            override fun stop(task: String) { stopped = true }
+            override fun progress(task: String): InstallStep {
+                if (leaves) console.gone = true
+                return if (console.gone) throw StoreException(silent) else InstallStep(false)
+            }
+            override fun stop(task: String): Boolean { stopped = true; return true }
         }
         port.use {
-            val idle = Idle {}
+            val idle = Idle(leaves = false)
             assertEquals(StoreFailure.NotFetched, failureOf { install(installer = idle) })
             assertTrue(idle.stopped)
-            assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = Idle { console.gone = true }) })
+            val switchedOff = Idle(leaves = true)
+            assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = switchedOff) })
+            assertTrue(switchedOff.stopped)
         }
     }
 
@@ -206,6 +211,131 @@ class StoreWorkTest {
         val installer = TestInstaller(steps = ArrayDeque(listOf(InstallStep(false))))
         assertThrows(StoreCancelled::class.java) { install(installer = installer) }
         assertEquals(listOf("install", "stop"), installer.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    /** nexHEN's package server with its queue; [answers] false: a call whose answer it does not give. */
+    private class Nexhen(val cancels: Boolean = true, val answers: (Int, String) -> Boolean = { _, _ -> true }) : AutoCloseable {
+        private var listed = false
+        private val port = FakeInstallerPort { call, _ -> reply(call) }
+        val asked get() = port.asked.map { it.first }
+        val installer = NexhenInstaller(ConsoleHttp("127.0.0.1", port.port))
+
+        private fun reply(call: String): Pair<Int, String> {
+            if (!answers(asked.size, call)) return 500 to "busy"
+            if (call == "POST /api/install") return (200 to """{"status":"success","message":"Queued","already_queued":false}""").also { listed = true }
+            if (call == "POST /remove?id=7" && cancels) listed = false
+            val item = if (listed) """,{"id":7,"target":"$STAGED","state":"installing","pct":1.0}""" else ""
+            return 200 to """{"deleteAfter":false,"items":[{"id":6,"target":"$STAGED","state":"done","pct":100.0}$item]}"""
+        }
+
+        override fun close() = port.close()
+    }
+
+    @Test
+    fun cancellingInTheFirstSecondTakesTheItemOffNexhensQueue() {
+        web.body(url, pkg)
+        control.cancelAt = { stage, _ -> stage == Stage.Installing }
+        // Also when the first look for its id is not answered.
+        for (answers in listOf<(Int, String) -> Boolean>({ _, _ -> true }, { n, _ -> n != 3 })) {
+            Nexhen(answers = answers).use { nexhen ->
+                assertThrows(StoreCancelled::class.java) { install(installer = nexhen.installer) }
+                assertEquals(listOf("GET /state", "POST /api/install", "GET /state"), nexhen.asked.take(3))
+                assertEquals(listOf("POST /cancel?id=7", "POST /remove?id=7"), nexhen.asked.takeLast(2))
+            }
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+            control.reset()
+        }
+    }
+
+    @Test
+    fun aCancelNexhenDoesNotTakeIsNotSaidToHaveWorked() {
+        web.body(url, pkg)
+        control.cancelAt = { stage, _ -> stage == Stage.Installing }
+        Nexhen(cancels = false).use { nexhen ->
+            assertEquals(R.string.hbstore_install_followed, install(installer = nexhen.installer).message)
+            assertEquals(3, nexhen.asked.count { it == "POST /remove?id=7" })
+        }
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR)) // it is still reading it
+    }
+
+    /** The real client; the console copies a fifth of the package between two polls. */
+    private fun etahen(install: (Installer) -> Unit) {
+        val copy = "/user/app/LAPY00000/app.pkg"
+        FakeInstallerPort { call, _ -> 200 to if (call == "GET /") "etaHEN DPIv2" else "SUCCESS: Direct install console Task started".also { console.file(copy, ByteArray(0)) } }.use { port ->
+            install(EtahenInstaller(ConsoleHttp("127.0.0.1", port.port)))
+        }
+    }
+
+    private fun grow(call: String) {
+        if (call.startsWith("size /user/app")) console.files.computeIfPresent(call.removePrefix("size ")) { _, had -> pkg.copyOf(minOf(pkg.size, had.size + pkg.size / 5 + 1)) }
+    }
+
+    @Test
+    fun aPollOrTwoWithoutAnAnswerIsNotALostConsole() {
+        web.body(url, pkg)
+        for ((lost, timeout) in listOf(setOf(3) to 0L, setOf(3, 4) to 35_000L, setOf(2, 4, 6) to 35_000L)) {
+            var polls = 0
+            console.loses = { call -> grow(call); (call.startsWith("size /user/app") && ++polls in lost).also { if (it) clock += timeout } }
+            etahen { assertEquals(R.string.hbstore_installed, install(installer = it).message) }
+            assertTrue(polls > lost.last())
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+            console.folders -= "/user/app/LAPY00000"
+        }
+    }
+
+    @Test
+    fun aPackageAnInstallerIsReadingStaysWhenTheConsoleIsLost() {
+        web.body(url, pkg)
+        var lost = 0L
+        console.loses = { call -> grow(call); (call.startsWith("size /user/app") || lost > 0).also { if (it && lost == 0L) lost = clock } }
+        etahen { assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = it) }) }
+        assertEquals(30_000, clock - lost)
+        // The next connection works: the file is there all the same, DPI v2 cannot be told to let it go.
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+
+        // Lost as the three minutes without news end: that, and not "the console is installing it".
+        console.folders -= "/user/app/LAPY00000"
+        val start = clock
+        console.loses = { clock > start + 170_000 }
+        etahen { assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = it) }) }
+    }
+
+    @Test
+    fun anInstallerAndAListingSilentNowAndThenDoNotEndTheInstall() {
+        web.body(url, pkg)
+        for (path in listOf(true, false)) {
+            var polls = 0
+            val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+                var stopped = false
+                override val takesPath = path
+                override fun check() { local = loopback }
+                override fun install(target: String) = "7"
+                override fun progress(task: String): InstallStep {
+                    if (++polls in setOf(2, 4, 6)) throw StoreException(silent).also { clock += 35_000 }
+                    return InstallStep(finished = polls == 8, doneBytes = polls.toLong())
+                }
+                override fun stop(task: String): Boolean { stopped = true; return true }
+            }
+            console.loses = { polls in setOf(2, 4, 6) }
+            assertEquals(R.string.hbstore_installed, install(installer = installer).message)
+            assertFalse(installer.stopped)
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        }
+    }
+
+    @Test
+    fun anInstallWhoseAnswerIsLostMayHaveBegun() {
+        web.body(url, pkg)
+        val lost: (String) -> Unit = { throw StoreException(StoreFailure.NexhenSilent) }
+        val nexhen = TestInstaller(onInstall = lost)
+        assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = nexhen) })
+        assertEquals(listOf("install", "stop"), nexhen.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = TestInstaller(stops = false, onInstall = lost)) })
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        // Refused: it has not begun.
+        assertEquals(StoreFailure.NoSpace, failureOf { install(installer = TestInstaller(stops = false, onInstall = { throw StoreException(StoreFailure.NoSpace) })) })
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
@@ -349,6 +479,7 @@ class FakeControl(var cancelAt: (Stage, Long) -> Boolean = { _, _ -> false }) : 
     val stages = CopyOnWriteArrayList<Stage>()
     var stoppable = true
     private var cancelled = false
+    fun reset() { cancelled = false }
     override fun check() { if (cancelled) throw StoreCancelled() }
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
         if (stages.lastOrNull() != stage) stages += stage

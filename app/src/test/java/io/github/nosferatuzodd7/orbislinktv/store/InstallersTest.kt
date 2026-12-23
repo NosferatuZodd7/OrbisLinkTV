@@ -45,7 +45,7 @@ class InstallersTest {
         assertEquals(InstallStep(false, 0x80000, 0x100000), rpi.progress("31"))
         rpi.uninstall("LAPY00000") // a patch it has not got is no failure
         assertEquals(listOf("POST /api/uninstall_patch", "POST /api/uninstall_game"), port.asked.takeLast(2).map { it.first })
-        rpi.stop("31")
+        assertTrue(rpi.stop("31"))
         assertEquals(listOf("POST /api/stop_task", "POST /api/unregister_task"), port.asked.takeLast(2).map { it.first })
     }
 
@@ -85,7 +85,11 @@ class InstallersTest {
         assertEquals(StoreFailure.NoSpace, failureOf { nexhen.progress(path) })
         replies = items()
         assertNull(nexhen.progress(path))
-        nexhen.stop(path)
+        val still = items(item(7, "installing", 37.5, "Cancelling..."))
+        replies = still + ("POST /cancel?id=7" to still.getValue("GET /state")) + ("POST /remove?id=7" to still.getValue("GET /state"))
+        assertFalse(nexhen.stop(path)) // told, and not over yet
+        replies = replies + ("POST /remove?id=7" to items().getValue("GET /state"))
+        assertTrue(nexhen.stop(path))
         assertEquals(listOf("POST /cancel?id=7", "POST /remove?id=7"), port.asked.takeLast(2).map { it.first })
 
         replies = mapOf("POST /api/install" to (400 to """{"status":"fail","error":"example refusal text"}"""))
@@ -114,6 +118,7 @@ class InstallersTest {
     fun aSilentPortSaysWhatToTurnOn() {
         port.close()
         assertEquals(StoreFailure.RpiClosed, failureOf { RpiInstaller(http()).check() })
+        for (installer in listOf(RpiInstaller(http()), NexhenInstaller(http()))) assertFalse(installer.stop("7"))
         assertEquals(StoreFailure.NexhenSilent, failureOf { NexhenInstaller(http()).check() })
         assertEquals(StoreFailure.DpiOff, failureOf { EtahenInstaller(http()).check() })
     }
