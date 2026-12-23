@@ -2,6 +2,7 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ sealed interface StoreJob {
 }
 
 /**
- * One Store job at a time: a console's FTP server does not take kindly to two, and neither does its Downloads list. The
+ * One Store job at a time, from one of these for the whole app: a console's FTP server does not take kindly to two, and neither does its Downloads list. The
  * work is blocking and runs on [io]; when [scope] ends the job is cancelled like by the user, cleaning up after itself.
  */
 class StoreJobs(
@@ -40,6 +41,11 @@ class StoreJobs(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    private val reading = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** The staged packages the installer of the console [id] may still be reading, for as long as the app runs. */
+    internal fun reading(id: String): MutableSet<String> = reading.getOrPut(id) { ConcurrentHashMap.newKeySet() }
+
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 

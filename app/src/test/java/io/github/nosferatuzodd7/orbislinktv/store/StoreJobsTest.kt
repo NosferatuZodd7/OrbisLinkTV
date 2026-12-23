@@ -4,8 +4,13 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.io.ByteArrayOutputStream
+import java.security.KeyPairGenerator
+import java.security.Signature
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -114,5 +119,30 @@ class StoreJobsTest {
         jobs.dismiss()
         store.remove(contents.rows.single().copy(titleId = "PPSA99999"))
         assertEquals("/data/orbislink/removed/PPSA99999", ended(StoreJob.Done::class.java).outcome.detail)
+    }
+
+    // Kept by the jobs, not by the page: the Store may have been closed and opened again since.
+    @Test
+    fun whatAnInstallerMayBeReadingOutlivesTheInstallThatPutItThere() {
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip -> for (name in listOf("eboot.bin", "sce_sys/param.json")) { zip.putNextEntry(ZipEntry(name)); zip.write("{}".toByteArray()) } }
+        }.toByteArray()
+        val index = """{"schema":3,"apps":[{"titleid":"PPSA99999","status":"available","name":"Jogo de Exemplo","format":"zip","size":5}]}"""
+        val detail = """{"titleid":"PPSA99999","artifact_url":"https://files.example.com/a.zip","sha256":"${hexOf("SHA-256", zip)}"}"""
+        val manifest = """{"files":{"index.json":"${hexOf("SHA-256", index.toByteArray())}","apps/PPSA99999.json":"${hexOf("SHA-256", detail.toByteArray())}"},"sequence":1}"""
+        val base = Catalogue.BASES[0]
+        val web = FakeStoreWeb().body(base + "manifest.json", manifest).body(base + "index.json", index).body(base + "apps/PPSA99999.json", detail).body("https://files.example.com/a.zip", zip)
+            .body(base + "manifest.sig", Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
+        val console = FakeConsole().file("/data/orbislink/staging/LAPY00000.pkg", "being read").file("/data/orbislink/staging/LAPY00001.pkg", "left over")
+        val store = ConsoleStore(
+            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, console, web.downloader, web.downloader,
+            catalogue = Catalogue(temp.root, web.downloader, listOf(pair.public.encoded.takeLast(32).toByteArray())),
+        )
+        jobs.reading(Ps5.id) += "/data/orbislink/staging/LAPY00000.pkg"
+        jobs.reading("another console") += "/data/orbislink/staging/LAPY00001.pkg"
+        store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
+        ended(StoreJob.Done::class.java)
+        assertEquals(setOf("LAPY00000.pkg"), console.under("/data/orbislink/staging"))
     }
 }

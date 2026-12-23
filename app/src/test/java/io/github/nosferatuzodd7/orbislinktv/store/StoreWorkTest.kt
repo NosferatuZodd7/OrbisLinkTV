@@ -26,7 +26,9 @@ class StoreWorkTest {
     private val web = FakeStoreWeb()
     private val control = FakeControl()
     private var clock = 0L
-    private val work = StoreWork(console, control, sleep = { clock += it }, now = { clock })
+    private val reading = mutableSetOf<String>()
+    private var onSleep = {}
+    private val work = StoreWork(console, control, reading, sleep = { clock += it; onSleep() }, now = { clock })
     private val loopback = InetAddress.getByName("127.0.0.1")
 
     /** Does what a console's installer does with the target it is given, as the test says. */
@@ -336,8 +338,50 @@ class StoreWorkTest {
         assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = TestInstaller(stops = false, onInstall = lost)) })
         assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
         // Refused: it has not begun.
+        reading.clear()
         assertEquals(StoreFailure.NoSpace, failureOf { install(installer = TestInstaller(stops = false, onInstall = { throw StoreException(StoreFailure.NoSpace) })) })
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    // Cut short, "FAILED" says as little as nothing at all; nor does an answer that is neither yes nor no.
+    @Test
+    fun anInstallWhoseAnswerIsCutShortIsNotARefusal() {
+        web.body(url, pkg)
+        for ((answer, missing) in listOf("FAILED: Install failed with error (0x8099" to 20, "OK" to 0)) {
+            FakeInstallerPort { call, _ -> 200 to if (call == "GET /") "DPIv2" else answer }.use { port ->
+                port.missing = { call -> if (call == "POST /") missing else 0 }
+                val expected = if (missing > 0) StoreFailure.DpiOff else StoreFailure.InstallerChanged
+                assertEquals(expected, failureOf { install(installer = EtahenInstaller(ConsoleHttp("127.0.0.1", port.port))) })
+            }
+            assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+            reading.clear()
+        }
+    }
+
+    @Test
+    fun aPackageAnInstallerMayBeReadingStaysThroughTheNextInstallsOfThisRun() {
+        web.body(url, pkg)
+        fun follow(app: PackageApp) = install(app, TestInstaller(stops = false, steps = ArrayDeque(listOf(null))))
+        follow(app)
+        installFolder()
+        // The same app again does not write over the file being read.
+        console.log.clear()
+        follow(app)
+        assertEquals(setOf("LAPY00000.pkg", "LAPY00000-2.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("upload $STAGING_DIR/LAPY00000-2.pkg"), console.log.toList())
+        // Another run of the app knows nothing of them.
+        reading.clear()
+        install()
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun followingAnInstallNobodyCanStopEndsWithTheApp() {
+        web.body(url, pkg)
+        control.cancelAt = { stage, _ -> stage == Stage.Installing }
+        assertEquals(R.string.hbstore_install_followed, install(installer = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)))).message)
+        assertEquals(1_000, clock)
+        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
     }
 
     @Test
@@ -584,7 +628,7 @@ class StoreWorkTest {
         assertThrows(StoreCancelled::class.java) { installFolder() }
         assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
 
-        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl())
+        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), reading)
         web.body(zipUrl, good)
         assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader) })
         console.gone = false

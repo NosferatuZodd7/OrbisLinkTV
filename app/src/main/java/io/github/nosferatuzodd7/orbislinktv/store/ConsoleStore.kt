@@ -39,6 +39,8 @@ class ConsoleStore internal constructor(
 
     private val installer = packageInstaller(console, unlock)
 
+    private fun work(control: JobControl) = StoreWork(files, control, jobs.reading(console.id))
+
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents {
         val folders = catalogue.refresh()
@@ -55,7 +57,7 @@ class ConsoleStore internal constructor(
         val name = source.folder?.name ?: source.pkg!!.name
         return jobs.start(name) { control ->
             source.note?.let { throw StoreException(if (it == StoreNote.InstallerUnknown) StoreFailure.InstallerUnknown else StoreFailure.PackageKind) }
-            val work = StoreWork(files, control)
+            val work = work(control)
             if (source.folder != null) {
                 work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
             } else {
@@ -70,11 +72,11 @@ class ConsoleStore internal constructor(
     }
 
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
-    fun remove(row: StoreRow): Boolean = jobs.start(row.name) { StoreWork(files, it).remove(row.titleId) }
+    fun remove(row: StoreRow): Boolean = jobs.start(row.name) { work(it).remove(row.titleId) }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
     fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(offer.tool.label) { control ->
         require(offer.tool in tools.offered(console))
-        StoreWork(files, control).putTool(OfficialTools.folder(unlock), offer.fileName) { tools.download(offer) }
+        work(control).putTool(OfficialTools.folder(unlock), offer.fileName) { tools.download(offer) }
     }
 }

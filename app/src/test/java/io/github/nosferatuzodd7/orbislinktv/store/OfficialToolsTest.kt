@@ -133,10 +133,10 @@ class OfficialToolsTest {
             assertTrue(folder in known)
             val console = FakeConsole().folder(folder.substringBeforeLast('/')).file("/data/ps5_autoloader/autoload.txt", "own.elf\n")
             val before = console.files.keys.toSet()
-            StoreWork(console, FakeControl()).putTool(folder, "titan.elf") { bytes }
+            StoreWork(console, FakeControl(), mutableSetOf()).putTool(folder, "titan.elf") { bytes }
             assertEquals(setOf("$folder/titan.elf"), console.files.keys - before)
             assertEquals("own.elf\n", console.files["/data/ps5_autoloader/autoload.txt"]!!.decodeToString())
-            StoreWork(console, FakeControl()).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
+            StoreWork(console, FakeControl(), mutableSetOf()).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
             assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
         }
     }

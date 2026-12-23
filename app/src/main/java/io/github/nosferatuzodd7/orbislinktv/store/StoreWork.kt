@@ -50,6 +50,8 @@ internal interface JobControl {
 internal class StoreWork(
     private val files: ConsoleFiles,
     private val control: JobControl,
+    /** Staged packages an installer may still be reading ([StoreJobs.reading]): nothing here deletes or writes over them. */
+    private val reading: MutableSet<String>,
     private val sleep: (Long) -> Unit = Thread::sleep,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -69,7 +71,7 @@ internal class StoreWork(
         if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
 
         makeStaging()
-        val staged = "$STAGING/${app.titleId}.pkg"
+        val staged = freeName(app.titleId) { "$STAGING/$it.pkg" in reading }.let { "$STAGING/$it.pkg" }
         inUse = false
         try {
             val size = send(app, web, staged)
@@ -81,8 +83,8 @@ internal class StoreWork(
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
-            // Otherwise it goes before the next install.
-            if (!inUse) runCatching { files.delete(staged) }
+            // One kept goes before the first install of another run of the app.
+            if (inUse) reading += staged else runCatching { files.delete(staged) }
         }
     }
 
@@ -135,8 +137,9 @@ internal class StoreWork(
             try {
                 install(target)
             } catch (e: StoreException) {
-                // A refusal is certain. No answer is not: it may have begun, and nexHEN can be asked by the path.
-                inUse = inUse && e.failure == silent && !stopped(installer, target)
+                // A refusal is certain. No answer, or one that is not a refusal, is not: it may have begun, and nexHEN
+                // can be asked by the path.
+                inUse = inUse && (e.failure == silent || e.failure == StoreFailure.InstallerChanged) && !stopped(installer, target)
                 throw e
             }
         }
@@ -178,7 +181,7 @@ internal class StoreWork(
         }
         while (true) {
             sleep(POLL_MS)
-            if (installer.stops) control.check()
+            control.check() // also when nobody can cancel: the app may be closing
             var answered = installer.stops
             val step = try {
                 installer.progress(task).also { if (answered) missed = 0 }
@@ -382,9 +385,11 @@ internal class StoreWork(
         files.makeDir(folder)
         val there = files.listAll(folder).mapTo(HashSet()) { it.name }
         // An app moved there twice keeps both copies.
-        val name = generateSequence(1) { it + 1 }.map { if (it == 1) titleId else "$titleId-$it" }.first { it !in there }
-        return "$folder/$name".also { move(path, it) }
+        return "$folder/${freeName(titleId) { it in there }}".also { move(path, it) }
     }
+
+    private fun freeName(titleId: String, taken: (String) -> Boolean) =
+        generateSequence(1) { it + 1 }.map { if (it == 1) titleId else "$titleId-$it" }.first { !taken(it) }
 
     /** An official tool ([verified] gives its checked bytes) into the payload folder; nothing is run or set to start. */
     fun putTool(folder: String, fileName: String, verified: () -> ByteArray): StoreOutcome {
@@ -411,7 +416,7 @@ internal class StoreWork(
         files.makeDir(ROOT)
         files.makeDir(STAGING)
         // Packages of an earlier run: only the TV puts files here (the PC's Store has folders).
-        files.listAll(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) }
+        files.listAll(STAGING).filter { !it.isDirectory && it.path !in reading }.forEach { files.delete(it.path) }
     }
 
     private fun removeTree(path: String) {
