@@ -165,7 +165,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Uni
 
 /**
  * A console's Store, laid out as its Payloads page: the title with the console's name, one quiet line, the filters, then
- * the apps as Payloads' cards, three a row, under the name of the store they come from. OK on a card opens its side
+ * both stores' apps together as Payloads' cards, three a row, in the PC's order. OK on a card opens its side
  * sheet, the console's sheet with the app's details, the confirmations, the progress, the errors and how it ended;
  * closed, the focus goes back to the card.
  */
@@ -323,11 +323,9 @@ private fun StoreList(
     }
 
     val rows = contents.rows.filter { it.passes(filter) }
-    // Each store's apps under its name, in the PC's order; one that could not be read says why there.
-    val groups = Origin.entries.sortedByDescending { it == Origin.Packages }.map { origin ->
-        val error = (if (origin == Origin.Packages) contents.packages else contents.catalogue).let { list -> list.error?.takeIf { list.apps.isEmpty() && filter == ALL } }
-        Triple(origin, rows.filter { it.group == origin }, error)
-    }.filter { (_, apps, error) -> apps.isNotEmpty() || error != null }
+    // A store that could not be read says why before the other's apps.
+    val errors = listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
+        .mapNotNull { (origin, list) -> list.error?.takeIf { list.apps.isEmpty() && filter == ALL }?.let { origin to it } }
     var focused by remember { mutableStateOf(false) }
     // Read while composing the change, before it removes anything.
     val hadFocus = focused
@@ -345,12 +343,12 @@ private fun StoreList(
 
     val listState = rememberLazyListState()
     val shownTools = if (filter == ALL) tools else emptyList()
-    val first = groups.first { it.second.isNotEmpty() }.second.first().titleId
+    val first = rows.first().titleId
     // The focus on a card wherever it now is in the list, for only the lines near the screen are there to take it; gone, on the first.
     // (A filter is always there.)
     val toCard: suspend (String) -> Unit = { id ->
-        // The list's items: each heading, then its lines.
-        val items = groups.flatMap { (_, apps, _) -> listOf(emptyList<String>()) + apps.map { it.titleId }.chunked(COLUMNS) } +
+        // The list's items: the errors, the apps' lines, then the tools' heading and lines.
+        val items = errors.map { emptyList<String>() } + rows.map { it.titleId }.chunked(COLUMNS) +
             listOf(emptyList<String>()) + shownTools.map { it.label }.chunked(COLUMNS)
         val at = items.indexOfFirst { id in it }
         // Another scroll of the list may cancel this one: a few times, then the focus is asked for all the same.
@@ -386,16 +384,16 @@ private fun StoreList(
         contentPadding = PaddingValues(vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        groups.forEach { (origin, apps, error) ->
-            item(key = origin.name) { Heading(origin.label, error?.ofSource(origin)) }
-            items(apps.chunked(COLUMNS), key = { "${origin.name} ${it.first().titleId}" }) { line ->
-                CardRow(line, if (line.first().titleId == first) Modifier.showsPageTop(listState) else Modifier) { app, modifier ->
-                    StoreCard(app, { onOpen(app) }, focusable(modifier, app.titleId))
-                }
+        items(errors, key = { (origin, _) -> origin.name }) { (origin, error) -> ErrorText(error.ofSource(origin)) }
+        items(rows.chunked(COLUMNS), key = { it.first().titleId }) { line ->
+            CardRow(line, if (line.first().titleId == first) Modifier.showsPageTop(listState) else Modifier) { app, modifier ->
+                StoreCard(app, { onOpen(app) }, focusable(modifier, app.titleId))
             }
         }
         if (shownTools.isNotEmpty()) {
-            item(key = "tools") { Heading(stringResource(R.string.hbstore_tools)) }
+            item(key = "tools") {
+                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium, color = muted)
+            }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
                     InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label))
@@ -416,12 +414,6 @@ private fun StoreList<*>.keptLine(origin: Origin): String? {
 }
 
 @Composable
-private fun Heading(text: String, error: String? = null) = Column(Modifier.padding(top = Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.textMuted)
-    error?.let { ErrorText(it) }
-}
-
-@Composable
 private fun <T> CardRow(line: List<T>, modifier: Modifier = Modifier, card: @Composable (T, Modifier) -> Unit) {
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
         line.forEach { card(it, Modifier.weight(1f).fillMaxHeight()) }
@@ -434,19 +426,20 @@ private fun <T> CardRow(line: List<T>, modifier: Modifier = Modifier, card: @Com
 private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
     val note = row.briefNote()
+    val stores = row.sources.map { it.origin.label }
     val (tags, tone, icon) = when {
         row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.version)), colors.text, OrbisIcons.Refresh)
-        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion), colors.ok, OrbisIcons.Check)
-        note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
+        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion) + stores, colors.ok, OrbisIcons.Check)
+        note != null -> Triple(listOf(stringResource(note), row.version) + stores, colors.textMuted, null)
         // The author last: a long one is cut, never the size.
-        else -> Triple(listOf(row.version, row.sources.first().size(), row.author), colors.textMuted, null)
+        else -> Triple(listOf(row.version, row.sources.first().size()) + stores + row.author, colors.textMuted, null)
     }
     // The catalogue's own list has no descriptions (the sheet reads them): its kind, not a "No description" that is not so.
     val description = row.description.ifBlank { if (row.sources.any { it.folder != null }) kindLabel(row.kind) else stringResource(R.string.payloads_no_description) }
     InfoCard(row.name, description, tags.filter { it.isNotBlank() }, tone, icon, onClick, modifier)
 }
 
-/** What the console has, in the numbers its store shows; an app folder's own (01.000.000) are not homebrew.page's (1.3). */
+/** What the console has, in the numbers its store shows; an app folder's own (01.000.000) are not the catalogue's (1.3). */
 private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Folder) "" else installedVersion
 
 /** Why none of its stores can put it on this console, in a word or two; null when one can, or only the installer is unknown. */
@@ -473,13 +466,19 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             is StoreStep.ConfirmInstall -> {
                 val name = row?.name.orEmpty()
                 val source = step.source
-                val update = row?.update == true && source.version.isNotBlank()
+                // Over what may be another app, its version says nothing of an update.
+                val another = row?.mayReplaceAnother == true
+                val update = row?.update == true && source.version.isNotBlank() && !another
                 val size = source.size()
                 val explain = if (size.isBlank()) stringResource(R.string.hbstore_confirm_install_explain_no_size, consoleName, source.origin.label)
                 else stringResource(R.string.hbstore_confirm_install_explain, consoleName, size, source.origin.label)
                 SheetConfirm(
                     if (update) stringResource(R.string.hbstore_confirm_update, name, source.version) else stringResource(R.string.hbstore_confirm_install, name),
-                    if (source.pkg != null && row?.installedAs == InstalledAs.Package) explain + "\n" + stringResource(R.string.hbstore_confirm_replace_explain) else explain,
+                    listOfNotNull(
+                        explain,
+                        if (source.pkg != null && row?.installedAs == InstalledAs.Package) stringResource(R.string.hbstore_confirm_replace_explain) else null,
+                        if (another) stringResource(R.string.hbstore_confirm_shared_id, row.titleId) else null,
+                    ).joinToString("\n"),
                     stringResource(if (update) R.string.hbstore_update else R.string.hbstore_install),
                     first,
                     events::back,

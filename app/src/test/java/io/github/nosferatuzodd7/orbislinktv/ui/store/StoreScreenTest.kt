@@ -155,7 +155,7 @@ class StoreScreenTest {
         assertEquals("read", calls.last())
 
         state = state.copy(contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
-        assertTrue(shown(string(R.string.hbstore_source_refused, "homebrew.page")))
+        assertTrue(shown(string(R.string.hbstore_source_refused, "prosperostore.net")))
         focusedOn("Jogo de Exemplo")
 
         state = state.copy(contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = StoreException(StoreFailure.PackagesSilent), keptAt = 1_700_000_000_000)))
@@ -299,6 +299,24 @@ class StoreScreenTest {
         assertTrue(shown("/data/orbislink/previous/PPSA99999/save.dat"))
     }
 
+    // The console holds one app per ID: over an installed one that may be the other, the question says so and is no update.
+    @Test
+    fun anAppThatSharesItsIdAsksBeforeItTakesAnotherOnesPlace() {
+        val app = exampleFolder("PPSA99999", "Loja de Exemplo", "1.3", contentVersion = "01.000.001", sharesId = true)
+        for ((contents, warned) in listOf(
+            ps5Contents(catalogue = StoreList(listOf(app))) to true, // PPSA99999 is installed
+            ps5Contents(catalogue = StoreList(listOf(app.copy(sharesId = false)))) to false,
+            ps5Contents(catalogue = StoreList(listOf(app.copy(titleId = "PPSA99998")))) to false,
+        )) {
+            if (state.contents == null) show(contents) else state = StoreUiState(contents)
+            val row = contents.rows.first { it.name == "Loja de Exemplo" }
+            state = state.copy(sheet = StoreSheet(row, StoreStep.ConfirmInstall(row.sources.first { it.folder != null })))
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            assertEquals(warned, shown(string(R.string.hbstore_confirm_shared_id, "PPSA99999")))
+            assertEquals(warned || row.installedAs == null, shown(string(R.string.hbstore_confirm_install, row.name)))
+        }
+    }
+
     // Text takes no focus: longer than the sheet, Up from its only button is what brings its start back.
     @Test
     fun upInASheetShowsTheTextAboveItsFirstButton() {
@@ -309,7 +327,7 @@ class StoreScreenTest {
         assertEquals(string(R.string.sheet_close), focused())
         val title = { rule.onAllNodesWithText("Jogo de Exemplo").fetchSemanticsNodes().last().positionInRoot.y }
         assertTrue("${title()}", title() < 0)
-        press(Key.DirectionUp)
+        repeat(20) { press(Key.DirectionUp) } // half a screen at a time
         assertTrue("${title()}", title() > 0)
         assertEquals(string(R.string.sheet_close), focused())
     }

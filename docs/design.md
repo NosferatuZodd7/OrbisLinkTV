@@ -17,7 +17,7 @@ gets no features outside this list:
   it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
 - the **Store**: shows what the PC app's store shows and installs it on the console (owner rule, 2026-12-23; it replaces
   the earlier "homebrew only" one).
-  - Same logic, sources and checks as the PC app's store: the homebrew.page catalogue's signature; PKG-Zone's list by
+  - Same logic, sources and checks as the PC app's store: the prosperostore.net catalogue's signature; PKG-Zone's list by
     its MD5, a package by its MD5 and by being a package. No content filter of its own: like the PC app, it hosts
     nothing and shows what the stores list. A source decision taken for the PC applies here too.
   - The console installs (etaHEN's package installer/DPI or equivalent), from a copy already whole and verified on it;

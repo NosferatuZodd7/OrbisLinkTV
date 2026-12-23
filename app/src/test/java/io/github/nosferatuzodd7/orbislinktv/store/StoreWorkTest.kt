@@ -479,6 +479,17 @@ class StoreWorkTest {
         assertFalse(control.stoppable)
     }
 
+    // The catalogue's second list: an ID with the app's own prefix is an app like any other.
+    @Test
+    fun anAppWhoseIdHasItsOwnPrefixIsInstalledFoundAndRemovedLikeTheOthers() {
+        val zip = zip("ANDL00000/eboot.bin" to eboot, "ANDL00000/sce_sys/param.json" to param("ANDL00000"))
+        web.body(zipUrl, zip)
+        assertEquals(R.string.hbstore_installed_app, work.installFolder(folderApp.copy(titleId = "ANDL00000"), CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", zip), ""), web.downloader).message)
+        assertEquals(mapOf("ANDL00000" to "01.000.002"), readInstalled(console, isPs5 = true, emptySet()).folders)
+        assertEquals("/data/orbislink/removed/ANDL00000", work.remove("ANDL00000").detail)
+        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = true, emptySet()).folders)
+    }
+
     @Test
     fun anArchiveThatIsNotTheSignedOneNeverGoesLive() {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "the installed one")

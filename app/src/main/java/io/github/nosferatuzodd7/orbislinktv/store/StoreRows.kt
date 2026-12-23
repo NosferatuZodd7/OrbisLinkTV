@@ -6,7 +6,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import java.text.Collator
 
 /** The two stores, by the names the PC shows. */
-enum class Origin(val label: String) { Catalogue("homebrew.page"), Packages("PKG-Zone") }
+enum class Origin(val label: String) { Catalogue("prosperostore.net"), Packages("PKG-Zone") }
 
 /** Why a source does not go on this console, in full ([StoreSource.noteDetail] is its %1$s) and in [brief] for a card. */
 enum class StoreNote(@param:StringRes val text: Int, @param:StringRes val brief: Int = text) {
@@ -49,17 +49,22 @@ data class StoreRow(
     val installedAs: InstalledAs?,
     val installedVersion: String,
     val update: Boolean,
+    /** The most any of its stores counted; -1 when none did. */
+    val downloads: Long = -1,
 ) {
-    /** PKG-Zone's when it has the title, for only its apps have counts: the PC's order keeps them before the others. */
-    val group get() = if (sources.any { it.pkg != null }) Origin.Packages else Origin.Catalogue
+    /**
+     * Whether installing takes the place of an app folder that may be another app's, with the same title ID: the console
+     * keeps only one, and both use the same saved data. The user is asked, as on the PC.
+     */
+    val mayReplaceAnother get() = installedAs == InstalledAs.Folder && sources.any { it.folder?.sharesId == true }
 
     /** The stores it can come from onto this console now; [replaces]: its installer removes an installed package itself. */
     fun ready(replaces: Boolean) = sources.filter { it.installable && (it.pkg == null || installedAs != InstalledAs.Package || replaces) }
 }
 
-/** The PC's order (`StoreView.qml`): the most downloaded first, then those no store counts, each by name. */
-fun List<StoreRow>.inStoreOrder(downloads: Map<String, Long>, names: Comparator<Any> = Collator.getInstance()): List<StoreRow> =
-    sortedWith(compareBy<StoreRow> { it.group != Origin.Packages }.thenByDescending { downloads[it.titleId] ?: -1L }.thenBy(names) { it.name })
+/** The PC's order (`StoreView.qml`), whichever store has them: the most downloaded first, those no store counts last, each by name. */
+fun List<StoreRow>.inStoreOrder(names: Comparator<Any> = Collator.getInstance()): List<StoreRow> =
+    sortedWith(compareByDescending<StoreRow> { it.downloads }.thenBy(names) { it.name })
 
 /** What is on the console, by title ID: the version, "" when the console does not say it. */
 data class Installed(val folders: Map<String, String> = emptyMap(), val packages: Map<String, String> = emptyMap())
@@ -67,6 +72,7 @@ data class Installed(val folders: Map<String, String> = emptyMap(), val packages
 /**
  * The Store's cards as OrbisLink's `StoreController::publish` makes them: one per title ID, in the stores' order.
  * [packagesInstall]: this console's package installer is known ([packageInstaller]); without it packages only say why.
+ * [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known.
  */
 fun storeRows(
     catalogue: List<CatalogueApp>,
@@ -74,6 +80,7 @@ fun storeRows(
     installed: Installed,
     isPs5: Boolean,
     packagesInstall: Boolean,
+    counts: Map<String, Long> = emptyMap(),
 ): List<StoreRow> {
     val rows = LinkedHashMap<String, StoreRow>()
     fun add(id: String, source: StoreSource, newer: Boolean, first: () -> StoreRow) {
@@ -82,6 +89,7 @@ fun storeRows(
             sources = row.sources + source,
             update = row.update || newer,
             description = row.description.ifEmpty { source.pkg?.description.orEmpty() },
+            downloads = maxOf(row.downloads, source.folder?.downloads ?: counts[id] ?: -1),
         )
     }
     fun row(id: String, name: String, kind: String, author: String, version: String, icon: String) = StoreRow(

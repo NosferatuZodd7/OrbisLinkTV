@@ -1262,14 +1262,16 @@ class ScreenshotTest {
         // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
         name = SampleConsoles[1].name
         state = StoreUiState(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
-        shot("ps5-list", "homebrew.page", contents = ps5Contents())
-        shot("ps5-one-silent", string(R.string.hbstore_source_silent, "homebrew.page"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        shot("ps5-list", "prosperostore.net", contents = ps5Contents())
+        shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
         shot("ps5-tools", "TITAN-CORE")
         val folder = ps5Contents().rows.first { it.titleId == "PPSA99999" }
         val coming = ps5Contents().rows.first { it.titleId == "PPSA99997" }
         shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
+        val shared = folder.copy(update = false, sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
+        shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))
         shot("ps5-confirm-remove", "/data/orbislink/removed", StoreSheet(folder, StoreStep.ConfirmRemove))
         shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name, StoreStep.Stage.Removing))))
         shot("ps5-removed", "/data/orbislink/removed", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_removed_app, "/data/orbislink/removed/PPSA99999"))))

@@ -13,8 +13,8 @@ import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 internal fun examplePackage(id: String, name: String, version: String = "1.0", type: String = "Homebrew", description: String = "", author: String = "Exemplo Dev", size: String = "4.2 MB", firmware: String = "all") =
     PackageApp(id, name, description, author, version, size, type, firmware, "", "https://api.pkg-zone.com/download.php?tid=$id", "", "", "", "")
 
-internal fun exampleFolder(id: String, name: String, version: String = "1.0", kind: String = "app", author: String = "Exemplo Dev", available: Boolean = true, contentVersion: String = "01.000.000") =
-    CatalogueApp(id, name, kind, author, version, contentVersion, available, available, 9_437_184, "")
+internal fun exampleFolder(id: String, name: String, version: String = "1.0", kind: String = "app", author: String = "Exemplo Dev", available: Boolean = true, contentVersion: String = "01.000.000", downloads: Long = -1, sharesId: Boolean = false) =
+    CatalogueApp(id, name, kind, author, version, contentVersion, available, available, 9_437_184, "", downloads, sharesId)
 
 /** An update, one up to date, a long name, a long author, no description: what a PS4 finds at PKG-Zone. */
 internal val ExamplePackages = listOf(
@@ -42,15 +42,16 @@ internal fun ps5Contents(packages: StoreList<PackageApp> = StoreList(ExamplePs5P
     contents(packages, catalogue, Installed(folders = mapOf("PPSA99999" to "01.000.000")), isPs5 = true)
 
 private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<CatalogueApp>, installed: Installed, isPs5: Boolean) =
-    StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, packagesInstall = true).inStoreOrder(ExampleDownloads), catalogue, packages)
+    StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, packagesInstall = true, counts = ExampleDownloads).inStoreOrder(), catalogue, packages)
 
 internal val ExamplePs5Packages = listOf(
     examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB", "ps5"),
     examplePackage("LAPY00001", "Leitor de Exemplo", "0.9", "Media", "Plays video and music from a USB drive.", "PlayerOne", "12 MB"),
 )
 internal val ExampleFolders = listOf(
-    exampleFolder("PPSA99999", "Loja de Exemplo", "1.3", "tool", contentVersion = "01.000.001"),
-    exampleFolder("PPSA99998", "Mapa de Exemplo", "2.0"),
+    exampleFolder("PPSA99999", "Loja de Exemplo", "1.3", "tool", contentVersion = "01.000.001", downloads = 850),
+    exampleFolder("PPSA99998", "Mapa de Exemplo", "2.0", downloads = 120),
+    exampleFolder("ANDL00000", "Android de Exemplo", "1.0", "game", downloads = 640),
     exampleFolder("PPSA99997", "Rádio de Exemplo", "0.4", "media", available = false),
     exampleFolder("PPSA99996", "Xadrez de Exemplo", "1.1", "game"),
 )

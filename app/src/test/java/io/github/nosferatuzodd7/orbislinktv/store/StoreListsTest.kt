@@ -20,7 +20,7 @@ class StoreListsTest {
     @get:Rule val temp = TemporaryFolder()
     private val web = FakeStoreWeb()
 
-    // A throwaway key per run: the catalogue's own stays with homebrew.page.
+    // A throwaway key per run: the catalogue's own stays with prosperostore.net.
     private val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
     private val key = pair.public.encoded.takeLast(32).toByteArray()
     private val otherKey = KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public.encoded.takeLast(32).toByteArray()
@@ -52,6 +52,23 @@ class StoreListsTest {
         assertEquals("7", list.apps[1].version)
         assertFalse(list.apps[1].available)
         assertEquals(-1L, list.apps[1].sizeBytes)
+    }
+
+    // The second list, as the PC takes it: title IDs of any prefix, but not an app under another's ID.
+    @Test
+    fun theSharedListIsShownTooExceptAppsUnderAnothersId() {
+        publish(main, 7, """{"schema":3,"apps":[{"titleid":"PPSA99990","status":"available","name":"Um","format":"zip","downloads":1974,"conflicts_with":["PPSA99990-outro"]}],
+            "shared":[{"id":"ANDL00000","titleid":"ANDL00000","status":"available","name":"Outro prefixo","format":"zip","downloads":12},
+            {"id":"PPSA99990-outro","titleid":"PPSA99990","status":"available","name":"O outro","format":"zip","conflicts_with":["PPSA99990"]}]}""")
+        val list = catalogue().refresh()
+        assertNull(list.error)
+        assertEquals(listOf("Um", "Outro prefixo"), list.apps.map { it.name })
+        assertEquals(listOf(1974L, 12L), list.apps.map { it.downloads })
+        assertEquals(listOf(true, false), list.apps.map { it.sharesId })
+        assertTrue(list.apps[1].installable)
+
+        publish(main, 8, index("Jogo de Exemplo")) // without one, or without counts
+        assertEquals(listOf(-1L, -1L), catalogue().refresh().apps.map { it.downloads })
     }
 
     @Test

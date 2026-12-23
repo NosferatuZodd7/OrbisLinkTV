@@ -10,7 +10,7 @@ import java.io.IOException
 import org.json.JSONException
 import org.json.JSONObject
 
-/** One app of homebrew.page's list (its `docs/api.md`): an app folder for the PS5. */
+/** One app of prosperostore.net's list (its `docs/api.md`): an app folder for the PS5. */
 data class CatalogueApp(
     val titleId: String,
     val name: String,
@@ -23,6 +23,10 @@ data class CatalogueApp(
     val installable: Boolean,
     val sizeBytes: Long,
     val iconUrl: String,
+    /** As the catalogue counts them; -1 when it does not say. */
+    val downloads: Long = -1,
+    /** Another app of the catalogue has the same title ID, and a console holds only one of them. */
+    val sharesId: Boolean = false,
 )
 
 /** What an app's own signed file adds: where its archive is and what it must hash to. */
@@ -37,7 +41,7 @@ data class CatalogueDetail(
 )
 
 /**
- * homebrew.page's signed catalogue, with OrbisLink's checks (`store/store_catalog.cpp`): the manifest's Ed25519
+ * prosperostore.net's signed catalogue, with OrbisLink's checks (`store/store_catalog.cpp`): the manifest's Ed25519
  * signature by either of its keys, never a sequence below the highest seen, and every file by the SHA-256 the manifest
  * gives it. The last good copy is kept in [dir] and passes the same checks before it is shown. Blocking.
  */
@@ -116,8 +120,13 @@ class Catalogue internal constructor(
         if (sequence < highest) throw StoreException(StoreFailure.CatalogueOlder)
         if (hexOf("SHA-256", index) != hashes["index.json"]) throw StoreException(StoreFailure.CatalogueHash)
         val apps = readable {
-            val items = JSONObject(index.decodeToString()).getJSONArray("apps")
-            (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map(::readApp).filter { plainTitleId(it.titleId) && it.name.isNotEmpty() }
+            val root = JSONObject(index.decodeToString())
+            // "shared": the apps whose title ID is not a PPSA one, and those that use another app's.
+            // shortcut: the latter (their "id" is not their title ID) are left out, as on the PC; list them once a card can offer both.
+            listOfNotNull(root.getJSONArray("apps"), root.optJSONArray("shared"))
+                .flatMap { list -> (0 until list.length()).mapNotNull { list.optJSONObject(it) } }
+                .filter { it.opt("id") !is String || it.text("id") == it.text("titleid") }
+                .map(::readApp).filter { plainTitleId(it.titleId) && it.name.isNotEmpty() }
         }
         files = hashes
         if (sequence > highest) runCatching { sequenceFile.replaceWith("$sequence".toByteArray()) }
@@ -137,6 +146,8 @@ class Catalogue internal constructor(
             installable = available && item.text("format") == "zip",
             sizeBytes = (item.opt("size") as? Number)?.toLong() ?: -1,
             iconUrl = item.text("icon_small"),
+            downloads = (item.opt("downloads") as? Number)?.toLong() ?: -1,
+            sharesId = (item.optJSONArray("conflicts_with")?.length() ?: 0) > 0,
         )
     }
 
@@ -147,10 +158,10 @@ class Catalogue internal constructor(
     }
 
     companion object {
-        /** homebrew.page redirects to the first, under the same keys. The github.io mirror the PC lists is gone (404). */
+        /** The second is where it was before, under the same keys: it redirects to the first. */
         internal val BASES = listOf("https://prosperostore.net/api/v1/", "https://homebrew.page/api/v1/")
 
-        /** Public keys, as homebrew.page's `docs/api.md` gives them. */
+        /** Public keys, as the catalogue's own `docs/api.md` gives them. */
         private val KEYS = listOf(
             "87391bf1698ecef101bf5e29dc8585ee5947d571e19470de7411c5d3b137b5cf",
             "509bcfab7edfb4e5ed23639488517c6ef2657c13b6b7f2bf699c8989d9b0dd7b",
