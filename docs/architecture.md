@@ -43,6 +43,7 @@ Allowed dependencies:
 | ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
 | Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `Updater`, `ApkInstaller`, sealed states |
 | Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack, HTTP, PackageInstaller |
+| Trophies | `:trophies` | reads a console's trophies through `TrophyFtp`, which has no write; the Payloads page's `FtpClient` underneath |
 | Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 
 ## 4. Initial contracts
