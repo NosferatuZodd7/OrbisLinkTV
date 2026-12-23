@@ -416,9 +416,11 @@ internal class StoreWork(
             }
         }
         fun into(folder: String) {
-            if (!isFull(from.path + folder)) return
+            val entries = files.listAll(from.path + folder)
+            if (entries.isEmpty()) return // not asked about, as on the PC: the question would delete it
+            if (!isFull(from.path + folder)) return stays(folder)
             val there = files.listAll(version.path + folder).mapTo(HashSet()) { it.name }
-            for (entry in files.listAll(from.path + folder)) {
+            for (entry in entries) {
                 val name = "$folder/${entry.name}"
                 when {
                     entry.isDirectory && name in version.folders -> carry(name) { into(name) }

@@ -105,7 +105,8 @@ class StoreException(val failure: StoreFailure, val detail: String = "", val old
     Exception("$failure $detail") {
     fun text(context: Context, app: String): String = listOfNotNull(
         deleted?.let { context.getString(if (it) R.string.hbstore_part_deleted else R.string.hbstore_nothing_deleted, app) },
-        context.getString(failure.message, app, detail),
+        // What stopped a deletion is named from the app's own folder there: the whole path does not help on a TV.
+        context.getString(failure.message, app, if (failure == StoreFailure.DeleteUnsure || failure == StoreFailure.DeleteRefused) detail.removePrefix("${StoreWork.ROOT}/") else detail),
         if (oldRemoved) context.getString(R.string.hbstore_old_removed) else null,
     ).joinToString(" ")
 }

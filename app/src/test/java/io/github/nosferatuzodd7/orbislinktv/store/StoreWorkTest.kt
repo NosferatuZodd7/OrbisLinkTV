@@ -594,7 +594,7 @@ class StoreWorkTest {
     fun aConsoleGoneBeforeTheCopyGetsItsNumberIsSaidByTheNameItHas() {
         console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
         var over = false
-        console.loses = { call -> over.also { if (call == "list $MOVING") over = true } }
+        console.loses = { call -> over.also { if (call == "list $APP") over = true } }
         assertEquals(listOf("$MOVING/data"), installFolder().left)
         assertEquals("mine", console.files["$MOVING/data"]!!.decodeToString())
     }
@@ -987,6 +987,23 @@ class StoreWorkTest {
         assertEquals(setOf("eboot.bin"), console.under(OLD))
     }
 
+    // RMD there deletes the empty folder a link leads to, or the user's own: as on the PC it is only asked about one with something in it.
+    @Test
+    fun anEmptyFolderIsNotAskedAboutWhileFilesAreCarriedOver() {
+        console.statsLinks = true
+        console.rmdFollowsLinks = true
+        console.file("$APP/eboot.bin", "old").folder("$USB/empty").link("$APP/data", to = "$USB/empty")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        assertTrue("$USB/empty" in console.folders)
+        assertEquals(setOf("$OLD/data"), console.links)
+
+        // One listed with something in it that RMD takes all the same: what was in it is not known, and it is said.
+        clean()
+        console.file("$APP/eboot.bin", "old").file("$APP/data/save.dat", "mine")
+        console.loses = { if (it == "rmdir $MOVING/data") console.files -= "$MOVING/data/save.dat"; false }
+        assertEquals(listOf("$KEPT-1/data"), installFolder().left)
+    }
+
     @Test
     fun aNameWithSpacesAroundItIsNotTheOneWithoutThem() {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "roms/1.rom" to byteArrayOf(1))
@@ -1021,8 +1038,8 @@ class StoreWorkTest {
             assertEquals(deleted != true, "$staging/a/1.bin" in console.files)
             assertTrue("$staging/b/2.bin" in console.files)
         }
-        fun english(folder: String) = "Stopped for safety: the console did not say for sure whether $folder is a folder or a link. Nothing in it was touched."
-        fun portuguese(folder: String) = "Parou por segurança: a consola não disse com certeza se $folder é uma pasta ou um atalho. Não se tocou em nada do que lá está."
+        fun english(folder: String) = "Stopped for safety: the console did not say for sure whether ${folder.removePrefix("/data/orbislink/")} is a folder or a link. Nothing in it was touched."
+        fun portuguese(folder: String) = "Parou por segurança: a consola não disse com certeza se ${folder.removePrefix("/data/orbislink/")} é uma pasta ou um atalho. Não se tocou em nada do que lá está."
         stop(staging, null, english(staging), portuguese(staging))
         stop("$staging/a", false, "Nothing in the earlier copy of Jogo de Exemplo was deleted. " + english("$staging/a"), "Não se apagou nada da cópia anterior de Jogo de Exemplo. " + portuguese("$staging/a"))
         stop("$staging/b", true, "Part of an earlier copy of Jogo de Exemplo was already deleted. " + english("$staging/b"), "Uma parte de uma cópia anterior de Jogo de Exemplo já tinha sido apagada. " + portuguese("$staging/b"))
@@ -1039,7 +1056,7 @@ class StoreWorkTest {
         console.refuses = { it == "rmdir $staging/a" && "$staging/a/1.bin" !in console.files }
         val emptied = stopped()
         assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a", true), listOf(emptied.failure, emptied.detail, emptied.deleted))
-        assertEquals(listOf("Part of an earlier copy of X was already deleted. The console did not delete $staging/a.", "Uma parte de uma cópia anterior de X já tinha sido apagada. A consola não apagou $staging/a."), words { emptied.text(it, "X") })
+        assertEquals(listOf("Part of an earlier copy of X was already deleted. The console did not delete staging/PPSA99999/a.", "Uma parte de uma cópia anterior de X já tinha sido apagada. A consola não apagou staging/PPSA99999/a."), words { emptied.text(it, "X") })
         console.refuses = { false }
         // Its yes may be what got lost: nothing is said of what went.
         console.file("$staging/a/1.bin", "1")
