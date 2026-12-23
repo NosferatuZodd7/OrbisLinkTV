@@ -547,7 +547,7 @@ code, a dropped pairing, status and events, a lost connection, with the real cli
 `NovaAppTest` (opened from the console page, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 
-### The Trophy Vault's logic (`:trophies`, no screens yet)
+### The Trophy Vault's logic (`:trophies`)
 
 *Automated tests passed* only: every console here is made up in the test (`Fixtures.kt`: "PlayerOne", "Jogo de Exemplo",
 `NPWR00000_00`, `PPSA00000`), and no real trophy file is in the repository. Rules: docs/design.md, "Trophy Vault".
@@ -565,6 +565,16 @@ no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png
 
 `:trophies` is the only module whose tests have Robolectric's native runtime (`nativeruntime-dist-compat`, 165 MB, needed
 by the real SQLite; the owner's decision); the others exclude it.
+
+Its screens (`:app`, example data only, not reachable in the app yet):
+
+| What | Tests | How |
+|---|---|---|
+| Focus and Back | `TrophiesScreenTest` | remote keys only: one user goes straight to the games; Back lands on the user, game or trophy left, also far down a list of 300; every state has a focused control |
+| Hidden | `TrophiesScreenTest` | the name and description are nowhere on screen and the picture is not asked for until Show it; hidden again once closed |
+| States | `TrophiesScreenTest` | reading (user and game by number), empty, a user not read, console lost, PS4 games on a PS5, PS5 test notice, PS5 not in this build |
+| Reading | `TrophiesViewModelTest` | lost and tried again, leaving stops the read, a picture and its absence asked once, a lost picture asked twice, no name or ID logged or printed |
+| Looks | `ScreenshotTest.trophies*` (opt-in, 2.5) | every screen and state in English and Portuguese at font scales 1.0 and 1.3, with no text cut but the made-up long ones on a card |
 
 To check on a console, nothing of it seen yet: on a PS4, that `ICON0.PNG` and `TROPnnn.PNG` are loose in
 `/user/trophy/conf/<set>`, else that the entries of `TROPHY.TRP` serve; on a PS5, that etaHEN's FTP (1337) and ftpsrv's

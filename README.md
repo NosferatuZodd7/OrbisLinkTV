@@ -54,7 +54,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | `:remoteplay` | Remote Play through chiaki-ng: discovery, registration, waking, streaming with sound, controllers and rumble. Registration keys are kept encrypted under an Android Keystore key. |
 | `:updater` | Updates from this repository's GitHub Releases. Nothing is downloaded or installed until you press the button; the APK is installed only if its hash, size, package, signing certificate and version all check out, and Android always asks for the final confirmation. On only in release builds. |
 | `:nova` | Kotlin client for the NOVA Bridge protocol: pairing, login, signed requests, events. Credentials are kept encrypted under an Android Keystore key. Checked against NOVA-SDK's crypto test vectors and its mock Bridge. |
-| `:trophies` | A console's trophies read over its FTP, read-only: nothing is written, unlocked or decrypted. The logic only, not in the app yet. PS4 consoles; PS5 games in test builds only. |
+| `:trophies` | A console's trophies read over its FTP, read-only: nothing is written, unlocked or decrypted. Its screens are in `:app` (`ui/trophies`), not reachable yet. PS4 consoles; PS5 games in test builds only. |
 
 Local network only: Remote Play over the internet (PSN) is not supported.
 

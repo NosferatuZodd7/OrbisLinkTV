@@ -411,6 +411,20 @@ Research: the owner's report (not in the repository), option A accepted.
 - **No backup or copy to the TV:** it only shows.
 - **Privacy:** account IDs and user names appear only on screen: never in logs, reports, test captures or anything sent
   out. Test data and captures use made-up names only.
+- **The screens** (`ui/trophies`; verified in build only, and not reachable in the app yet):
+  - One entry, `TrophiesRoute(viewModel, consoleName, onDone)`, for the Payloads page's place under the top bar. The
+    console's card still has to open it: `TrophiesViewModel(console, context.cacheDir)` kept by the route, `onDone` back to
+    the card, and only while `TrophyAvailability` says so.
+  - Users (skipped when there is one), a user's games by name, a game's trophies in the console's order: the Payloads
+    page's cards three a row. A trophy opens the console's side sheet. Back goes up one level, to the card it left.
+  - A trophy hidden on the console and not earned shows "Hidden trophy" and its grade; its name, description and picture
+    only after "Show it" in its sheet, and hidden again once closed. The picture is not even asked for before that.
+  - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
+  - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
+  - A list that could not be read is named and marked "Not read". The console lost, in the first read or for a picture
+    (asked twice): a message, Try again and Back.
+  - Not on the TV, unlike the PC: comparing two users, sorting and filtering.
+  - To be confirmed on a console: how long a long list and its pictures take over its FTP, and how it looks on a real TV.
 - **Tests:** Robolectric's native runtime is allowed in the trophy tests' module only (for `android.database.sqlite`).
 
 ## States to design
