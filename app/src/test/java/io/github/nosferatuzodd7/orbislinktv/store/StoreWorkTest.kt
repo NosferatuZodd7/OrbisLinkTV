@@ -604,8 +604,8 @@ class StoreWorkTest {
     @Test
     fun aConsoleGoneBeforeTheCopyGetsItsNumberIsSaidByTheNameItHas() {
         console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
-        var over = false
-        console.loses = { call -> over.also { if (call == "list $MOVING") over = true } }
+        var lists = 0 // of the copy: whether there is anything in it, and then what
+        console.loses = { call -> (lists == 2).also { if (call == "list $MOVING") lists++ } }
         assertEquals(listOf("$MOVING/data"), installFolder().left)
         assertEquals("mine", console.files["$MOVING/data"]!!.decodeToString())
     }
@@ -996,6 +996,31 @@ class StoreWorkTest {
         assertTrue("$USB/empty" in console.folders)
         assertEquals(emptySet<String>(), console.links)
         assertEquals(setOf("eboot.bin"), console.under(OLD))
+    }
+
+    // Such a server's RMD says yes for an empty folder: asked before DELE, the user's folder goes and the link stays.
+    @Test
+    fun aLinkToAnEmptyFolderGoesAndTheFolderStays() {
+        val empty = "/data/usb/empty"
+        console.rmdFollowsLinks = true
+        for (statsLinks in listOf(true, false)) {
+            console.statsLinks = statsLinks
+            for (whole in listOf(true, false)) {
+                clean()
+                console.folder(empty).file("$APP/eboot.bin", "old").link("$STAGING_DIR/PPSA99999", to = empty)
+                if (whole) console.link(OLD, to = empty) else console.file("$OLD/a/b.bin", "older").link("$OLD/a/empty", to = empty)
+                assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+                assertEquals(emptySet<String>(), console.links)
+                assertTrue("$statsLinks $whole", empty in console.folders)
+            }
+            // The app's own folder: seen as a link it is the user's and is said, as a folder it goes with the replaced copy.
+            clean()
+            console.folder(empty).link(APP, to = empty)
+            assertEquals(if (statsLinks) emptyList() else listOf("$KEPT-1"), installFolder().left)
+            installFolder()
+            assertEquals(if (statsLinks) emptySet() else setOf("$KEPT-1"), console.links)
+            assertTrue("$statsLinks", empty in console.folders)
+        }
     }
 
     @Test

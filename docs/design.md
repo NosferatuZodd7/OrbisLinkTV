@@ -464,7 +464,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     gone into. The words count only by the PC's rule: the whole answer in a form servers are known to use, with no path
     in it or with the very one asked for, and never when that path has the words itself. Anything else stops with an
     error that says it was for safety and, once inside, whether anything was already deleted. To move or go through a
-    folder that is not to be deleted RMD is asked alone, as DELE would take the user's link.
+    folder that is not to be deleted RMD is asked alone, as DELE would take the user's link; not of an app's own folder with
+    nothing in it, which has nothing to go on and goes with the replaced copy.
     A link where the new version has a folder stays and is said.
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.

@@ -416,6 +416,8 @@ internal class StoreWork(
             }
         }
         fun into(folder: String) {
+            // An empty one has nothing to go on, and RMD is not asked of it: were it a link, some servers would delete the folder there.
+            if (folder.isEmpty() && files.listAll(from.path).isEmpty()) return
             if (!isFull(from.path + folder)) return
             val there = files.listAll(version.path + folder).mapTo(HashSet()) { it.name }
             for (entry in files.listAll(from.path + folder)) {
