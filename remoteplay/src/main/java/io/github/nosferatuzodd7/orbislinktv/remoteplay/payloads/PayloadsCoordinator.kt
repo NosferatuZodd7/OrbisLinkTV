@@ -106,7 +106,8 @@ class PayloadsCoordinator(
             }
             is PendingAction.Boot -> {
                 val result = withContext(blocking) { engine.setBoot(action.item, action.on) }
-                if (result is BootResult.Changed) refresh() // reflect the new boot state in the list
+                // Also after a failure: the console may have made the change, or part of it, all the same.
+                if (result !is BootResult.NotSupported) refresh()
                 when (result) {
                     is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on)
                     is BootResult.NotSupported -> PayloadOutcome.BootNotSupported(action.item.name)

@@ -107,6 +107,18 @@ class PayloadsCoordinatorTest {
         assertTrue((c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }.onBoot)
     }
 
+    // Regression: the page kept saying "off" while the console started the file.
+    @Test
+    fun aBootChangeThatFailedShowsWhatTheConsoleHasNow() = runTest {
+        val t = transportWithOnePs5Payload().apply { mutesStore = true }
+        val (c, _) = coordinator(t, loaderOk = true)
+        c.refresh()
+        fun item() = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        c.askBoot(item(), on = true)
+        assertEquals(PayloadOutcome.BootFailed("etahen.elf"), c.confirm())
+        assertTrue(item().onBoot)
+    }
+
     @Test
     fun bootIsReportedNotSupportedForAFolderWithoutAMechanism() = runTest {
         val t = transportWithOnePs5Payload()

@@ -29,6 +29,9 @@ class FakeTransport : PayloadTransport {
         return bytes
     }
 
+    /** Every STOR is done, and its answer lost. */
+    var mutesStore = false
+
     override fun store(path: String, bytes: ByteArray) {
         stored[path] = bytes
         files[path] = bytes
@@ -37,6 +40,7 @@ class FakeTransport : PayloadTransport {
         val list = dirs[parent]?.toMutableList() ?: mutableListOf()
         if (list.none { it.name == name }) list.add(FtpEntry(name, path, bytes.size.toLong()))
         dirs[parent] = list // a stored file shows up in later listings, like a real server
+        if (mutesStore) throw FtpException("no answer")
     }
 
     /** The server says no to every DELE. */
