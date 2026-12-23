@@ -8,6 +8,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUn
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FirstAnsweringTransport
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.GameIcon
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import kotlinx.coroutines.Dispatchers
@@ -52,12 +53,14 @@ class ChiakiRemotePlayRepository internal constructor(
     private val native: DiscoveryNative,
     private val registration: RegistrationNative,
     private val store: CredentialStore,
+    private val answeringInstaller: (Console) -> PackageInstaller? = { null },
 ) : RemotePlayRepository {
-    constructor(context: Context) :
-        this(ChiakiDiscoveryNative, ChiakiRegistrationNative, CredentialStore.create(context.applicationContext))
+    /** [answeringInstaller]: which of a console's package installers answers now; blocking. */
+    constructor(context: Context, answeringInstaller: (Console) -> PackageInstaller?) :
+        this(ChiakiDiscoveryNative, ChiakiRegistrationNative, CredentialStore.create(context.applicationContext), answeringInstaller)
 
     override suspend fun unlock(console: Console): Result<Unlock> =
-        withContext(Dispatchers.IO) { runCatching { UnlockProbe().probe(console) } }
+        withContext(Dispatchers.IO) { runCatching { UnlockProbe(answeringInstaller).probe(console) } }
 
     override suspend fun gameIcon(console: Console, titleId: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         val ftp = FirstAnsweringTransport(

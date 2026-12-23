@@ -1,5 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -137,6 +140,79 @@ class InstallersTest {
         assertEquals(StoreFailure.NexhenSilent, failureOf { NexhenInstaller(http()).progress("/data/x.pkg") })
     }
 
+    // ── which of them answers ───────────────────────────────────────────────────
+
+    private val ps4 = Console("A1B2C3D4E5F6", "PS4 Sala", "127.0.0.1", ConsoleState.Ready, isPs5 = false, systemVersion = "09000000")
+    private val queue = """{"deleteAfter":false,"items":[{"id":7,"label":"x.pkg","state":"done"}]}"""
+    private val exists = """{ "status": "success", "exists": "true", "size": 0x1A2B3C }"""
+
+    /** Who answers on [console], and the ports asked. */
+    private fun answering(console: Console, readMs: Int = 5_000): Pair<PackageInstaller?, List<Int>> {
+        val ports = mutableListOf<Int>()
+        return answeringInstaller(console) { ports += it.port; ConsoleHttp("127.0.0.1", port.port, 2_000, readMs) } to ports.distinct()
+    }
+
+    @Test
+    fun aPs4sInstallerIsTheOneThatAnswersInItsOwnForm() {
+        replies = mapOf("GET /state" to (200 to queue))
+        assertEquals(PackageInstaller.NexhenPs4 to listOf(12800), answering(ps4))
+        replies = mapOf("GET /state" to (200 to """{"deleteAfter":false,"items":[]}"""))
+        assertEquals(PackageInstaller.NexhenPs4, answering(ps4).first)
+        for (reply in listOf(exists, """{ "status": "success", "exists": "false" }""", """{ "status": "fail", "error_code": 0x80990015 }""", """{ "status": "fail", "error": "example" }""")) {
+            replies = mapOf("POST /api/is_exists" to (200 to reply))
+            port.asked.clear()
+            assertEquals(reply, PackageInstaller.Rpi to listOf(12800), answering(ps4)) // never 9090, where a payload loader may listen
+            assertEquals(listOf("GET /state" to "", "POST /api/is_exists" to """{ "title_id": "CUSA00000" }"""), port.asked) // readings only, once each
+        }
+    }
+
+    @Test
+    fun aPs5sInstallerIsTheOneThatAnswersInItsOwnForm() {
+        val ps5 = ps4.copy(isPs5 = true)
+        replies = mapOf("GET /state" to (200 to queue))
+        assertEquals(PackageInstaller.NexhenPs5 to listOf(9090), answering(ps5))
+        replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
+        assertEquals(PackageInstaller.EtahenDpi2 to listOf(9090, 12800), answering(ps5))
+        replies = mapOf("POST /api/is_exists" to (200 to exists))
+        port.asked.clear()
+        assertNull(answering(ps5).first)
+        assertTrue(port.asked.none { "is_exists" in it.first })
+    }
+
+    @Test
+    fun whatIsNotAnInstallersOwnAnswerIsNone() {
+        val page = "<html><script>x = {\"status\": \"success\", \"exists\": 1, \"items\": []}</script></html>"
+        val padding = " ".repeat(2 shl 20)
+        for (reply in listOf(
+            page, "", "[]", "{}", """{"items":{}}""", """{"items":[1]}""", """{"items":[{"state":"done"}]}""", """{"items":[{"id":"7","state":"done"}]}""",
+            """{"items":[{"id":0x7,"state":"done"}]}""", """{"items":[{"id":7,"state":done}]}""", """{"items":[]} more""", """{"items":[""", queue.dropLast(1) + padding + "}",
+        )) {
+            replies = mapOf("GET /state" to (200 to reply))
+            assertNull(reply.take(60), answering(ps4).first)
+        }
+        replies = mapOf("GET /state" to (404 to queue))
+        assertNull(answering(ps4).first)
+        for (reply in listOf(page, "", """{ "status": "ok" }""", """{ "status": "success" }""", """{ "status": "success", "exists": "true"""", exists.dropLast(1) + padding + "}")) {
+            replies = mapOf("POST /api/is_exists" to (200 to reply))
+            assertNull(reply.take(60), answering(ps4).first)
+        }
+        port.missing = { 5 }
+        replies = mapOf("GET /state" to (200 to queue), "POST /api/is_exists" to (200 to exists))
+        assertNull(answering(ps4).first)
+        port.close()
+        assertEquals(null to listOf(12800), answering(ps4)) // still not 9090
+    }
+
+    // A byte now and then is not an answer either: the limit is for all of it.
+    @Test
+    fun aSlowAnswerEndsAtTheLimit() {
+        port.drips = true
+        replies = mapOf("GET /state" to (200 to queue), "POST /api/is_exists" to (200 to exists))
+        val begun = System.nanoTime()
+        assertNull(answering(ps4, readMs = 400).first)
+        assertTrue((System.nanoTime() - begun) / 1_000_000 < 3_000)
+    }
+
     // ── the staged file, for the installer that only takes addresses ─────────────
 
     private val loopback = InetAddress.getByName("127.0.0.1")
@@ -220,6 +296,9 @@ class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String
     /** How many bytes of the answer to "METHOD /path" are promised and never sent. */
     @Volatile var missing: (String) -> Int = { 0 }
 
+    /** The answers come a byte every 100 ms. */
+    @Volatile var drips = false
+
     private val server = thread(isDaemon = true) {
         while (true) {
             val client = try { socket.accept() } catch (_: IOException) { return@thread }
@@ -231,7 +310,9 @@ class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String
                 val call = lines.first().substringBeforeLast(' ')
                 asked += call to body
                 val (status, reply) = answer(call, body)
-                it.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size + missing(call)}\r\n\r\n$reply".toByteArray())
+                val bytes = "HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size + missing(call)}\r\n\r\n$reply".toByteArray()
+                // One that is told no more closes: the rest is not written.
+                runCatching { if (drips) bytes.forEach { b -> it.getOutputStream().write(b.toInt()); Thread.sleep(100) } else it.getOutputStream().write(bytes) }
             }
         }
     }

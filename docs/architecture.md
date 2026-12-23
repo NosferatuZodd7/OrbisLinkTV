@@ -47,7 +47,7 @@ Allowed dependencies:
 | ViewModel | `:app` | coordinates use cases; exposes `StateFlow<UiState>`; `viewModelScope` |
 | Domain | interfaces + types in `:remoteplay` / `:updater` | `RemotePlayRepository`, `Updater`, `ApkInstaller`, sealed states |
 | Data/platform | implementations in `:remoteplay` / `:updater` | JNI, MediaCodec, AudioTrack, HTTP, PackageInstaller |
-| Store | `:app` `store/` | the two stores' lists and their checks, the jobs on the console and its installers; writes only through `ConsoleFiles`, over the same `FtpClient` |
+| Store | `:app` `store/` | the two stores' lists and their checks, the jobs on the console and its installers; writes only through `ConsoleFiles`, over the same `FtpClient`. Which jailbreak and which installer a console runs is one decision in `:remoteplay` (`UnlockDetect.detect`), from what answers (`docs/design.md`, "Unlocked") |
 | Trophies | `:trophies` | reads a console's trophies through `TrophyFtp`, which has no write; the Payloads page's `FtpClient` underneath |
 | Native | `:remoteplay/src/main/cpp` + `third-party/chiaki-ng/lib` | chiaki callbacks → JNI → `Flow`; never touch the UI |
 

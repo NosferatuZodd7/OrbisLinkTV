@@ -34,6 +34,8 @@ class PayloadsViewModel(
         FtpClient(FtpClient.Config(host = console.address, port = 2121))
     },
     loader: LoaderSender = TcpLoaderSender(),
+    /** The enabler the console's card names. */
+    hen: String? = null,
 ) : ViewModel() {
     private val coordinator = PayloadsCoordinator(
         PayloadsEngine(
@@ -41,6 +43,7 @@ class PayloadsViewModel(
             host = console.address,
             transport = transport,
             loader = loader,
+            hen = hen,
         ),
     )
 

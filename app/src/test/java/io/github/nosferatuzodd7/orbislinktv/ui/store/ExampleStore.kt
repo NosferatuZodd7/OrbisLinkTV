@@ -42,7 +42,7 @@ internal fun ps5Contents(packages: StoreList<PackageApp> = StoreList(ExamplePs5P
     contents(packages, catalogue, Installed(folders = mapOf("PPSA99999" to "01.000.000")), isPs5 = true)
 
 private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<CatalogueApp>, installed: Installed, isPs5: Boolean) =
-    StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, packagesInstall = true, counts = ExampleDownloads).inStoreOrder(), catalogue, packages)
+    StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, counts = ExampleDownloads).inStoreOrder(), catalogue, packages)
 
 internal val ExamplePs5Packages = listOf(
     examplePackage("LAPY00000", "Jogo de Exemplo", "1.2", "Homebrew Game", "A small homebrew game made for testing: move the orb and collect the stars.", "PlayerOne", "26 MB", "ps5"),

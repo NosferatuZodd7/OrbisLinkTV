@@ -26,6 +26,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyFtp
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyVault
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.answeringInstaller
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,9 @@ import kotlinx.coroutines.cancel
 
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
 @VisibleForTesting
-internal var remotePlayRepositoryFactory: (Context) -> RemotePlayRepository = { ChiakiRemotePlayRepository(it.applicationContext) }
+internal var remotePlayRepositoryFactory: (Context) -> RemotePlayRepository = { context ->
+    ChiakiRemotePlayRepository(context.applicationContext) { answeringInstaller(it) }
+}
 
 /** Likewise for the session backend and the input devices. */
 @VisibleForTesting

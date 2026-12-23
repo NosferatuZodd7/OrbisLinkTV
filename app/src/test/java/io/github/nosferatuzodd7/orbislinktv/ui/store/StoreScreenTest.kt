@@ -105,6 +105,36 @@ class StoreScreenTest {
         focusedOn("Emulador de Exemplo")
     }
 
+    // In both languages, at the page's top and in the sheet of a package, which app folders (and what is not for it) do not need.
+    private fun silentInstaller(how: String) {
+        show(ps5Contents())
+        val message = string(StoreFailure.NoInstallerPs5.message)
+        assertTrue(message, message.contains(how) && message.contains("9090"))
+        assertFalse(shown(message))
+        state = state.copy(isPs5 = true, silent = StoreFailure.NoInstallerPs5)
+        assertTrue(shown(message))
+        val rows = state.contents!!.rows
+        val folder = rows.first { row -> row.sources.all { it.folder != null && it.installable } }
+        val pkg = rows.first { row -> row.sources.any { it.pkg != null && it.installable } }
+        for ((row, said) in listOf(folder to 1, pkg to 2)) {
+            state = state.copy(sheet = StoreSheet(row, description = ""))
+            rule.waitForIdle()
+            assertEquals(row.name, said, rule.onAllNodesWithText(message, useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
+        state = state.copy(sheet = null)
+        repeat(3) { if (focused() != string(R.string.payloads_retry)) press(Key.DirectionUp) }
+        press(Key.DirectionCenter)
+        assertEquals("read", calls.last())
+        state = state.copy(reading = true)
+        assertFalse(shown(message))
+        assertEquals(string(R.string.hbstore_filter_all), focused()) // back on the filter it came from
+    }
+
+    @Test fun aSilentInstallerIsSaidWithHowToTurnItOn() = silentInstaller("does not answer")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun aSilentInstallerIsSaidWithHowToTurnItOnPt() = silentInstaller("não responde")
+
     @Test
     fun upFromTheFirstRowGoesToTheChosenFilterAndAFilterWithNothingKeepsIt() {
         show(ps4Contents())

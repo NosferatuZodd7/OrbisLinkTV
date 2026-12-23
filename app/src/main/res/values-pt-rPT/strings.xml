@@ -75,10 +75,12 @@
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Instala a app de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
-    <string name="hbstore_error_rpi_closed">Abre o Remote Package Installer na PS4 e tenta de novo.</string>
-    <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN está desligado. Liga o DPI v2 nas definições do etaHEN, na consola, e tenta de novo.</string>
-    <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não respondeu. Confirma que está a correr e tenta de novo.</string>
-    <string name="hbstore_error_installer_unknown">Esta consola não diz que instalador de pacotes usa, por isso não é possível instalar pacotes daqui.</string>
+    <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4 e tenta de novo.</string>
+    <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 nas definições do etaHEN, na consola, e tenta de novo.</string>
+    <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Confirma que está a correr e tenta de novo.</string>
+    <string name="hbstore_error_no_installer_ps4">O instalador de pacotes da consola não responde. Com o GoldHEN, abre o Remote Package Installer. Com o nexHEN, confirma que o servidor de pacotes está a correr (porta 12800). Depois tenta de novo.</string>
+    <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 nas definições dele. Com o nexHEN, confirma que o servidor de pacotes está a correr (porta 9090). Depois tenta de novo.</string>
+    <string name="hbstore_silent_brief">O instalador de pacotes não responde. Abre uma app da PKG-Zone para veres como o ligar.</string>
     <string name="hbstore_error_installer_changed">O instalador de pacotes da consola respondeu de uma forma que esta app não conhece. Pode ser uma versão mais recente.</string>
     <string name="hbstore_error_delete_first">%1$s já está instalada e o instalador desta consola não a consegue substituir. Apaga-a primeiro na consola.</string>
     <string name="hbstore_error_not_fetched">A consola não começou a transferir a partir desta TV. Confirma que estão as duas na mesma rede.</string>
@@ -623,6 +625,8 @@
     <string name="sheet_close">Fechar</string>
     <string name="sheet_registration">Registo</string>
     <string name="sheet_unlock">Desbloqueio</string>
+    <string name="unlock_by_folder">%1$s (só pela pasta em /data)</string>
+    <string name="unlock_unknown">HEN (não se sabe qual)</string>
     <string name="unlock_remote_play_only">Só Remote Play</string>
     <string name="settings_accounts_desc">As contas PSN guardadas nesta TV, propostas ao registar uma consola. Os IDs ficam cifrados.</string>
     <string name="settings_controllers_desc">Os botões PlayStation, os comandos ligados à TV e um teste do que cada botão envia.</string>

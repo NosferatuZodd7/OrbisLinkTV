@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
@@ -30,16 +31,16 @@ import kotlinx.coroutines.withContext
 /**
  * The Store page of one unlocked console. The job under way is the app's ([StoreJobs]), not the page's: a page opened
  * while one runs shows it. Whenever something goes wrong the console is asked first whether it is still unlocked
- * ([stillOffered]); when it is not, the page closes ([StoreUiState.lost]) instead of showing the error.
+ * ([stillOffered], with what it now runs); when it is not (null), the page closes ([StoreUiState.lost]) instead of showing the error.
  */
 class StoreViewModel(
     private val store: ConsoleStore,
     private val jobs: StoreJobs,
     private val tools: OfficialTools,
-    private val stillOffered: suspend () -> Boolean,
+    private val stillOffered: suspend () -> Unlock.Hen?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel(), StoreEvents {
-    private val _state = MutableStateFlow(StoreUiState(isPs5 = store.isPs5, replacesPackages = store.replacesPackages, tools = store.offered(tools), toolFolder = store.toolFolder))
+    private val _state = MutableStateFlow(StoreUiState(isPs5 = store.isPs5, tools = store.offered(tools)).asProbed())
     val state: StateFlow<StoreUiState> = _state.asStateFlow()
 
     /** The job under way, also once its sheet is closed. */
@@ -61,15 +62,23 @@ class StoreViewModel(
         read()
     }
 
-    override fun readAgain() = read()
+    /** By the user, who may have turned the installer on since. */
+    override fun readAgain() = read(asks = true)
 
-    /** After the job under way and the reading before it: the console's FTP server does not take kindly to two at once. */
-    private fun read() {
+    /** What follows from the console's last probe. */
+    private fun StoreUiState.asProbed() = copy(replacesPackages = store.replacesPackages, toolFolder = store.toolFolder, silent = store.silent)
+
+    /**
+     * After the job under way and the reading before it: the console's FTP server does not take kindly to two at once.
+     * [asks]: an installer that was silent is asked again first.
+     */
+    private fun read(asks: Boolean = false) {
         val before = reading
         reading = viewModelScope.launch {
             before?.join()
             jobs.state.first { it !is StoreJob.Running }
             _state.update { s -> s.copy(error = null, reading = true, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
+            if (asks && store.silent != null && lost()) return@launch
             try {
                 val contents = withContext(io) { store.refresh() }
                 _state.update { s ->
@@ -83,9 +92,10 @@ class StoreViewModel(
     }
 
     private suspend fun lost(): Boolean {
-        if (stillOffered()) return false
-        _state.update { it.copy(lost = true, sheet = null) }
-        return true
+        val now = stillOffered()
+        now?.let { store.unlock = it }
+        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = null) }
+        return now == null
     }
 
     private fun show(step: StoreStep) = _state.update { it.copy(sheet = (it.sheet ?: StoreSheet()).copy(step = step)) }
@@ -101,7 +111,7 @@ class StoreViewModel(
         when (job) {
             is StoreJob.Done -> {
                 show(StoreStep.Done(job.name, job.outcome))
-                read()
+                read(asks = true)
             }
             is StoreJob.Failed -> {
                 if (lost()) return

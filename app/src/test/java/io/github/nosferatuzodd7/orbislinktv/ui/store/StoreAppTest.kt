@@ -16,6 +16,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
@@ -41,7 +42,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class StoreAppTest {
     private val defaultStore = consoleStoreFactory
-    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2) }
     private val console = FakeConsole()
     private val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
 
@@ -113,6 +114,25 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertFalse(shown(string(R.string.hbstore_lost_unlock)))
+    }
+
+    // Shown on its card all the same, it says how to turn the installer on; Try again finds it, and the card has its name.
+    @Test
+    fun aSilentInstallerIsSaidInTheStoreAndGoneOnceItAnswers() {
+        repository.unlocks[Ps5.id] = Unlock.Hen("HEN", null)
+        openStore()
+        val how = string(R.string.hbstore_error_no_installer_ps5)
+        assertTrue(shown(how))
+        repeat(2) { press(Key.DirectionUp) }
+        assertEquals(string(R.string.payloads_retry), focused())
+        repository.unlocks[Ps5.id] = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
+        ok()
+        waitForFocus(string(R.string.hbstore_filter_all)) // where it came from
+        rule.waitUntil(10_000) { !shown(how) && !shown(string(R.string.hbstore_reading)) }
+        assertEquals(string(R.string.hbstore_filter_all), focused())
+        back()
+        waitForFocus(string(R.string.console_store))
+        assertTrue(shown("nexHEN"))
     }
 
     private fun awake() = (rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0).keepScreenOn

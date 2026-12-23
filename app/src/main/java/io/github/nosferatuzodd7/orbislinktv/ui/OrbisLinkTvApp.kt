@@ -450,14 +450,16 @@ fun OrbisLinkTvApp(
                             )
                         }
                     }
-                    composable(PAYLOADS_ROUTE) {
+                    composable(PAYLOADS_ROUTE) { entry ->
                         val console = RemotePlaySession.target
                         if (console == null) {
                             // shortcut: the target console is not kept across process death; the user picks it again.
                             LaunchedEffect(Unit) { navController.popBackStack() }
                         } else {
+                            // The loader rules follow the name on the console's card.
+                            val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                             PayloadsRoute(
-                                viewModel { PayloadsViewModel(console) },
+                                viewModel { PayloadsViewModel(console, hen = (consoles.state.value.unlocks[console.id] as? Unlock.Hen)?.name) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )
@@ -477,7 +479,9 @@ fun OrbisLinkTvApp(
                         } else {
                             StoreRoute(
                                 viewModel {
-                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(), OfficialTools(storeDir(context)), { consoles.storeStillOffered(console.id) })
+                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(), OfficialTools(storeDir(context)), {
+                                        if (consoles.storeStillOffered(console.id)) consoles.state.value.unlocks[console.id] as? Unlock.Hen else null
+                                    })
                                 },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },

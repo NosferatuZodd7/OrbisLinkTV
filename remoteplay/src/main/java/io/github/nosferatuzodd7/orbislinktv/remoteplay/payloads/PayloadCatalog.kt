@@ -53,11 +53,11 @@ data class Catalog(
  * reported in [Catalog.unreachableFolders] rather than failing the whole scan.
  */
 object PayloadCatalog {
-    fun load(kind: Kind, transport: PayloadTransport, maxConfigBytes: Int = 1 shl 20): Catalog {
+    fun load(kind: Kind, transport: PayloadTransport, maxConfigBytes: Int = 1 shl 20, hen: String? = null): Catalog {
         val items = mutableListOf<PayloadItem>()
         val unreachable = mutableListOf<String>()
         val missing = mutableListOf<String>()
-        // Every folder is listed first: which of them exist decides the activator, and so each file's loader port.
+        // Every folder is listed first: which of them exist may decide the activator, and so each file's loader port.
         val listed = PayloadLayout.folders(kind).mapNotNull { folder ->
             try {
                 folder to transport.list(folder.path)
@@ -66,7 +66,7 @@ object PayloadCatalog {
                 null
             }
         }
-        val activator = PayloadLayout.activator(kind, listed.map { it.first.id }.toSet())
+        val activator = PayloadLayout.activator(kind, listed.map { it.first.id }.toSet(), hen)
         for ((folder, top) in listed) {
             // PLDMGR keeps each payload in its own sub-folder, a level down; everything else is flat.
             val files = if (folder.nested) {

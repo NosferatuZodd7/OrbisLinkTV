@@ -1,7 +1,10 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import java.nio.ByteBuffer
@@ -23,8 +26,8 @@ class StoreRowsTest {
     private fun pkg(id: String, version: String = "1.0", firmware: String = "5.05", ps5Version: String = "", ps5Firmware: String = "", ps5Size: String = "", description: String = "") =
         PackageApp(id, "$id do PKG-Zone", description, "Alguém", version, "26 MB", "HomeBrew", firmware, "", "https://api.pkg-zone.com/x", "", ps5Version, ps5Firmware, ps5Size)
 
-    private fun note(app: PackageApp, isPs5: Boolean, packagesInstall: Boolean = true) =
-        storeRows(emptyList(), listOf(app), Installed(), isPs5, packagesInstall).single().sources.single().note
+    private fun note(app: PackageApp, isPs5: Boolean) =
+        storeRows(emptyList(), listOf(app), Installed(), isPs5).single().sources.single().note
 
     @Test
     fun aPackageGoesWhereTheStoreSaysItRuns() {
@@ -38,13 +41,11 @@ class StoreRowsTest {
         assertEquals(StoreNote.Ps5Build, note(pkg("LAPY00000", ps5Firmware = "4.03", ps5Version = "1.2"), isPs5 = true))
         assertNull(note(pkg("LAPY00000", ps5Firmware = "4.03", ps5Version = "1.0", ps5Size = "26 MB"), isPs5 = true))
         assertEquals(StoreNote.Ps5Build, note(pkg("LAPY00000", ps5Firmware = "4.03", ps5Version = "1.0", ps5Size = "30 MB"), isPs5 = true))
-        // An installer nobody can name: packages show, and say why they do not install.
-        assertEquals(StoreNote.InstallerUnknown, note(pkg("PPSA99999"), isPs5 = true, packagesInstall = false))
     }
 
     @Test
     fun anAppFolderIsForThePs5Only() {
-        fun note(app: CatalogueApp, isPs5: Boolean) = storeRows(listOf(app), emptyList(), Installed(), isPs5, true).single().sources.single().note
+        fun note(app: CatalogueApp, isPs5: Boolean) = storeRows(listOf(app), emptyList(), Installed(), isPs5).single().sources.single().note
         assertNull(note(folder("PPSA99999"), isPs5 = true))
         assertEquals(StoreNote.Ps5Folder, note(folder("PPSA99999"), isPs5 = false))
         assertEquals(StoreNote.Soon, note(folder("PPSA99999", available = false), isPs5 = true))
@@ -56,7 +57,7 @@ class StoreRowsTest {
         val rows = storeRows(
             listOf(folder("PPSA99999", "Jogo de Exemplo")),
             listOf(pkg("LAPY00000"), pkg("PPSA99999", description = "Um jogo")),
-            Installed(), isPs5 = true, packagesInstall = true,
+            Installed(), isPs5 = true,
         )
         assertEquals(listOf("PPSA99999", "LAPY00000"), rows.map { it.titleId })
         assertEquals("Jogo de Exemplo", rows[0].name)
@@ -66,7 +67,7 @@ class StoreRowsTest {
 
     @Test
     fun anUpdateIsANewerVersionOfWhatIsInstalledThatThisConsoleTakes() {
-        fun row(catalogue: List<CatalogueApp>, packages: List<PackageApp>, installed: Installed) = storeRows(catalogue, packages, installed, isPs5 = true, packagesInstall = true).single()
+        fun row(catalogue: List<CatalogueApp>, packages: List<PackageApp>, installed: Installed) = storeRows(catalogue, packages, installed, isPs5 = true).single()
         val folderIn = row(listOf(folder("PPSA99999", version = "01.000.002")), emptyList(), Installed(folders = mapOf("PPSA99999" to "01.000.001")))
         assertTrue(folderIn.update)
         assertEquals(InstalledAs.Folder, folderIn.installedAs)
@@ -118,30 +119,33 @@ class StoreRowsTest {
         assertEquals(StoreFailure.ConsoleLost, failureOf { readInstalled(console, isPs5 = true, offered = emptySet()) })
     }
 
-    // ── whether it shows, and with which installer ──────────────────────────────
+    // ── whether it shows, and what it says of the installer ─────────────────────
 
+    // Several enablers' folders, or an installer that does not answer, never hide it.
     @Test
-    fun theStoreShowsOnlyOnAnUnlockedConsoleItCanDoSomethingOn() {
+    fun theStoreShowsOnEveryUnlockedConsoleThatIsAwake() {
         val ps4 = Ps4.copy(state = ConsoleState.Ready)
         assertTrue(storeOffered(Ps5, Unlock.Hen("etaHEN", null, port = 1337)))
-        assertTrue(storeOffered(Ps5, Unlock.Hen("HEN", null))) // catalogue apps
+        assertTrue(storeOffered(Ps5, Unlock.Hen("HEN", null)))
         assertTrue(storeOffered(ps4, Unlock.Hen("GoldHEN", "2.4b18")))
-        assertFalse(storeOffered(ps4, Unlock.Hen("HEN", null))) // no installer known, and app folders are the PS5's
-        assertFalse(storeOffered(ps4, Unlock.Hen("GoldHEN", null, several = true)))
+        val both = listOf("GoldHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }
+        for (installer in listOf(PackageInstaller.NexhenPs4, PackageInstaller.Rpi, null)) {
+            assertTrue("$installer", storeOffered(ps4, UnlockDetect.detect("220 ftp", both, installer = installer)))
+        }
         assertFalse(storeOffered(Ps5, Unlock.RemotePlayOnly))
         assertFalse(storeOffered(Ps5, null)) // not probed, or lost
         assertFalse(storeOffered(Ps5.copy(state = ConsoleState.Standby), Unlock.Hen("etaHEN", null, port = 1337)))
     }
 
     @Test
-    fun theInstallerFollowsFromTheUnlockAlone() {
-        assertEquals(PackageInstaller.Rpi, packageInstaller(Ps4, Unlock.Hen("GoldHEN", null)))
-        assertEquals(PackageInstaller.NexhenPs4, packageInstaller(Ps4, Unlock.Hen("nexHEN", null)))
-        assertEquals(PackageInstaller.EtahenDpi2, packageInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 1337)))
-        assertEquals(PackageInstaller.NexhenPs5, packageInstaller(Ps5, Unlock.Hen("nexHEN", null, port = 2121)))
-        assertNull(packageInstaller(Ps5, Unlock.Hen("HEN", null, port = 2121))) // no nexHEN folder
-        assertNull(packageInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 2121)))
-        assertNull(packageInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 1337, several = true)))
+    fun aSilentInstallerIsNamedByTheEnablerElseEachOnesWayIsTold() {
+        for (each in PackageInstaller.entries) assertNull(silentInstaller(if (each == PackageInstaller.Rpi) Ps4 else Ps5, Unlock.Hen("HEN", null, installer = each)))
+        assertEquals(StoreFailure.RpiClosed, silentInstaller(Ps4, Unlock.Hen("GoldHEN", "2.4b18")))
+        assertEquals(StoreFailure.NexhenSilent, silentInstaller(Ps4, Unlock.Hen("nexHEN", null, folderOnly = true)))
+        assertEquals(StoreFailure.NoInstallerPs4, silentInstaller(Ps4, Unlock.Hen("HEN", null)))
+        assertEquals(StoreFailure.DpiOff, silentInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 1337)))
+        assertEquals(StoreFailure.NexhenSilent, silentInstaller(Ps5, Unlock.Hen("nexHEN", null)))
+        assertEquals(StoreFailure.NoInstallerPs5, silentInstaller(Ps5, Unlock.Hen("HEN", null)))
         assertEquals(9090, PackageInstaller.NexhenPs5.port)
     }
 }

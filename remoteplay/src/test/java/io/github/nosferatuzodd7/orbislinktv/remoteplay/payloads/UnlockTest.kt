@@ -6,6 +6,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The enabler from the FTP greeting and /data, as OrbisLink on the PC tells it; a fake FTP, example addresses only. */
@@ -30,23 +31,68 @@ class UnlockTest {
     }
 
     @Test
-    fun theEnablerIsItsFolderInDataWithoutCaseAnythingElseIsHen() {
+    fun withNothingAnsweringOneKnownFolderNamesTheEnablerWithoutCaseAnythingElseIsHen() {
         assertEquals("GoldHEN", UnlockDetect.henFolder(dir("homebrew", "GOLDHEN", "pkg")))
         assertEquals("etaHEN", UnlockDetect.henFolder(dir("etahen")))
         assertEquals("nexHEN", UnlockDetect.henFolder(dir("nexHEN", "payloads")))
         assertNull(UnlockDetect.henFolder(dir("GoldHEN2", "hen")))
-        assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), UnlockDetect.detect("220 GoldHEN v2.4b18", dir("GoldHEN")))
-        assertEquals(Unlock.Hen("nexHEN", null), UnlockDetect.detect("220 ftpsrv.elf", dir("nexHEN")))
-        assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 GoldHEN v2.4b18", dir("homebrew")))
+        assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), UnlockDetect.detect("220 ftpsrv.elf", dir("nexHEN")))
+        assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 ftp", dir("homebrew")))
         // Answers FTP but /data could not be listed: some enabler, unnamed.
-        assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 GoldHEN v2.4b18", null))
+        assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 ftp", null))
     }
 
-    // The Store chooses the package installer by these: the port that answered, and whether the name is certain.
+    // The rule both apps follow, line by line: the installer that answers, the greeting or etaHEN's port, the folders.
     @Test
-    fun theUnlockKeepsItsPortAndSaysWhenSeveralEnablersLeftFolders() {
-        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), UnlockProbe { _, _ -> "220 ftp" to dir("etaHEN") }.probe(ps5))
-        assertEquals(Unlock.Hen("etaHEN", null, port = 1337, several = true), UnlockProbe { _, _ -> "220 ftp" to dir("etaHEN", "nexHEN") }.probe(ps5))
+    fun whoAnswersDecidesNeverTheFoldersLeftBehind() {
+        val ftpsrv = "220-Welcome to ftpsrv.elf running on pid 77"
+        val goldhen = "220 GoldHEN v2.4b18 FTP Server"
+        val etahen = "220 etaHEN 2.5B FTP"
+        val both = dir("GoldHEN", "nexHEN")
+        val ps5Both = dir("etaHEN", "nexHEN")
+        fun told(installer: PackageInstaller?, greeting: String, data: List<FtpEntry>?, port: Int = 2121) = UnlockDetect.detect(greeting, data, port, installer)
+
+        // 1. nexHEN's queue: before a greeting, and without another's version.
+        val nexPs4 = PackageInstaller.NexhenPs4
+        for (greeting in listOf(ftpsrv, goldhen, "")) for (data in listOf(both, dir("GoldHEN"), emptyList(), null)) {
+            assertEquals(Unlock.Hen("nexHEN", null, installer = nexPs4), told(nexPs4, greeting, data))
+        }
+        assertEquals(Unlock.Hen("nexHEN", null, 1337, PackageInstaller.NexhenPs5), told(PackageInstaller.NexhenPs5, etahen, ps5Both, port = 1337))
+        // 2. etaHEN's DPI v2.
+        val dpi = PackageInstaller.EtahenDpi2
+        assertEquals(Unlock.Hen("etaHEN", null, installer = dpi), told(dpi, ftpsrv, ps5Both))
+        assertEquals(Unlock.Hen("etaHEN", "2.5B", 1337, dpi), told(dpi, etahen, dir("nexHEN"), port = 1337))
+        // 3. Remote Package Installer: GoldHEN's with its greeting or its folder, else some enabler's.
+        val rpi = PackageInstaller.Rpi
+        assertEquals(Unlock.Hen("GoldHEN", null, installer = rpi), told(rpi, "220 ftp", both))
+        assertEquals(Unlock.Hen("GoldHEN", "2.4b18", installer = rpi), told(rpi, goldhen, emptyList()))
+        assertEquals(Unlock.Hen("HEN", null, installer = rpi), told(rpi, "220 ftp", dir("nexHEN")))
+        assertEquals(Unlock.Hen("HEN", null, installer = rpi), told(rpi, etahen, null))
+        // 4. The greeting, or a PS5's 1337; the installer is silent.
+        assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), told(null, goldhen, both))
+        assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), told(null, goldhen, dir("nexHEN")))
+        assertEquals(Unlock.Hen("GoldHEN", null), told(null, "220 GoldHEN FTP Server", both))
+        assertEquals(Unlock.Hen("etaHEN", "2.5B"), told(null, etahen, ps5Both))
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), told(null, ftpsrv, ps5Both, port = 1337))
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), told(null, "220 ftp", dir("nexHEN"), port = 1337))
+        // 5. The folders: one is a name, said to be by its folder; several or none, nobody knows.
+        assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), told(null, ftpsrv, dir("GoldHEN")))
+        for (data in listOf(both, ps5Both, dir("GoldHEN", "etaHEN", "nexHEN"), emptyList(), null)) assertEquals(Unlock.Hen("HEN", null), told(null, ftpsrv, data))
+        // Words that are not a greeting's, or not the name's.
+        for (greeting in listOf("530 GoldHEN says no", "GoldHEN", "220 MyGoldHENx", "220-ftpsrv.elf\n220 GoldHEN")) assertEquals(greeting, Unlock.Hen("HEN", null), told(null, greeting, both))
+    }
+
+    @Test
+    fun theInstallerIsAskedOnceBesideTheFtpServerAndItsFailureIsNoAnswer() {
+        val asked = mutableListOf<String>()
+        val both = dir("GoldHEN", "nexHEN")
+        val found = UnlockProbe({ asked += it.address; PackageInstaller.NexhenPs4 }) { _, _ -> "220 ftp" to both }.probe(ps4)
+        assertEquals(Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs4), found)
+        assertEquals(listOf(ps4.address), asked)
+        assertEquals(Unlock.Hen("HEN", null), UnlockProbe({ throw StackOverflowError() }) { _, _ -> "220 ftp" to both }.probe(ps4))
+        // The FTP server answers only once the installer has been asked: neither waits for the other.
+        val installerAsked = java.util.concurrent.CountDownLatch(1)
+        UnlockProbe({ installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
     }
 
     @Test
@@ -57,7 +103,7 @@ class UnlockTest {
             asked += port
             if (port == 2121) "220 ftpsrv.elf" to dir("nexHEN") else null
         }
-        assertEquals(Unlock.Hen("nexHEN", null), nexhen.probe(ps5))
+        assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), nexhen.probe(ps5))
         assertEquals(listOf(1337, 2121), asked)
 
         asked.clear()

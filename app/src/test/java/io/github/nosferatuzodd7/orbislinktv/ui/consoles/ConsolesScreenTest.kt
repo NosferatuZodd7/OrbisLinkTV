@@ -42,7 +42,10 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.Resolution
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
@@ -476,6 +479,30 @@ class ConsolesScreenTest {
         assertEquals("${Ps4.name}, ${string(R.string.console_ready)}", announced())
         rule.onNodeWithText(string(R.string.unlock_remote_play_only), useUnmergedTree = true).assertExists()
         assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
+    }
+
+    // The card's name and the sheet's follow the one decision, with both folders left on the PS4.
+    @Test
+    fun theCardNamesWhoAnsweredAndTheSheetSaysWhenNobodyDid() {
+        val ps4 = Ps4.copy(state = ConsoleState.Ready)
+        val both = listOf("GoldHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }
+        fun found(installer: PackageInstaller?, data: List<FtpEntry> = both) = mapOf(ps4.id to UnlockDetect.detect("220 ftp", data, installer = installer))
+        var state by mutableStateOf(ConsolesUiState(listOf(ps4), registeredIds = setOf(ps4.id), selected = SelectedConsole(ps4.id), unlocks = found(PackageInstaller.NexhenPs4)))
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}, onOpenStore = {}) } }
+        fun named(name: String) = rule.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().size
+        for ((name, unlocks) in listOf("nexHEN" to found(PackageInstaller.NexhenPs4), "GoldHEN" to found(PackageInstaller.Rpi), "HEN" to found(null))) {
+            state = state.copy(unlocks = unlocks)
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals(name, 2, named(name)) // the hero's line and the tile's pill
+            rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertExists()
+        }
+        rule.onNode(hasContentDescription(string(R.string.hero_more_for, ps4.name))).performSemanticsAction(SemanticsActions.RequestFocus)
+        press(Key.Menu)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(1, named(string(R.string.unlock_unknown)))
+        state = state.copy(unlocks = found(null, both.take(1)))
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(1, named(string(R.string.unlock_by_folder, "GoldHEN")))
     }
 
     // The Store's and the trophies' buttons follow the probe: there while the console is unlocked, gone once it is not.

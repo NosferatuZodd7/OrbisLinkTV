@@ -16,7 +16,6 @@ enum class StoreNote(@param:StringRes val text: Int, @param:StringRes val brief:
     Ps4Only(R.string.hbstore_note_ps4, R.string.hbstore_note_ps4_brief),
     Ps5Build(R.string.hbstore_note_ps5_build, R.string.hbstore_note_ps4_brief),
     Ps5Only(R.string.hbstore_note_ps5),
-    InstallerUnknown(R.string.hbstore_error_installer_unknown),
 }
 
 /** One store's offer of a title: exactly one of [folder] and [pkg]. */
@@ -71,7 +70,6 @@ data class Installed(val folders: Map<String, String> = emptyMap(), val packages
 
 /**
  * The Store's cards as OrbisLink's `StoreController::publish` makes them: one per title ID, in the stores' order.
- * [packagesInstall]: this console's package installer is known ([packageInstaller]); without it packages only say why.
  * [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known.
  */
 fun storeRows(
@@ -79,7 +77,6 @@ fun storeRows(
     packages: List<PackageApp>,
     installed: Installed,
     isPs5: Boolean,
-    packagesInstall: Boolean,
     counts: Map<String, Long> = emptyMap(),
 ): List<StoreRow> {
     val rows = LinkedHashMap<String, StoreRow>()
@@ -113,7 +110,6 @@ fun storeRows(
             isPs5 && !app.forPs5 -> StoreNote.Ps4Only
             isPs5 && !app.isPs5Package -> StoreNote.Ps5Build
             !isPs5 && !app.forPs4 -> StoreNote.Ps5Only
-            !packagesInstall -> StoreNote.InstallerUnknown
             else -> null
         }
         val source = StoreSource(pkg = app, note = note, noteDetail = if (note == StoreNote.Ps5Build) app.ps5Version else "")

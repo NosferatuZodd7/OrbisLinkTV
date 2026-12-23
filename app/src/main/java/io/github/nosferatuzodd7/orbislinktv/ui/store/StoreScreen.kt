@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -108,6 +109,8 @@ data class StoreUiState(
     val isPs5: Boolean = false,
     /** The console's installer removes an installed package itself, so one can be updated from here. */
     val replacesPackages: Boolean = false,
+    /** The console's package installer does not answer: which, and how to turn it on. */
+    val silent: StoreFailure? = null,
     val tools: List<OfficialTool> = emptyList(),
     /** Where a tool goes on this console. */
     val toolFolder: String = "",
@@ -205,12 +208,19 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
-                    if (state.error != null) {
+                    // Its Try again asks the installer too: one line at a time.
+                    val silent = state.silent?.takeIf { !state.reading }
+                    if (state.error != null || silent != null) {
                         // One line for all that was not read: with two of them the first card has no room at Large.
                         val stores = listOf(Origin.Catalogue to contents.catalogue, Origin.Packages to contents.packages)
                             .filter { (_, list) -> list.error != null && list.apps.isEmpty() || list.kept }.joinToString { it.first.label }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
-                            ErrorText(if (stores.isEmpty()) stringResource(R.string.hbstore_not_read_again) else stringResource(R.string.hbstore_neither_read_again, stores), Modifier.weight(1f, fill = false))
+                            val line = when {
+                                state.error == null -> stringResource(if (tight()) R.string.hbstore_silent_brief else silent!!.message)
+                                stores.isEmpty() -> stringResource(R.string.hbstore_not_read_again)
+                                else -> stringResource(R.string.hbstore_neither_read_again, stores)
+                            }
+                            ErrorText(line, Modifier.weight(1f, fill = false))
                             // Pressed, it goes: the focus goes back to the card or filter it came from.
                             OrbisButton({ returnTo = lastCard[0]; events.readAgain() }) { Text(stringResource(R.string.payloads_retry)) }
                         }
@@ -253,6 +263,10 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
         sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
 }
+
+/** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
+@Composable
+private fun tight() = OrbisTheme.uiSize == UiSize.Large || largest()
 
 private val StoreException.silent get() = failure == StoreFailure.CatalogueSilent || failure == StoreFailure.PackagesSilent
 
@@ -322,17 +336,16 @@ private fun StoreList(
     val refused = if (filter != ALL || state.error != null) emptyList() else listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
         .mapNotNull { (origin, list) -> list.error?.takeIf { list.apps.isEmpty() }?.ofSource(origin) }
     val kept = listOfNotNull(contents.packages.keptLine(Origin.Packages), contents.catalogue.keptLine(Origin.Catalogue))
-    // At Large, or with the largest text, one card has room under one notice and one line of filters, not under two of either.
-    val tight = OrbisTheme.uiSize == UiSize.Large || largest()
+    val tight = tight()
     val both = tight && state.error == null && kept.size + refused.size > 1
     val unread = when {
-        tight && state.reading -> emptyList()
+        tight && (state.reading || state.silent != null) -> emptyList()
         both -> listOf(stringResource(R.string.hbstore_no_new_lists, Origin.Packages.label, Origin.Catalogue.label))
         else -> refused
     }
     when {
         state.reading -> stringResource(R.string.hbstore_reading)
-        state.error != null || both -> null // the one line says it all, and the room is the cards'
+        state.error != null || both || state.silent != null && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint)
@@ -357,8 +370,8 @@ private fun StoreList(
         filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, focusable(if (each == filter) Modifier.focusRequester(chosen) else Modifier, each)) }
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
-    // One line of them scrolls, with room inside for a focused end, which grows.
-    if (tight) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    // One line of them scrolls, with room inside for a focused end, which grows. Never by what the page says: changing over drops the focus.
+    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
@@ -483,8 +496,8 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
 /** What the console has, in the numbers its store shows; an app folder's own (01.000.000) are not the catalogue's (1.3). */
 private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Folder) "" else installedVersion
 
-/** Why none of its stores can put it on this console, in a word or two; null when one can, or only the installer is unknown. */
-private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.firstOrNull { it != StoreNote.InstallerUnknown }?.brief
+/** Why none of its stores can put it on this console, in a word or two; null when one can. */
+private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.first()?.brief
 
 /** Kept on one line inside a sentence. PKG-Zone writes its own with a dot ("4.2 MB"), whatever the viewer's language does. */
 @Composable
@@ -503,7 +516,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update) { first.requestFocus() }
     SideSheet {
         when (step) {
-            StoreStep.Details -> row?.let { Details(it, sheet.description, state.replacesPackages, first, events) }
+            StoreStep.Details -> row?.let { Details(it, sheet.description, state.replacesPackages, state.silent, first, events) }
             is StoreStep.ConfirmInstall -> {
                 val name = row?.name.orEmpty()
                 val source = step.source
@@ -600,7 +613,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
 private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
 
 @Composable
-private fun Details(row: StoreRow, description: String?, replacesPackages: Boolean, first: FocusRequester, events: StoreEvents) {
+private fun Details(row: StoreRow, description: String?, replacesPackages: Boolean, silent: StoreFailure?, first: FocusRequester, events: StoreEvents) {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
     val ready = row.ready(replacesPackages)
@@ -618,16 +631,16 @@ private fun Details(row: StoreRow, description: String?, replacesPackages: Boole
         val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.comparableVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
         DetailRow(R.string.hbstore_on_console, installed, Modifier.weight(1f))
     }
-    // What stands in the way, when no store can put it on this console.
-    if (ready.isEmpty()) {
-        val note = row.sources.firstOrNull { it.note != null }
-        val why = when {
-            row.update -> stringResource(R.string.hbstore_delete_to_update)
-            row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
-            else -> null
-        }
-        why?.let { Text(it, style = type.bodyMedium, color = muted) }
+    // What stands in the way: a package's silent installer, or that no store can put it on this console.
+    val note = row.sources.firstOrNull { it.note != null }
+    val why = when {
+        silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(silent.message)
+        ready.isNotEmpty() -> null
+        row.update -> stringResource(R.string.hbstore_delete_to_update)
+        row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
+        else -> null
     }
+    why?.let { Text(it, style = type.bodyMedium, color = muted) }
     val installs = @Composable {
         ready.forEachIndexed { i, each ->
             val label = when {

@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
@@ -106,16 +107,23 @@ class StoreJobsTest {
         val app = PackageStore.packagesIn(listOf(mapOf("id" to "PPSA99998", "package" to "https://api.pkg-zone.com/x")))
         val database = "SQLite format 3\u0000".toByteArray()
         web.body("${PackageStore.BASE}/api.php?db_check_hash=true", """{"hash":"${hexOf("MD5", database)}"}""").body("${PackageStore.BASE}/store.db", database)
+        var answering: PackageInstaller? = null
         val store = ConsoleStore(
-            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, console, web.downloader, web.downloader,
+            Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, console, web.downloader, web.downloader,
             packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to app[0].titleId, "package" to app[0].packageUrl)) },
+            answering = { answering },
         )
         val contents = store.refresh()
         assertEquals(StoreFailure.CatalogueSilent, contents.catalogue.error?.failure) // one store down, the other shows
         val source = contents.rows.single().sources.single()
-        assertEquals(StoreNote.InstallerUnknown, source.note)
+        assertEquals(StoreFailure.NoInstallerPs5, store.silent)
         store.install(source, agreedToReplace = false)
-        assertEquals(StoreFailure.InstallerUnknown, ended(StoreJob.Failed::class.java).error.failure)
+        assertEquals(StoreFailure.NoInstallerPs5, ended(StoreJob.Failed::class.java).error.failure)
+        jobs.dismiss()
+        // What installs is what answers then, not what the probe found when the page opened.
+        answering = PackageInstaller.EtahenDpi2
+        store.install(source, agreedToReplace = false)
+        assertEquals(StoreFailure.DpiOff, ended(StoreJob.Failed::class.java).error.failure) // nothing listens there in this test
         jobs.dismiss()
         store.remove(contents.rows.single().copy(titleId = "PPSA99999"))
         assertEquals("/data/orbislink/removed/PPSA99999", ended(StoreJob.Done::class.java).outcome.detail)

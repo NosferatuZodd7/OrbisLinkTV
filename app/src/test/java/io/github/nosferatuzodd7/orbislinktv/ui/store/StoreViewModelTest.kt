@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
@@ -49,6 +50,7 @@ class StoreViewModelTest {
     private val console = FakeConsole()
     private val gate = CountDownLatch(1)
     private var offered = true
+    private var running = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2)
     private var probes = 0
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -58,8 +60,8 @@ class StoreViewModelTest {
         val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, console, web.downloader, web.downloader, packages = packages)
-        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = false), { probes++; offered })
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, console, web.downloader, web.downloader, packages = packages, answering = { null })
+        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = false), { probes++; running.takeIf { offered } })
     }
 
     private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
@@ -200,6 +202,43 @@ class StoreViewModelTest {
         console.gone = true
         viewModel.readAgain()
         assertEquals(false, until { it.error != null }.reading)
+    }
+
+    // The user turns it on while reading the message: Try again asks who answers now, and all that hangs from it follows.
+    @Test
+    fun anInstallerThatWokeUpIsFoundByTryAgain() {
+        running = Unlock.Hen("HEN", null)
+        val silent = until { it.contents != null }
+        assertEquals(StoreFailure.NoInstallerPs5, silent.silent)
+        assertEquals("/data/ps5_autoloader", silent.toolFolder)
+        assertEquals(0, probes) // the card asked just before the page opened
+        viewModel.readAgain()
+        until { probes == 1 && !it.reading }
+        assertEquals(StoreFailure.NoInstallerPs5, viewModel.state.value.silent)
+
+        running = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2)
+        viewModel.readAgain()
+        val awake = until { it.silent == null && !it.reading }
+        assertEquals("/data/etaHEN/payloads", awake.toolFolder)
+        assertEquals(1, awake.contents!!.rows.size)
+        viewModel.readAgain() // one that answers is not asked each time
+        until { !it.reading }
+        assertEquals(2, probes)
+
+        // Another jailbreak since: a failure asks too, and the page never keeps the one before.
+        running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
+        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
+        until { it.sheet?.step is StoreStep.Failed }
+        assertEquals("/data/ps5_autoloader", viewModel.state.value.toolFolder)
+    }
+
+    @Test
+    fun aConsoleLostWhileItsInstallerIsAskedAgainClosesThePage() {
+        running = Unlock.Hen("HEN", null)
+        until { it.contents != null }
+        offered = false
+        viewModel.readAgain()
+        until { it.lost }
     }
 
     @Test

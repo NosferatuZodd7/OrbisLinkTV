@@ -2,7 +2,10 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import java.io.File
@@ -139,6 +142,18 @@ class OfficialToolsTest {
             StoreWork(console, FakeControl(), mutableSetOf()).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
             assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
         }
+    }
+
+    // etaHEN's folder outlives it: only etaHEN answering makes it the one to write to.
+    @Test
+    fun theFolderIsEtahensOnlyWhenEtahenAnswers() {
+        val both = listOf("etaHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }
+        fun folder(port: Int, installer: PackageInstaller?, data: List<FtpEntry> = both) = OfficialTools.folder(UnlockDetect.detect("220-ftpsrv.elf", data, port, installer))
+        for ((port, installer) in listOf(1337 to PackageInstaller.EtahenDpi2, 1337 to null, 2121 to PackageInstaller.EtahenDpi2)) assertEquals("/data/etaHEN/payloads", folder(port, installer))
+        for ((port, installer) in listOf(2121 to PackageInstaller.NexhenPs5, 1337 to PackageInstaller.NexhenPs5, 2121 to null)) assertEquals("/data/ps5_autoloader", folder(port, installer))
+        assertEquals("/data/ps5_autoloader", folder(2121, null, both.take(1)))
+        // Payloads lists it whichever enabler runs, and its files have a loader under each.
+        for (hen in UnlockDetect.HENS + UnlockDetect.OTHER) assertEquals(9021, PayloadLayout.loaderPort(PayloadLayout.Kind.PS5, PayloadLayout.activator(PayloadLayout.Kind.PS5, setOf("autoloader"), hen), "titan.elf"))
     }
 
     @Test

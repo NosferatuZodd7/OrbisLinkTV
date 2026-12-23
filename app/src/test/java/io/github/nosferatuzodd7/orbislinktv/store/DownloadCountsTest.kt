@@ -48,7 +48,7 @@ class DownloadCountsTest {
         val rows = storeRows(
             listOf(folder("PPSA99999", "Aa", -1), folder("ANDL00000", "Mapa", 50), folder("LAPY00004", "Nos dois", 5)),
             listOf(pkg("LAPY00000", "Zebra"), pkg("LAPY00001", "Órbita"), pkg("LAPY00002", "Pato"), pkg("LAPY00003", "Bola"), pkg("LAPY00004", "Nos dois")),
-            Installed(), isPs5 = true, packagesInstall = true, counts = mapOf("LAPY00000" to 60L, "LAPY00003" to 7L, "LAPY00004" to 9L),
+            Installed(), isPs5 = true, counts = mapOf("LAPY00000" to 60L, "LAPY00003" to 7L, "LAPY00004" to 9L),
         )
         // In both stores: the most any of them counted.
         assertEquals(listOf("Zebra" to 60L, "Mapa" to 50L, "Nos dois" to 9L, "Bola" to 7L, "Aa" to -1L, "Órbita" to -1L, "Pato" to -1L), rows.inStoreOrder().map { it.name to it.downloads })

@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
@@ -24,7 +25,7 @@ data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<Cata
  */
 class ConsoleStore internal constructor(
     private val console: Console,
-    private val unlock: Unlock.Hen,
+    unlock: Unlock.Hen,
     private val jobs: StoreJobs,
     dir: File,
     private val files: ConsoleFiles,
@@ -33,6 +34,7 @@ class ConsoleStore internal constructor(
     private val catalogue: Catalogue = Catalogue(dir, folderWeb),
     private val packages: PackageStore = PackageStore(dir, packageWeb),
     private val counts: DownloadCounts = DownloadCounts(dir, packageWeb),
+    private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
 ) {
     constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File) : this(
         console, unlock, jobs, dir,
@@ -41,12 +43,16 @@ class ConsoleStore internal constructor(
         packageWeb = packagesWeb(),
     )
 
-    private val installer = packageInstaller(console, unlock)
+    /** What the console's last probe found; whoever probes it again while the Store is open says so here. */
+    @Volatile var unlock: Unlock.Hen = unlock
 
     val isPs5 get() = console.isPs5
 
     /** Whether the installer removes an installed package itself; the others need it deleted on the console first. */
-    val replacesPackages get() = installer == PackageInstaller.Rpi
+    val replacesPackages get() = unlock.installer == PackageInstaller.Rpi
+
+    /** Said while no package installer answers; app folders need none. */
+    val silent get() = silentInstaller(console, unlock)
 
     /** Where [putTool] puts a tool on the console. */
     val toolFolder get() = OfficialTools.folder(unlock)
@@ -61,7 +67,7 @@ class ConsoleStore internal constructor(
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
         val installed = readInstalled(files, console.isPs5, pkgs.apps.mapTo(HashSet()) { it.titleId })
-        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, packagesInstall = installer != null, counts = counts.known())
+        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known())
         return StoreContents(rows.inStoreOrder(), folders, pkgs)
     }
 
@@ -78,7 +84,7 @@ class ConsoleStore internal constructor(
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
         return jobs.start(name) { control ->
-            source.note?.let { throw StoreException(if (it == StoreNote.InstallerUnknown) StoreFailure.InstallerUnknown else StoreFailure.PackageKind) }
+            if (!source.installable) throw StoreException(StoreFailure.PackageKind)
             val work = work(control)
             if (source.folder != null) {
                 work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
@@ -88,7 +94,9 @@ class ConsoleStore internal constructor(
                 } catch (_: IOException) {
                     throw StoreException(StoreFailure.ConsoleLost)
                 }
-                work.installPackage(source.pkg!!, packageWeb, Installer.of(installer!!, console.address), address, agreedToReplace)
+                // The one that answers now: the user may have turned it on since the probe, or started another jailbreak.
+                val kind = answering() ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
+                work.installPackage(source.pkg!!, packageWeb, Installer.of(kind, ConsoleHttp(console.address, kind.port)), address, agreedToReplace)
             }
         }
     }

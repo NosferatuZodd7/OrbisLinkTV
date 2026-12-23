@@ -43,8 +43,10 @@ class PayloadsEngine(
     /** A payload must be no bigger than this to be sent (they are small; this stops a huge file eating memory). */
     private val maxExecuteBytes: Int = 16 shl 20,
     private val maxConfigBytes: Int = 1 shl 20,
+    /** The enabler the console's card names ([Unlock.Hen.name]). */
+    private val hen: String? = null,
 ) {
-    fun loadCatalog(): Catalog = PayloadCatalog.load(kind, transport, maxConfigBytes)
+    fun loadCatalog(): Catalog = PayloadCatalog.load(kind, transport, maxConfigBytes, hen)
 
     /** Fetches the file over FTP and sends it to its loader port. */
     fun execute(item: PayloadItem): ExecuteResult {

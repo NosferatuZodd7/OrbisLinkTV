@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import android.util.JsonReader
+import android.util.JsonToken
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import java.io.IOException
+import java.io.StringReader
 import java.net.InetAddress
 import java.net.URLEncoder
 import org.json.JSONException
@@ -51,12 +55,10 @@ internal abstract class Installer(protected val http: ConsoleHttp, val silent: S
     }
 
     companion object {
-        fun of(kind: PackageInstaller, host: String): Installer = ConsoleHttp(host, kind.port).let {
-            when (kind) {
-                PackageInstaller.Rpi -> RpiInstaller(it)
-                PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> NexhenInstaller(it)
-                PackageInstaller.EtahenDpi2 -> EtahenInstaller(it)
-            }
+        fun of(kind: PackageInstaller, http: ConsoleHttp): Installer = when (kind) {
+            PackageInstaller.Rpi -> RpiInstaller(http)
+            PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> NexhenInstaller(http)
+            PackageInstaller.EtahenDpi2 -> EtahenInstaller(http)
         }
 
         /** The console's own words, cut to something a sentence can hold. */
@@ -75,7 +77,13 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
     override val uninstalls = true
 
     override fun check() {
-        call("is_exists", """{ "title_id": "CUSA00000" }""", failing = true)
+        val reply = call("is_exists", """{ "title_id": "CUSA00000" }""", failing = true).trim()
+        val says = when (text(reply, "status")) {
+            "success" -> "\"exists\""
+            "fail" -> "\"error" // or "error_code"
+            else -> null
+        }
+        if (says == null || says !in reply || !reply.startsWith("{") || !reply.endsWith("}")) throw StoreException(StoreFailure.InstallerChanged)
     }
 
     override fun install(target: String): String =
@@ -124,7 +132,18 @@ internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
     private var id: Long? = null
 
     override fun check() {
-        items(ask { get("/state") }.body)
+        val reply = ask { get("/state") }
+        val queue = reply.status == 200 && isJson(reply.body) && parse(reply.body).optJSONArray("items").let { list ->
+            list != null && (0 until list.length()).all { i -> list.optJSONObject(i).let { it?.opt("id") is Number && it.opt("state") is String } }
+        }
+        if (!queue) throw StoreException(StoreFailure.InstallerChanged)
+    }
+
+    /** To the letter: [JSONObject] also takes numbers in hexadecimal, words without quotes and anything after the end. */
+    private fun isJson(body: String): Boolean = try {
+        JsonReader(StringReader(body)).run { skipValue(); peek() == JsonToken.END_DOCUMENT }
+    } catch (_: IOException) {
+        false
     }
 
     override fun install(target: String): String {

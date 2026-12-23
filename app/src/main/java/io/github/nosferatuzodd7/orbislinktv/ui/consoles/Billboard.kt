@@ -103,6 +103,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.TextStyle
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryMinWidth
@@ -1416,7 +1417,14 @@ internal fun ConsoleSheet(
                 DetailRow(R.string.sheet_account, accountLabel(saved))
             }
             when (val unlock = state.unlocks[console.id]) {
-                is Unlock.Hen -> DetailRow(R.string.sheet_unlock, listOfNotNull(unlock.name, unlock.version).joinToString(" "))
+                is Unlock.Hen -> DetailRow(
+                    R.string.sheet_unlock,
+                    when {
+                        unlock.folderOnly -> stringResource(R.string.unlock_by_folder, unlock.name)
+                        unlock.name == UnlockDetect.OTHER -> stringResource(R.string.unlock_unknown)
+                        else -> listOfNotNull(unlock.name, unlock.version).joinToString(" ")
+                    },
+                )
                 Unlock.RemotePlayOnly -> DetailRow(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
                 null -> Unit
             }

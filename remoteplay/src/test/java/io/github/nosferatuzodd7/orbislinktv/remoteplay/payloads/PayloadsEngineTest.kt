@@ -112,6 +112,19 @@ class PayloadsEngineTest {
         assertFalse(ps5.items.first { it.name == "b.bin" }.sendable)
     }
 
+    // The name on the console's card decides the loaders, not a folder of nexHEN's left from before.
+    @Test
+    fun theEnablerThatAnswersDecidesTheLoaderRules() {
+        val t = FakeTransport()
+        t.dir("/data/nexHEN/payloads")
+        t.dir("/data/payloads", entry("/data/payloads", "a.elf"))
+        fun rules(kind: Kind, hen: String?) = PayloadCatalog.load(kind, t, hen = hen).let { it.activator to it.items.firstOrNull()?.port }
+        assertEquals(PayloadLayout.Activator.GOLDHEN to 9090, rules(Kind.PS4, "GoldHEN"))
+        assertEquals(PayloadLayout.Activator.NEXHEN to 9021, rules(Kind.PS4, "nexHEN"))
+        assertEquals(PayloadLayout.Activator.ETAHEN, rules(Kind.PS5, "etaHEN").first)
+        for (unknown in listOf("HEN", null)) assertEquals(PayloadLayout.Activator.NEXHEN to 9021, rules(Kind.PS4, unknown)) // the strictest
+    }
+
     // A PS5's FTP server is on 1337 (etaHEN) or 2121 (nexHEN): the first that answers is used and kept.
     @Test
     fun theFirstFtpServerThatAnswersIsUsedAndKept() {

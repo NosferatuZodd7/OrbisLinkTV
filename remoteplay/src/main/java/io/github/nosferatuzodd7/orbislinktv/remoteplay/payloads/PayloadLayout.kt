@@ -52,12 +52,12 @@ object PayloadLayout {
     enum class Activator(val label: String) { NEXHEN("nexHEN"), GOLDHEN("GoldHEN"), ETAHEN("etaHEN"), UNKNOWN("") }
 
     /**
-     * The activator, from the ids of the [folders] that exist on the console. nexHEN wins when its folder is there, even
-     * next to a GoldHEN or etaHEN folder left from before: its rules are the strictest (never an ELF to 9090).
-     * shortcut: a folder left behind by an activator no longer in use still counts; ask the console's own services if
-     * that ever misleads.
+     * The activator: [hen], what the console's card names ([UnlockDetect.detect]). When that is none of them, from the ids
+     * of the [folders] that exist on the console: nexHEN wins when its folder is there, even next to a GoldHEN or etaHEN
+     * folder, as its rules are the strictest (never an ELF to 9090).
      */
-    fun activator(kind: Kind, existingFolderIds: Set<String>): Activator = when {
+    fun activator(kind: Kind, existingFolderIds: Set<String>, hen: String? = null): Activator = when {
+        hen in UnlockDetect.HENS -> Activator.entries.first { it.label == hen }
         NEXHEN_PAYLOADS in existingFolderIds -> Activator.NEXHEN
         kind == Kind.PS4 && existingFolderIds.any { it.startsWith("goldhen-") } -> Activator.GOLDHEN
         kind == Kind.PS5 && existingFolderIds.any { it.startsWith("etahen-") } -> Activator.ETAHEN

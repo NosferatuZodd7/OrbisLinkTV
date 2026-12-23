@@ -78,10 +78,12 @@
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. Install the app again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
-    <string name="hbstore_error_rpi_closed">Open Remote Package Installer on the PS4, then try again.</string>
-    <string name="hbstore_error_dpi_off">etaHEN\'s package installer is off. Turn on DPI v2 in etaHEN\'s settings on the console, then try again.</string>
-    <string name="hbstore_error_nexhen_silent">nexHEN\'s package server did not answer. Make sure it is running, then try again.</string>
-    <string name="hbstore_error_installer_unknown">This console does not say which package installer it uses, so packages cannot be installed from here.</string>
+    <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4, then try again.</string>
+    <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN\'s settings on the console, then try again.</string>
+    <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). Make sure it is running, then try again.</string>
+    <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer. With nexHEN, make sure its package server is running (port 12800). Then try again.</string>
+    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 in its settings. With nexHEN, make sure its package server is running (port 9090). Then try again.</string>
+    <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see how to turn it on.</string>
     <string name="hbstore_error_installer_changed">The console\'s package installer answered in a way this app does not know. It may be a newer version.</string>
     <string name="hbstore_error_delete_first">%1$s is already installed, and this console\'s installer cannot replace it. Delete it on the console first.</string>
     <string name="hbstore_error_not_fetched">The console did not start downloading from this TV. Check that both are on the same network.</string>
@@ -621,6 +623,8 @@
     <string name="sheet_close">Close</string>
     <string name="sheet_registration">Registration</string>
     <string name="sheet_unlock">Unlock</string>
+    <string name="unlock_by_folder">%1$s (only by its folder in /data)</string>
+    <string name="unlock_unknown">HEN (not known which)</string>
     <string name="unlock_remote_play_only">Remote Play only</string>
     <string name="settings_accounts_desc">The PSN accounts saved on this TV, offered when a console is registered. Their IDs are kept encrypted.</string>
     <string name="settings_controllers_desc">The PlayStation buttons, the controllers connected to the TV, and a test of what each button sends.</string>

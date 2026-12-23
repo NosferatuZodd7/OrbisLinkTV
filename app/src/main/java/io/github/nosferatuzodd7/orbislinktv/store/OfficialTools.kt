@@ -114,9 +114,12 @@ class OfficialTools internal constructor(
     companion object {
         private const val MAX_TOOL = 16 shl 20
 
-        /** The payload folder Payloads reads: etaHEN's own, or the autoloader's; never its autoload.txt or a boot marker. */
+        /**
+         * The payload folder Payloads reads: etaHEN's own only when etaHEN answered, else the autoloader's, which belongs to
+         * no jailbreak and is listed under each; never its autoload.txt or a boot marker.
+         */
         fun folder(unlock: Unlock.Hen): String =
-            if (unlock.name == "etaHEN" || unlock.port == 1337) "/data/etaHEN/payloads" else "/data/ps5_autoloader"
+            if (unlock.name == "etaHEN" && !unlock.folderOnly) "/data/etaHEN/payloads" else "/data/ps5_autoloader"
 
         private fun releaseIn(json: String): JSONObject = try {
             when (val root = JSONTokener(json).nextValue()) {

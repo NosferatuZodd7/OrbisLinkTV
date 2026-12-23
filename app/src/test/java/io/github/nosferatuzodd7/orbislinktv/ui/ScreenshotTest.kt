@@ -28,6 +28,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
@@ -133,6 +135,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import org.robolectric.annotation.GraphicsMode
@@ -1181,9 +1184,14 @@ class ScreenshotTest {
         }
     }
 
+    /** What the probe tells of a PS4 with GoldHEN's and nexHEN's folders, when [installer] answers. */
+    private fun bothFolders(installer: PackageInstaller?) =
+        UnlockDetect.detect("220 ftp", listOf("GoldHEN", "nexHEN").map { FtpEntry(it, "/data/$it", isDirectory = true) }, installer = installer)
+
     /**
-     * The whole app, from the card into the Store: the list, a sheet over it (no top bar) and, the console restarted
-     * meanwhile, the card again with its message, Play focused and the top bar.
+     * The whole app, from the card into the Store of a PS4 with both folders: its installer silent and found by Try again,
+     * the list, a sheet over it (no top bar) and, the console restarted meanwhile, the card again with its message, Play
+     * focused and the top bar.
      */
     private fun storeInApp(language: String) {
         val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
@@ -1202,11 +1210,19 @@ class ScreenshotTest {
         val previousRepository = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
         try {
+            repository.unlocks[console.id] = bothFolders(null)
             rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
             rule.waitUntil(5_000) { focusedText() == string(R.string.hero_play) }
             repeat(2) { press(Key.DirectionRight) }
             press(Key.DirectionCenter)
             rule.waitUntil(10_000) { focusedText()?.startsWith("Emulador") == true } // no counts yet: by name
+            save("store-app-silent-$language", string(R.string.hbstore_error_no_installer_ps4))
+            repeat(3) { if (focusedText() != string(R.string.payloads_retry)) press(Key.DirectionUp) }
+            saveFocused("store-app-silent-retry-$language", string(R.string.hbstore_error_no_installer_ps4))
+            repository.unlocks[console.id] = bothFolders(PackageInstaller.NexhenPs4)
+            press(Key.DirectionCenter)
+            rule.waitUntil(10_000) { focusedText() == string(R.string.hbstore_filter_all) && !listed(string(R.string.hbstore_reading))() }
+            press(Key.DirectionDown)
             save("store-app-list-$language", string(R.string.hbstore_title, console.name))
             press(Key.DirectionCenter)
             saveFocused("store-app-sheet-$language", string(R.string.hbstore_on_console))
@@ -1239,6 +1255,7 @@ class ScreenshotTest {
         val console = SampleConsoles[0]
         val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles.take(2).map { it.id } }
         seed(repository)
+        repository.unlocks[console.id] = bothFolders(PackageInstaller.NexhenPs4)
         val previousRepository = remotePlayRepositoryFactory
         val previousFtp = trophyFtpFactory
         remotePlayRepositoryFactory = { repository }
@@ -1357,6 +1374,15 @@ class ScreenshotTest {
         state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
         shot("not-read-again", string(R.string.hbstore_not_read_again))
         state = state.copy(error = null)
+        val tight = size == UiSize.Large
+        for (silent in listOf(StoreFailure.NoInstallerPs4, StoreFailure.NexhenSilent, StoreFailure.RpiClosed)) {
+            state = state.copy(silent = silent)
+            shot("silent-${silent.name.lowercase()}", if (tight) string(R.string.hbstore_silent_brief) else string(silent.message), contents = ps4Contents())
+        }
+        state = state.copy(silent = StoreFailure.NoInstallerPs4)
+        shot("silent-offline", if (tight) string(R.string.hbstore_silent_brief) else string(StoreFailure.NoInstallerPs4.message), contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = silent, keptAt = 1_765_000_000_000)))
+        shot("silent-details", string(R.string.hbstore_install), StoreSheet(ps4Contents().rows[2], description = ps4Contents().rows[2].description))
+        state = state.copy(silent = null)
         shot("offline", "PKG-Zone", contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = silent, keptAt = 1_765_000_000_000)))
         val app = ps4Contents().rows[0]
         val long = ps4Contents().rows[2]
