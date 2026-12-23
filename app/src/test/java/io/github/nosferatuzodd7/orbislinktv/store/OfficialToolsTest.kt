@@ -1,0 +1,136 @@
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The official tools: only from their own release, only the file whose hash it gives, only in test builds, and never run. */
+@RunWith(RobolectricTestRunner::class) // org.json
+class OfficialToolsTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val web = FakeStoreWeb()
+    private val tool = OfficialTool.TitanCore
+    private val latest = "https://api.github.com/repos/devchmod/TITAN-CORE/releases/latest"
+    private val bytes = "made-up elf".toByteArray()
+
+    private fun tools(enabled: Boolean = true) = OfficialTools(temp.root, web.downloader, enabled)
+    private fun at(tag: String, name: String) = "https://github.com/devchmod/TITAN-CORE/releases/download/$tag/$name"
+
+    private fun asset(tag: String, name: String, digest: String? = null, url: String = at(tag, name)) =
+        """{"name":"$name","browser_download_url":"$url","digest":${digest?.let { "\"$it\"" }}}"""
+
+    private fun release(tag: String, vararg assets: String) = """{"tag_name":"$tag","published_at":"2026-12-01T00:00:00Z","assets":[${assets.joinToString(",")}]}"""
+
+    private fun publish(tag: String, file: ByteArray = bytes) {
+        web.body(latest, release(tag, asset(tag, "titan.elf", "sha256:" + hexOf("SHA-256", file)))).body(at(tag, "titan.elf"), file)
+    }
+
+    @Test
+    fun aStableBuildAndAPs4HaveNone() {
+        assertEquals(OfficialTool.entries.toList(), tools().offered(Ps5))
+        assertEquals(emptyList<OfficialTool>(), tools().offered(Ps4))
+        assertEquals(emptyList<OfficialTool>(), tools(enabled = false).offered(Ps5))
+        assertThrows(IllegalStateException::class.java) { tools(enabled = false).find(tool) }
+
+        // The switch itself: a debug build has them, a release only by the property a stable tag refuses.
+        val gradle = File("build.gradle.kts").readText()
+        val debug = gradle.substringAfter("        debug {").substringBefore("        release {")
+        val release = gradle.substringAfter("        release {").substringBefore("    buildFeatures")
+        assertTrue("\"STORE_OFFICIAL_TOOLS\", \"true\"" in debug)
+        assertTrue("\"STORE_OFFICIAL_TOOLS\", officialToolsInPrerelease.toString()" in release)
+        val allowed = Regex("""check\(!officialToolsInPrerelease \|\| releaseTag\?\.let \{ Regex\("{3}(.+?)"{3}\)\.matches\(it\) \} == true\)""")
+            .find(gradle)!!.groupValues[1].toRegex()
+        assertTrue(allowed.matches("v1.2.3-dev.4"))
+        assertFalse(allowed.matches("v1.2.3"))
+        assertEquals(BuildConfig.DEBUG, BuildConfig.STORE_OFFICIAL_TOOLS)
+    }
+
+    @Test
+    fun eachVersionIsAskedAboutAndItsHashIsKept() {
+        publish("v1.0")
+        val offer = tools().find(tool)
+        assertEquals(hexOf("SHA-256", bytes), offer.sha256)
+        assertThrows(IllegalStateException::class.java) { tools().download(offer) } // not asked yet
+        tools().agree(offer)
+        assertTrue(tools().download(offer).contentEquals(bytes))
+
+        // The same version, however its tag is written, now with another file: refused, before and after asking.
+        for (tag in listOf("v1.0", "1.0", "V1.0")) {
+            publish(tag, "another file".toByteArray())
+            assertEquals(StoreFailure.ToolChanged, failureOf { tools().find(tool) })
+        }
+        publish("v1.1", "a new version".toByteArray())
+        val next = tools().find(tool)
+        assertFalse(tools().agreed(next)) // a yes to v1.0 is not a yes to v1.1
+    }
+
+    @Test
+    fun aFileThatIsNotTheReleasesIsNotUsedNorRemembered() {
+        publish("v1.0")
+        val offer = tools().find(tool)
+        tools().agree(offer)
+        web.body(offer.url, "another file")
+        assertEquals(StoreFailure.ToolHash, failureOf { tools().download(offer) })
+        web.body(offer.url, bytes)
+        tools().download(offer)
+
+        File(temp.root, "official-tools.json").writeText("not json")
+        assertEquals(StoreFailure.ToolChanged, failureOf { tools().find(tool) }) // hashes lost are not hashes that match
+    }
+
+    @Test
+    fun theChecksumsFileWinsOverTheDigestAndNoHashIsNoOffer() {
+        val sha = hexOf("SHA-256", bytes)
+        val digest = "sha256:" + "0".repeat(64)
+        web.body(latest, release("v1.0", asset("v1.0", "titan.elf", digest), asset("v1.0", "SHA256SUMS"))).body(at("v1.0", "SHA256SUMS"), "${"1".repeat(64)}  other.elf\n$sha *titan.elf\n")
+        assertEquals(sha, tools().find(tool).sha256)
+        web.body(at("v1.0", "SHA256SUMS"), "$sha  other.elf")
+        assertEquals(StoreFailure.ToolNoHash, failureOf { tools().find(tool) }) // never the digest instead
+
+        fun refused(vararg assets: String) { web.body(latest, release("v1.0", *assets)); assertEquals(StoreFailure.ToolNoHash, failureOf { tools().find(tool) }) }
+        refused(asset("v1.0", "titan.elf"))
+        refused(asset("v1.0", "titan.elf", "md5:00"))
+        refused(asset("v1.0", "titan.zip", "sha256:$sha"))
+        refused(asset("v1.0", "titan.elf", "sha256:$sha", url = "https://github.com/someone/TITAN-CORE/releases/download/v1.0/titan.elf"))
+        refused(asset("v1.0", "titan.elf", "sha256:$sha", url = at("v0.9", "titan.elf")))
+        refused(asset("v1.0", "../titan.elf", "sha256:$sha"))
+    }
+
+    @Test
+    fun aProjectWithOnlyPreReleasesGivesItsNewest() {
+        val list = "https://api.github.com/repos/devchmod/TITAN-CORE/releases?per_page=1"
+        web.body(list, "[" + release("v2.0-beta", asset("v2.0-beta", "titan.elf", "sha256:" + hexOf("SHA-256", bytes))) + "]")
+        assertEquals("v2.0-beta", tools().find(tool).tag)
+        web.statuses[latest] = 500
+        assertEquals(StoreFailure.ToolSilent, failureOf { tools().find(tool) })
+    }
+
+    // Nothing is run or armed: the console gets one file, no boot marker, no autoload list, and no loader is spoken to.
+    @Test
+    fun theFileGoesToThePayloadFolderAndNothingElseHappens() {
+        val known = PayloadLayout.folders(PayloadLayout.Kind.PS5).map { it.path }
+        for (unlock in listOf(Unlock.Hen("etaHEN", null, port = 1337), Unlock.Hen("nexHEN", null), Unlock.Hen("HEN", null, port = 1337))) {
+            val folder = OfficialTools.folder(unlock)
+            assertTrue(folder in known)
+            val console = FakeConsole().folder(folder.substringBeforeLast('/')).file("/data/ps5_autoloader/autoload.txt", "own.elf\n")
+            val before = console.files.keys.toSet()
+            StoreWork(console, FakeControl()).putTool(folder, "titan.elf") { bytes }
+            assertEquals(setOf("$folder/titan.elf"), console.files.keys - before)
+            assertEquals("own.elf\n", console.files["/data/ps5_autoloader/autoload.txt"]!!.decodeToString())
+            StoreWork(console, FakeControl()).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
+            assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
+        }
+    }
+}

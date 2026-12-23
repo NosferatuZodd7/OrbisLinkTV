@@ -86,6 +86,13 @@ check(!transferInPrerelease || releaseTag?.let { Regex("""v\d+\.\d+\.\d+-dev\.\d
     "-PtransferInPrerelease is only for a vX.Y.Z-dev.N pre-release, never a stable one"
 }
 
+// The Store's official tools (docs/design.md "Scope"): test builds only. A debug build has them; of the release builds,
+// only a -dev.N pre-release that asks with -PofficialToolsInPrerelease=true, never a stable one.
+val officialToolsInPrerelease = providers.gradleProperty("officialToolsInPrerelease").orNull.toBoolean()
+check(!officialToolsInPrerelease || releaseTag?.let { Regex("""v\d+\.\d+\.\d+-dev\.\d+""").matches(it) } == true) {
+    "-PofficialToolsInPrerelease is only for a vX.Y.Z-dev.N pre-release, never a stable one"
+}
+
 // The release certificate the updater accepts (ADR-0003 §3): the file the Release workflow checks against.
 val releaseCertSha256 = rootProject.file(".github/release-cert-sha256.txt").readLines()
     .map { it.substringBefore('#').trim().replace(":", "").lowercase() }.filter { it.isNotEmpty() }
@@ -143,6 +150,7 @@ android {
             versionNameSuffix = "-test"
             // en-XA and ar-XB, for checking long and mirrored text (ScreenshotTest).
             isPseudoLocalesEnabled = true
+            buildConfigField("boolean", "STORE_OFFICIAL_TOOLS", "true")
             signingConfigs.findByName("ciTest")?.let { signingConfig = it }
             buildConfigField("boolean", "TRANSFER_ENABLED", experimentalTransfer.toString())
             buildConfigField("boolean", "NOVA_ENABLED", experimentalTransfer.toString())
@@ -154,6 +162,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Never the debug key: without the release key this builds app-release-unsigned.apk, which installs nowhere.
             signingConfig = signingConfigs.findByName("release")
+            buildConfigField("boolean", "STORE_OFFICIAL_TOOLS", officialToolsInPrerelease.toString())
             buildConfigField("boolean", "UPDATER_ENABLED", (releaseTag != null && releaseKeystore != null).toString())
             // Only a -dev.N pre-release built with -PtransferInPrerelease=true (checked above); never a stable release.
             buildConfigField("boolean", "TRANSFER_ENABLED", transferInPrerelease.toString())
