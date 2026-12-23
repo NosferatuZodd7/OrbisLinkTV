@@ -10,6 +10,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /** One entry a listing returned. [name] is a single path segment; [path] is the absolute path on the console. */
@@ -23,12 +24,11 @@ data class FtpEntry(
 
 /**
  * The server refused, or the transfer failed. [final]: the server answered no, for whatever reason; it does not say the
- * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist.
+ * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist. [notEmpty]:
+ * RMD found something in the folder. The PS5's servers (ftpsrv, etaHEN's) say so of no link.
  */
-class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false) : IOException(message) {
-    /** RMD's answer for a folder with something in it. The PS5's servers (ftpsrv, etaHEN's) say so of no link. */
-    val notEmpty get() = final && message.orEmpty().contains("not empty", ignoreCase = true)
-}
+class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false, val notEmpty: Boolean = false) :
+    IOException(message)
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
 interface PayloadTransport {
@@ -185,7 +185,13 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         s.done("RNTO $to")
     }
 
-    override fun removeDir(path: String): Unit = session { s -> s.done("RMD $path") }
+    override fun removeDir(path: String): Unit = session { s ->
+        try {
+            s.done("RMD $path")
+        } catch (e: FtpException) {
+            throw FtpException(e.message.orEmpty(), e.final, notEmpty = e.final && saysNotEmpty(e.message.orEmpty(), path))
+        }
+    }
 
     override fun openToAll(path: String): Unit = session { s ->
         val reply = s.command("SITE CHMOD 777 $path", expect = null)
@@ -385,6 +391,28 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     companion object {
         private val PASV = Regex("""\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)""")
+
+        // With a path in it, only the forms servers are known to use, to the letter; \u0001 is the very path asked for.
+        private val NOT_EMPTY = Regex(
+            "(?:(?:enotempty|error|rmd|rmdir|(?:the )?directory|(?:can't|cannot|could not) (?:remove|delete)(?: directory)?):? )*" +
+                "(?:\u0001/?(?:(?::|,| -) (?:directory )?| )|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)? (?:directory )?)?(?:is )?not empty" +
+                "\\.?(?: \\((?:os error |errno )?[0-9]+\\))?(?:(?::|,)? (?:rmd |rmdir )?[\"'`(<\\[]?\u0001/?[\"')>\\]]?)?",
+        )
+
+        /**
+         * Whether [answer], RMD's refusal, says that the folder [path] has something in it, as the PC reads it
+         * (readRefusal in its ftp_client.cpp). A name may have these words too: one in [path], or in the real path of a
+         * folder reached through a link, which some servers say instead. In doubt it is a no, and nobody goes in.
+         */
+        internal fun saysNotEmpty(answer: String, path: String): Boolean {
+            val asked = path.trimEnd('/')
+            val raw = answer.removePrefix("server said: ").trim().replace(Regex("^[0-9]{3}[ -]"), "")
+            if ('\u0001' in raw || listOf("not empty", "not a directory").any { asked.contains(it, ignoreCase = true) }) return false
+            val said = raw.replace(asked, "\u0001").lowercase(Locale.ROOT)
+            if (said.any { it in "\u0001/\\" }) return NOT_EMPTY.matches(said)
+            // With none, the last thing said: before another reason, it is a name.
+            return "busy" !in said && "not a directory" !in said && Regex("not empty(?:\\.? \\((?:os error|errno) [0-9]+\\)|\\P{L}*)\\z").containsMatchIn(said)
+        }
 
         /** Lenient parser of a Unix/MS-DOS LIST reply; ported from OrbisLink's `FtpClient::parseListing`. */
         fun parseListing(listing: String, baseDir: String): List<FtpEntry> {
