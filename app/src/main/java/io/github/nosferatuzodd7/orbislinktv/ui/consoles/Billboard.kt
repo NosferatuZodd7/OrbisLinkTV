@@ -3,10 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -62,6 +59,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -134,12 +132,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1501,10 +1501,11 @@ internal fun SideSheet(modifier: Modifier = Modifier, footer: (@Composable Colum
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .then(modifier)
                 .onKeyEvent {
+                    // The key ends here: gone on, it brings the focused control, so the text's end, back on a TV.
                     val down = it.key == Key.DirectionDown
                     if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
                     if (!focus.moveFocus(if (down) FocusDirection.Down else FocusDirection.Up)) {
-                        scope.launch { scroll.animateScrollBy(if (down) scroll.viewportSize / 2f else -scroll.viewportSize / 2f) }
+                        scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
                     }
                     true
                 }

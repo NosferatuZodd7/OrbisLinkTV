@@ -464,8 +464,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     gone into. The words count only by the PC's rule: the whole answer in a form servers are known to use, with no path
     in it or with the very one asked for, and never when that path has the words itself. Anything else stops with an
     error that says it was for safety and, once inside, whether anything was already deleted. To move or go through a
-    folder that is not to be deleted RMD is asked alone, as DELE would take the user's link; not of an app's own folder with
-    nothing in it, which has nothing to go on and goes with the replaced copy.
+    folder that is not to be deleted RMD is asked alone, as DELE would take the user's link, and not about one listed as
+    empty, which it would delete: that one has nothing to go on, and an app's own goes with the replaced copy.
     A link where the new version has a folder stays and is said.
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
@@ -510,7 +510,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
   is there only for an app folder, red, apart and last. An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one asks more before it is
-  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. Up from the first button scrolls long text back to its start. Closed, the focus is
+  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. Up from the
+  first button goes back through a long text, three quarters of the sheet at a time, and Down from the last returns. Closed, the focus is
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.
