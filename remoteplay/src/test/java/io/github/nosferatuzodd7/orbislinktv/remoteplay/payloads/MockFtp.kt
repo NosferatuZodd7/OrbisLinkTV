@@ -28,6 +28,7 @@ class MockFtp(
     private val refuseRetr: String? = null,
     private val noSize: Boolean = false,
     private val pasvReply: String? = null, // sent instead of the real address
+    private val pasvHost: String = "127.0.0.1", // named in the 227 instead; something else listens there, on the same port
 ) {
     data class Node(
         val name: String,
@@ -40,6 +41,9 @@ class MockFtp(
     private val listings = HashMap<String, List<Node>>()
     private val files = HashMap<String, ByteArray>()
     private lateinit var listener: ServerSocket
+
+    /** Connections to [pasvHost], which is not this server. */
+    val strayed = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var running = true
 
     /** An upload is accepted and never read, as from a console switched off in the middle. */
@@ -120,7 +124,11 @@ class MockFtp(
                 "PASV" -> {
                     dataListener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
                     val p = dataListener.localPort
-                    send(pasvReply ?: "227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
+                    if (pasvHost != "127.0.0.1") {
+                        val other = ServerSocket(p, 1, InetAddress.getByName(pasvHost))
+                        thread(isDaemon = true) { other.use { while (running) { it.accept().close(); strayed.incrementAndGet() } } }
+                    }
+                    send(pasvReply ?: "227 Entering Passive Mode (${pasvHost.replace('.', ',')},${p shr 8},${p and 0xFF})")
                 }
                 "CWD" -> if (listings.containsKey(norm(arg)) || norm(arg) in folders) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {

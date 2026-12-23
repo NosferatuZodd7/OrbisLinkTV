@@ -211,13 +211,30 @@ class FtpClientTest {
     // Numbers no address or port has: the console's failure to report, never a crash.
     @Test
     fun aPassiveReplyWithImpossibleNumbersIsAnFtpError() {
-        for (reply in listOf("227 x (127,0,0,1,999,1)", "227 x (127,0,0,1,99999999999,1)", "227 x (300,0,0,1,4,1)", "227 no address")) {
+        for (reply in listOf("227 x (127,0,0,1,999,1)", "227 x (127,0,0,1,99999999999,1)", "227 x (300,0,0,1,4,1)", "227 x (127,0,0,1,0,0)", "227 no address")) {
             val s = MockFtp(mlsd = false, pasvReply = reply).also { it.start() }
             s.file("/data/a.txt", "a".toByteArray())
             val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
-            assertFalse(reply, assertThrows(FtpException::class.java) { c.fetch("/data/a.txt", 10) }.final)
+            val error = assertThrows(FtpException::class.java) { c.fetch("/data/a.txt", 10) }
+            assertFalse(reply, error.final)
+            assertEquals(reply, "the console did not open a data connection", error.message) // refused, not tried
             s.close()
         }
+    }
+
+    // Regression: the client went to whatever address the answer to PASV named.
+    @Test
+    fun theDataConnectionGoesToTheConsoleWhateverAddressItNames() {
+        val s = MockFtp(mlsd = false, pasvHost = "127.0.0.2").also { it.start() }
+        s.file("/data/a.txt", "abc".toByteArray())
+        s.dir("/data", listOf(MockFtp.Node("a.txt", size = 3)))
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        val read = runCatching { String(c.fetch("/data/a.txt", 10)) + c.list("/data").single().name }
+        c.runCatching { store("/data/b.txt", "b".toByteArray()) }
+        assertEquals(0, s.strayed.get())
+        assertEquals("abca.txt", read.getOrThrow())
+        assertEquals("b", String(s.content("/data/b.txt")!!))
+        s.close()
     }
 
     // Regression: the reply after the upload was not looked at, so a full disk left a short list and "it starts at boot".

@@ -335,10 +335,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             val reply = command("PASV", expect = 227)
             val nums = PASV.find(reply)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: -1 }?.takeIf { n -> n.all { it in 0..255 } }
                 ?: throw FtpException("the console did not open a data connection")
-            val host = "${nums[0]}.${nums[1]}.${nums[2]}.${nums[3]}"
             val port = (nums[4] shl 8) or nums[5]
+            if (port == 0) throw FtpException("the console did not open a data connection")
             val data = Socket()
-            data.connect(InetSocketAddress(host, port), config.connectTimeoutMs)
+            // To the console itself: the address in the answer may be any other machine's.
+            data.connect(InetSocketAddress(control.inetAddress, port), config.connectTimeoutMs)
             data.soTimeout = config.readTimeoutMs
             return data
         }
