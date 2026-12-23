@@ -340,7 +340,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         /** Sends a command that is done once answered. Any 2xx is a yes: older ftpsrv code says 226 to DELE, RNTO and RMD. */
         fun done(line: String) {
             val reply = command(line, expect = null)
-            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trim()}", final = reply.startsWith("4") || reply.startsWith("5"))
+            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trimEnd('\n')}", final = reply.startsWith("4") || reply.startsWith("5"))
         }
 
         /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"). */
@@ -394,9 +394,9 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         // The forms servers are known to use, the whole answer to the letter; \u0001 is the very path asked for.
         private val NOT_EMPTY = Regex(
-            "(?:(?:enotempty|error|\\[errno [0-9]+\\]|rmd|rmdir|remove|directory delete failed|(?:can't|cannot|could not) (?:remove|delete)(?: (?:the )?(?:directory|dir))?|(?:the )?directory):? )*" +
-                "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?(?:(?:the )?directory )?|\u0001/? )?(?:is )?not empty" +
-                "\\.{0,2}(?: \\((?:os error |errno )?[0-9]+\\))?(?:(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]])\\.?)?",
+            "(?:(?:enotempty|error|\\[errno [0-9]+\\]|rmd|rmdir|remove|directory delete failed|(?:can't|cannot|could not) (?:remove|delete)(?: (?:the )?(?:directory|dir))?|(?:the )?directory):? ){0,4}" +
+                "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?directory not empty|(?:(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]) is |is )?not empty)" +
+                "\\.?(?: \\((?:os error |errno )?[0-9]+\\))?(?: *|(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]))",
         )
 
         /**
@@ -405,7 +405,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
          * folder reached through a link, which some servers say instead. In doubt it is a no, and nobody goes in.
          */
         internal fun saysNotEmpty(answer: String, path: String): Boolean {
-            val reply = answer.removePrefix("server said: ").trim()
+            val reply = answer.removePrefix("server said: ")
             // As on the PC, only a 5xx is final.
             if (!reply.startsWith("5") || '\u0001' in reply || listOf("not empty", "not a directory").any { path.contains(it, ignoreCase = true) }) return false
             val said = reply.replace(Regex("^[0-9]{3}[ -]"), "").replace(path.trimEnd('/'), "\u0001").lowercase(Locale.ROOT)
