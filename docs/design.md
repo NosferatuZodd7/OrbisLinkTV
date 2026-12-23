@@ -495,11 +495,12 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   has the higher one), then by name. An app's sheet says its store; one that could not be read says why above the cards.
   PKG-Zone's counts are asked one every 3 s while the page is open and kept a week, as on the PC, so they order the next reading; the
   PC puts its list in order every 25 of them, and here no card moves under the focus. The filters, one at a time: All, "PS4" or "PS5" (what runs on
-  this console), the kinds there are, Installed, Updates, on a second line when one is not enough, or on one that scrolls with a large interface and
-  large text together (over 1.4 times); Up from the first row goes to the chosen one. The PC, with no one console, has both PS4 and PS5, each together with
+  this console), the kinds there are, Installed, Updates, on a second line when one is not enough, or on one that scrolls at the Large interface size and
+  wherever interface and text together are over 1.4 times; Up from the first row goes to the chosen one. The PC, with no one console, has both PS4 and PS5, each together with
   a kind, and a text search: not here. As there, the list opens on All, with what this console cannot install. The line gives way to
   "Reading the list of apps…" while it is read again, and to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
-  keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it, in place of the quiet line.
+  keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it, in place of the quiet line. A store that was not read either, or whose list is an old copy, is named in that same line, so
+  that the first card is whole at Large.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this

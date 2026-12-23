@@ -120,6 +120,7 @@
     <string name="console_trophies">Trophies</string>
     <string name="hbstore_reading">Reading the list of apps…</string>
     <string name="hbstore_not_read_again">The console could not be read again: what this list shows as installed may be out of date.</string>
+    <string name="hbstore_neither_read_again">Could not read: the console, %1$s. This list may be incomplete or out of date.</string>
     <string name="hbstore_empty">There are no apps for this console right now.</string>
     <string name="hbstore_empty_filter">Nothing here for this console.</string>
     <string name="hbstore_kept">%1$s did not answer: this is the list kept from %2$s.</string>

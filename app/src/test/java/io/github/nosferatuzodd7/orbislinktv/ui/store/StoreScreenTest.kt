@@ -19,6 +19,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
@@ -143,6 +144,54 @@ class StoreScreenTest {
         assertEquals(names, seen)
         press(Key.DirectionDown)
         focusedOn("Leitor de Exemplo")
+    }
+
+    // Two lines of them and a notice left the first card less room than it takes; at either end the focused one grows.
+    private fun filtersAreOneLineAtLarge() {
+        state = StoreUiState(ps4Contents())
+        rule.setContent { OrbisLinkTvTheme(UiSize.Large) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        press(Key.DirectionUp)
+        val names = listOf(string(R.string.hbstore_filter_all), "PS4", string(R.string.hbstore_kind_emulator), string(R.string.hbstore_kind_game), string(R.string.hbstore_filter_updates))
+        fun chip(name: String) = rule.onAllNodesWithText(name).fetchSemanticsNodes().first()
+        names.forEach { assertEquals(it, chip("PS4").positionInRoot.y, chip(it).positionInRoot.y, chip("PS4").size.height / 2f) } // the focused one is a little higher
+        val line = rule.onNodeWithText(string(R.string.hbstore_title, "Sala PS4")).fetchSemanticsNode().positionInRoot.x
+        assertTrue(chip(names.first()).positionInRoot.x > line)
+        repeat(9) { press(Key.DirectionRight) }
+        assertEquals(names.last(), focused())
+        rule.onNode(isFocused()).assertIsDisplayed()
+        assertTrue(chip(names.last()).let { it.positionInRoot.x + it.size.width } < rule.onRoot().fetchSemanticsNode().size.width)
+    }
+
+    @Test
+    @Config(qualifiers = "w280dp-h540dp-port-television-xhdpi")
+    fun theFiltersAreOneLineThatScrollsAtLarge() = filtersAreOneLineAtLarge()
+
+    @Test
+    @Config(qualifiers = "w280dp-h540dp-port-television-xhdpi")
+    fun theFiltersAreOneLineThatScrollsAtLargeWithLargerText() {
+        RuntimeEnvironment.setFontScale(1.15f)
+        filtersAreOneLineAtLarge()
+    }
+
+    // Each on a line of its own, they left the first card less room than it takes at Large.
+    @Test
+    fun aStoreAndTheConsoleThatWereNotReadAreSaidInOneLine() {
+        val silent = StoreException(StoreFailure.CatalogueSilent)
+        show(ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        for ((contents, stores) in listOf(
+            state.contents!! to "prosperostore.net",
+            ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)) to "prosperostore.net",
+            ps5Contents(StoreList(ExamplePs5Packages, offline = true, error = silent), StoreList(ExampleFolders, offline = true, error = silent)) to "prosperostore.net, PKG-Zone",
+        )) {
+            state = StoreUiState(contents, error = StoreException(StoreFailure.ConsoleLost))
+            rule.waitForIdle()
+            assertTrue(shown(string(R.string.hbstore_neither_read_again, stores)))
+            assertEquals(1, rule.onAllNodesWithText("prosperostore.net", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertFalse(shown(string(R.string.hbstore_not_read_again)))
+        }
+        state = state.copy(error = null)
+        assertFalse(shown(string(R.string.hbstore_neither_read_again, "prosperostore.net, PKG-Zone")))
+        assertTrue(shown("PKG-Zone") && shown("prosperostore.net"))
     }
 
     @Test

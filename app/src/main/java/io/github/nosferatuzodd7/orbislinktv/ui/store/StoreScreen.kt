@@ -89,6 +89,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DecimalFormatSymbols
 import java.util.Date
@@ -205,8 +206,11 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
                     if (state.error != null) {
+                        // One line for all that was not read: with two of them the first card has no room at Large.
+                        val stores = listOf(Origin.Catalogue to contents.catalogue, Origin.Packages to contents.packages)
+                            .filter { (_, list) -> list.error != null && list.apps.isEmpty() || list.kept }.joinToString { it.first.label }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
-                            ErrorText(stringResource(R.string.hbstore_not_read_again), Modifier.weight(1f, fill = false))
+                            ErrorText(if (stores.isEmpty()) stringResource(R.string.hbstore_not_read_again) else stringResource(R.string.hbstore_neither_read_again, stores), Modifier.weight(1f, fill = false))
                             // Pressed, it goes: the focus goes back to the card or filter it came from.
                             OrbisButton({ returnTo = lastCard[0]; events.readAgain() }) { Text(stringResource(R.string.payloads_retry)) }
                         }
@@ -312,16 +316,20 @@ private fun StoreList(
 ) {
     val muted = OrbisTheme.colors.textMuted
     val small = MaterialTheme.typography.bodySmall
+    // The PC's filters, in its order, with this console's own of its two; the chosen one stays while an update or a removal leaves it empty.
+    var filter by rememberSaveable { mutableStateOf(ALL) }
+    // A store that could not be read says why above the other's apps, not among them, where a list already open would scroll it away.
+    val unread = if (filter != ALL || state.error != null) emptyList() else listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
+        .mapNotNull { (origin, list) -> list.error?.takeIf { list.apps.isEmpty() }?.ofSource(origin) }
     val kept = listOfNotNull(contents.packages.keptLine(Origin.Packages), contents.catalogue.keptLine(Origin.Catalogue))
     when {
         state.reading -> stringResource(R.string.hbstore_reading)
+        state.error != null -> null // the line above says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
-        state.error != null -> null // the line above says more, and the room is the cards'
+        unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint)
     }?.let { Text(it, style = small, color = muted) }
 
-    // The PC's filters, in its order, with this console's own of its two; the chosen one stays while an update or a removal leaves it empty.
-    var filter by rememberSaveable { mutableStateOf(ALL) }
     val filters = buildList {
         add(ALL)
         add(if (state.isPs5) PS5 else PS4)
@@ -341,8 +349,9 @@ private fun StoreList(
         filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, focusable(if (each == filter) Modifier.focusRequester(chosen) else Modifier, each)) }
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
-    // A second line of them would leave the list less room than one card takes at the largest: there they are one that scrolls.
-    if (largest()) Row(chipLine.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    // A second line of them would leave the list less room than one card takes at Large, or with the largest text: there they are
+    // one that scrolls, with room inside for a focused end, which grows.
+    if (OrbisTheme.uiSize == UiSize.Large || largest()) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
@@ -398,14 +407,11 @@ private fun StoreList(
         toCard(focusedCard)
     }
 
-    // A store that could not be read says why above the other's apps, not among them, where a list already open would scroll it away.
-    if (filter == ALL) for ((origin, list) in listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)) {
-        list.error?.takeIf { list.apps.isEmpty() }?.let { ErrorText(it.ofSource(origin)) }
-    }
+    unread.forEach { ErrorText(it) }
     LazyColumn(
         Modifier.onFocusChanged { focused = it.hasFocus },
         state = listState,
-        contentPadding = PaddingValues(vertical = Spacing.Medium),
+        contentPadding = PaddingValues(top = Spacing.Medium, bottom = Spacing.Large), // the last card's ring too
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
         items(rows.chunked(COLUMNS), key = { it.first().titleId }) { line ->
@@ -428,10 +434,16 @@ private fun StoreList(
 
 private const val COLUMNS = 3
 
+/** What a wide filter grows by at each end with the focus. */
+private val ChipGrowth = 4.dp
+
+/** Whether the list shown is the last good copy kept. */
+private val StoreList<*>.kept get() = offline && apps.isNotEmpty()
+
 /** For a store whose list shown is the last good copy kept: which, from when and why. */
 @Composable
 private fun StoreList<*>.keptLine(origin: Origin): String? {
-    if (!offline || apps.isEmpty()) return null
+    if (!kept) return null
     val date = DateFormat.getMediumDateFormat(LocalContext.current).format(Date(keptAt))
     return stringResource(if (error?.silent != false) R.string.hbstore_kept else R.string.hbstore_kept_refused, origin.label, date)
 }

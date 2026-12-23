@@ -117,6 +117,7 @@
     <string name="console_trophies">Troféus</string>
     <string name="hbstore_reading">A ler a lista de apps…</string>
     <string name="hbstore_not_read_again">Não foi possível ler a consola de novo: o que esta lista mostra como instalado pode estar desatualizado.</string>
+    <string name="hbstore_neither_read_again">Falhou a leitura: consola, %1$s. Esta lista pode estar incompleta ou desatualizada.</string>
     <string name="hbstore_empty">Não há apps para esta consola neste momento.</string>
     <string name="hbstore_empty_filter">Não há nada aqui para esta consola.</string>
     <string name="hbstore_kept">Sem resposta de %1$s: esta é a lista guardada de %2$s.</string>

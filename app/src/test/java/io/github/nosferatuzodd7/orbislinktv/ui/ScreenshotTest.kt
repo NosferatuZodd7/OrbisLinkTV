@@ -1138,6 +1138,23 @@ class ScreenshotTest {
         storeStates("pt-font130")
     }
 
+    // The large interface with the system's text as it comes, and one step up.
+    @Test fun storeStatesLargeEn() = storeStates("en-large", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storeStatesLargePt() = storeStates("pt-large", UiSize.Large)
+
+    @Test fun storeStatesLargeFontScaleEn() {
+        RuntimeEnvironment.setFontScale(1.15f)
+        storeStates("en-large-font115", UiSize.Large)
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storeStatesLargeFontScalePt() {
+        RuntimeEnvironment.setFontScale(1.15f)
+        storeStates("pt-large-font115", UiSize.Large)
+    }
+
     @Test fun storeStatesLargestEn() {
         RuntimeEnvironment.setFontScale(1.3f)
         storeStates("en-large-font130", UiSize.Large)
@@ -1334,6 +1351,8 @@ class ScreenshotTest {
         press(Key.DirectionUp)
         press(Key.DirectionRight)
         shot("chips", "Leitor de Exemplo")
+        repeat(9) { press(Key.DirectionRight) }
+        shot("chips-end", "Leitor de Exemplo")
         while (focusedText()?.contains("de Exemplo") != true) press(Key.DirectionDown) // past the filters' second line
         state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
         shot("not-read-again", string(R.string.hbstore_not_read_again))
@@ -1358,6 +1377,16 @@ class ScreenshotTest {
         name = SampleConsoles[1].name
         state = StoreUiState(isPs5 = true, toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
         shot("ps5-list", "Loja de Exemplo", contents = ps5Contents())
+        val kept = ps5Contents(
+            StoreList(ps5Contents().packages.apps, offline = true, error = silent, keptAt = 1_765_000_000_000),
+            StoreList(ps5Contents().catalogue.apps, offline = true, error = StoreException(StoreFailure.CatalogueSilent), keptAt = 1_765_000_000_000),
+        )
+        shot("ps5-both-kept", "PKG-Zone", contents = kept)
+        state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
+        shot("ps5-both-kept-not-read-again", string(R.string.hbstore_neither_read_again, "prosperostore.net, PKG-Zone"))
+        shot("ps5-one-silent-not-read-again", string(R.string.hbstore_neither_read_again, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        state = state.copy(error = null)
+        shot("ps5-one-refused", string(R.string.hbstore_source_refused, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
         shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
         shot("ps5-tools", "TITAN-CORE")
