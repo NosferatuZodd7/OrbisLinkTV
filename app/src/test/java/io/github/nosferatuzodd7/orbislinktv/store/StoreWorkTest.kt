@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -501,39 +502,309 @@ class StoreWorkTest {
     @Test
     fun aNewVersionKeepsTheOldCopyAndTheUsersFiles() {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "old").file("/data/homebrew/PPSA99999/data/save.dat", "mine").file("/data/homebrew/PPSA99999/roms/a.rom", "mine too")
-            .file("/data/orbislink/previous/PPSA99999/eboot.bin", "older").file("$STAGING_DIR/OLD000000.pkg", "left over")
-        installFolder()
+            .file("$OLD/eboot.bin", "older").file("$OLD/levels/1.dat", "older").file("$STAGING_DIR/OLD000000.pkg", "left over")
+        assertEquals(emptyList<String>(), installFolder().left)
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "data/save.dat", "roms/a.rom"), console.under("/data/homebrew/PPSA99999"))
-        assertEquals("old", console.files["/data/orbislink/previous/PPSA99999/eboot.bin"]!!.decodeToString())
+        assertEquals(setOf("PPSA99999-replaced"), copies())
+        assertEquals(setOf("eboot.bin"), console.under(OLD))
+        assertEquals("old", console.files["$OLD/eboot.bin"]!!.decodeToString())
         assertEquals("mine", console.files["/data/homebrew/PPSA99999/data/save.dat"]!!.decodeToString())
     }
 
     private fun saves() = console.files[SAVE]?.decodeToString()
 
+    // Regression: the app's own new file made the user's look replaced, and the next update deleted it without a word.
     @Test
-    fun aFileThatCouldNotGoOnIsSaidAndTheNextUpdateBringsIt() {
+    fun aFileThatCouldNotGoOnIsSaidAndOutlivesTheOneTheAppWritesInItsPlace() {
         val failures = listOf<(String) -> Unit>({ console.refuses = failing(it) }, { console.loses = failing(it) })
         for (failed in failures) {
-            console.file("$APP/eboot.bin", "old").file(SAVE, "mine").file("$APP/zz.dat", "mine too")
-            failed("rename $KEPT/save.dat ")
+            clean()
+            console.file("$APP/eboot.bin", "old").file(SAVE, "100 hours").file("$APP/zz.dat", "mine too")
+            failed("rename $MOVING/save.dat ")
             val outcome = installFolder()
-            assertEquals(listOf("$KEPT/save.dat"), outcome.left)
+            assertEquals(listOf("$KEPT-1/save.dat"), outcome.left)
             assertTrue("$APP/zz.dat" in console.files) // one that fails does not hold the rest
             for (language in listOf("en", "pt-rPT")) {
                 RuntimeEnvironment.setQualifiers(language)
                 val said = outcome.text(RuntimeEnvironment.getApplication(), "Jogo de Exemplo")
-                assertTrue(said, "$KEPT/save.dat" in said && "Jogo de Exemplo" in said && '%' !in said)
+                assertTrue(said, "$KEPT-1/save.dat" in said && "Jogo de Exemplo" in said && '%' !in said)
             }
 
             console.loses = { false }
             console.refuses = { false }
-            assertEquals(emptyList<String>(), installFolder().left)
-            assertEquals("mine", saves())
-            assertEquals(setOf("PPSA99999"), copies())
-            console.files.clear()
-            console.folders.removeAll { "PPSA99999" in it }
+            console.file(SAVE, "a new game")
+            repeat(3) {
+                assertEquals(emptyList<String>(), installFolder().left) // said once
+                assertEquals("a new game", saves())
+                assertEquals("100 hours", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+                assertEquals(setOf("PPSA99999-1", "PPSA99999-replaced"), copies())
+            }
         }
+    }
+
+    // Regression: the same when the console went away with the new version in place and every file of the user's behind.
+    @Test
+    fun filesOfAnUpdateCutBeforeTheyWentOnOutliveWhatTheAppWrites() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "100 hours")
+        console.mutes = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+        val cut = assertThrows(StoreException::class.java) { installFolder() }
+        assertEquals(StoreFailure.UpdateCut, cut.failure)
+        assertEquals(MOVING, cut.detail)
+        console.gone = false
+        console.mutes = { false }
+        assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+        console.file(SAVE, "a new game")
+        assertEquals(listOf("$KEPT-1/save.dat"), installFolder().left)
+        repeat(3) {
+            assertEquals("a new game", saves())
+            assertEquals("100 hours", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+            assertEquals(emptyList<String>(), installFolder().left)
+        }
+    }
+
+    // The app is started while its files still go on: its file is not one the version shipped, and is not replaced.
+    @Test
+    fun aFileTheAppWritesDuringTheUpdateDoesNotPassForTheNewVersions() {
+        // Before that name's turn, or as its move is lost on the way: a new name that is there is then not the user's.
+        for (moment in listOf("list $APP", "rename $MOVING/save.dat $SAVE")) {
+            clean()
+            console.file("$APP/eboot.bin", "old").file(SAVE, "100 hours")
+            console.loses = { call -> (call == moment && MOVING in console.folders).also { if (it) console.file(SAVE, "a new game") } && call.startsWith("rename") }
+            assertEquals(moment, listOf("$KEPT-1/save.dat"), installFolder().left)
+            assertEquals("100 hours", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+            assertEquals("a new game", saves())
+        }
+    }
+
+    @Test
+    fun aBreakInTheConnectionLeavesTheFilesForTheNextUpdate() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        var lost = 0
+        console.loses = { call -> (call.startsWith("rename $MOVING/") || lost in 1..2).also { if (it) lost++ } }
+        assertEquals(listOf(MOVING), installFolder().left)
+        console.loses = { false }
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertEquals("mine", saves())
+    }
+
+    // A number the console never gave would be a path where nothing is.
+    @Test
+    fun aConsoleGoneBeforeTheCopyGetsItsNumberIsSaidByTheNameItHas() {
+        console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
+        var over = false
+        console.loses = { call -> over.also { if (call == "list $MOVING") over = true } }
+        assertEquals(listOf("$MOVING/data"), installFolder().left)
+        assertEquals("mine", console.files["$MOVING/data"]!!.decodeToString())
+    }
+
+    // The PC's Store may have made any of these, and been cut, on the same console.
+    @Test
+    fun anInstallGoesOnWithWhateverThePcLeft() {
+        for (app in listOf(false, true)) {
+            // Files on their way, or an older version's copy: brought in, and then nothing of the user's is only there.
+            for (name in listOf(MOVING, "$KEPT-moving-12", KEPT)) {
+                clean()
+                console.file("$name/eboot.bin", "old").file("$name/data/save.dat", "mine").file("$name/roms/a.rom", "mine too")
+                if (app) console.file("$APP/eboot.bin", "newer")
+                assertEquals(name, emptyList<String>(), installFolder().left)
+                assertEquals("mine", console.files["$APP/data/save.dat"]!!.decodeToString())
+                assertEquals("mine too", console.files["$APP/roms/a.rom"]!!.decodeToString())
+                assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+                assertEquals(name, setOf("PPSA99999-replaced"), copies())
+            }
+            // Told before, or not one of ours: no update touches it, whatever is in it.
+            for (name in listOf("$KEPT-1", "$KEPT-12", "$KEPT-moving-01", "$KEPT-2 backup", "$KEPT-moving-", "${KEPT}0")) {
+                clean()
+                console.file("$name/data/save.dat", "mine")
+                if (app) console.file("$APP/eboot.bin", "old")
+                repeat(2) { assertEquals(name, emptyList<String>(), installFolder().left) }
+                assertEquals("mine", console.files["$name/data/save.dat"]!!.decodeToString())
+                assertFalse("$APP/data/save.dat" in console.files)
+            }
+            // The one the next update deletes.
+            clean()
+            console.file("$OLD/eboot.bin", "older").file("$OLD/data/save.dat", "not the user's")
+            if (app) console.file("$APP/eboot.bin", "old")
+            assertEquals(emptyList<String>(), installFolder().left)
+            assertEquals(if (app) setOf("eboot.bin") else setOf("eboot.bin", "data/save.dat"), console.under(OLD))
+        }
+        // The number goes after the highest one there.
+        clean()
+        console.file("$APP/eboot.bin", "old").file("$APP/data", "mine").file("$KEPT-7/x", "said before").file("$KEPT-moving-9/data", "mine, older")
+        assertEquals(listOf("$KEPT-8/data", "$KEPT-9/data"), installFolder().left)
+        assertEquals("mine", console.files["$KEPT-9/data"]!!.decodeToString())
+    }
+
+    // Two copies with one name: the newer one is tried, and the older never takes the place it could not.
+    @Test
+    fun anOlderFileNeverTakesThePlaceOfANewerOne() {
+        for (refused in listOf("list $MOVING", "list $MOVING/data", "rename $MOVING/data/save.dat ")) {
+            clean()
+            console.file("$APP/eboot.bin", "old").file("$APP/data/save.dat", "100 hours").file("$KEPT/data/save.dat", "first save")
+            console.refuses = { it == refused || refused.startsWith("rename") && it.startsWith(refused) }
+            assertEquals(2, installFolder().left.size)
+            assertFalse(refused, "$APP/data/save.dat" in console.files)
+            assertEquals("first save", console.files["$KEPT-1/data/save.dat"]!!.decodeToString())
+            assertEquals("100 hours", console.files["$KEPT-2/data/save.dat"]!!.decodeToString())
+            console.refuses = { false }
+        }
+    }
+
+    // Nothing moves when what is there could not be read.
+    @Test
+    fun aListingRefusedBeforeTheAppMovesStopsTheUpdate() {
+        for (folder in listOf(STAGING_DIR, "/data/homebrew", "/data/orbislink/previous")) {
+            clean()
+            console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+            console.refuses = { it == "list $folder" }
+            assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
+            assertEquals(setOf("eboot.bin", "save.dat"), console.under(APP))
+            assertEquals(emptySet<String>(), copies())
+            console.refuses = { false }
+        }
+    }
+
+    private class Killed : Error()
+
+    /**
+     * An update whose request number [at] goes wrong, [how] of [FAULTS], from [start]; then the app writes its own save if
+     * it has none ([plays]), and two good updates. The user's save must be in the app or where the user was told, never an
+     * older one in its place, and none is ever deleted. False when the update had no such request.
+     */
+    private fun survives(start: Int, how: String, at: Int, plays: Boolean): Boolean {
+        val save = "data/save.dat"
+        clean()
+        val numbering = Regex("[0-9]+ $KEPT-[0-9]+")
+        if (start !in listOf(2, 4, 8)) console.file("$APP/eboot.bin", "old")
+        val at0 = when (start) { 2 -> KEPT; 4, 5, 9 -> MOVING; 8 -> "$KEPT-moving-10"; else -> APP }
+        console.file("$at0/$save", "user save")
+        when (start) {
+            1 -> console.file("$OLD/eboot.bin", "older") // a copy already replaced
+            2 -> console.file("$KEPT/eboot.bin", "old") // cut in half by an older version
+            3 -> console.file("$KEPT/$save", "first save") // left behind by one, and the app has a newer one
+            4 -> console.file("$MOVING/eboot.bin", "old") // cut between the two renames
+            5 -> console.file("$MOVING/eboot.bin", "older") // cut with the new version in place
+            6 -> console.file("$MOVING/$save", "first save").file("$OLD/eboot.bin", "older")
+            7 -> console.file("$KEPT-1/$save", "first save") // told before
+            8 -> console.file("$KEPT-moving-9/$save", "first save") // cut twice, the app gone
+            9 -> console.file("$MOVING/eboot.bin", "older").file("$APP/$save", "a new game") // the same, and the app was started
+        }
+        val run = "start $start, $how, request $at, plays $plays"
+        val user = { console.files.filterValues { it.decodeToString() == "user save" }.keys }
+        var asked = 0
+        var first = ""
+        val broken = { n: Int -> n == at || n > at && how in listOf("refused from there on", "lost from there on", "done and lost", "killed") }
+        console.loses = { call -> if (asked++ == at) first = call; if (how == "killed" && broken(asked - 1)) throw Killed(); broken(asked - 1) && (how.startsWith("lost") || how == "done and lost" && asked - 1 > at) }
+        console.refuses = { how.startsWith("refused") && broken(asked - 1) }
+        console.mutes = { how.startsWith("done") && asked - 1 == at }
+        val told = mutableSetOf<String>()
+        fun known() = user().any { file -> file.startsWith("$APP/") || told.any { file == it || file.startsWith("$it/") } }
+        try {
+            told += installFolder(small).left
+            // Said where it is now. Whether the copy got its number is not known when that very request and the console are lost.
+            if (how != "lost from there on" || !first.substringAfter("$KEPT-moving-").matches(numbering)) assertTrue("$run: in ${user()}, said $told", known())
+        } catch (_: Killed) {
+        } catch (e: StoreException) {
+            // An app or a file no longer in its place is said with where it is.
+            if (how != "killed" && at0 == APP && "$APP/$save" !in console.files) assertTrue("$run: $e", e.failure == StoreFailure.UpdateCut && user().single().startsWith("${e.detail}/"))
+        }
+        if (how == "killed") told.clear() // nobody saw it
+        console.loses = { false }
+        console.refuses = { false }
+        console.mutes = { false }
+        if (asked <= at) return false
+        if (plays && APP in console.folders && "$APP/$save" !in console.files) console.file("$APP/$save", "a new game")
+        repeat(2) { told += installFolder(small).left }
+        assertTrue("$run: in ${user()}, said $told", known())
+        assertFalse(run, console.files["$APP/$save"]?.decodeToString() == "first save")
+        if (start in listOf(3, 6, 7, 8)) assertTrue(run, console.files.values.any { it.decodeToString() == "first save" })
+        assertTrue(run, console.files["$APP/eboot.bin"]!!.contentEquals(byteArrayOf(7)))
+        return true
+    }
+
+    @Test
+    fun noFailureDuringAnUpdateLosesOrHidesAFileOfTheUsers() {
+        var runs = 0
+        for (start in 0..9) for (how in FAULTS) for (plays in listOf(false, true)) {
+            var at = 0
+            while (survives(start, how, at, plays)) at++
+            runs += at
+        }
+        assertTrue("$runs", runs > 3_000)
+    }
+
+    /** Whatever fails, and whatever the app writes in between: every file of the user's is on the console, and one that is not in the app is said. */
+    @Test
+    fun noSeriesOfUpdatesLosesAFileOrLeavesItUnsaid() {
+        val versions = listOf(
+            arrayOf("eboot.bin" to byteArrayOf(7), "sce_sys/param.json" to param(), "data/1.dat" to byteArrayOf(1)),
+            arrayOf("eboot.bin" to byteArrayOf(7), "sce_sys/param.json" to param(), "roms" to byteArrayOf(2), "data/2.dat" to byteArrayOf(2)),
+            arrayOf("eboot.bin" to byteArrayOf(7), "sce_sys/param.json" to param(), "roms/a..b/x" to byteArrayOf(3), "data" to byteArrayOf(3)),
+        ).map { zip(*it) }
+        val names = listOf("save.dat", "data/save.dat", "roms/a.rom", "roms/a..b/y", "z...z")
+        repeat(SERIES) { seed ->
+            val random = Random(seed)
+            clean()
+            val mine = mutableSetOf<String>()
+            val told = mutableSetOf<String>()
+            fun play() {
+                if (APP !in console.folders) return
+                for (name in names.filter { random.nextInt(3) == 0 && "$APP/$it" !in console.files }) {
+                    val above = generateSequence("$APP/$name".substringBeforeLast('/')) { it.substringBeforeLast('/') }.takeWhile { it != APP }
+                    if (above.any { it in console.files }) continue
+                    console.file("$APP/$name", "$seed ${mine.size}".also { mine += it })
+                    if (random.nextInt(5) == 0) console.links += "$APP/$name"
+                }
+            }
+            repeat(7) { step ->
+                val last = step == 6
+                var going = false
+                val faults = if (last) 0 else random.nextInt(3) * 5
+                fun fault(of: Int) = going && random.nextInt(100) < of
+                console.loses = { call -> if (call == "list /data/orbislink/previous") going = true; if (fault(faults / 4)) console.gone = true; console.gone || fault(faults) }
+                console.mutes = { fault(faults) }
+                console.refuses = { fault(faults) }
+                val had = APP in console.folders
+                var done = false
+                try {
+                    if (!last && random.nextInt(6) == 0) work.remove("PPSA99999") else {
+                        told += installFolder(versions[random.nextInt(3)]).left
+                        done = true
+                    }
+                } catch (_: StoreException) {
+                }
+                console.gone = false
+                console.loses = { false }
+                console.mutes = { false }
+                console.refuses = { false }
+                val at = console.files.entries.groupBy({ it.value.decodeToString() }, { it.key })
+                for (file in mine) {
+                    assertTrue("series $seed step $step: '$file' is gone", file in at)
+                    // One whose copy may still have its first name is told again by the next update.
+                    if (done) assertTrue("series $seed step $step: '$file' is in ${at[file]}, said $told", at[file]!!.any { path ->
+                        path.startsWith("$APP/") || "/removed/" in path || told.any { path == it || path.startsWith("$it/") } || !last && "-moving-" in path
+                    })
+                }
+                assertTrue("series $seed step $step", !had || console.folders.any { it == APP || it.startsWith("/data/orbislink/previous/") || it.startsWith("/data/orbislink/removed/") })
+                play()
+            }
+        }
+    }
+
+    /** An app as small as one gets, for the tests that install it thousands of times. */
+    private val small = zip("eboot.bin" to byteArrayOf(7), "sce_sys/param.json" to param(), "data/1.dat" to byteArrayOf(1))
+
+    /** Nothing of ours, or of the apps', on the console. */
+    private fun clean() {
+        console.files.clear()
+        console.links.clear()
+        console.folders.removeAll { it.startsWith("/data/") }
+        console.opened.clear()
+        console.log.clear()
+        web.asked.clear()
+        web.ranges.clear()
+        control.stages.clear()
     }
 
     private fun failing(call: String): (String) -> Boolean = { it.startsWith(call) }
@@ -541,39 +812,49 @@ class StoreWorkTest {
     /** The copies kept of earlier versions, by name. */
     private fun copies() = console.folders.filter { it.substringBeforeLast('/') == "/data/orbislink/previous" }.map { it.substringAfterLast('/') }.toSet()
 
-    @Test
-    fun aFileThatNeverGoesOnIsSetAsideAndNeverDeleted() {
-        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
-        console.refuses = failing("rename $KEPT/save.dat ")
-        installFolder()
-        assertEquals(listOf("$KEPT-2/save.dat"), installFolder().left)
-        // Still said later, by its folder: the update that set it aside may have been cut before it said so.
-        assertEquals(listOf("$KEPT-2"), installFolder().left)
-        assertEquals("mine", console.files["$KEPT-2/save.dat"]!!.decodeToString())
-    }
-
+    // Something in it that no listing shows may be the user's.
     @Test
     fun aCopyThatCannotBeEmptiedIsSetAsideAndDoesNotHoldTheUpdate() {
-        console.file("$APP/eboot.bin", "old").file("$KEPT/eboot.bin", "older")
-        console.refuses = failing("rmdir $KEPT") // something in it that no listing shows
-        assertEquals(listOf("$KEPT-2"), installFolder().left)
-        assertEquals("old", console.files["$KEPT/eboot.bin"]!!.decodeToString())
+        console.file("$APP/eboot.bin", "old").file("$OLD/eboot.bin", "older")
+        console.refuses = failing("rmdir $OLD")
+        assertEquals(listOf("$KEPT-1"), installFolder().left)
+        assertEquals("old", console.files["$MOVING/eboot.bin"]!!.decodeToString())
+        console.refuses = { false }
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertEquals(setOf("PPSA99999-1", "PPSA99999-replaced"), copies())
     }
 
     @Test
     fun anUpdateCutBetweenItsTwoRenamesIsPickedUpByTheNextInstall() {
         console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
         console.loses = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
-        assertEquals(StoreFailure.ConsoleLost, failureOf { installFolder() })
+        val cut = assertThrows(StoreException::class.java) { installFolder() }
+        assertEquals(StoreFailure.UpdateCut, cut.failure)
+        assertEquals(MOVING, cut.detail)
         console.gone = false
         console.loses = { false }
         assertFalse(APP in console.folders)
-        assertEquals("mine", console.files["$KEPT/save.dat"]!!.decodeToString())
+        assertEquals("mine", console.files["$MOVING/save.dat"]!!.decodeToString())
 
         assertEquals(emptyList<String>(), installFolder().left)
         assertEquals("mine", saves())
         assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
-        assertEquals("old", console.files["$KEPT/eboot.bin"]!!.decodeToString())
+        assertEquals("old", console.files["$OLD/eboot.bin"]!!.decodeToString())
+    }
+
+    @Test
+    fun anAppThatCouldNotGoBackIsSaidWithItsPath() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.refuses = { it.startsWith("rename $STAGING_DIR") || it.startsWith("rename $MOVING ") }
+        val cut = assertThrows(StoreException::class.java) { installFolder() }
+        assertEquals(StoreFailure.UpdateCut, cut.failure)
+        for (language in listOf("en", "pt-rPT")) {
+            RuntimeEnvironment.setQualifiers(language)
+            assertTrue(MOVING in cut.text(RuntimeEnvironment.getApplication(), "Jogo de Exemplo"))
+        }
+        console.refuses = { false }
+        installFolder()
+        assertEquals("mine", saves())
     }
 
     @Test
@@ -598,23 +879,23 @@ class StoreWorkTest {
     fun aNameThatChangedItsKindStaysInTheCopyAndIsSaid() {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "data/1.dat" to byteArrayOf(1), "extra" to byteArrayOf(2), "roms/readme.txt" to byteArrayOf(3), "cfg.ini" to byteArrayOf(4))
         console.file("$APP/eboot.bin", "old").file("$APP/data", "a file").file("$APP/extra/save.dat", "mine").link("$APP/roms").link("$APP/cfg.ini")
-        assertEquals(setOf("$KEPT/data", "$KEPT/extra", "$KEPT/roms", "$KEPT/cfg.ini"), installFolder(zip).left.toSet())
+        assertEquals(setOf("$KEPT-1/data", "$KEPT-1/extra", "$KEPT-1/roms", "$KEPT-1/cfg.ini"), installFolder(zip).left.toSet())
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/1.dat", "extra", "roms/readme.txt", "cfg.ini"), console.under(APP))
         installFolder(zip)
-        assertEquals("a file", console.files["$KEPT-2/data"]!!.decodeToString())
-        assertEquals("mine", console.files["$KEPT-2/extra/save.dat"]!!.decodeToString())
-        assertEquals(setOf("$KEPT-2/roms", "$KEPT-2/cfg.ini"), console.links)
+        assertEquals("a file", console.files["$KEPT-1/data"]!!.decodeToString())
+        assertEquals("mine", console.files["$KEPT-1/extra/save.dat"]!!.decodeToString())
+        assertEquals(setOf("$KEPT-1/roms", "$KEPT-1/cfg.ini"), console.links)
     }
 
     @Test
     fun aFolderThatCannotBeReadIsSaidAndTheRestGoesOn() {
         console.file("$APP/eboot.bin", "old").file("$APP/data/save.dat", "mine").file("$APP/zz.dat", "mine too")
-        console.refuses = failing("list $KEPT/data")
-        assertEquals(listOf("$KEPT/data"), installFolder().left)
+        console.refuses = failing("list $MOVING/data")
+        assertEquals(listOf("$KEPT-1/data"), installFolder().left)
         assertTrue("$APP/zz.dat" in console.files)
         console.refuses = { false }
         installFolder()
-        assertEquals("mine", console.files["$APP/data/save.dat"]!!.decodeToString())
+        assertEquals("mine", console.files["$KEPT-1/data/save.dat"]!!.decodeToString())
     }
 
     @Test
@@ -622,10 +903,8 @@ class StoreWorkTest {
         console.file("$APP/eboot.bin", "old")
         repeat(50) { console.file("$APP/save$it.dat", "mine") }
         var asked = 0
-        console.loses = { call -> if (call.startsWith("rename $KEPT/")) console.gone = true; (console.gone).also { if (it) asked++ } }
-        val left = installFolder().left
-        assertEquals(KEPT, left.last()) // and all that is in it
-        assertEquals(2, left.size)
+        console.loses = { call -> if (call.startsWith("rename $MOVING/")) console.gone = true; (console.gone).also { if (it) asked++ } }
+        assertEquals(listOf(MOVING), installFolder().left) // and all that is in it
         assertTrue("$asked", asked < 5) // each one is a wait of many seconds
         console.gone = false
         console.loses = { false }
@@ -643,21 +922,23 @@ class StoreWorkTest {
             assertEquals("mine", console.files["$APP/a..b/x"]!!.decodeToString())
             assertTrue("$APP/data/roms" in console.links)
         }
-        // The same link in both: the old copy's goes as itself.
-        console.link("$KEPT/data/roms")
+        // One in the old copy goes as itself.
+        console.link("$OLD/data/roms")
         assertEquals(emptyList<String>(), installFolder().left)
-        assertTrue("delete $KEPT/data/roms" in console.log)
+        assertTrue("delete $OLD/data/roms" in console.log)
     }
 
     // The app's folder itself may be a link (its files on a USB disk): it moves as a link and nobody goes through it.
     @Test
     fun anAppFolderThatIsALinkIsNotGoneThrough() {
-        console.file("$APP/eboot.bin", "old").link(KEPT)
+        console.link(APP).link(KEPT).link("$STAGING_DIR/PPSA99999").link(OLD)
         val asked = mutableListOf<String>()
         console.loses = { asked += it; false }
-        assertEquals(listOf("$KEPT-2"), installFolder().left)
-        assertTrue("list $KEPT" !in asked.takeWhile { it != "rename $KEPT $KEPT-2" })
-        assertTrue("$KEPT-2" in console.links)
+        assertEquals(listOf("$KEPT-1", "$KEPT-2"), installFolder().left)
+        assertEquals(setOf("$KEPT-1", "$KEPT-2", OLD), console.links)
+        assertTrue("list $KEPT" !in asked && "list $MOVING" !in asked)
+        installFolder()
+        assertTrue("delete $OLD" in console.log && "list $OLD" !in asked)
     }
 
     @Test
@@ -736,7 +1017,11 @@ class StoreWorkTest {
         const val STAGING_DIR = "/data/orbislink/staging"
         const val APP = "/data/homebrew/PPSA99999"
         const val KEPT = "/data/orbislink/previous/PPSA99999"
+        const val MOVING = "$KEPT-moving-1"
+        const val OLD = "$KEPT-replaced"
+        const val SERIES = 2_000
         const val SAVE = "$APP/save.dat"
+        val FAULTS = listOf("refused", "refused from there on", "lost", "lost from there on", "done without an answer", "done and lost", "killed")
         const val STAGED = "$STAGING_DIR/LAPY00000.pkg"
     }
 }

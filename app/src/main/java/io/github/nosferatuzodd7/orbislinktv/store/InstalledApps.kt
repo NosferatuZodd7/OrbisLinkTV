@@ -20,7 +20,7 @@ internal fun <T> onConsole(refused: StoreFailure = StoreFailure.ConsoleWouldNotW
 }
 
 /** The entries of [dir]; null when the console has no such folder. */
-internal fun ConsoleFiles.listOrNull(dir: String, list: (String) -> List<FtpEntry> = ::list): List<FtpEntry>? = try {
+internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
     list(dir)
 } catch (e: FtpException) {
     if (e.missing) null else throw e

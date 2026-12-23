@@ -34,6 +34,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     // The console and its installer.
     ConsoleLost(R.string.hbstore_error_console_lost),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
+    UpdateCut(R.string.hbstore_error_update_cut),
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),
     NexhenSilent(R.string.hbstore_error_nexhen_silent),

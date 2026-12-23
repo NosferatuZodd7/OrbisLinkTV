@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
@@ -269,7 +270,8 @@ internal class StoreWork(
             control.check()
             control.at(Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
-            val left = onConsole { goLive(id, staging) }
+            val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
+            val left = onConsole { goLive(id, staging, version) }
             live = true
             return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left)
         } finally {
@@ -291,83 +293,146 @@ internal class StoreWork(
     }
 
     /**
-     * The app in [staging] takes its place; the copy it replaces waits in [PREVIOUS], and what the user added to it goes
-     * on into the new one. Nothing in [PREVIOUS] is deleted unless the app's folder has it too. Returns what stayed behind.
+     * What goes live in [path]. [folders] and [files] are its archive's, never read from the live folder: the app may have
+     * made files there since. Every name is a path from [path], "/data/save.dat"; [path] itself is "".
      */
-    private fun goLive(id: String, staging: String): List<String> {
-        val target = "$HOMEBREW/$id"
-        val previous = "$PREVIOUS/$id"
-        files.makeDir(HOMEBREW)
-        files.makeDir(PREVIOUS)
-        val copies = files.listAll(PREVIOUS).map { it.name }
-        // Set aside by an earlier update, perhaps one that was cut before it could say so.
-        val left = copies.filter { it.startsWith("$id-") }.mapTo(ArrayList()) { "$PREVIOUS/$it" }
-        val replacing = files.listOrNull(target) != null
-        // With no app in place, that copy is the app: an update was cut between the two renames below.
-        if (replacing && id in copies) left += clearPrevious(id, previous, target)
-        try {
-            if (replacing) move(target, previous)
-            move(staging, target)
-        } catch (e: FtpException) {
-            if (replacing) runCatching { files.rename(previous, target) }
-            throw e
-        }
-        if (replacing || id in copies) left += carryOver(previous, target)
-        return left
-    }
+    private class NewVersion(val path: String, val folders: Set<String>, val files: Set<String>) {
+        /** What stayed in a newer copy, folders that could not be read included: an older copy never fills its place. */
+        val taken = HashSet<String>()
 
-    /** An earlier update's copy makes room: what it still has of the user's goes in now, or the copy is set aside. */
-    private fun clearPrevious(id: String, previous: String, target: String): List<String> {
-        val left = carryOver(previous, target)
-        if (left.isEmpty()) {
-            try {
-                removeTree(previous)
-                return left
-            } catch (e: FtpException) {
-                if (!e.final) throw e
-            }
-        }
-        val aside = moveAside(previous, PREVIOUS, id)
-        return left.ifEmpty { listOf(previous) }.map { aside + it.removePrefix(previous) }
+        fun isTaken(name: String) = generateSequence(name) { if (it.isEmpty()) null else it.substringBeforeLast('/') }.any { it in taken }
     }
 
     /**
-     * What [from] has and [to] lacks goes into [to], links as links; nothing in [to] is ever replaced. Returns the paths
-     * that stayed in [from]: a refused move, a file where [to] has a folder or a link, a folder that could not be read.
+     * The app in [staging] takes its place, and what the user added to the copy it replaces goes on into it. The names in
+     * [PREVIOUS] are the PC Store's (`StoreInstaller::install`), so each app goes on with what the other left:
+     * - `<ID>-moving-<n>`: files still going on, perhaps of an update that was cut. The next one goes on with it.
+     * - `<ID>-replaced`: nothing of the user's is only there. The next update deletes it.
+     * - `<ID>-<n>`: something could not go on, and the user was told. No update touches it again.
+     * - `<ID>`: an older OrbisLink's, which may be any of these: gone through like the first, as the oldest.
+     *
+     * Returns what stayed behind.
      */
-    private fun carryOver(from: String, to: String): List<String> {
-        val left = ArrayList<String>()
-        fun into(inside: String) {
-            val there = files.listAll(to + inside).associateBy { it.name }
-            for (entry in files.listAll(from + inside)) {
-                val child = "$inside/${entry.name}"
-                val same = there[entry.name]
-                try {
-                    when {
-                        same == null -> move(from + child, to + child)
-                        same.isDirectory && entry.isDirectory -> into(child)
-                        same.isDirectory != entry.isDirectory || same.isSymlink != entry.isSymlink -> left += from + child
-                    }
-                } catch (e: FtpException) {
-                    left += from + child
-                    if (!e.final) files.listAll(to) // a console that is gone ends it here, not at every file
+    private fun goLive(id: String, staging: String, version: NewVersion): List<String> {
+        val kept = "$PREVIOUS/$id"
+        files.makeDir(HOMEBREW)
+        files.makeDir(PREVIOUS)
+        val earlier = files.listAll(PREVIOUS)
+        fun numbered(prefix: String) = earlier
+            .mapNotNull { entry -> Regex("$prefix([1-9][0-9]{0,5})").matchEntire(entry.name)?.let { it.groupValues[1].toInt() to entry } }
+            .sortedByDescending { it.first }
+        val moving = numbered("$id-moving-")
+        val app = listed(version.path) // none: an update was cut between the two renames below, or the app was removed
+        val aside = "$kept-moving-${(moving.firstOrNull()?.first ?: 0) + 1}"
+        // The newest first: of two files with one name, that is the one in use.
+        val copies = listOfNotNull(app?.copy(path = aside)) + moving.map { it.second } + earlier.filter { it.name == id }
+        try {
+            if (app != null) move(version.path, aside)
+            move(staging, version.path)
+        } catch (e: FtpException) {
+            val newest = copies.firstOrNull()?.path ?: throw e
+            if (app != null) runCatching { files.rename(aside, version.path) }
+            if (runCatching { listed(newest) == null }.getOrDefault(false)) throw e // back in place
+            throw StoreException(StoreFailure.UpdateCut, newest)
+        }
+
+        val staying = ArrayList<Pair<String, List<String>>>()
+        var gone = false
+        var replaced = false
+        fun clear(path: String): Boolean = try {
+            removeTree(path)
+            true
+        } catch (e: FtpException) {
+            // Something no listing shows may be in it.
+            if (e.final) staying += path to listOf("") else gone = isGone(e)
+            false
+        }
+        for (copy in copies) {
+            // Each request to a console that is gone is a wait of many seconds.
+            val left = if (gone) listOf("") else try {
+                carryOver(copy, version)
+            } catch (_: StoreException) {
+                gone = true
+                listOf("")
+            }
+            when {
+                left.isNotEmpty() -> staying += copy.path to left
+                replaced -> clear(copy.path)
+                else -> {
+                    replaced = true
+                    if (clear("$kept-replaced")) runCatching { files.rename(copy.path, "$kept-replaced") }
                 }
             }
         }
-        try {
-            if (listed(from)?.isSymlink == true) left += from else into("")
-        } catch (_: FtpException) {
-            left += from // and whatever else is in it
+        // Last of all, as the number says that the user was told; the oldest first, so that none is found without the newer one.
+        var number = numbered("$id-").firstOrNull()?.first ?: 0
+        return staying.asReversed().flatMap { (copy, left) ->
+            val now = if (gone) copy else numberedOrNot(copy, "$kept-${++number}")
+            left.map { now + it }
         }
+    }
+
+    /** Where [copy] is after the try to name it [own]. In doubt [own]: a copy that kept its name is told again next time. */
+    private fun numberedOrNot(copy: String, own: String): String {
+        val seen = { runCatching { listed(copy) != null }.getOrNull() }
+        if (seen() == null) return copy
+        try {
+            files.rename(copy, own)
+        } catch (e: FtpException) {
+            if (e.final || seen() == true) return copy
+        }
+        return own
+    }
+
+    /**
+     * What [from] has and the new [version] lacks goes on into it, links as links; nothing there is ever replaced. Returns
+     * what stayed in [from], "" for all of it: a refused move, a name that changed its kind or that a newer copy or the
+     * app has too, a folder that could not be read. Throws [StoreFailure.ConsoleLost] at the first sign of it.
+     */
+    private fun carryOver(from: FtpEntry, version: NewVersion): List<String> {
+        val left = ArrayList<String>()
+        fun stays(name: String) {
+            left += name
+            version.taken += name
+        }
+        fun carry(name: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: FtpException) {
+                stays(name)
+                if (isGone(e)) throw StoreException(StoreFailure.ConsoleLost)
+            }
+        }
+        fun into(folder: String) {
+            val there = files.listAll(version.path + folder).mapTo(HashSet()) { it.name }
+            for (entry in files.listAll(from.path + folder)) {
+                val name = "$folder/${entry.name}"
+                when {
+                    entry.isDirectory && name in version.folders -> carry(name) { into(name) }
+                    !entry.isDirectory && !entry.isSymlink && name in version.files -> {} // the new version's own
+                    entry.name in there || version.isTaken(name) -> stays(name)
+                    else -> carry(name) { move(from.path + name, version.path + name) }
+                }
+            }
+        }
+        if (from.isDirectory) carry("") { into("") } else stays("")
         return left
     }
 
-    /** A rename whose answer was lost may have been done all the same: then the name is gone from its folder. */
+    /** Whether [e] was the console going away, not one answer lost. */
+    private fun isGone(e: FtpException) = !e.final && try {
+        files.listAll(PREVIOUS)
+        false
+    } catch (again: FtpException) {
+        !again.final
+    }
+
+    /** A rename whose answer was lost was done only if the new name is there and the old one is seen gone. */
     private fun move(from: String, to: String) {
         try {
             files.rename(from, to)
         } catch (e: FtpException) {
-            if (e.final || listed(from) != null) throw e
+            if (e.final || listed(to) == null || listed(from) != null) throw e
         }
     }
 
@@ -426,8 +491,14 @@ internal class StoreWork(
     }
 
     private fun removeTree(path: String) {
-        for (entry in files.listOrNull(path, files::listAll) ?: return) if (entry.isDirectory) removeTree(entry.path) else files.delete(entry.path)
-        files.removeDir(path)
+        listed(path)?.let(::removeTree)
+    }
+
+    /** A link goes as itself, never what it leads to. */
+    private fun removeTree(entry: FtpEntry) {
+        if (!entry.isDirectory) return files.delete(entry.path)
+        files.listAll(entry.path).forEach(::removeTree)
+        files.removeDir(entry.path)
     }
 
     private fun requirePlain(titleId: String) = require(Regex("[A-Z0-9]{9}").matches(titleId)) { "not a title ID" }
