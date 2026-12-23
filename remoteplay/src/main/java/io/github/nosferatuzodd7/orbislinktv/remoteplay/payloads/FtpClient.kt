@@ -419,7 +419,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             for (rawLine in listing.split('\n')) {
                 val line = rawLine.removeSuffix("\r")
                 if (line.isBlank()) continue
-                val e = parseUnixLine(line) ?: parseDosLine(line) ?: FtpEntry(name = line.trim(), path = "")
+                val e = parseUnixLine(line) ?: parseDosLine(line) ?: FtpEntry(name = line, path = "")
                 if (e.name.isEmpty() || e.name == "." || e.name == "..") continue
                 entries.add(e.copy(path = PayloadPaths.normalize("$base/${e.name}")))
             }
@@ -463,6 +463,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             return sortEntries(entries)
         }
 
+        private val BEFORE_NAME = Regex("^(?:\\S+\\s+){7}\\S+\\s")
+
         // Field order of a Unix LIST: drwxr-xr-x  2 user group  4096 Jan 01 00:00 name with spaces
         private fun parseUnixLine(line: String): FtpEntry? {
             if (line.length < 10) return null
@@ -470,7 +472,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             if (first !in "d-lbcps") return null
             val fields = line.trimStart().split(Regex("\\s+"), limit = 9)
             if (fields.size < 9) return null
-            var name = fields[8].trim()
+            // One space before it: any other is the name's, and "one " is not "one".
+            var name = BEFORE_NAME.replaceFirst(line, "")
             if (name.isEmpty()) return null
             val symlink = first == 'l'
             if (symlink) {
@@ -482,11 +485,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         // MS-DOS format, in case some server uses it: 01-01-70  00:00AM       <DIR>          name
         private fun parseDosLine(line: String): FtpEntry? {
-            val fields = line.trim().split(Regex("\\s+"), limit = 4)
+            val fields = line.trimStart().split(Regex("\\s+"), limit = 4)
             if (fields.size < 4) return null
             val date = fields[0]
             if (date.length < 6 || !date.contains('-')) return null
-            val name = fields[3].trim()
+            val name = fields[3]
             if (name.isEmpty()) return null
             return if (fields[2] == "<DIR>") FtpEntry(name = name, path = "", isDirectory = true)
             else fields[2].toLongOrNull()?.let { FtpEntry(name = name, path = "", size = it) }
