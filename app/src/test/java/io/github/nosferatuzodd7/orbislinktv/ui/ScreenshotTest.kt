@@ -73,6 +73,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
@@ -769,6 +771,7 @@ class ScreenshotTest {
         trophies("pt-130")
     }
 
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalTestApi::class)
     private fun trophies(language: String) {
         val game = TrophyExamples.exampleGame
         val none = TrophiesState.Done(TrophyRead.Users(emptyList()))
@@ -791,9 +794,10 @@ class ScreenshotTest {
             rule.waitForIdle()
         }
         shoot("trophies-reading-$language", string(R.string.trophies_reading)) {
-            Box(Modifier.padding(top = 72.dp)) {
+            // The app's own pivot and the room its top bar takes.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) { Box(Modifier.padding(top = 72.dp)) {
                 TrophiesScreen(console, isPs5 = console == "Quarto PS5", state, FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {})
-            }
+            } }
         }
         shot("reading", string(R.string.trophies_reading_user, 1, 2))
         show("Sala PS4", TrophyExamples.done(TrophyExamples.playerOne, TrophyExamples.playerTwo, TrophyExamples.playerThree))
@@ -812,8 +816,24 @@ class ScreenshotTest {
         shot("hidden", string(R.string.trophies_show))
         tap(string(R.string.trophies_show))
         shot("hidden-shown", TrophyExamples.secret.name)
+        // A game's name in two lines, a row down, then a description taller than the sheet: Up shows its name again.
+        show("Sala PS4", TrophyExamples.done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.wordyGame))))
+        tap(TrophyExamples.wordyGame.name)
+        press(Key.DirectionDown)
+        shot("list-down", string(R.string.trophies_hidden))
+        val card = rule.onNode(isFocused()).fetchSemanticsNode()
+        val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("$language: $list ${card.positionInRoot} ${card.size}", card.positionInRoot.y + card.size.height * 1.06f + 11 <= list.bottom) // grown, and its ring
+        tap(TrophyExamples.wordy.name)
+        shot("trophy-wordy", string(R.string.sheet_close))
+        press(Key.DirectionUp)
+        shot("trophy-wordy-up", TrophyExamples.wordy.name)
+        val name = rule.onNode(androidx.compose.ui.test.hasText(TrophyExamples.wordy.name) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).fetchSemanticsNode()
+        assertTrue("$language: ${name.positionInRoot}", name.positionInRoot.y >= 0)
         show("Sala PS4", none)
         shot("none", string(R.string.trophies_none))
+        show("Sala PS4", TrophiesState.Done(TrophyRead.Unread))
+        shot("users-unread", string(R.string.trophies_users_unread))
         show("Sala PS4", TrophyExamples.done(TrophyExamples.playerTwo))
         shot("unread", string(R.string.trophies_user_unread, "PlayerTwo"))
         show("Sala PS4", TrophyExamples.done(TrophyExamples.playerThree))
@@ -837,7 +857,7 @@ class ScreenshotTest {
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             node.config[SemanticsProperties.Text].joinToString().takeIf { layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) } }
         }
-        val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
+        val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, TrophyExamples.wordy.detail, TrophyExamples.exampleGame.trophies[8].detail, "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
         assertEquals("$name: cut text", emptyList<String>(), cut - long)
     }
 
