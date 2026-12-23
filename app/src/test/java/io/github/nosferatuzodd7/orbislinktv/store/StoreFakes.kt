@@ -122,7 +122,7 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun removeDir(path: String): Unit = live("rmdir $path") {
-        if (inside(real(path)).isNotEmpty()) throw FtpException("not empty", final = true)
+        if (inside(real(path)).isNotEmpty()) throw FtpException("not empty", final = true, notEmpty = true)
         folders -= real(path)
     }
 
