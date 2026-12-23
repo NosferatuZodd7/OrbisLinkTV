@@ -57,6 +57,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
@@ -753,7 +754,8 @@ class ScreenshotTest {
     )
 
     // The Trophy Vault's screens and states (not reachable in the app yet), from made-up trophies and drawn pictures, under
-    // the room the top bar takes: trophies-<screen>-<language>[-130].png, the last at the system's font scale 1.3.
+    // the room the top bar takes: trophies-<screen>-<language>[-large][-130].png: the app's Large interface size,
+    // the system's font scale 1.3.
     @Test fun trophiesEn() = trophies("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -771,8 +773,25 @@ class ScreenshotTest {
         trophies("pt-130")
     }
 
+    @Test fun trophiesLargeEn() = trophies("en-large", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun trophiesLargePt() = trophies("pt-large", UiSize.Large)
+
+    @Test
+    fun trophiesLargeAndLargeTextEn() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        trophies("en-large-130", UiSize.Large)
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun trophiesLargeAndLargeTextPt() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        trophies("pt-large-130", UiSize.Large)
+    }
+
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalTestApi::class)
-    private fun trophies(language: String) {
+    private fun trophies(language: String, size: UiSize = UiSize.Medium) {
         val game = TrophyExamples.exampleGame
         val none = TrophiesState.Done(TrophyRead.Users(emptyList()))
         var console by mutableStateOf("Sala PS4")
@@ -784,7 +803,10 @@ class ScreenshotTest {
             assertTextFits("trophies-$name-$language")
         }
         fun tap(text: String) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText(text, substring = true) and androidx.compose.ui.test.hasClickAction())[0]
+            val control = androidx.compose.ui.test.hasText(text, substring = true) and androidx.compose.ui.test.hasClickAction()
+            // A large card leaves the list's other rows off the screen.
+            if (rule.onAllNodes(control).fetchSemanticsNodes().isEmpty()) rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(control)
+            rule.onAllNodes(control)[0]
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             rule.waitForIdle()
         }
@@ -795,9 +817,9 @@ class ScreenshotTest {
         }
         shoot("trophies-reading-$language", string(R.string.trophies_reading)) {
             // The app's own pivot and the room its top bar takes.
-            CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) { Box(Modifier.padding(top = 72.dp)) {
+            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) { Box(Modifier.padding(top = 72.dp)) {
                 TrophiesScreen(console, isPs5 = console == "Quarto PS5", state, FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {})
-            } }
+            } } }
         }
         shot("reading", string(R.string.trophies_reading_user, 1, 2))
         show("Sala PS4", TrophyExamples.done(TrophyExamples.playerOne, TrophyExamples.playerTwo, TrophyExamples.playerThree))
@@ -816,20 +838,21 @@ class ScreenshotTest {
         shot("hidden", string(R.string.trophies_show))
         tap(string(R.string.trophies_show))
         shot("hidden-shown", TrophyExamples.secret.name)
-        // A game's name in two lines, a row down, then a description taller than the sheet: Up shows its name again.
+        // A game's name in two lines, a row down, then a description taller than the sheet, from its name to its end.
         show("Sala PS4", TrophyExamples.done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.wordyGame))))
         tap(TrophyExamples.wordyGame.name)
         press(Key.DirectionDown)
         shot("list-down", string(R.string.trophies_hidden))
         val card = rule.onNode(isFocused()).fetchSemanticsNode()
         val list = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        assertTrue("$language: $list ${card.positionInRoot} ${card.size}", card.positionInRoot.y + card.size.height * 1.06f + 11 <= list.bottom) // grown, and its ring
+        assertTrue("$language: $list ${card.positionInRoot} ${card.size}", card.positionInRoot.y + card.size.height * 1.06f + 11 <= list.bottom) // grown (from its top left), and its ring
+        assertTrue("$language: $list ${card.positionInRoot}", card.positionInRoot.y - 11 >= list.top)
         tap(TrophyExamples.wordy.name)
-        shot("trophy-wordy", string(R.string.sheet_close))
-        press(Key.DirectionUp)
-        shot("trophy-wordy-up", TrophyExamples.wordy.name)
+        shot("trophy-wordy", TrophyExamples.wordy.name)
         val name = rule.onNode(androidx.compose.ui.test.hasText(TrophyExamples.wordy.name) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).fetchSemanticsNode()
         assertTrue("$language: ${name.positionInRoot}", name.positionInRoot.y >= 0)
+        repeat(3) { press(Key.DirectionDown) }
+        shot("trophy-wordy-down", string(R.string.sheet_close))
         show("Sala PS4", none)
         shot("none", string(R.string.trophies_none))
         show("Sala PS4", TrophiesState.Done(TrophyRead.Unread))
@@ -840,6 +863,8 @@ class ScreenshotTest {
         shot("user-empty", string(R.string.trophies_user_empty))
         show("Sala PS4", TrophiesState.Done(TrophyRead.ConsoleLost))
         shot("lost", string(R.string.trophies_lost))
+        show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps5User, TrophyExamples.ps4OnlyUser))
+        shot("ps5-users", string(R.string.trophies_card_ps4))
         show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps5User))
         shot("ps5-games", string(R.string.trophies_ps5_test))
         show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps4OnlyUser))
