@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,7 +19,9 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
@@ -31,6 +34,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The Store page with the remote: where the focus is in each state, and which answers it offers. */
@@ -298,6 +303,34 @@ class StoreScreenTest {
         assertEquals(string(R.string.sheet_close), focused())
         assertTrue(shown("/data/orbislink/previous/PPSA99999/save.dat"))
     }
+
+    /** Why a deletion stopped, before and after the new version went in, at the largest interface size and system text. */
+    private fun deletionStopped() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/previous/PPSA99999-1/savedata/profile1", deleted = true)
+        state = StoreUiState(ps5Contents())
+        rule.setContent { OrbisLinkTvTheme(UiSize.Large) { StoreScreen("Sala PS5", state, events, onDone = {}) } }
+        val done = StoreOutcome(R.string.hbstore_installed_app_closed, left = listOf("/data/orbislink/previous/PPSA99999-1"), stops = listOf(stop))
+        for ((step, button) in listOf(StoreStep.Failed("Loja de Exemplo", stop, canRetry = true) to R.string.payloads_retry, StoreStep.Done("Loja de Exemplo", done) to R.string.sheet_close)) {
+            step(step)
+            assertEquals(string(button), focused())
+            rule.onNode(isFocused()).assertIsDisplayed()
+            val text = rule.onAllNodesWithText(string(R.string.hbstore_part_deleted, "Loja de Exemplo"), substring = true, useUnmergedTree = true)[0]
+            val layouts = mutableListOf<TextLayoutResult>()
+            text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(layouts.single().hasVisualOverflow)
+            assertTrue(layouts.single().layoutInput.text.endsWith(string(R.string.hbstore_error_delete_unsure, "", stop.detail)))
+            press(Key.DirectionUp) // back to its start, were it longer than the sheet
+            assertTrue(rule.onAllNodesWithText("Loja de Exemplo").fetchSemanticsNodes().last().positionInRoot.y > 0)
+        }
+    }
+
+    @Test
+    fun aDeletionThatStoppedIsReadWholeAtTheLargestText() = deletionStopped()
+
+    @Test
+    @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun aDeletionThatStoppedIsReadWholeAtTheLargestTextInPortuguese() = deletionStopped()
 
     // Text takes no focus: longer than the sheet, Up from its only button is what brings its start back.
     @Test

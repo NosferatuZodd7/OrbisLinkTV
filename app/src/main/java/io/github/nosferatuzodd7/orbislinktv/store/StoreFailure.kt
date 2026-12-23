@@ -34,6 +34,8 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     // The console and its installer.
     ConsoleLost(R.string.hbstore_error_console_lost),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
+    DeleteUnsure(R.string.hbstore_error_delete_unsure),
+    DeleteRefused(R.string.hbstore_error_delete_refused),
     UpdateCut(R.string.hbstore_error_update_cut),
     RemovalCut(R.string.hbstore_error_removal_cut),
     RpiClosed(R.string.hbstore_error_rpi_closed),
@@ -95,8 +97,15 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     }
 }
 
-/** [oldRemoved]: the installed version was already gone from the console when the new one failed. */
-class StoreException(val failure: StoreFailure, val detail: String = "", val oldRemoved: Boolean = false) : Exception("$failure $detail") {
-    fun text(context: Context, app: String): String =
-        context.getString(failure.message, app, detail) + if (oldRemoved) " " + context.getString(R.string.hbstore_old_removed) else ""
+/**
+ * [oldRemoved]: the installed version was already gone from the console when the new one failed. [deleted]: whether part of
+ * the earlier copy being deleted was already gone when that stopped inside it; null when it did not, or nobody knows.
+ */
+class StoreException(val failure: StoreFailure, val detail: String = "", val oldRemoved: Boolean = false, val deleted: Boolean? = null) :
+    Exception("$failure $detail") {
+    fun text(context: Context, app: String): String = listOfNotNull(
+        deleted?.let { context.getString(if (it) R.string.hbstore_part_deleted else R.string.hbstore_nothing_deleted, app) },
+        context.getString(failure.message, app, detail),
+        if (oldRemoved) context.getString(R.string.hbstore_old_removed) else null,
+    ).joinToString(" ")
 }

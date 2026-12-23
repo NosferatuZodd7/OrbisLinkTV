@@ -17,10 +17,12 @@ import java.security.MessageDigest
 
 /**
  * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
- * user's stayed that an update could not take into the new version.
+ * user's stayed that an update could not take into the new version. [stops]: why an earlier copy was not deleted whole.
  */
-data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList()) {
-    fun text(context: Context, app: String): String {
+data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList(), val stops: List<StoreException> = emptyList()) {
+    fun text(context: Context, app: String): String = (listOf(done(context, app)) + stops.map { it.text(context, app) }).joinToString("\n")
+
+    private fun done(context: Context, app: String): String {
         val message = context.getString(message, app, detail)
         if (left.isEmpty()) return message
         val more = if (left.size > SHOWN) " (+${left.size - SHOWN})" else ""
@@ -254,7 +256,7 @@ internal class StoreWork(
         }
         makeStaging()
         val staging = "$STAGING/$id"
-        onConsole { removeTree(staging) }
+        removeTree(staging)
         var live = false
         try {
             onConsole {
@@ -275,9 +277,9 @@ internal class StoreWork(
             control.at(Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
             val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
-            val left = onConsole { goLive(id, staging, version) }
+            val (left, stops) = onConsole { goLive(id, staging, version) }
             live = true
-            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left)
+            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, stops = stops)
         } finally {
             if (!live) runCatching { removeTree(staging) }
         }
@@ -315,9 +317,9 @@ internal class StoreWork(
      * - `<ID>-<n>`: something could not go on, and the user was told. No update touches it again.
      * - `<ID>`: an older OrbisLink's, which may be any of these: gone through like the first, as the oldest.
      *
-     * Returns what stayed behind.
+     * Returns what stayed behind, and what stopped the deletion of a copy.
      */
-    private fun goLive(id: String, staging: String, version: NewVersion): List<String> {
+    private fun goLive(id: String, staging: String, version: NewVersion): Pair<List<String>, List<StoreException>> {
         val kept = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
         files.makeDir(PREVIOUS)
@@ -341,14 +343,18 @@ internal class StoreWork(
         }
 
         val staying = ArrayList<Pair<String, List<String>>>()
+        val stops = HashMap<String, StoreException>() // by the copy's path
         var gone = false
         var replaced = false
         fun clear(path: String): Boolean = try {
             removeTree(path)
             true
-        } catch (e: FtpException) {
-            // Something no listing shows may be in it.
-            if (e.final) staying += path to listOf("") else gone = isGone(e)
+        } catch (e: StoreException) {
+            if (e.failure == StoreFailure.ConsoleLost) gone = isGone() else {
+                // Something no listing shows may be in it.
+                staying += path to listOf("")
+                stops[path] = e
+            }
             false
         }
         for (copy in copies) {
@@ -370,10 +376,12 @@ internal class StoreWork(
         }
         // Last of all, as the number says that the user was told; the oldest first, so that none is found without the newer one.
         var number = numbered("$id-").firstOrNull()?.first ?: 0
+        val told = ArrayList<StoreException>()
         return staying.asReversed().flatMap { (copy, left) ->
             val now = if (gone) copy else numberedOrNot(copy, "$kept-${++number}")
+            stops[copy]?.let { told += StoreException(it.failure, now + it.detail.removePrefix(copy), deleted = it.deleted) }
             left.map { now + it }
-        }
+        } to told
     }
 
     /** Where [copy] is after the try to name it [own]. In doubt [own]: a copy that kept its name is told again next time. */
@@ -404,7 +412,7 @@ internal class StoreWork(
                 block()
             } catch (e: FtpException) {
                 stays(name)
-                if (isGone(e)) throw StoreException(StoreFailure.ConsoleLost)
+                if (!e.final && isGone()) throw StoreException(StoreFailure.ConsoleLost)
             }
         }
         fun into(folder: String) {
@@ -424,8 +432,8 @@ internal class StoreWork(
         return left
     }
 
-    /** Whether [e] was the console going away, not one answer lost. */
-    private fun isGone(e: FtpException) = !e.final && try {
+    /** After an answer that never came: whether it was the console going away, not that one answer lost. */
+    private fun isGone() = try {
         files.listAll(PREVIOUS)
         false
     } catch (again: FtpException) {
@@ -502,27 +510,42 @@ internal class StoreWork(
         files.listAll(STAGING).filter { !it.isDirectory && it.path !in reading }.forEach { files.delete(it.path) }
     }
 
+    /**
+     * Deletes [path] and what is in it, a link as itself, never what it leads to ([ConsoleFiles.removeFolderOrLink]). What
+     * stops it is thrown for the user to read: the folder or file, and, once inside [path], whether anything already went.
+     */
     private fun removeTree(path: String) {
-        listed(path)?.let(::removeTree)
-    }
-
-    /** A link goes as itself, never what it leads to. */
-    private fun removeTree(entry: FtpEntry) {
-        if (!entry.isDirectory) return files.delete(entry.path)
-        val full = try {
-            isFull(entry.path)
-        } catch (e: FtpException) {
-            if (!e.final) throw e
-            return files.delete(entry.path) // a link; the servers' DELE takes no folder with something in it
+        var at = path
+        var doubt = false
+        var inside = false
+        var some = false
+        fun remove(entry: FtpEntry) {
+            at = entry.path
+            if (!entry.isDirectory) files.delete(entry.path) else try {
+                files.removeFolderOrLink(entry.path)
+            } catch (e: FtpException) {
+                doubt = e.final && !e.notEmpty
+                if (!e.notEmpty) throw e
+                inside = true
+                files.listAll(entry.path).forEach { remove(it) }
+                at = entry.path
+                files.removeDir(entry.path)
+            }
+            some = true
         }
-        if (!full) return
-        files.listAll(entry.path).forEach(::removeTree)
-        files.removeDir(entry.path)
+        try {
+            listed(path)?.let { remove(it) }
+        } catch (e: FtpException) {
+            val failure = if (!e.final) StoreFailure.ConsoleLost else if (doubt) StoreFailure.DeleteUnsure else StoreFailure.DeleteRefused
+            // An answer that never came may have been a yes: "nothing" is said only after a no.
+            throw StoreException(failure, at, deleted = some.takeIf { inside && (it || e.final) })
+        }
     }
 
     /**
      * Whether [path], listed as a folder, is one with something in it, to go into; an empty one is gone after this. Throws
-     * for a link: the PS5's servers list one as the folder it leads to, and only RMD's answer tells them apart.
+     * for a link: the PS5's servers list one as the folder it leads to, and only RMD's answer tells them apart. Without
+     * DELE, as the PC's askFolder: that would delete the user's link.
      */
     private fun isFull(path: String): Boolean = try {
         files.removeDir(path)

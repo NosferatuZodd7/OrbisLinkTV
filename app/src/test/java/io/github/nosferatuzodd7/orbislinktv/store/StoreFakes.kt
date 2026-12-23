@@ -29,6 +29,9 @@ class FakeConsole : ConsoleFiles {
     /** Lists what a link leads to in its place, and none that leads nowhere, as both PS5 servers do (stat). */
     var statsLinks = false
 
+    /** Its RMD is of where a link leads, as on a server that resolves paths itself; its DELE is of the link. */
+    var rmdFollowsLinks = false
+
     /** Whether this one ("size /path", "list /path", "rename /from /to") is lost on the way, done but not answered, or answered no. */
     var loses: (String) -> Boolean = { false }
     var mutes: (String) -> Boolean = { false }
@@ -76,7 +79,7 @@ class FakeConsole : ConsoleFiles {
 
     private fun inside(dir: String): List<String> {
         if (dir !in folders) throw FtpException("no such folder", final = true, missing = true)
-        return (folders + files.keys).filter { it.startsWith("$dir/") && '/' !in it.removePrefix("$dir/") }
+        return (folders + files.keys).filter { it.startsWith("$dir/") && '/' !in it.removePrefix("$dir/") }.sorted()
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
@@ -122,8 +125,9 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun removeDir(path: String): Unit = live("rmdir $path") {
-        if (inside(real(path)).isNotEmpty()) throw FtpException("not empty", final = true, notEmpty = true)
-        folders -= real(path)
+        val at = real(path, last = rmdFollowsLinks)
+        if (inside(at).isNotEmpty()) throw FtpException("not empty", final = true, notEmpty = true)
+        folders -= at
     }
 
     override fun rename(from: String, to: String): Unit = live("rename $from $to") {
