@@ -486,13 +486,13 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:
   both stores' apps together, as on the PC, most downloaded first (the catalogue's list has its counts; an app in both stores
-  has the higher one), then by name. An app's sheet, and its card unless it has an update, say the store; one that could not be read says why above the cards.
+  has the higher one), then by name. An app's sheet says its store; one that could not be read says why above the cards.
   PKG-Zone's counts are asked one every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
   PC's: All, the kinds there are, Installed, Updates, on a second line when one is not enough; Up from the first row goes to the chosen one. No text search. The line
   gives way to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
   keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
-  descriptions) and one line: version, size, store and author; "Installed · 1.2" (an app folder: "Installed", as the
+  descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The

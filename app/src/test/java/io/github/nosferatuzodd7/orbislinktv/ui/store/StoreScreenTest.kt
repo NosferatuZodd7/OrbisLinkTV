@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
@@ -155,7 +156,9 @@ class StoreScreenTest {
         assertEquals("read", calls.last())
 
         state = state.copy(contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
-        assertTrue(shown(string(R.string.hbstore_source_refused, "prosperostore.net")))
+        // Over a list already open: in view, whole, above the cards.
+        rule.onNodeWithText(string(R.string.hbstore_source_refused, "prosperostore.net"), useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(rule.onNodeWithText(string(R.string.hbstore_source_refused, "prosperostore.net"), useUnmergedTree = true).fetchSemanticsNode().let { it.size.height.toFloat() == it.boundsInRoot.height })
         focusedOn("Jogo de Exemplo")
 
         state = state.copy(contents = ps4Contents(packages = StoreList(ExamplePackages, offline = true, error = StoreException(StoreFailure.PackagesSilent), keptAt = 1_700_000_000_000)))

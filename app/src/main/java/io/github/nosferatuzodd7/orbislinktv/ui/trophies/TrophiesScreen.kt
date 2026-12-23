@@ -379,9 +379,9 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
             Picture(TrophyArt(game.npCommId, trophy.id).takeUnless { concealed }, pictures, SheetPicture, trophy.grade, dim = !trophy.earned)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 val number = stringResource(R.string.trophies_number_value, index + 1, game.trophies.size)
-                DetailRow(R.string.trophies_game, game.label()) // whole here, however long
                 DetailRow(R.string.trophies_number, stringResource(trophy.grade.label()) + SEPARATOR + number)
                 DetailRow(R.string.trophies_earned, if (trophy.earned) date(trophy, withTime = true) else stringResource(R.string.trophies_not_yet))
+                DetailRow(R.string.trophies_game, game.label()) // whole here, however long
             }
         }
     }

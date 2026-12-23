@@ -108,7 +108,10 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.FakePictures
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesState
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesViewModelTest
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyArt
+import io.github.nosferatuzodd7.orbislinktv.trophyFtpFactory
+import android.database.sqlite.SQLiteDatabase
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyExamples
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
@@ -1103,6 +1106,11 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun storeInAppPt() = storeInApp("pt")
 
+    @Test fun trophiesInAppEn() = trophiesInApp("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun trophiesInAppPt() = trophiesInApp("pt")
+
     @Test fun heroSixActionsEn() = heroSixActions("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -1181,6 +1189,53 @@ class ScreenshotTest {
             consoleStoreFactory = previous
             remotePlayRepositoryFactory = previousRepository
             dir.deleteRecursively()
+        }
+    }
+
+    /** The whole app, from the card into the Trophy Vault, through a made-up list, and out when the console lost its unlock. */
+    private fun trophiesInApp(language: String) {
+        val db = File.createTempFile("trophies", ".db")
+        SQLiteDatabase.openOrCreateDatabase(db, null).use {
+            it.execSQL("CREATE TABLE tbl_trophy_title (id INTEGER, trophy_title_id TEXT, title TEXT, description TEXT, status INTEGER, progress INTEGER, platinum_num INTEGER, gold_num INTEGER, unlocked_gold_num INTEGER, bronze_num INTEGER, unlocked_bronze_num INTEGER)")
+            it.execSQL("CREATE TABLE tbl_trophy_flag (title_id INTEGER, trophyid INTEGER, groupid INTEGER, title TEXT, description TEXT, grade INTEGER, unlocked INTEGER, visible INTEGER, time_unlocked TEXT)")
+            it.execSQL("INSERT INTO tbl_trophy_title VALUES (1, 'NPWR00000_00', 'Jogo de Exemplo', '', 0, 60, 1, 1, 1, 2, 1), (2, 'NPWR00001_00', 'Puzzle de Exemplo', '', 0, 0, 0, 0, 0, 1, 0)")
+            it.execSQL("INSERT INTO tbl_trophy_flag VALUES (1, 0, 0, 'Tudo feito', 'Conquista todos os troféus.', 1, 0, 1, NULL), (1, 1, 0, 'Primeira estrela', 'Apanha a primeira estrela.', 2, 1, 1, '2026-01-02T03:04:05Z'), (1, 2, 0, 'Bom começo', 'Acaba o primeiro nível.', 4, 1, 1, '2026-01-02T03:04:05Z'), (1, 3, 0, 'Segredo', 'Encontra a sala.', 4, 0, 0, NULL)")
+        }
+        val ftp = TrophiesViewModelTest.FakeFtp(mapOf("/user/home/10000001/username.dat" to "PlayerOne".toByteArray(), "/user/home/10000001/trophy/db/trophy_local.db" to db.readBytes()))
+        SQLiteDatabase.deleteDatabase(db)
+        val console = SampleConsoles[0]
+        val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles.take(2).map { it.id } }
+        seed(repository)
+        val previousRepository = remotePlayRepositoryFactory
+        val previousFtp = trophyFtpFactory
+        remotePlayRepositoryFactory = { repository }
+        trophyFtpFactory = { ftp }
+        try {
+            rule.setContent { OrbisLinkTvTheme { OrbisLinkTvApp() } }
+            rule.waitUntil(5_000) { focusedText() == string(R.string.hero_play) }
+            rule.waitUntil(5_000) { listed(string(R.string.console_trophies))() }
+            repeat(3) { press(Key.DirectionRight) }
+            assertEquals(string(R.string.console_trophies), focusedText())
+            saveFocused("trophies-card-unlocked-$language", string(R.string.console_trophies))
+            press(Key.DirectionCenter)
+            rule.waitUntil(10_000) { focusedText()?.contains("Jogo de Exemplo") == true }
+            save("trophies-app-games-$language", string(R.string.trophies_title, console.name))
+            press(Key.DirectionCenter)
+            press(Key.DirectionRight)
+            save("trophies-app-list-$language", "Primeira estrela")
+            press(Key.DirectionCenter)
+            saveFocused("trophies-app-sheet-$language", string(R.string.trophies_game))
+            repository.unlocks[console.id] = Unlock.RemotePlayOnly
+            ftp.lost = Int.MAX_VALUE // it restarted: the next picture asked for, a hidden trophy's, says so
+            for (key in listOf(Key.DirectionCenter, Key.DirectionLeft, Key.DirectionDown, Key.DirectionCenter)) press(key)
+            assertEquals(string(R.string.trophies_show), focusedText())
+            press(Key.DirectionCenter)
+            rule.waitUntil(10_000) { focusedText() == string(R.string.hero_play) }
+            rule.mainClock.advanceTimeBy(1_000)
+            saveFocused("trophies-card-lost-$language", string(R.string.trophies_lost_unlock))
+        } finally {
+            trophyFtpFactory = previousFtp
+            remotePlayRepositoryFactory = previousRepository
         }
     }
 

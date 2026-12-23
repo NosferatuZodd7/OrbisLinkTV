@@ -327,9 +327,6 @@ private fun StoreList(
     }
 
     val rows = contents.rows.filter { it.passes(filter) }
-    // A store that could not be read says why before the other's apps.
-    val errors = listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)
-        .mapNotNull { (origin, list) -> list.error?.takeIf { list.apps.isEmpty() && filter == ALL }?.let { origin to it } }
     var focused by remember { mutableStateOf(false) }
     // Read while composing the change, before it removes anything.
     val hadFocus = focused
@@ -351,8 +348,8 @@ private fun StoreList(
     // The focus on a card wherever it now is in the list, for only the lines near the screen are there to take it; gone, on the first.
     // (A filter is always there.)
     val toCard: suspend (String) -> Unit = { id ->
-        // The list's items: the errors, the apps' lines, then the tools' heading and lines.
-        val items = errors.map { emptyList<String>() } + rows.map { it.titleId }.chunked(COLUMNS) +
+        // The list's items: the apps' lines, then the tools' heading and lines.
+        val items = rows.map { it.titleId }.chunked(COLUMNS) +
             listOf(emptyList<String>()) + shownTools.map { it.label }.chunked(COLUMNS)
         val at = items.indexOfFirst { id in it }
         // Another scroll of the list may cancel this one: a few times, then the focus is asked for all the same.
@@ -382,13 +379,16 @@ private fun StoreList(
         toCard(focusedCard)
     }
 
+    // A store that could not be read says why above the other's apps, not among them, where a list already open would scroll it away.
+    if (filter == ALL) for ((origin, list) in listOf(Origin.Packages to contents.packages, Origin.Catalogue to contents.catalogue)) {
+        list.error?.takeIf { list.apps.isEmpty() }?.let { ErrorText(it.ofSource(origin)) }
+    }
     LazyColumn(
         Modifier.onFocusChanged { focused = it.hasFocus },
         state = listState,
         contentPadding = PaddingValues(vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        items(errors, key = { (origin, _) -> origin.name }) { (origin, error) -> ErrorText(error.ofSource(origin)) }
         items(rows.chunked(COLUMNS), key = { it.first().titleId }) { line ->
             CardRow(line, if (line.first().titleId == first) Modifier.showsPageTop(listState) else Modifier) { app, modifier ->
                 StoreCard(app, { onOpen(app) }, focusable(modifier, app.titleId))
@@ -430,13 +430,12 @@ private fun <T> CardRow(line: List<T>, modifier: Modifier = Modifier, card: @Com
 private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
     val note = row.briefNote()
-    val stores = row.sources.map { it.origin.label }
     val (tags, tone, icon) = when {
         row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.version)), colors.text, OrbisIcons.Refresh)
-        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion) + stores, colors.ok, OrbisIcons.Check)
-        note != null -> Triple(listOf(stringResource(note), row.version) + stores, colors.textMuted, null)
+        row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion), colors.ok, OrbisIcons.Check)
+        note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
         // The author last: a long one is cut, never the size.
-        else -> Triple(listOf(row.version, row.sources.first().size()) + stores + row.author, colors.textMuted, null)
+        else -> Triple(listOf(row.version, row.sources.first().size(), row.author), colors.textMuted, null)
     }
     // The catalogue's own list has no descriptions (the sheet reads them): its kind, not a "No description" that is not so.
     val description = row.description.ifBlank { if (row.sources.any { it.folder != null }) kindLabel(row.kind) else stringResource(R.string.payloads_no_description) }
