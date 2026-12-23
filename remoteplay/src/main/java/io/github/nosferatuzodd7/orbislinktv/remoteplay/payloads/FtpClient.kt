@@ -392,11 +392,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     companion object {
         private val PASV = Regex("""\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)""")
 
-        // With a path in it, only the forms servers are known to use, to the letter; \u0001 is the very path asked for.
+        // The forms servers are known to use, the whole answer to the letter; \u0001 is the very path asked for.
         private val NOT_EMPTY = Regex(
-            "(?:(?:enotempty|error|rmd|rmdir|(?:the )?directory|(?:can't|cannot|could not) (?:remove|delete)(?: directory)?):? )*" +
-                "(?:\u0001/?(?:(?::|,| -) (?:directory )?| )|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)? (?:directory )?)?(?:is )?not empty" +
-                "\\.?(?: \\((?:os error |errno )?[0-9]+\\))?(?:(?::|,)? (?:rmd |rmdir )?[\"'`(<\\[]?\u0001/?[\"')>\\]]?)?",
+            "(?:(?:enotempty|error|\\[errno [0-9]+\\]|rmd|rmdir|remove|directory delete failed|(?:can't|cannot|could not) (?:remove|delete)(?: (?:the )?(?:directory|dir))?|(?:the )?directory):? )*" +
+                "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?(?:(?:the )?directory )?|\u0001/? )?(?:is )?not empty" +
+                "\\.{0,2}(?: \\((?:os error |errno )?[0-9]+\\))?(?:(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]])\\.?)?",
         )
 
         /**
@@ -405,13 +405,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
          * folder reached through a link, which some servers say instead. In doubt it is a no, and nobody goes in.
          */
         internal fun saysNotEmpty(answer: String, path: String): Boolean {
-            val asked = path.trimEnd('/')
-            val raw = answer.removePrefix("server said: ").trim().replace(Regex("^[0-9]{3}[ -]"), "")
-            if ('\u0001' in raw || listOf("not empty", "not a directory").any { asked.contains(it, ignoreCase = true) }) return false
-            val said = raw.replace(asked, "\u0001").lowercase(Locale.ROOT)
-            if (said.any { it in "\u0001/\\" }) return NOT_EMPTY.matches(said)
-            // With none, the last thing said: before another reason, it is a name.
-            return "busy" !in said && "not a directory" !in said && Regex("not empty(?:\\.? \\((?:os error|errno) [0-9]+\\)|\\P{L}*)\\z").containsMatchIn(said)
+            val reply = answer.removePrefix("server said: ").trim()
+            // As on the PC, only a 5xx is final.
+            if (!reply.startsWith("5") || '\u0001' in reply || listOf("not empty", "not a directory").any { path.contains(it, ignoreCase = true) }) return false
+            val said = reply.replace(Regex("^[0-9]{3}[ -]"), "").replace(path.trimEnd('/'), "\u0001").lowercase(Locale.ROOT)
+            return said.length < 200 && NOT_EMPTY.matches(said)
         }
 
         /** Lenient parser of a Unix/MS-DOS LIST reply; ported from OrbisLink's `FtpClient::parseListing`. */

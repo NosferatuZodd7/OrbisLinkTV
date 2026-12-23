@@ -458,9 +458,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So no listed folder is gone through before RMD
-    says "not empty" of it, which they say of a folder and never of a link. The words count only as the reason, by the
-    PC's rule: not when the path asked for has them, and an answer with a path in it only when it is that very path, in
-    a form servers are known to use. After any other refusal it is deleted with DELE, as a link, or stays and is said.
+    says "not empty" of it, which they say of a folder and never of a link. The words count only by the PC's
+    rule: the whole answer in a form servers are known to use, with no path in it or with the very one asked for, and
+    never when that path has the words itself. After any other refusal it is deleted with DELE, as a link, or stays and is said.
     A link where the new version has a folder stays and is said.
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.

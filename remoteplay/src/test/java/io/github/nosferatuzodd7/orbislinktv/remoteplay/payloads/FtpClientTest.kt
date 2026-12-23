@@ -284,8 +284,9 @@ class FtpClientTest {
     fun onlyAClearAnswerAboutThePathAskedForSaysAFolderIsNotEmpty() {
         val path = "/data/one"
         for (reason in listOf("Directory not empty", "Directory is not empty.")) {
-            for (answer in listOf("%w", "%a: %w", "%a/: %w", "%w: %a", "%w: %a/", "%w (%a)", "%a: %w (39)", "\"%a\": %w", "RMD %a: %w: %a", "`%a': %w", "'%a/' %w",
-                "%a - %w", "Can't remove %a, %w", "%a: %w (os error 39)", "%w (os error 39)", "ENOTEMPTY: %w, rmdir '%a'")) {
+            for (answer in listOf("%w", "%w.", "%a: %w", "%a/: %w", "%w: %a", "%w: %a/", "%w (%a)", "%a: %w (39)", "\"%a\": %w", "RMD %a: %w: %a", "`%a': %w", "'%a/' %w",
+                "%a - %w", "Can't remove %a, %w", "%a: %w (os error 39)", "%w (os error 39)", "ENOTEMPTY: %w, rmdir '%a'",
+                "Could not delete dir %a: remove %a: %w", "Directory delete failed: remove %a: %w", "[Errno 39] %w: '%a'", "%w: %a.", "Can't remove directory: %w")) {
                 val said = "server said: 550 " + answer.replace("%w", reason).replace("%a", path)
                 assertTrue(said, FtpClient.saysNotEmpty(said, path))
                 assertTrue(said, FtpClient.saysNotEmpty(said, "$path/"))
@@ -297,6 +298,7 @@ class FtpClientTest {
         for (real in listOf(
             "/data/one: Two", "/data/one, Two", "/data/one - Two", "/data/one' old", "/data/one: 2", "/data/one (2)", "/data/one directory",
             "/data/one2", "/data/one 2", "/data/one/2", "/data/One", "/x/data/one", "x/data/one", "/mnt/usual/one", "\\mnt\\usual",
+            "/data/one'", "mnt/usb0/games", "data/one", "mnt\\games", "games", "%2Fmnt%2Fgames",
         )) for (answer in listOf("%r: %w", "%r/: %w", "'%r': %w", "%w: %r", "%w (%r)", "Cannot remove %r: %w", "ENOTEMPTY: %w, rmdir '%r'")) {
             val said = "server said: 550 " + answer.replace("%w", "Directory not empty").replace("%r", real)
             assertFalse(said, FtpClient.saysNotEmpty(said, path))
@@ -306,7 +308,10 @@ class FtpClientTest {
             "/mnt/not empty/one: Device busy", "/data/one: Resource in use: not empty", "/data/one not empty: Device busy", "/data/one: not empty: Device busy",
             "Device busy: /data/one: not empty", "not empty: Device busy", "Device busy: not empty",
             "not/data/one empty: Device busy", "not empty \u00e9: 16",
-        )) assertFalse(answer, FtpClient.saysNotEmpty("server said: 550 $answer", path))
+            "\u0001: Directory not empty", "Input/output error", "Remove failed: Directory not empty", "Directory not empty (${"1".repeat(20_000)})",
+            "can't remove directory ".repeat(5_000) + "not empty",
+        )) assertFalse(answer.take(80), FtpClient.saysNotEmpty("server said: 550 $answer", path))
+        assertFalse("not final", FtpClient.saysNotEmpty("server said: 450 Directory not empty", path))
         for (named in listOf("/data/Not Empty/one", "/data/not a directory")) {
             assertFalse(FtpClient.saysNotEmpty("server said: 550 Directory not empty", named))
             assertFalse(FtpClient.saysNotEmpty("server said: 550 $named: Device busy", named))
