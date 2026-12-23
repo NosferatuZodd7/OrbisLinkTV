@@ -82,9 +82,11 @@ class FakeRemotePlayRepository(
     /** When set, a probe waits for it. */
     var unlockGate: CompletableDeferred<Unit>? = null
     private var probing = false
+    /** Whether a probe began before the last one ended. */
+    var probesOverlapped = false
 
     override suspend fun unlock(console: Console): Result<Unlock> {
-        check(!probing) { "two probes at once" }
+        if (probing) probesOverlapped = true
         unlockCalls += console.id
         probing = true
         unlockGate?.await()

@@ -149,6 +149,7 @@ class ConsolesViewModelTest {
         gate.complete(Unit)
         assertEquals(setOf(Ps5.id, other.id), repository.unlockCalls.toSet())
         assertTrue(repository.unlockCalls.size <= 3)
+        assertFalse(repository.probesOverlapped)
     }
 
     // The Store opens on a fresh answer only: a console that restarted without its enabler says so instead.

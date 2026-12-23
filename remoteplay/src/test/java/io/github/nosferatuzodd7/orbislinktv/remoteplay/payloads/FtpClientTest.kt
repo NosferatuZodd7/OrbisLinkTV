@@ -133,7 +133,7 @@ class FtpClientTest {
     }
 
     // A socket write has no timeout: a console that went away mid-upload would hold the job for many minutes.
-    @Test
+    @Test(timeout = 20_000)
     fun anUploadAConsoleStopsTakingFails() {
         val s = MockFtp(mlsd = false).also { server = it; it.stuckStor = true; it.start() }
         val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 1_000, writeTimeoutMs = 600))
