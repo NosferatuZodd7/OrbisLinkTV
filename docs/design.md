@@ -314,6 +314,7 @@ contrast, the D-pad order unchanged.
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
   returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
+  A boot list the console did not take whole is a failure and goes back as it was.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after
   Payloads): the title with "Experimental" in warn, the connection as a dot and a muted line, then one step with one
@@ -401,7 +402,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 
 - **Lists.** `https://prosperostore.net/api/v1/`, then `https://homebrew.page/api/v1/` (same keys): Ed25519 signature of
   the manifest, a sequence never lower than one already accepted, the SHA-256 of every file read. PKG-Zone: the list's
-  MD5 when its server gives one. The last good copy of each is kept and shown, marked as such, when a new one fails;
+  MD5 when its server gives one; when that address does not answer, the list is read without it, as on the PC. The last
+  good copy of each is kept and shown, marked as such, when a new one fails;
   one store failing does not hide the other. PKG-Zone's `http://` links are asked for over https; any other plain-http
   address is refused.
 - **Shown** when the last probe found the console unlocked and there is something to do on it: always on a PS5 (app
@@ -420,17 +422,25 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
-  confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications; the
-  staged file then stays until the next install.
+  confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications.
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
   still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
-  (`/cancel` answers before it has stopped; **por confirmar** how long it takes). It then stays until the next install,
-  and a cancel nexHEN did not take says the console is still installing.
+  (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
+  console is still installing. The file then stays for as long as the app runs, and takes its space: no other install
+  deletes it or writes over it (the same app again uses `<ID>-2.pkg`); the first install of the next run clears it.
 - **A lost answer** during an install is not a lost console: that takes three polls in a row, over 30 s, with neither
-  the installer nor the FTP server answering. The installer is told to stop then too.
+  the installer nor the FTP server answering. The installer is told to stop then too. A reply shorter than it says is no
+  reply (the PC's client reads it so too), and to the install request only a refusal means that nothing began.
 - **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
   title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
-  goes to `/data/orbislink/previous/<ID>`, and files the user added carry over.
+  goes to `/data/orbislink/previous/<ID>`, and what that copy has and the new version lacks carries over. A file both have
+  is the new version's, as on the PC; the old one stays in the copy until the next update.
+- **What the user added is never deleted or left unsaid** by an update. What could not carry over (a refused rename, a file
+  where the new version has a folder, a folder that cannot be read) is named with its path (`StoreOutcome.left`). The
+  next update tries again before it touches `previous/<ID>`; if anything still stays, that copy is set aside as
+  `previous/<ID>-2` and every later update says it is there. An update cut between its two renames (no app folder, a
+  whole `previous/<ID>`) is picked up by the next install. Links are moved or deleted as links and never followed. **Por
+  confirmar**: that each FTP server lists a link as a link, and takes names with `..` inside.
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so. Open question for the owner:
   delete it instead (one line, `StoreWork.remove`). ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
