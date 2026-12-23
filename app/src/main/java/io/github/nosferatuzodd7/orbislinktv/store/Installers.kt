@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import java.io.IOException
+import java.net.InetAddress
+import java.net.URLEncoder
+import org.json.JSONException
+import org.json.JSONObject
+
+/** How an install is going, as the console's installer says it. */
+internal data class InstallStep(val finished: Boolean, val doneBytes: Long = 0, val totalBytes: Long = 0, val percent: Double = 0.0)
+
+/**
+ * A console's package installer. The routes, requests and replies are interface facts from OrbisLink's
+ * docs/PROVIDERS.md, read there in each project's own source at the commit named below, and its fixtures
+ * (tests/fixtures/providers) are the tests' here. None was tried on a console from the TV yet. Failures are
+ * [StoreException]s: [silent] when nothing answers on the port.
+ */
+internal abstract class Installer(protected val http: ConsoleHttp, val silent: StoreFailure) {
+    /** Installs a file already on the console, by its path; otherwise it wants an address to download from. */
+    abstract val takesPath: Boolean
+
+    /** Can remove an installed title: without it, a title must be deleted on the console before its update. */
+    open val uninstalls = false
+
+    /** Can be told to stop once it started. */
+    open val stops = true
+
+    /** The TV's own address towards the console, known once [check] has passed. */
+    var local: InetAddress? = null
+        private set
+
+    /** That it answers, and as itself: asked first, so a long upload does not end at an installer that is closed. */
+    abstract fun check()
+
+    /** Starts installing [target] (a path or an address); what it returns names the task in the calls below. */
+    abstract fun install(target: String): String
+
+    /** Null when it does not say: it cannot, or the task is gone from its list. */
+    open fun progress(task: String): InstallStep? = null
+
+    open fun stop(task: String) {}
+
+    open fun uninstall(titleId: String): Unit = throw StoreException(StoreFailure.DeleteFirst)
+
+    protected fun ask(call: ConsoleHttp.() -> ConsoleHttp.Reply): ConsoleHttp.Reply = try {
+        http.call().also { local = it.local }
+    } catch (_: IOException) {
+        throw StoreException(silent)
+    }
+
+    companion object {
+        fun of(kind: PackageInstaller, host: String): Installer = ConsoleHttp(host, kind.port).let {
+            when (kind) {
+                PackageInstaller.Rpi -> RpiInstaller(it)
+                PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> NexhenInstaller(it)
+                PackageInstaller.EtahenDpi2 -> EtahenInstaller(it)
+            }
+        }
+
+        /** The console's own words, cut to something a sentence can hold. */
+        internal fun refusal(words: String): StoreException =
+            StoreFailure.codeIn(words)?.let(StoreFailure::ofCode)
+                ?: StoreException(StoreFailure.Refused, words.filter { it.code >= 0x20 }.trim().take(120))
+    }
+}
+
+/**
+ * flatz's Remote Package Installer (`f128341`), open on a PS4 beside GoldHEN. Its replies are not quite JSON (numbers
+ * in hexadecimal without quotes), so the few fields needed are looked up by name.
+ */
+internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.RpiClosed) {
+    override val takesPath = false
+    override val uninstalls = true
+
+    override fun check() {
+        call("is_exists", """{ "title_id": "CUSA00000" }""", failing = true)
+    }
+
+    override fun install(target: String): String =
+        number(call("install", """{ "type": "direct", "packages": ["$target"] }"""), "task_id")?.toString() ?: throw StoreException(StoreFailure.InstallerChanged)
+
+    override fun progress(task: String): InstallStep? {
+        val reply = call("get_task_progress", """{ "task_id": $task }""", failing = true)
+        if (text(reply, "status") != "success") return null
+        val error = number(reply, "error") ?: 0
+        if (error != 0L) throw StoreFailure.ofCode(error and 0xFFFFFFFF)
+        val total = number(reply, "length_total") ?: 0
+        val done = number(reply, "transferred_total") ?: 0
+        return InstallStep(finished = total > 0 && done >= total, done, total)
+    }
+
+    // The task leaves the console's Downloads list too, so the next try is not refused as a duplicate.
+    override fun stop(task: String) {
+        for (command in listOf("stop_task", "unregister_task")) runCatching { call(command, """{ "task_id": $task }""") }
+    }
+
+    override fun uninstall(titleId: String) {
+        val id = """{ "title_id": "$titleId" }"""
+        if (text(call("is_exists", id, failing = true), "exists") == "false") return
+        call("uninstall_patch", id, failing = true) // most have none
+        call("uninstall_game", id)
+    }
+
+    private fun call(command: String, body: String, failing: Boolean = false): String {
+        val reply = ask { postJson("/api/$command", body) }.body
+        val status = text(reply, "status") ?: throw StoreException(StoreFailure.InstallerChanged)
+        if (status == "success" || failing) return reply
+        throw number(reply, "error_code")?.let { StoreFailure.ofCode(it and 0xFFFFFFFF) } ?: refusal(text(reply, "error").orEmpty())
+    }
+
+    private fun text(reply: String, name: String) = Regex("\"$name\"\\s*:\\s*\"([^\"]*)\"").find(reply)?.groupValues?.get(1)
+
+    private fun number(reply: String, name: String): Long? =
+        Regex("\"$name\"\\s*:\\s*(?:0[xX]([0-9A-Fa-f]{1,15})|(-?\\d{1,18}))").find(reply)?.let { m ->
+            m.groupValues[1].takeIf { it.isNotEmpty() }?.toLong(16) ?: m.groupValues[2].toLong()
+        }
+}
+
+/** nexHEN's package server (v1.05 `0b15de9`, v1.10 `b27d091`): port 12800 on the PS4, 9090 on the PS5. */
+internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.NexhenSilent) {
+    override val takesPath = true
+    private var id: Long? = null
+
+    override fun check() {
+        items(ask { get("/state") }.body)
+    }
+
+    override fun install(target: String): String {
+        val reply = ask { postJson("/api/install", JSONObject().put("target", target).toString()) }.body
+        val json = parse(reply)
+        when (json.text("status")) {
+            "success" -> return target
+            "fail" -> throw refusal(json.text("error"))
+            else -> throw StoreException(StoreFailure.InstallerChanged)
+        }
+    }
+
+    // Found by its target the first time (the newest, an earlier try may still be listed), by its id from then on.
+    override fun progress(task: String): InstallStep? {
+        val items = items(ask { get("/state") }.body)
+        val item = items.lastOrNull { if (id != null) it.optLong("id", -1) == id else it.text("target") == task } ?: return null
+        id = item.optLong("id", -1).takeIf { it >= 0 }
+        if (item.text("state") == "error") throw refusal(item.text("msg"))
+        return InstallStep(finished = item.text("state") == "done", percent = item.optDouble("pct", 0.0))
+    }
+
+    override fun stop(task: String) {
+        val item = id ?: return
+        for (command in listOf("cancel", "remove")) runCatching { ask { postJson("/$command?id=$item", "") } }
+    }
+
+    private fun items(body: String): List<JSONObject> {
+        val list = parse(body).optJSONArray("items") ?: throw StoreException(StoreFailure.InstallerChanged)
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+    }
+
+    private fun parse(body: String): JSONObject = try {
+        JSONObject(body)
+    } catch (_: JSONException) {
+        throw StoreException(StoreFailure.InstallerChanged)
+    }
+}
+
+/** etaHEN's Direct Package Installer v2 (2.5B, `dafa13b`): one form, one line of text back, and nothing to follow it by. */
+internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.DpiOff) {
+    override val takesPath = true
+    override val stops = false
+
+    override fun check() {
+        if ("DPIv2" !in ask { get("/") }.body) throw StoreException(StoreFailure.InstallerChanged)
+    }
+
+    override fun install(target: String): String {
+        val reply = ask { postForm("/", "url=" + URLEncoder.encode(target, "UTF-8")) }.body.trim()
+        return when {
+            reply.startsWith("SUCCESS") -> target
+            // Its reply ends with the target; only the code or the words before it are the console's.
+            reply.startsWith("FAILED") -> throw refusal(reply.removePrefix("FAILED:").substringBefore(" for URL"))
+            else -> throw StoreException(StoreFailure.InstallerChanged)
+        }
+    }
+}
