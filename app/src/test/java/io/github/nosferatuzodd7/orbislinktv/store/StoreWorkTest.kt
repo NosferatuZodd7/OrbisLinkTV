@@ -88,6 +88,39 @@ class StoreWorkTest {
     }
 
     @Test
+    fun aPackageTheConsoleKeptOnlyAPartOfNeverReachesTheInstaller() {
+        web.body(url, pkg)
+        console.keeps = pkg.size - 1
+        val installer = TestInstaller()
+        assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { install(installer = installer) })
+        assertEquals(emptyList<String>(), installer.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    // Nothing says how long it should be, nor what its MD5 is: a cut one would pass for whole.
+    @Test
+    fun aPackageWithoutAnMd5NeedsItsSize() {
+        web.body(url, pkg).sized = false
+        val installer = TestInstaller()
+        assertEquals(StoreFailure.DownloadBroke, failureOf { install(app.copy(md5 = ""), installer) })
+        assertEquals(emptyList<String>(), installer.calls)
+        install() // its MD5 is enough
+        web.sized = true
+        install(app.copy(md5 = "")) // and so is its size
+    }
+
+    @Test
+    fun aDownloadPickedUpFromAnotherFileIsNotGoneOnWith() {
+        web.body(url, pkg)
+        web.cuts += 70_000
+        onSleep = { web.body(url, pkg + ByteArray(100_000)) } // replaced on the server meanwhile
+        val installer = TestInstaller()
+        assertEquals(StoreFailure.DownloadBroke, failureOf { install(app.copy(md5 = ""), installer) })
+        assertEquals(emptyList<String>(), installer.calls)
+        assertEquals(listOf("70000-"), web.ranges) // over at once, with none of the other file sent on
+    }
+
+    @Test
     fun aDownloadThatBreaksIsPickedUpWhereItStopped() {
         web.body(url, pkg)
         web.cuts += listOf(70_000, 6_000)
@@ -439,6 +472,16 @@ class StoreWorkTest {
         assertEquals("the installed one", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
         assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
         assertTrue(console.log.none { it.startsWith("rename") })
+    }
+
+    // The files were chosen by a list read before: an archive with another list, even the signed one, is not unpacked by it.
+    @Test
+    fun anArchiveSwappedAfterItsListWasReadIsRefused() {
+        val at = String(good, Charsets.ISO_8859_1).lastIndexOf("LICENCE.txt")
+        val signed = good.copyOf().also { it[at] = 'l'.code.toByte() }
+        console.loses = { if (it == "list $STAGING_DIR") web.body(zipUrl, signed); false }
+        assertEquals(StoreFailure.ArchiveDamaged, failureOf { installFolder(sha256 = hexOf("SHA-256", signed)) })
+        assertEquals(emptySet<String>(), console.under("/data/homebrew"))
     }
 
     @Test

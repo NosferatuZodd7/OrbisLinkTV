@@ -33,6 +33,9 @@ class FakeConsole : ConsoleFiles {
     var chmod = true
     var renames = true
 
+    /** A disk that says yes and keeps only this many bytes of a file. */
+    var keeps = Int.MAX_VALUE
+
     /** Switched off once an upload has taken this many bytes. */
     var diesAfter = Long.MAX_VALUE
 
@@ -82,7 +85,7 @@ class FakeConsole : ConsoleFiles {
                 }
             })
         } finally {
-            files[path] = got.toByteArray() // what arrived stays, as on a real server
+            files[path] = got.toByteArray().let { it.copyOf(minOf(it.size, keeps)) } // what arrived stays, as on a real server
         }
     }
 
@@ -129,6 +132,9 @@ class FakeStoreWeb {
     val cuts = ArrayDeque<Int>()
     var down = false
 
+    /** Whether a whole file comes with its size. */
+    var sized = true
+
     fun body(url: String, bytes: ByteArray) = apply { bodies[url] = bytes }
     fun body(url: String, text: String) = body(url, text.toByteArray())
     val downloader = Downloader(allowedHosts = null, userAgent = "test", open = ::Answer)
@@ -154,7 +160,7 @@ class FakeStoreWeb {
         }
 
         override fun getHeaderField(header: String?): String? = when (header) {
-            "Content-Length" -> "${bytes!!.size}"
+            "Content-Length" -> if (sized) "${bytes!!.size}" else null
             "Content-Range" -> range?.let { "bytes ${it.first}-${it.last}/${bytes!!.size}" }
             else -> null
         }
