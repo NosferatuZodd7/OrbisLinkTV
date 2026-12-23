@@ -163,11 +163,4 @@ class TrophyFormatsTest {
         val conf = Ps5Formats.conf("""{"trophies":[{"id":"0001","grade":"G"},{"id":"x"},{"id":-3},7,{"id":2,"grade":"?","hidden":"true"}]}""")!!
         assertEquals(listOf(Ps5Formats.Definition(1, 0, Grade.GOLD, false), Ps5Formats.Definition(2, 0, Grade.BRONZE, true)), conf.first)
     }
-
-    @Test
-    fun npbindGivesTheFirstSetIdInItsFirstBytes() {
-        assertEquals("NPWR00000_00", Ps5Formats.npbindSet(Fixtures.npbind("NPWR00000_00")))
-        assertNull(Ps5Formats.npbindSet(ByteArray(5000) + "NPWR00000_00".toByteArray()))
-        assertNull(Ps5Formats.npbindSet(ByteArray(0)))
-    }
 }

@@ -20,7 +20,7 @@ internal object TrophyExamples {
 
     fun game(set: String, name: String, trophies: List<Trophy>, progress: Int = if (trophies.isEmpty()) 0 else trophies.count { it.earned } * 100 / trophies.size) =
         TrophyGame(
-            set, null, name, "", progress,
+            set, name, "", progress,
             Grade.entries.associateWith { g -> trophies.filter { it.grade == g }.let { of -> GradeCount(of.count { it.earned }, of.size) } },
             trophies,
         )
@@ -31,6 +31,10 @@ internal object TrophyExamples {
         "Apanha todas as estrelas das doze ilhas, incluindo as que só aparecem de noite, sem perder nenhuma vida e sem usar o mapa em nenhuma das travessias entre ilhas.",
         Grade.GOLD, earned = true,
     )
+
+    /** A description longer than the sheet has room for with larger text (over 300 characters). */
+    val wordy = longest.copy(detail = longest.detail + " Só contam as estrelas apanhadas na mesma viagem: se voltares ao porto antes da última, a contagem recomeça do zero e terás de visitar outra vez todas as ilhas, da mais pequena à maior.")
+    val wordyGame get() = game("NPWR00007_00", "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário", listOf(wordy) + exampleGame.trophies.drop(1))
 
     val exampleGame = game(
         "NPWR00000_00", "Jogo de Exemplo",

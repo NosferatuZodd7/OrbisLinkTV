@@ -14,12 +14,6 @@ import java.security.MessageDigest
  * throws and every loop is bounded by a checked count.
  */
 internal object Ps5Formats {
-    private val SET_ID = Regex("""NPWR\d{5}_\d{2}""")
-
-    /** npbind.dat: the trophy set of the game, the first set ID in the file's first 4 KiB. */
-    fun npbindSet(bytes: ByteArray): String? =
-        SET_ID.find(String(bytes, 0, minOf(bytes.size, 4096), StandardCharsets.ISO_8859_1))?.value
-
     /** One trophy's state in a TRPTITLE.DAT. [atMs]: Unix time in ms, when earned and the time is set. */
     data class Progress(val earned: Boolean, val atMs: Long?)
 

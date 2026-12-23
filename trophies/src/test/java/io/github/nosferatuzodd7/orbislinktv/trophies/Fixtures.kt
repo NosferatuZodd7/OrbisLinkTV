@@ -123,9 +123,6 @@ object Fixtures {
         return out.toByteArray()
     }
 
-    /** An npbind.dat naming [set] (a made-up header; the reader only looks for the set ID). */
-    fun npbind(set: String): ByteArray = ByteArray(0x80).also { ByteBuffer.wrap(it).putInt(0, 0xD294A018.toInt()) } + set.toByteArray() + ByteArray(0x20)
-
     fun tropconf(vararg trophies: Pair<String, String>, hiddenId: String? = null) =
         """{"trophyNpCommId":"$SET","defaultLanguage":"en-US","trophies":[""" +
             trophies.joinToString(",") { (id, grade) -> """{"id":"$id","grade":"$grade","hidden":${id == hiddenId}}""" } + "]}"
@@ -175,6 +172,5 @@ object Fixtures {
                 "/user/trophy2/nobackup/conf/$OTHER_SET/TROPHY.UCP",
                 ucp("tropconf.json" to tropconf("0000" to "B").toByteArray(), "tropmeta_en-US.json" to tropmeta("Another Example", "0000" to "One").toByteArray()),
             )
-            .file("/system_data/priv/appmeta/PPSA00000/trophy2/npbind.dat", npbind(SET))
     }
 }

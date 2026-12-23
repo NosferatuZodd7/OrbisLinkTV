@@ -2,8 +2,11 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.trophies
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -26,6 +30,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetDim
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
@@ -37,10 +42,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The vault's screens with example data and only the remote: where the focus goes, what Back does, and every state. */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalFoundationApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TrophiesScreenTest {
@@ -56,8 +62,10 @@ class TrophiesScreenTest {
         state = shown
         rule.setContent {
             OrbisLinkTvTheme {
-                Box(Modifier.padding(start = 48.dp, end = 48.dp, top = 99.dp, bottom = 27.dp)) {
-                    TrophiesScreen("Sala PS4", isPs5, state, pictures, onRetry = { retries++ }, onDone = { left++ })
+                CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+                    Box(Modifier.padding(start = 48.dp, end = 48.dp, top = 99.dp, bottom = 27.dp)) {
+                        TrophiesScreen("Sala PS4", isPs5, state, pictures, onRetry = { retries++ }, onDone = { left++ })
+                    }
                 }
             }
         }
@@ -233,7 +241,7 @@ class TrophiesScreenTest {
         assertTrue(shown("User 1 of 2"))
         state = TrophiesState.Reading(TrophyStep(2, 2, 12, 48))
         rule.waitForIdle()
-        assertTrue(shown("User 2 of 2 · game 12 of 48"))
+        assertTrue(shown("User 2 of 2  ·  game 12 of 48"))
         press(Key.DirectionCenter)
         assertEquals(1, left)
         state = done(TrophyExamples.playerOne)
@@ -312,6 +320,55 @@ class TrophiesScreenTest {
         assertEquals(string(R.string.payloads_back), focused())
         press(Key.DirectionCenter)
         assertFocused("NPWR00006_00")
+    }
+
+    // Not what a console without lists says: this one was not seen.
+    @Test
+    fun usersThatCouldNotBeListedAreSaidToBeUnread() {
+        show(TrophiesState.Done(TrophyRead.Unread))
+        assertTrue(shown(string(R.string.trophies_users_unread)))
+        assertFalse(shown(string(R.string.trophies_none)))
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+    }
+
+    // Text has no width in these tests (no native graphics), so the lines it wraps to on a TV are put in.
+    private val wrappedGame = TrophyExamples.wordyGame.run {
+        copy(name = name.chunked(40).joinToString("\n"), trophies = trophies.map { it.copy(name = it.name.chunked(18).joinToString("\n"), detail = it.detail.chunked(30).joinToString("\n")) })
+    }
+
+    // The text takes no focus, so Close alone could not bring the name back: Up and Down scroll the sheet.
+    @Test
+    fun aSheetTallerThanTheScreenScrollsWithUpAndDown() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(done(TrophyExamples.playerOne.copy(games = listOf(wrappedGame))))
+        repeat(2) { press(Key.DirectionCenter) }
+        assertEquals(string(R.string.sheet_close), focused())
+        val height = rule.activity.window.decorView.height
+        fun whole(what: SemanticsMatcher) = rule.onNode(what).fetchSemanticsNode().let { it.positionInRoot.y >= 0 && it.positionInRoot.y + it.size.height <= height }
+        val name = hasText(wrappedGame.trophies[0].name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        assertFalse("the example no longer overflows", whole(name))
+        press(Key.DirectionUp)
+        assertTrue(whole(name))
+        assertEquals(string(R.string.sheet_close), focused())
+        repeat(2) { press(Key.DirectionDown) }
+        assertTrue(whole(isFocused()))
+        press(Key.DirectionCenter)
+        assertFocused(wrappedGame.trophies[0].name)
+    }
+
+    // A control that fits is shown whole, with room for its growth and ring; a small one still goes to 30%.
+    // 355 px in 487: a trophy's card under a two-line name with text at 1.3, which ScreenshotTest checks on the screen itself.
+    @Test
+    fun thePivotNeverCutsAControlThatFits() {
+        fun top(offset: Float, size: Float, view: Float) = offset - PivotBringIntoView.calculateScrollDistance(offset, size, view)
+        assertEquals(300f, top(offset = 900f, size = 100f, view = 1000f), 0.01f)
+        val large = top(offset = 400f, size = 355f, view = 487f)
+        assertTrue("$large", large > 355 * 0.03f + 10 && large + 355 * 1.03f + 10 < 487)
+        assertEquals(large, top(large, 355f, 487f), 0.01f) // and there it stays
+        assertEquals(0f, top(offset = 50f, size = 480f, view = 487f), 0.01f)
+        assertEquals(0f, top(offset = 50f, size = 600f, view = 487f), 0.01f)
     }
 
     // The sheet dims the whole window, not only the page's part of it under the top bar.

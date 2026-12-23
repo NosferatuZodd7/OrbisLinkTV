@@ -22,15 +22,22 @@ class TrophyVault(
      * Every user's trophies. Never throws: a console that stops answering is [TrophyRead.ConsoleLost]. [onStep] hears
      * what is read next, on the calling thread; it may throw to stop the read there (a cancelled coroutine).
      */
-    fun read(onStep: (TrophyStep) -> Unit = {}): TrophyRead = try {
-        when {
-            isPs5 && !ps5Enabled -> TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)
-            isPs5 -> TrophyRead.Users(Ps5Trophies(ftp, language).read(onStep))
-            else -> TrophyRead.Users(Ps4Trophies(ftp, cacheDir).read(onStep))
-        }
+    fun read(onStep: (TrophyStep) -> Unit = {}): TrophyRead {
+        if (isPs5 && !ps5Enabled) return TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)
+        // One read at a time, also when the vault is left and opened again: the first one stops at its next step. Two at
+        // once would crowd the console's FTP, and the PS4 reader's clean-up would take the other's copy.
+        return synchronized(Companion) { readUsers(onStep) }
+    }
+
+    private fun readUsers(onStep: (TrophyStep) -> Unit): TrophyRead = try {
+        TrophyRead.Users(if (isPs5) Ps5Trophies(ftp, language).read(onStep) else Ps4Trophies(ftp, cacheDir).read(onStep))
     } catch (e: FtpException) {
         // The readers handle the server's "no" file by file; what reaches here is /user/home refused, or the console gone.
-        if (e.final) TrophyRead.Users(emptyList()) else TrophyRead.ConsoleLost
+        when {
+            e.missing -> TrophyRead.Users(emptyList())
+            e.final -> TrophyRead.Unread
+            else -> TrophyRead.ConsoleLost
+        }
     }
 
     companion object {

@@ -18,12 +18,11 @@ import java.time.ZoneOffset
  * once read, whether the read worked or not. The per-game files (trophy.img and sealedkey) are never touched.
  */
 internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: File) {
-    // One read at a time: the clean-up below would take the copy another read is still using.
-    fun read(onStep: (TrophyStep) -> Unit): List<UserTrophies> = synchronized(Companion) {
+    fun read(onStep: (TrophyStep) -> Unit): List<UserTrophies> {
         // A copy a killed app left behind is account data too: it goes at the next read.
         cacheDir.listFiles { file -> file.name.startsWith(COPY) }?.forEach { it.delete() }
         val users = TrophyVault.users(ftp)
-        users.mapIndexedNotNull { i, folder ->
+        return users.mapIndexedNotNull { i, folder ->
             onStep(TrophyStep(i + 1, users.size))
             user(folder)
         }
@@ -77,7 +76,6 @@ internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: Fil
                 while (c.moveToNext()) {
                     games += TrophyGame(
                         npCommId = c.text("trophy_title_id"),
-                        titleId = null,
                         name = c.text("title"),
                         detail = c.text("description"),
                         progress = c.int("progress"),

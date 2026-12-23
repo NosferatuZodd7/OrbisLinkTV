@@ -2,6 +2,8 @@
 package io.github.nosferatuzodd7.orbislinktv.trophies
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.EARNED_AT
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.SET
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.USER
@@ -14,6 +16,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /** The PS5 reader (test builds only) against a made-up PS5, and its gate. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,7 +36,6 @@ class Ps5TrophiesTest {
         assertEquals(Unsupported.PS4_GAMES_ON_PS5, only.notSupported)
         val game = only.games.single()
         assertEquals(SET, game.npCommId)
-        assertEquals("PPSA00000", game.titleId) // from npbind.dat
         assertEquals("Jogo de Exemplo", game.name) // tropmeta_pt-PT.json
         assertEquals(listOf("Platina", "Ouro", "Segredo"), game.trophies.map { it.name })
         assertEquals(listOf(Grade.PLATINUM, Grade.GOLD, Grade.BRONZE), game.trophies.map { it.grade })
@@ -102,6 +105,45 @@ class Ps5TrophiesTest {
         assertEquals(1 to 0, read(MemoryFtp(tree(conf))))
         assertEquals(0 to 1, read(MemoryFtp(tree(conf + ByteArray(Ps5Trophies.MAX_JSON) { ' '.code.toByte() }))))
         assertEquals(0 to 1, read(ShortData(MemoryFtp(tree(conf + " ".toByteArray()))))) // still valid JSON, one byte short
+    }
+
+    // There but refused is said as unread; not there at all is a user without PS5 games (PlayerTwo).
+    @Test
+    fun aUserWhoseSetsTheConsoleWillNotListIsUnreadNotAbsent() {
+        val base = MemoryFtp(Fixtures.ps5Tree())
+        val refused = object : TrophyFtp by base {
+            override fun list(dir: String) =
+                if (dir.startsWith("/user/home/$USER/")) throw FtpException("server said: 450 Try later", final = true) else base.list(dir)
+        }
+        val only = (vault(refused).read() as TrophyRead.Users).users.single()
+        assertEquals("PlayerOne", only.user.name)
+        assertTrue(only.skipped > 0 && only.games.isEmpty())
+    }
+
+    // Leaving stops a read at its next step: the first one is said before anything but the user folders is asked for.
+    @Test
+    fun theFirstStepIsSaidBeforeAnythingOfAUserIsRead() {
+        val ftp = MemoryFtp(Fixtures.ps5Tree())
+        val before = mutableListOf<Int>()
+        vault(ftp).read { before += ftp.calls }
+        assertEquals(1, before.first())
+    }
+
+    // The vault left and opened again: the second read waits for the first instead of adding to it.
+    @Test
+    fun twoReadsAtOnceAreOneAfterTheOther() {
+        val inside = AtomicInteger()
+        val most = AtomicInteger()
+        val base = MemoryFtp(Fixtures.ps5Tree())
+        val slow = object : TrophyFtp by base {
+            override fun list(dir: String): List<FtpEntry> {
+                most.accumulateAndGet(inside.incrementAndGet(), ::maxOf)
+                Thread.sleep(50)
+                return try { base.list(dir) } finally { inside.decrementAndGet() }
+            }
+        }
+        List(2) { thread { vault(slow).read() } }.forEach { it.join() }
+        assertEquals(1, most.get())
     }
 
     @Test

@@ -118,6 +118,10 @@ internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: Trophies
                 Text(stringResource(read.why.text()))
                 Buttons(null, onDone)
             }
+            TrophyRead.Unread -> Page(title) {
+                ErrorText(stringResource(R.string.trophies_users_unread))
+                Buttons(onRetry, onDone)
+            }
             TrophyRead.ConsoleLost -> Page(title) {
                 ErrorText(stringResource(R.string.trophies_lost))
                 Buttons(onRetry, onDone)
@@ -293,8 +297,12 @@ private fun GamePage(game: TrophyGame, user: TrophyUser, pictures: TrophyPicture
                 Grade.entries.forEach { grade ->
                     val count = game.grades[grade] ?: GradeCount(0, 0)
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalAlignment = Alignment.CenterVertically) {
-                        TrophyGlyph(grade, 22.dp)
-                        Text(stringResource(R.string.trophies_grade_count, stringResource(grade.label()), count.earned, count.total), style = MaterialTheme.typography.labelMedium)
+                        // A grade the game does not have is quiet, as on the PC.
+                        TrophyGlyph(grade, 22.dp, dim = count.total == 0)
+                        Text(
+                            stringResource(R.string.trophies_grade_count, stringResource(grade.label()), count.earned, count.total),
+                            style = MaterialTheme.typography.labelMedium, color = if (count.total == 0) OrbisTheme.colors.textMuted else OrbisTheme.colors.text,
+                        )
                     }
                 }
             }

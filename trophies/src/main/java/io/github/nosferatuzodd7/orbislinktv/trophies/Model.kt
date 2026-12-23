@@ -20,13 +20,11 @@ data class Trophy(
 )
 
 /**
- * One game's trophy set for one user. [npCommId] is the set (`NPWR00000_00`); [titleId] the game (`PPSA00000`), where
- * the console's npbind.dat names it (PS5 only). [progress] is the console's percentage on a PS4; on a PS5 the share of
- * trophies earned.
+ * One game's trophy set for one user. [npCommId] is the set (`NPWR00000_00`). [progress] is the console's percentage on
+ * a PS4; on a PS5 the share of trophies earned.
  */
 data class TrophyGame(
     val npCommId: String,
-    val titleId: String?,
     val name: String,
     val detail: String,
     val progress: Int,
@@ -47,8 +45,8 @@ data class TrophyUser(val folder: String, val name: String) {
 }
 
 /**
- * One user's trophies. [skipped]: games (on a PS4, the user's whole list) that could not be read: damaged, changed while
- * being read, or no room on this device for the copy. [notSupported]: a part of theirs that is never read, and why (on
+ * One user's trophies. [skipped]: games (or the user's whole list) that could not be read: refused, damaged, changed
+ * while being read, or no room on this device for the copy. [notSupported]: a part of theirs that is never read, and why (on
  * a PS5, [Unsupported.PS4_GAMES_ON_PS5]).
  */
 data class UserTrophies(
@@ -80,6 +78,9 @@ data class TrophyStep(val user: Int, val users: Int, val game: Int = 0, val game
 sealed interface TrophyRead {
     /** The users with a trophy list (none: no user of the console has one). */
     data class Users(val users: List<UserTrophies>) : TrophyRead
+
+    /** The console answers but refuses /user/home: whether its users have trophies is not known. */
+    data object Unread : TrophyRead
 
     data class NotSupported(val why: Unsupported) : TrophyRead
 
