@@ -123,6 +123,20 @@ class InstallersTest {
         assertEquals(StoreFailure.DpiOff, failureOf { EtahenInstaller(http()).check() })
     }
 
+    // A task's number may lack its last digits, a refusal its code: neither is taken at its word.
+    @Test
+    fun anAnswerCutShortIsNoAnswer() {
+        port.missing = { 5 }
+        replies = mapOf(
+            "POST /api/install" to (200 to """{ "status": "success", "task_id": 0x1"""),
+            "POST /" to (200 to "FAILED: "),
+            "GET /state" to (200 to """{"items":[]}"""),
+        )
+        assertEquals(StoreFailure.RpiClosed, failureOf { RpiInstaller(http()).install("http://192.0.2.10/x") })
+        assertEquals(StoreFailure.DpiOff, failureOf { EtahenInstaller(http()).install("/data/x.pkg") })
+        assertEquals(StoreFailure.NexhenSilent, failureOf { NexhenInstaller(http()).progress("/data/x.pkg") })
+    }
+
     // ── the staged file, for the installer that only takes addresses ─────────────
 
     private val loopback = InetAddress.getByName("127.0.0.1")
@@ -203,6 +217,9 @@ class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String
     val asked = CopyOnWriteArrayList<Pair<String, String>>()
     val heads = CopyOnWriteArrayList<String>()
 
+    /** How many bytes of the answer to "METHOD /path" are promised and never sent. */
+    @Volatile var missing: (String) -> Int = { 0 }
+
     private val server = thread(isDaemon = true) {
         while (true) {
             val client = try { socket.accept() } catch (_: IOException) { return@thread }
@@ -214,7 +231,7 @@ class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String
                 val call = lines.first().substringBeforeLast(' ')
                 asked += call to body
                 val (status, reply) = answer(call, body)
-                it.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size}\r\n\r\n$reply".toByteArray())
+                it.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Length: ${reply.toByteArray().size + missing(call)}\r\n\r\n$reply".toByteArray())
             }
         }
     }

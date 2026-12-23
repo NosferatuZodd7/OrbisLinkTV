@@ -37,14 +37,17 @@ internal class ConsoleHttp(private val host: String, private val port: Int, priv
         val input = socket.getInputStream().buffered()
         val lines = readHead(input) ?: throw IOException("no answer")
         val status = Regex("HTTP/\\d\\.\\d (\\d{3}).*").matchEntire(lines.first())?.groupValues?.get(1)?.toInt() ?: throw IOException("not HTTP")
-        val length = headerOf(lines, "Content-Length")?.toIntOrNull()?.takeIf { it >= 0 } ?: MAX_BODY
+        val length = headerOf(lines, "Content-Length")?.toIntOrNull()?.takeIf { it >= 0 }
+        val wanted = minOf(length ?: MAX_BODY, MAX_BODY)
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8 * 1024)
-        while (out.size() < minOf(length, MAX_BODY)) {
-            val n = input.read(buffer, 0, minOf(buffer.size, minOf(length, MAX_BODY) - out.size()))
+        while (out.size() < wanted) {
+            val n = input.read(buffer, 0, minOf(buffer.size, wanted - out.size()))
             if (n < 0) break
             out.write(buffer, 0, n)
         }
+        // Not an answer, as for the PC's client: a refusal may lack its code, a task's number its last digits.
+        if (length != null && out.size() < wanted) throw IOException("the answer was cut short")
         Reply(status, out.toByteArray().decodeToString(), socket.localAddress)
     }
 
