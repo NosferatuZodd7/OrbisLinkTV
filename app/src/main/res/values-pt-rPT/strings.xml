@@ -99,6 +99,57 @@
     <string name="payloads_view_on_phone">Ver no telemóvel</string>
     <string name="payloads_qr_hint">Lê o código com o telemóvel para abrir a página oficial do projeto.</string>
     <string name="payloads_qr_description">Código QR da página oficial de %1$s</string>
+    <string name="trophies_title">Troféus · %1$s</string>
+    <string name="trophies_reading">A ler os troféus da consola…</string>
+    <string name="trophies_reading_user">Utilizador %1$d de %2$d</string>
+    <string name="trophies_reading_game">Utilizador %1$d de %2$d · jogo %3$d de %4$d</string>
+    <string name="trophies_none">Nenhum utilizador desta consola tem uma lista de troféus.</string>
+    <string name="trophies_lost">A consola deixou de responder, talvez por ter reiniciado. Desbloqueia-a para voltares a ver os troféus.</string>
+    <string name="trophies_ps5_build">Esta versão da app não lê os troféus de uma PS5.</string>
+    <string name="trophies_ps5_test">Versão de teste: a leitura dos troféus de uma PS5 ainda não foi experimentada numa consola.</string>
+    <string name="trophies_ps4_on_ps5">Os troféus de jogos de PS4 jogados numa PS5 não são suportados.</string>
+    <string name="trophies_choose_user">Escolhe de quem queres ver os troféus.</string>
+    <string name="trophies_user_unread">Não foi possível ler os troféus de %1$s.</string>
+    <string name="trophies_card_unread">Não foi possível ler estes troféus.</string>
+    <string name="trophies_unread">Não lidos</string>
+    <string name="trophies_user_empty">Este utilizador ainda não tem jogos com troféus.</string>
+    <string name="trophies_game_empty">A consola não indica troféus para este jogo.</string>
+    <plurals name="trophies_games">
+        <item quantity="one">%d jogo</item>
+        <item quantity="many">%d jogos</item>
+        <item quantity="other">%d jogos</item>
+    </plurals>
+    <plurals name="trophies_earned_count">
+        <item quantity="one">%d troféu conquistado</item>
+        <item quantity="many">%d troféus conquistados</item>
+        <item quantity="other">%d troféus conquistados</item>
+    </plurals>
+    <plurals name="trophies_games_skipped">
+        <item quantity="one">Não foi possível ler %d jogo, que não aparece aqui.</item>
+        <item quantity="many">Não foi possível ler %d jogos, que não aparecem aqui.</item>
+        <item quantity="other">Não foi possível ler %d jogos, que não aparecem aqui.</item>
+    </plurals>
+    <plurals name="trophies_of">
+        <item quantity="one">%1$d de %2$d troféu</item>
+        <item quantity="many">%1$d de %2$d troféus</item>
+        <item quantity="other">%1$d de %2$d troféus</item>
+    </plurals>
+    <string name="trophies_percent">%1$d%%</string>
+    <string name="trophies_platinum">Platina</string>
+    <string name="trophies_gold">Ouro</string>
+    <string name="trophies_silver">Prata</string>
+    <string name="trophies_bronze">Bronze</string>
+    <string name="trophies_grade_count">%1$s %2$d de %3$d</string>
+    <string name="trophies_not_earned">Por conquistar</string>
+    <string name="trophies_earned">Conquistado</string>
+    <string name="trophies_not_yet">Ainda não</string>
+    <string name="trophies_hidden">Troféu oculto</string>
+    <string name="trophies_hidden_card">Oculto até ser conquistado.</string>
+    <string name="trophies_hidden_sheet">O nome e o que pede ficam ocultos até ser conquistado. Se quiseres, podes vê-los já.</string>
+    <string name="trophies_show">Mostrar</string>
+    <string name="trophies_unnamed">Troféu %1$d</string>
+    <string name="trophies_number">Troféu</string>
+    <string name="trophies_number_value">%1$d de %2$d</string>
 
     <!-- Receber um registo do PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receber registo do PC</string>

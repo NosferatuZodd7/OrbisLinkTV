@@ -189,6 +189,7 @@ dependencies {
     implementation(project(":remoteplay"))
     implementation(project(":updater"))
     implementation(project(":nova"))
+    implementation(project(":trophies"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.tv.material)

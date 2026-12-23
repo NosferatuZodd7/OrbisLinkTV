@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.trophies
+
+import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyFtp
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyUser
+import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import javax.imageio.ImageIO
+
+/** The vault's view model over the real TrophyVault and TrophyImages and a made-up console. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class TrophiesViewModelTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val io = StandardTestDispatcher(dispatcher.scheduler)
+
+    private fun idle() = dispatcher.scheduler.advanceUntilIdle()
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(240, 240, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
+
+    /** Files by path, their folders implied. [lost]: how many of the next requests go unanswered. */
+    private class FakeFtp(val files: Map<String, ByteArray>) : TrophyFtp {
+        var lost = 0
+        var onRequest: (String) -> Unit = {}
+        val requests = mutableListOf<String>()
+
+        private fun <T> answer(path: String, value: () -> T?): T {
+            requests += path
+            onRequest(path)
+            if (lost > 0) { lost--; throw FtpException("the console closed the connection") }
+            return value() ?: throw FtpException("no such file", final = true, missing = true)
+        }
+
+        override fun list(dir: String) = answer(dir) {
+            files.keys.filter { it.startsWith("$dir/") }.map { it.removePrefix("$dir/") }.distinctBy { it.substringBefore('/') }
+                .map { FtpEntry(it.substringBefore('/'), "$dir/${it.substringBefore('/')}", isDirectory = '/' in it) }.ifEmpty { null }
+        }
+
+        override fun size(path: String): Long? { requests += path; return files[path]?.size?.toLong() }
+        override fun read(path: String, maxBytes: Int) = answer(path) { files[path] }
+        override fun readRange(path: String, offset: Long, length: Int) = answer(path) { files[path]?.drop(offset.toInt())?.take(length)?.toByteArray() }
+        override fun readToFile(path: String, target: File, maxBytes: Long) = answer(path) { files[path]?.let(target::writeBytes) }
+    }
+
+    private val ps4 = FakeFtp(
+        mapOf(
+            "/user/home/10000001/username.dat" to "PlayerOne".toByteArray(),
+            // Not a list of trophies: there, but it does not read.
+            "/user/home/10000001/trophy/db/trophy_local.db" to ByteArray(64),
+            "/user/home/10000002/username.dat" to "PlayerTwo".toByteArray(),
+            "/user/trophy/conf/NPWR00000_00/ICON0.PNG" to png,
+            "/user/trophy/conf/NPWR00000_00/TROP001.PNG" to png,
+        ),
+    )
+
+    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false) =
+        TrophiesViewModel(
+            Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = isPs5, systemVersion = ""),
+            tmp.root, ftp, ps5Enabled = false, language = "en-US", io = io,
+        )
+
+    /** What the read under way comes to. */
+    private fun read(viewModel: TrophiesViewModel): TrophyRead {
+        idle()
+        return (viewModel.state.value as TrophiesState.Done).read
+    }
+
+    @Test
+    fun aConsoleThatIsLostIsSaidAndTryAgainReadsIt() {
+        ps4.lost = 1
+        val viewModel = viewModel(ps4)
+        assertEquals(TrophyRead.ConsoleLost, read(viewModel))
+        viewModel.refresh()
+        assertTrue(read(viewModel) is TrophyRead.Users)
+    }
+
+    @Test
+    fun itSaysWhichUserIsBeingReadWithoutNamingThem() {
+        val seen = mutableListOf<TrophiesState>()
+        val viewModel = viewModel(ps4)
+        assertEquals(TrophiesState.Reading(), viewModel.state.value)
+        ps4.onRequest = { if ("trophy_local.db" in it) seen += viewModel.state.value }
+        idle()
+        assertEquals(listOf(TrophiesState.Reading(TrophyStep(1, 2)), TrophiesState.Reading(TrophyStep(2, 2))), seen)
+    }
+
+    @Test
+    fun leavingStopsTheReadAtItsNextStep() {
+        val viewModel = viewModel(ps4)
+        ps4.onRequest = { if ("10000001/trophy" in it) viewModel.viewModelScope.cancel() }
+        idle()
+        assertTrue(ps4.requests.any { "10000001/trophy" in it })
+        assertFalse(ps4.requests.toString(), ps4.requests.any { "10000002/trophy" in it })
+        assertEquals("the list's copy is gone", emptyList<String>(), tmp.root.list()!!.toList())
+    }
+
+    @Test
+    fun aPs5WithoutTheTestBuildsSwitchIsAskedNothing() {
+        val viewModel = viewModel(ps4, isPs5 = true)
+        assertEquals(TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD), read(viewModel))
+        assertEquals(emptyList<String>(), ps4.requests)
+    }
+
+    @Test
+    fun aPictureIsReadOnceAndSoIsItsAbsence() = runTest(dispatcher) {
+        val viewModel = viewModel(ps4)
+        read(viewModel)
+        val icon = TrophyArt("NPWR00000_00")
+        assertNull(viewModel.cached(icon))
+        assertNotNull(viewModel.load(icon))
+        assertNotNull(viewModel.cached(icon))
+        assertNotNull(viewModel.load(TrophyArt("NPWR00000_00", 1)))
+        assertNull(viewModel.load(TrophyArt("NPWR00000_00", 2)))
+        ps4.requests.clear()
+        assertNotNull(viewModel.load(icon))
+        assertNull(viewModel.load(TrophyArt("NPWR00000_00", 2)))
+        assertEquals(emptyList<String>(), ps4.requests)
+    }
+
+    @Test
+    fun oneLostPictureIsAskedAgainAndTwoAreALostConsole() = runTest(dispatcher) {
+        val viewModel = viewModel(ps4)
+        read(viewModel)
+        ps4.lost = 1
+        assertNotNull(viewModel.load(TrophyArt("NPWR00000_00")))
+        assertTrue(read(viewModel) is TrophyRead.Users)
+        ps4.lost = 2
+        assertNull(viewModel.load(TrophyArt("NPWR00000_00", 1)))
+        assertEquals(TrophyRead.ConsoleLost, read(viewModel))
+        // Not remembered as a picture there is none of.
+        assertNotNull(viewModel.load(TrophyArt("NPWR00000_00", 1)))
+    }
+
+    // A fast scroll: the cards that left before their turn are never asked for.
+    @Test
+    fun aPictureNoLongerShownIsNotAskedFor() = runTest(dispatcher) {
+        val viewModel = viewModel(ps4)
+        read(viewModel)
+        val stays = async { viewModel.load(TrophyArt("NPWR00000_00", 1)) }
+        val gone = async { viewModel.load(TrophyArt("NPWR00000_00")) }
+        ps4.onRequest = { gone.cancel() } // it leaves the screen while the first one is read
+        ps4.requests.clear()
+        assertNotNull(stays.await())
+        idle()
+        assertTrue(gone.isCancelled)
+        assertEquals(listOf("/user/trophy/conf/NPWR00000_00/TROP001.PNG"), ps4.requests)
+    }
+
+    @Test
+    fun anAbsurdPictureIsNotDecoded() {
+        assertNotNull(decodePicture(png))
+        val wide = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(5000, 2, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
+        assertNull(decodePicture(wide))
+        val large = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(1000, 600, BufferedImage.TYPE_BYTE_BINARY), "png", it) }.toByteArray()
+        assertTrue(decodePicture(large)!!.width <= 320)
+    }
+
+    @Test
+    fun noNameOrIdIsLoggedOrPrinted() {
+        ShadowLog.clear()
+        val viewModel = viewModel(ps4)
+        val read = read(viewModel) as TrophyRead.Users
+        assertEquals(TrophyUser("10000001", "PlayerOne") to 1, read.users.single().let { it.user to it.skipped }) // named, not dropped
+        val state = viewModel.state.value
+        val said = ShadowLog.getLogs().map { "${it.tag} ${it.msg} ${it.throwable}" } + state.toString()
+        for (secret in listOf("PlayerOne", "PlayerTwo", "10000001", "10000002")) assertFalse(said.toString(), said.any { secret in it })
+        val logging = Regex("""android\.util\.Log\b|\bLog\.[a-z]+\(|\bprintln\(|\bprint\(|printStackTrace|System\.(out|err)|rememberSaveable|SavedState""")
+        val sources = File("src/main/java/io/github/nosferatuzodd7/orbislinktv/ui/trophies").listFiles()!!.toList()
+        assertTrue("found the sources", sources.size >= 3)
+        assertEquals(emptyList<String>(), sources.filter { logging.containsMatchIn(it.readText()) }.map { it.name })
+    }
+}

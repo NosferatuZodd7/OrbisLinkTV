@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.trophies
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
+import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetDim
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyExamples.done
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The vault's screens with example data and only the remote: where the focus goes, what Back does, and every state. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class TrophiesScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var state by mutableStateOf<TrophiesState>(TrophiesState.Reading())
+    private val pictures = FakePictures()
+    private var retries = 0
+    private var left = 0
+
+    /** [state] in the vault, under the top bar's room, as in the app. */
+    private fun show(shown: TrophiesState, isPs5: Boolean = false) {
+        state = shown
+        rule.setContent {
+            OrbisLinkTvTheme {
+                Box(Modifier.padding(start = 48.dp, end = 48.dp, top = 99.dp, bottom = 27.dp)) {
+                    TrophiesScreen("Sala PS4", isPs5, state, pictures, onRetry = { retries++ }, onDone = { left++ })
+                }
+            }
+        }
+    }
+
+    private fun press(key: Key) {
+        rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    private fun focused(): String {
+        rule.waitForIdle()
+        val node = rule.onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull() ?: return "<nothing>"
+        return node.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "<unnamed>"
+    }
+
+    private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertFocused(start: String) = focused().let { assertTrue(it, it.startsWith(start)) }
+
+    @Test
+    fun oneUserGoesStraightToTheirGamesInTheirOrder() {
+        show(done(TrophyExamples.playerOne))
+        assertTrue(shown(string(R.string.trophies_title, "Sala PS4")))
+        assertTrue(shown("PlayerOne"))
+        assertFocused("Aventura de Exemplo")
+        press(Key.DirectionRight)
+        assertFocused("Corrida de Exemplo")
+        press(Key.DirectionDown)
+        assertFocused("Quebra-Cabeças de Exemplo")
+        // Nothing of the vault's own to go back to: the page's Back is the app's.
+        assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    @Test
+    fun severalUsersAreChosenFromAndBackLandsOnTheOneLeft() {
+        show(done(TrophyExamples.playerTwo, TrophyExamples.playerOne, TrophyExamples.playerThree))
+        assertFocused("PlayerTwo")
+        press(Key.DirectionRight)
+        assertFocused("PlayerOne")
+        press(Key.DirectionCenter)
+        assertFocused("Aventura de Exemplo")
+        back()
+        assertFocused("PlayerOne")
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.trophies_user_empty)))
+        assertEquals(string(R.string.payloads_back), focused())
+        press(Key.DirectionCenter)
+        assertFocused("PlayerThree")
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun aUserWhoseListCouldNotBeReadIsNamedAsSkippedNotDropped() {
+        show(done(TrophyExamples.playerOne, TrophyExamples.playerTwo))
+        press(Key.DirectionRight)
+        assertFocused("PlayerTwo")
+        assertTrue(focused(), focused().contains(string(R.string.trophies_unread)))
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.trophies_user_unread, "PlayerTwo")))
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+        back()
+        assertFocused("PlayerTwo")
+    }
+
+    @Test
+    fun theOnlyUserUnreadSaysSoAndBackLeaves() {
+        show(done(TrophyExamples.playerTwo))
+        assertTrue(shown(string(R.string.trophies_user_unread, "PlayerTwo")))
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun backGoesFromATrophyToItsCardToItsGame() {
+        show(done(TrophyExamples.playerOne))
+        repeat(3) { press(Key.DirectionRight) }
+        press(Key.DirectionDown)
+        press(Key.DirectionLeft)
+        assertFocused("Jogo de Exemplo")
+        press(Key.DirectionCenter)
+        assertFocused("Tudo de Exemplo")
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.sheet_close), focused())
+        for (key in listOf(Key.DirectionLeft, Key.DirectionUp, Key.DirectionDown, Key.DirectionRight)) press(key) // it stays in the sheet
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionCenter)
+        assertFocused("Primeiros Passos")
+        press(Key.DirectionCenter)
+        back()
+        assertFocused("Primeiros Passos")
+        back()
+        assertFocused("Jogo de Exemplo")
+    }
+
+    @Test
+    fun farDownALongListBackFindsItsCardAndOnlyWhatIsShownIsAskedFor() {
+        show(done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.many(300)))))
+        press(Key.DirectionCenter)
+        val before = pictures.asked.size
+        assertTrue("$before pictures asked for", before < 30)
+        repeat(9) { press(Key.DirectionDown) }
+        assertFocused("Troféu 27")
+        press(Key.DirectionCenter)
+        back()
+        assertFocused("Troféu 27")
+        press(Key.DirectionDown) // the focus is not pulled back to the card it returned to
+        assertFocused("Troféu 30")
+        assertTrue("${pictures.asked.size} pictures asked for", pictures.asked.size < 60)
+    }
+
+    @Test
+    fun aHiddenTrophyStaysHiddenUntilAsked() {
+        val secret = TrophyExamples.secret
+        val art = TrophyArt(TrophyExamples.exampleGame.npCommId, secret.id)
+        fun revealed() = shown(secret.name) || shown(secret.detail) || art in pictures.asked
+        show(done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.exampleGame))))
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        assertFocused(string(R.string.trophies_hidden))
+        assertTrue(focused(), focused().contains(string(R.string.trophies_silver))) // its grade is no secret
+        assertFalse(revealed())
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.trophies_show), focused())
+        assertFalse(revealed())
+        press(Key.DirectionCenter)
+        assertTrue(shown(secret.name) && shown(secret.detail) && art in pictures.asked)
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionCenter)
+        assertFocused(string(R.string.trophies_hidden))
+        assertFalse(shown(secret.name))
+        // One already earned is no longer hidden.
+        repeat(2) { press(Key.DirectionDown) }
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        assertFocused("Noite Clara")
+    }
+
+    @Test
+    fun gradesAndEarnedAreInWords() {
+        show(done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.exampleGame))))
+        val words = listOf(R.string.trophies_platinum to "0 of 1", R.string.trophies_gold to "1 of 2", R.string.trophies_silver to "1 of 3", R.string.trophies_bronze to "3 of 4")
+            .map { (grade, count) -> "${string(grade)} $count" }
+        for (text in words) assertEquals(text, 1, rule.onAllNodesWithContentDescription(text, useUnmergedTree = true).fetchSemanticsNodes().size)
+        press(Key.DirectionCenter)
+        for (text in words) assertTrue(text, shown(text))
+        assertTrue(focused(), focused().endsWith("${string(R.string.trophies_platinum)}  ·  ${string(R.string.trophies_not_earned)}"))
+        press(Key.DirectionRight)
+        assertTrue(focused(), focused().endsWith("${string(R.string.trophies_bronze)}  ·  May 3, 2026"))
+        press(Key.DirectionRight) // earned, the console gives no date
+        assertTrue(focused(), focused().endsWith("${string(R.string.trophies_bronze)}  ·  ${string(R.string.trophies_earned)}"))
+    }
+
+    @Test
+    fun whileReadingItSaysWhatIsReadAndBackIsFocused() {
+        show(TrophiesState.Reading())
+        assertTrue(shown(string(R.string.trophies_reading)))
+        assertEquals(string(R.string.payloads_back), focused())
+        state = TrophiesState.Reading(TrophyStep(1, 2))
+        assertEquals(string(R.string.payloads_back), focused())
+        assertTrue(shown("User 1 of 2"))
+        state = TrophiesState.Reading(TrophyStep(2, 2, 12, 48))
+        rule.waitForIdle()
+        assertTrue(shown("User 2 of 2 · game 12 of 48"))
+        press(Key.DirectionCenter)
+        assertEquals(1, left)
+        state = done(TrophyExamples.playerOne)
+        assertFocused("Aventura de Exemplo")
+    }
+
+    @Test
+    fun aConsoleWithNoListSaysSo() {
+        show(done())
+        assertTrue(shown(string(R.string.trophies_none)))
+        assertEquals(string(R.string.payloads_back), focused())
+        press(Key.DirectionCenter)
+        assertEquals(1, left)
+    }
+
+    // A read so quick that "Reading" was never drawn: what was open belongs to the last read's lists.
+    @Test
+    fun anotherReadStartsAgainFromItsOwnFirstList() {
+        show(done(TrophyExamples.playerThree, TrophyExamples.playerOne))
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        state = done(TrophyExamples.playerThree)
+        assertEquals(string(R.string.payloads_back), focused())
+        assertTrue(shown(string(R.string.trophies_user_empty)))
+        state = done(TrophyExamples.playerTwo)
+        assertEquals(string(R.string.payloads_retry), focused())
+    }
+
+    @Test
+    fun aConsoleLostWithATrophyOpenShowsTheMessageAndThenGoesBack() {
+        show(done(TrophyExamples.playerOne))
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        state = TrophiesState.Done(TrophyRead.ConsoleLost)
+        assertEquals(string(R.string.payloads_retry), focused())
+        assertTrue(shown(string(R.string.trophies_lost)))
+        assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun aPs5SaysItIsNotTriedYetAndThatPs4GamesAreNotSupported() {
+        show(done(TrophyExamples.ps5User, TrophyExamples.ps4OnlyUser), isPs5 = true)
+        assertTrue(shown(string(R.string.trophies_ps5_test)))
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.trophies_ps5_test)))
+        assertTrue(shown(string(R.string.trophies_ps4_on_ps5)))
+        assertTrue(shown("2 games could not be read"))
+        back()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.trophies_ps4_on_ps5)))
+        assertFalse(shown(string(R.string.trophies_user_empty)))
+        assertEquals(string(R.string.payloads_back), focused())
+    }
+
+    @Test
+    fun aBuildWithoutThePs5ReaderSaysSo() {
+        show(TrophiesState.Done(TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)), isPs5 = true)
+        assertTrue(shown(string(R.string.trophies_ps5_build)))
+        assertFalse(shown(string(R.string.trophies_ps5_test)))
+        assertEquals(string(R.string.payloads_back), focused())
+    }
+
+    @Test
+    fun aGameWithNoTrophiesListedStillHasAWayBack() {
+        show(done(TrophyExamples.playerOne.copy(games = listOf(TrophyExamples.game("NPWR00006_00", "", emptyList())))))
+        assertFocused("NPWR00006_00") // no name on the console: the set's ID
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.payloads_back), focused())
+        press(Key.DirectionCenter)
+        assertFocused("NPWR00006_00")
+    }
+
+    // The sheet dims the whole window, not only the page's part of it under the top bar.
+    @Test
+    fun theSheetCoversTheWholeWindow() {
+        show(done(TrophyExamples.playerOne))
+        repeat(2) { press(Key.DirectionCenter) }
+        val dimmed = SemanticsMatcher("the sheet's dim") { it.config.getOrNull(Underlay) == listOf<Color>(SheetDim) }
+        val window = rule.activity.window.decorView
+        assertEquals(Rect(0f, 0f, window.width.toFloat(), window.height.toFloat()), rule.onNode(dimmed, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+    }
+}

@@ -102,6 +102,53 @@
     <string name="payloads_view_on_phone">View on phone</string>
     <string name="payloads_qr_hint">Point your phone\'s camera at the code to open the project\'s official page.</string>
     <string name="payloads_qr_description">QR code of the official page of %1$s</string>
+    <string name="trophies_title">Trophies · %1$s</string>
+    <string name="trophies_reading">Reading the console\'s trophies…</string>
+    <string name="trophies_reading_user">User %1$d of %2$d</string>
+    <string name="trophies_reading_game">User %1$d of %2$d · game %3$d of %4$d</string>
+    <string name="trophies_none">No user of this console has a list of trophies.</string>
+    <string name="trophies_lost">The console stopped answering, maybe after a restart. Unlock it to see its trophies again.</string>
+    <string name="trophies_ps5_build">This version of the app does not read a PS5\'s trophies.</string>
+    <string name="trophies_ps5_test">Test version: reading a PS5\'s trophies has not been tried on a console yet.</string>
+    <string name="trophies_ps4_on_ps5">The trophies of PS4 games played on a PS5 are not supported.</string>
+    <string name="trophies_choose_user">Choose whose trophies to see.</string>
+    <string name="trophies_user_unread">The trophies of %1$s could not be read.</string>
+    <string name="trophies_card_unread">These trophies could not be read.</string>
+    <string name="trophies_unread">Not read</string>
+    <string name="trophies_user_empty">This user has no games with trophies yet.</string>
+    <string name="trophies_game_empty">The console lists no trophies for this game.</string>
+    <plurals name="trophies_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <plurals name="trophies_earned_count">
+        <item quantity="one">%d trophy earned</item>
+        <item quantity="other">%d trophies earned</item>
+    </plurals>
+    <plurals name="trophies_games_skipped">
+        <item quantity="one">%d game could not be read and is not shown.</item>
+        <item quantity="other">%d games could not be read and are not shown.</item>
+    </plurals>
+    <plurals name="trophies_of">
+        <item quantity="one">%1$d of %2$d trophy</item>
+        <item quantity="other">%1$d of %2$d trophies</item>
+    </plurals>
+    <string name="trophies_percent">%1$d%%</string>
+    <string name="trophies_platinum">Platinum</string>
+    <string name="trophies_gold">Gold</string>
+    <string name="trophies_silver">Silver</string>
+    <string name="trophies_bronze">Bronze</string>
+    <string name="trophies_grade_count">%1$s %2$d of %3$d</string>
+    <string name="trophies_not_earned">Not earned</string>
+    <string name="trophies_earned">Earned</string>
+    <string name="trophies_not_yet">Not yet</string>
+    <string name="trophies_hidden">Hidden trophy</string>
+    <string name="trophies_hidden_card">Hidden until it is earned.</string>
+    <string name="trophies_hidden_sheet">Its name and what it asks for stay hidden until it is earned. You can see them now if you want.</string>
+    <string name="trophies_show">Show it</string>
+    <string name="trophies_unnamed">Trophy %1$d</string>
+    <string name="trophies_number">Trophy</string>
+    <string name="trophies_number_value">%1$d of %2$d</string>
 
     <!-- Receive a registration from a PC (orbislink-transfer/1) -->
     <string name="receive_from_pc">Receive registration from PC</string>
