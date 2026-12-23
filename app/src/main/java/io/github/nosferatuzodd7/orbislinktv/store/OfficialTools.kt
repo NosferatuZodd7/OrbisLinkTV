@@ -8,6 +8,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import io.github.nosferatuzodd7.orbislinktv.updater.UpdateException
 import java.io.File
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -103,7 +104,11 @@ class OfficialTools internal constructor(
     private fun remember(tool: OfficialTool, change: (JSONObject) -> Unit) {
         val all = all()
         all.put(tool.label, (all.optJSONObject(tool.label) ?: JSONObject()).also(change))
-        memory.replaceWith(all.toString().toByteArray())
+        try {
+            memory.replaceWith(all.toString().toByteArray())
+        } catch (_: IOException) {
+            throw StoreException(StoreFailure.ToolNotKept)
+        }
     }
 
     companion object {

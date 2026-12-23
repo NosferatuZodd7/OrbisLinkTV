@@ -96,6 +96,7 @@
     <string name="hbstore_error_tool_no_hash">Este lançamento de %1$s não indica um SHA-256 para verificar o ficheiro, por isso não é oferecido.</string>
     <string name="hbstore_error_tool_hash">A transferência de %1$s não é o ficheiro que o lançamento indica (o SHA-256 é diferente). Nada foi posto na consola.</string>
     <string name="hbstore_error_tool_changed">Este lançamento de %1$s indica agora um ficheiro diferente do que foi verificado antes com a mesma versão. Não foi transferido.</string>
+    <string name="hbstore_error_tool_not_kept">Esta TV não conseguiu guardar a verificação de %1$s, por isso nada foi posto na consola. A TV pode não ter espaço.</string>
     <string name="hbstore_note_soon">Em breve</string>
     <string name="hbstore_note_not_folder">Não é uma pasta de app</string>
     <string name="hbstore_note_ps5_folder">Para a PS5: uma pasta de app que o ShadowMountPlus põe no ecrã inicial</string>

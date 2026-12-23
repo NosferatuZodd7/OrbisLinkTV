@@ -62,6 +62,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ToolNoHash(R.string.hbstore_error_tool_no_hash),
     ToolHash(R.string.hbstore_error_tool_hash),
     ToolChanged(R.string.hbstore_error_tool_changed),
+    ToolNotKept(R.string.hbstore_error_tool_not_kept),
     ;
 
     companion object {

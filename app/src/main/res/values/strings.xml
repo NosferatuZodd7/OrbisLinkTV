@@ -99,6 +99,7 @@
     <string name="hbstore_error_tool_no_hash">This release of %1$s gives no SHA-256 to check the file against, so it is not offered.</string>
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
     <string name="hbstore_error_tool_changed">This release of %1$s now gives another file than the one checked before under the same version. It was not downloaded.</string>
+    <string name="hbstore_error_tool_not_kept">This TV could not keep the check for %1$s, so nothing was put on the console. The TV may be out of space.</string>
     <string name="hbstore_note_soon">Coming soon</string>
     <string name="hbstore_note_not_folder">Not an app folder</string>
     <string name="hbstore_note_ps5_folder">For the PS5: an app folder ShadowMountPlus puts on its home screen</string>

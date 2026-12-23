@@ -91,6 +91,13 @@ class OfficialToolsTest {
     }
 
     @Test
+    fun aHashThatCannotBeKeptStopsThere() {
+        publish("v1.0")
+        val nowhere = OfficialTools(temp.newFile(), web.downloader, enabled = true) // no folder to write in
+        assertEquals(StoreFailure.ToolNotKept, failureOf { nowhere.agree(nowhere.find(tool)) })
+    }
+
+    @Test
     fun theChecksumsFileWinsOverTheDigestAndNoHashIsNoOffer() {
         val sha = hexOf("SHA-256", bytes)
         val digest = "sha256:" + "0".repeat(64)
