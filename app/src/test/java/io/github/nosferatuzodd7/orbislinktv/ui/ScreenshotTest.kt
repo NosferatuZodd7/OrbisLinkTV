@@ -1416,7 +1416,8 @@ class ScreenshotTest {
         shot("ps5-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Failed(folder.name, stop, canRetry = true)))
         shot("ps5-done-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1"), stops = listOf(stop)))))
         press(Key.DirectionUp)
-        shot("ps5-done-delete-stopped-start", folder.name, state.sheet)
+        rule.mainClock.advanceTimeBy(500)
+        save("store-ps5-done-delete-stopped-start-$language", folder.name) // not shot(): it would open the sheet again
         shot("ps5-no-installer", "DPI v2", StoreSheet(ps5Contents().rows[0], StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.DpiOff), canRetry = true)))
         val offer = ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")
         shot("ps5-tool", string(R.string.hbstore_tool_put_action), StoreSheet(step = StoreStep.ConfirmTool(offer)))
