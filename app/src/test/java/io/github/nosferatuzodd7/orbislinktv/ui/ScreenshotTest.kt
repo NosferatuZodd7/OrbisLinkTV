@@ -1077,7 +1077,7 @@ class ScreenshotTest {
         press(Key.DirectionUp)
         press(Key.DirectionRight)
         shot("chips", "Leitor de Exemplo")
-        press(Key.DirectionDown)
+        while (focusedText()?.contains("de Exemplo") != true) press(Key.DirectionDown) // past the filters' second line
         state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
         shot("not-read-again", string(R.string.hbstore_not_read_again))
         state = state.copy(error = null)

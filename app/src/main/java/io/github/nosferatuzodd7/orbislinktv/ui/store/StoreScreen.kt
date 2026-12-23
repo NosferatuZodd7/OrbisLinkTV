@@ -39,9 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -86,6 +88,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class StoreUiState(
     /** Null until the lists and what is on the console were read. */
@@ -151,7 +156,8 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone
     // A TV that goes to sleep takes the download with it, its sheet open or closed.
     val view = LocalView.current
     val job by viewModel.job.collectAsState()
-    val working = job is StoreJob.Running
+    val waiting by viewModel.waiting.collectAsState()
+    val working = job is StoreJob.Running || waiting != null
     DisposableEffect(view, working) {
         view.keepScreenOn = working
         onDispose { view.keepScreenOn = false }
@@ -169,7 +175,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, above: Dp, onDone
 fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, onDone: () -> Unit, above: Dp = 0.dp) {
     val sheet = state.sheet
     val contents = state.contents
-    // The card last focused ("": none yet), the one that was when the open sheet came, and once it closes the one to go back to.
+    // The card or filter last focused ("": none yet), the one that was when the open sheet came, and once it closes the one to go back to.
     val lastCard = remember { arrayOf("") }
     val under = remember { arrayOfNulls<String>(1) }
     var returnTo by remember { mutableStateOf<String?>(null) }
@@ -179,12 +185,26 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
     }
     BackHandler(enabled = sheet != null, onBack = events::back)
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                // A step of the sheet that goes takes its focused button with it: the focus does not fall on the page
+                // under it, whose list would scroll to whatever got it.
+                .focusProperties { onEnter = { if (under[0] != null) cancelFocusChange() } }
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        ) {
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
-                    if (state.error != null) ErrorText(stringResource(R.string.hbstore_not_read_again))
+                    if (state.error != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
+                            ErrorText(stringResource(R.string.hbstore_not_read_again), Modifier.weight(1f, fill = false))
+                            // Pressed, it goes: the focus goes back to the card or filter it came from.
+                            OrbisButton({ returnTo = lastCard[0]; events.readAgain() }) { Text(stringResource(R.string.payloads_retry)) }
+                        }
+                    }
                     StoreList(
                         contents,
                         state.tools,
@@ -293,12 +313,15 @@ private fun StoreList(
         add(UPDATES)
     }.filter { each -> each == ALL || each == filter || contents.rows.any { it.passes(each) } }
     val chosen = remember { FocusRequester() }
+    val cards = remember { HashMap<String, FocusRequester>() }
+    val card = { id: String -> cards.getOrPut(id) { FocusRequester() } }
+    val focusable = { modifier: Modifier, id: String -> modifier.focusRequester(card(id)).onFocusChanged { if (it.isFocused) lastCard[0] = id } }
     FlowRow(
         Modifier.focusRestorer(chosen).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
-        filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, if (each == filter) Modifier.focusRequester(chosen) else Modifier) }
+        filters.forEach { each -> OrbisChip(filterLabel(each), each == filter, { filter = each }, focusable(if (each == filter) Modifier.focusRequester(chosen) else Modifier, each)) }
     }
 
     val rows = contents.rows.filter { it.passes(filter) }
@@ -323,22 +346,27 @@ private fun StoreList(
     }
 
     val listState = rememberLazyListState()
-    val cards = remember { HashMap<String, FocusRequester>() }
-    val card = { id: String -> cards.getOrPut(id) { FocusRequester() } }
-    val focusable = { modifier: Modifier, id: String -> modifier.focusRequester(card(id)).onFocusChanged { if (it.isFocused) lastCard[0] = id } }
     val shownTools = if (filter == ALL) tools else emptyList()
     val first = groups.first { it.second.isNotEmpty() }.second.first().titleId
     // The focus on a card wherever it now is in the list, for only the lines near the screen are there to take it; gone, on the first.
+    // (A filter is always there.)
     val toCard: suspend (String) -> Unit = { id ->
         // The list's items: each heading, then its lines.
         val items = groups.flatMap { (_, apps, _) -> listOf(emptyList<String>()) + apps.map { it.titleId }.chunked(COLUMNS) } +
             listOf(emptyList<String>()) + shownTools.map { it.label }.chunked(COLUMNS)
         val at = items.indexOfFirst { id in it }
-        if (at < 0 || listState.layoutInfo.visibleItemsInfo.none { it.index == at }) {
-            listState.scrollToItem(maxOf(at, 0))
-            withFrameNanos {} // the card is placed
+        // Another scroll of the list may cancel this one: a few times, then the focus is asked for all the same.
+        for (attempt in 1..3) {
+            if (id in filters || at >= 0 && listState.layoutInfo.visibleItemsInfo.any { it.index == at }) break
+            try {
+                listState.scrollToItem(maxOf(at, 0))
+                withFrameNanos {} // the card is placed
+                if (at < 0) break
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
         }
-        card(if (at < 0) first else id).requestFocus()
+        card(if (at < 0 && id !in filters) first else id).requestFocus()
     }
     LaunchedEffect(Unit) { if (takesFocus && returnTo == null) card(first).requestFocus() }
     LaunchedEffect(returnTo) {

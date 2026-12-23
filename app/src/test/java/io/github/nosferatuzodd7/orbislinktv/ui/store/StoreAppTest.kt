@@ -115,8 +115,14 @@ class StoreAppTest {
         assertFalse(shown(string(R.string.hbstore_lost_unlock)))
     }
 
+    private fun awake() = (rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0).keepScreenOn
+
     private fun removeExample10() {
         repeat(2) { press(Key.DirectionRight) }
+        removeFocused()
+    }
+
+    private fun removeFocused() {
         ok()
         waitForFocus(string(R.string.sheet_close))
         repeat(4) { press(Key.DirectionDown) }
@@ -146,7 +152,6 @@ class StoreAppTest {
         console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
         val gate = CountDownLatch(1)
         console.refuses = { if (it.startsWith("rename")) gate.await(); false }
-        val awake = { (rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0).keepScreenOn }
         openStore()
         removeExample10()
         ok()
@@ -160,6 +165,25 @@ class StoreAppTest {
         rule.waitUntil(5_000) { !awake() }
         ok()
         waitForFocus(card)
+    }
+
+    // Confirmed while the console is still being read after the last one: its sheet shows progress already.
+    @Test
+    fun theTvStaysAwakeWhileAJobWaitsForAReadingToEnd() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        val gate = CountDownLatch(1)
+        var removed = false
+        console.refuses = { if (removed && it == "list /user/app") gate.await(); if (it.startsWith("rename")) removed = true; false }
+        openStore()
+        removeExample10()
+        rule.waitUntil(10_000) { shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()) }
+        rule.waitUntil(5_000) { !awake() }
+        ok()
+        waitForFocus("Exemplo 10")
+        removeFocused()
+        assertTrue(awake())
+        gate.countDown()
+        rule.waitUntil(10_000) { !awake() }
     }
 
     @Test

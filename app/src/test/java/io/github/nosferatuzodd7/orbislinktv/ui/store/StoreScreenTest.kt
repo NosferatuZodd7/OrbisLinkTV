@@ -1,18 +1,25 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
@@ -181,6 +188,79 @@ class StoreScreenTest {
         state = state.copy(error = StoreException(StoreFailure.ConsoleLost))
         assertTrue(shown(string(R.string.hbstore_not_read_again)))
         focusedOn("Jogo de Exemplo")
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        val filter = focused()
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals("read", calls.last())
+        state = state.copy(error = null)
+        assertEquals(filter, focused())
+    }
+
+    // The end of a job closed while it ran brings its sheet back wherever the user is by then.
+    @Test
+    fun aSheetThatCameOverAFilterGivesTheFocusBackToIt() {
+        show(ps4Contents())
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        val filter = focused()
+        assertEquals(string(R.string.hbstore_kind_emulator), filter)
+        state = state.copy(sheet = StoreSheet(step = StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_removed_app))))
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionCenter)
+        assertEquals(filter, focused())
+    }
+
+    // 60 apps at a height that leaves the list's first line in view cut, and with a remote: a focus lost then falls on it.
+    private fun showSixtyCut() {
+        state = StoreUiState(ps4Contents(packages = StoreList((10..69).map { examplePackage("LAPY000$it", "Exemplo $it") })))
+        rule.setContent { OrbisLinkTvTheme { Box(Modifier.padding(top = 140.dp)) { StoreScreen("Sala PS4", state, events, onDone = {}) } } }
+        rule.waitForIdle()
+        rule.runOnUiThread {
+            val decor = rule.activity.window.decorView
+            val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+            attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+            rule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).requestFocus()
+        }
+    }
+
+    @Test
+    fun theListStaysStillUnderASheetThatChangesStep() {
+        showSixtyCut()
+        val cards = {
+            rule.onAllNodesWithText("Exemplo ", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+                .associate { it.config[SemanticsProperties.Text].joinToString() to it.positionInRoot }.filterKeys { it.startsWith("Exemplo ") }
+        }
+        for (row in 1..6) {
+            press(Key.DirectionDown)
+            val name = focused().substringBefore(",")
+            val before = cards() - name // it grows with the focus, and the sheet's title is its name too
+            press(Key.DirectionCenter)
+            rule.runOnUiThread { step(StoreStep.ConfirmRemove) }
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            rule.runOnUiThread { step(StoreStep.Details) }
+            assertEquals(string(R.string.hbstore_install), focused())
+            val after = cards() // a line just off the screen may be gone by now
+            assertTrue(after.keys.intersect(before.keys).size > 6)
+            assertEquals("row $row", before.filterKeys { it in after }, after.filterKeys { it in before })
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            focusedOn(name)
+        }
+    }
+
+    // The focus falls for a moment on the first card, which scrolls the list to its top: against the scroll to the card.
+    @Test
+    fun anotherScrollOfTheListDoesNotKeepTheFocusFromItsCard() {
+        showSixtyCut()
+        repeat(3) { press(Key.DirectionDown) }
+        val name = focused().substringBefore(",")
+        val contents = state.contents!!
+        val (moved, rest) = contents.rows.partition { it.name == name }
+        state = state.copy(contents = contents.copy(rows = rest + moved))
+        focusedOn(name)
+        rule.onNode(isFocused()).assertIsDisplayed()
     }
 
     @Test
@@ -192,6 +272,10 @@ class StoreScreenTest {
         val contents = state.contents!!
         state = state.copy(contents = contents.copy(rows = contents.rows.filter { it.name != "Exemplo 11" } + contents.rows[1]))
         focusedOn("Exemplo 11")
+        rule.onNode(isFocused()).assertIsDisplayed()
+        state = state.copy(contents = contents) // and back near the top
+        focusedOn("Exemplo 11")
+        rule.onNode(isFocused()).assertIsDisplayed()
     }
 
     @Test

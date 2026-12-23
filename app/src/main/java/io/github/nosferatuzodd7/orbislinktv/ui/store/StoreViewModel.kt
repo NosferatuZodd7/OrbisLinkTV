@@ -50,7 +50,8 @@ class StoreViewModel(
     // Work of the open sheet that is not a job of the console: an app's own file, a tool's release, a job waiting to start.
     private var asking: Job? = null
     // The job of [asking] while it waits for a reading to end: under way to the user, not yet to [jobs].
-    private var waiting: StoreJob.Running? = null
+    private val _waiting = MutableStateFlow<StoreJob.Running?>(null)
+    val waiting: StateFlow<StoreJob.Running?> = _waiting.asStateFlow()
     private var again: (() -> Unit)? = null
     // The sheet of a job nobody can stop was closed: its progress stays out of the way until it ends.
     private var hidden = false
@@ -134,7 +135,7 @@ class StoreViewModel(
     }
 
     private fun showRunning(): Boolean {
-        val running = jobs.state.value as? StoreJob.Running ?: waiting ?: return false
+        val running = jobs.state.value as? StoreJob.Running ?: waiting.value ?: return false
         hidden = false
         show(StoreStep.Working(running))
         return true
@@ -188,7 +189,7 @@ class StoreViewModel(
         val begins = StoreJob.Running(name, stage)
         show(StoreStep.Working(begins))
         asking = viewModelScope.launch {
-            waiting = begins
+            _waiting.value = begins
             try {
                 // Closing the page does not stop one that cannot be stopped, not even while it waits.
                 withContext(if (begins.stoppable) EmptyCoroutineContext else NonCancellable) {
@@ -196,7 +197,7 @@ class StoreViewModel(
                     job()
                 }
             } finally {
-                waiting = null
+                _waiting.value = null
             }
         }
     }
