@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.json.JSONException
+import org.json.JSONObject
+
+internal const val HOMEBREW = "/data/homebrew"
+internal const val APPS = "/user/app"
+
+/** Runs FTP work; a console that stopped answering is [StoreFailure.ConsoleLost], one that said no [refused]. */
+internal fun <T> onConsole(refused: StoreFailure = StoreFailure.ConsoleWouldNotWrite, block: () -> T): T = try {
+    block()
+} catch (e: FtpException) {
+    throw StoreException(if (e.final) refused else StoreFailure.ConsoleLost)
+}
+
+/** The entries of [dir]; null when the console has no such folder. */
+internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
+    list(dir)
+} catch (e: FtpException) {
+    if (e.missing) null else throw e
+}
+
+/**
+ * What is on the console, as OrbisLink reads it: the catalogue's app folders (PS5) with the version in their
+ * param.json, and the packages, with a version only for the title IDs in [offered] (one small read each). Blocking.
+ */
+fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): Installed = onConsole {
+    fun titles(dir: String) = files.listOrNull(dir).orEmpty().filter { it.isDirectory }.map { it.name }
+    fun small(path: String): ByteArray? = try {
+        files.fetch(path, maxBytes = 1 shl 20)
+    } catch (e: FtpException) {
+        if (e.final) null else throw e // a file it lacks is a version not known; a console gone is not
+    }
+    Installed(
+        folders = if (!isPs5) emptyMap() else titles(HOMEBREW).filter(::plainTitleId).associateWith { id ->
+            small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
+        },
+        packages = titles(APPS).map { it.uppercase() }.associateWith { id ->
+            if (id in offered) small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty() else ""
+        },
+    )
+}
+
+internal fun param(bytes: ByteArray): JSONObject? = try {
+    JSONObject(bytes.decodeToString().removePrefix("\uFEFF"))
+} catch (_: JSONException) {
+    null
+}
+
+/** The version a param.sfo gives: APP_VER (a patch raises it), or VERSION when that one is newer; "" when unreadable. */
+internal fun sfoVersion(sfo: ByteArray): String {
+    val values = runCatching { sfoTexts(sfo) }.getOrDefault(emptyMap())
+    val app = values["APP_VER"].orEmpty()
+    val master = values["VERSION"].orEmpty()
+    return if (app.isEmpty() || compareLooseVersions(master, app) > 0) master else app
+}
+
+// "\0PSF", then the offsets of the key and value tables and the count; 16 bytes an entry from 0x14, little-endian.
+private fun sfoTexts(sfo: ByteArray): Map<String, String> {
+    val b = ByteBuffer.wrap(sfo).order(ByteOrder.LITTLE_ENDIAN)
+    require(b.getInt(0) == 0x46535000)
+    fun textAt(at: Int, max: Int): String {
+        val end = (at until minOf(at + max, sfo.size)).firstOrNull { sfo[it] == 0.toByte() } ?: minOf(at + max, sfo.size)
+        return sfo.decodeToString(at, end)
+    }
+    val keys = b.getInt(0x08)
+    val data = b.getInt(0x0C)
+    return (0 until b.getInt(0x10).coerceIn(0, 4096)).associate { i ->
+        val entry = 0x14 + i * 16
+        textAt(keys + (b.getShort(entry).toInt() and 0xFFFF), 256) to textAt(data + b.getInt(entry + 12), b.getInt(entry + 4))
+    }
+}
