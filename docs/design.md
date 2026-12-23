@@ -480,19 +480,23 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
   build refuses it with a stable tag; the Release workflow does not pass it). PS5 only. The project's own latest
   release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. The file goes
-  to the payload folder; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
+  to the payload folder, where an earlier one is set aside as `<name>.old` until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).
 
-- **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. A row of
+- **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
+  Large the system's larger text counts up to 1.05, so that More keeps its width. A row of
   more than three beside Play reaches past the scrim, so its buttons rest on the sheet's panel colour. A console that lost its
   unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:
   both stores' apps together, as on the PC, most downloaded first (the catalogue's list has its counts; an app in both stores
   has the higher one), then by name. An app's sheet says its store; one that could not be read says why above the cards.
-  PKG-Zone's counts are asked one every 3 s while the page is open and kept a week, as on the PC, so they order the next opening. The filters are the
-  PC's: All, the kinds there are, Installed, Updates, on a second line when one is not enough; Up from the first row goes to the chosen one. No text search. The line
-  gives way to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
-  keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it.
+  PKG-Zone's counts are asked one every 3 s while the page is open and kept a week, as on the PC, so they order the next reading; the
+  PC puts its list in order every 25 of them, and here no card moves under the focus. The filters, one at a time: All, "PS4" or "PS5" (what runs on
+  this console), the kinds there are, Installed, Updates, on a second line when one is not enough, or on one that scrolls with a large interface and
+  large text together (over 1.4 times); Up from the first row goes to the chosen one. The PC, with no one console, has both PS4 and PS5, each together with
+  a kind, and a text search: not here. As there, the list opens on All, with what this console cannot install. The line gives way to
+  "Reading the list of apps…" while it is read again, and to "this is the list kept from <date>" when a list is an old copy. A console that could not be read again after a job
+  keeps the list, under a line saying that what it shows as installed may be out of date, with "Try again" beside it, in place of the quiet line.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
@@ -547,6 +551,7 @@ Research: the owner's report (not in the repository), option A accepted.
     so a whole trophy card fits under it; the game's own card then gives the name three, and a trophy's sheet has it whole.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
+  - A user with some games unread has Try again beside the page's title; it reads the whole vault again.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
     /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
     console lost, in the first read or for a picture (asked twice): a message, Try again and Back.
