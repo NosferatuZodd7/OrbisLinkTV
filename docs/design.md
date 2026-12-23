@@ -421,10 +421,14 @@ Research: the owner's report (not in the repository), option A accepted.
     page's cards three a row. A trophy opens the console's side sheet. Back goes up one level, to the card it left.
   - A trophy hidden on the console and not earned shows "Hidden trophy" and its grade; its name, description and picture
     only after "Show it" in its sheet, and hidden again once closed. The picture is not even asked for before that.
-  - Up and Down scroll a trophy's sheet taller than the screen, so its name can always be read.
+  - A trophy's sheet taller than the screen opens at its name, with its buttons always in view under it; the text fades
+    where it goes on, and Up and Down scroll it.
+  - At the Large interface size with large system text (over 1.4 times together) a game's page keeps its name to one line,
+    so a whole trophy card fits under it; the game's own card then gives the name three.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
-  - A list that could not be read is named and marked "Not read"; the console's users not listed is said too. The
+  - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
+    /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
     console lost, in the first read or for a picture (asked twice): a message, Try again and Back.
   - Not on the TV, unlike the PC: comparing two users, sorting and filtering, and how many players have a trophy (the PC
     shows it when the console's list keeps it).
