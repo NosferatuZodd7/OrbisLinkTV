@@ -189,7 +189,7 @@ Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converte
 
 **Scope (owner rule, 2026-12-21; docs/design.md "Scope"):** the TV keeps Remote Play, the microphone, controllers, the
 Payloads page (run what is already on the console, QR of official pages), the registration transfer, the existing NOVA
-support, and gets the Store (homebrew installed by the console, the PC's sources, filters and checks) and the Trophy
+support, and gets the Store (what the PC's store lists, installed by the console, with the same checks) and the Trophy
 Vault (read-only, after the owner approves how trophies are read). Captures and the rest stay out. No signing, building
 or converting games on the TV, no keys.
 

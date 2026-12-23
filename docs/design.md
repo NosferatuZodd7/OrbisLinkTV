@@ -6,8 +6,8 @@ not here follows the brief.
 
 ## Scope (owner rule, 2026-12-21; Store and Trophy Vault added the same day) — read this first
 
-The TV app is for **Remote Play, running what is already on the console, installing homebrew on the console from the
-Store, and showing the console's trophies read-only.** It never signs, builds or converts games, holds no keys, and
+The TV app is for **Remote Play, running what is already on the console, installing on the console what the Store
+lists, and showing the console's trophies read-only.** It never signs, builds or converts games, holds no keys, and
 gets no features outside this list:
 
 - Remote Play (registration, wake, stream, settings, overlay) and the microphone;
@@ -15,9 +15,11 @@ gets no features outside this list:
 - the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
   start at boot only orders files already there (an empty marker, or the activator's own list/ini naming that file):
   it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
-- the **Store**: installs on the console what it needs, homebrew only, never commercial games.
-  - Same logic, sources, filters and checks as the PC app's store (the homebrew.page catalogue's signature, the
-    PKG-Zone filter); a filter or source decision taken for the PC applies here too.
+- the **Store**: shows what the PC app's store shows and installs it on the console (owner rule, 2026-12-23; it replaces
+  the earlier "homebrew only" one).
+  - Same logic, sources and checks as the PC app's store: the homebrew.page catalogue's signature; PKG-Zone's list by
+    its MD5, a package by its MD5 and by being a package. No content filter of its own: like the PC app, it hosts
+    nothing and shows what the stores list. A source decision taken for the PC applies here too.
   - The console installs (etaHEN's package installer/DPI or equivalent), preferably downloading the package itself;
     the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters.
   - The official tools (etaHEN, kstuff-lite, Titan Core) follow the PC's rules: the project's official release only,
