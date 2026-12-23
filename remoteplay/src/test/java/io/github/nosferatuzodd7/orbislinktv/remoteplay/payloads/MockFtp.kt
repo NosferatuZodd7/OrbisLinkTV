@@ -143,7 +143,7 @@ class MockFtp(
                 "RMD" -> if (folders.remove(norm(arg))) send("250 Removed") else send("550 No such folder")
                 "RNFR" -> if (files.containsKey(norm(arg))) { renameFrom = norm(arg); send("350 Ready") } else send("550 No such file")
                 "RNTO" -> { files[norm(arg)] = files.remove(renameFrom)!!; send("250 Renamed") }
-                "SITE" -> if (arg.startsWith("CHMOD 777 ")) { opened.add(norm(arg.removePrefix("CHMOD 777 "))); send("200 OK") } else send("500 What")
+                "SITE" -> if (arg.startsWith("CHMOD 777 ") && norm(arg.removePrefix("CHMOD 777 ")).let { it in files || it in folders }) { opened.add(norm(arg.removePrefix("CHMOD 777 "))); send("200 OK") } else send("500 What")
                 "QUIT" -> { send("221 Bye"); break }
                 else -> send("502 Not supported")
             }

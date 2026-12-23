@@ -224,6 +224,7 @@ class FtpClientTest {
         assertTrue(assertThrows(FtpException::class.java) { c.rename("/data/a", "/data/c") }.final)
         c.openToAll("/data/b")
         assertTrue("/data/b" in server!!.opened)
+        assertTrue(assertThrows(FtpException::class.java) { c.openToAll("/data/gone") }.final)
         val part = java.io.ByteArrayOutputStream()
         c.copyRange("/data/b", offset = 1, length = 3, sink = part)
         assertArrayEquals(byteArrayOf(2, 3, 4), part.toByteArray())
