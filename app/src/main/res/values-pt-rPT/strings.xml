@@ -106,6 +106,7 @@
     <string name="hbstore_confirm_replace_explain">A versão nova é transferida e verificada na consola primeiro. Só depois a instalada é removida e a nova instalada.</string>
     <string name="hbstore_installed_app">%1$s está na consola. O ShadowMountPlus põe-no no ecrã inicial da próxima vez que procurar.</string>
     <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola e instala-o de novo.</string>
+    <string name="hbstore_files_left">Não foi possível mover alguns dos teus ficheiros para a versão nova. Continuam na consola, em: %1$s</string>
     <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha nas notificações dela.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
     <string name="hbstore_removed_app">%1$s foi removido da pasta do ecrã inicial. Os ficheiros foram movidos para %2$s na consola.</string>

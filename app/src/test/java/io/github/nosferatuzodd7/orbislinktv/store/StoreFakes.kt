@@ -26,8 +26,9 @@ class FakeConsole : ConsoleFiles {
     /** The symlinks among [files]. */
     val links: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Whether this one ("size /path", "list /path", "rename /from /to") is lost on the way, or answered no. */
+    /** Whether this one ("size /path", "list /path", "rename /from /to") is lost on the way, done but not answered, or answered no. */
     var loses: (String) -> Boolean = { false }
+    var mutes: (String) -> Boolean = { false }
     var refuses: (String) -> Boolean = { false }
     var chmod = true
     var renames = true
@@ -43,7 +44,7 @@ class FakeConsole : ConsoleFiles {
     fun link(path: String) = file(path, "").apply { links += path }
 
     private fun <T> live(call: String = "", block: () -> T): T =
-        if (gone || loses(call)) throw FtpException("no answer") else if (refuses(call)) throw FtpException("no", final = true) else block()
+        if (gone || loses(call)) throw FtpException("no answer") else if (refuses(call)) throw FtpException("no", final = true) else block().also { if (mutes(call)) throw FtpException("no answer") }
 
     // Filtered as FtpClient does.
     override fun list(dir: String) = listAll(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
@@ -96,7 +97,7 @@ class FakeConsole : ConsoleFiles {
         folders += path
     }
 
-    override fun removeDir(path: String): Unit = live {
+    override fun removeDir(path: String): Unit = live("rmdir $path") {
         if (listAll(path).isNotEmpty()) throw FtpException("not empty", final = true)
         folders -= path
     }

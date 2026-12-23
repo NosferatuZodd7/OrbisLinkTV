@@ -109,6 +109,7 @@
     <string name="hbstore_confirm_replace_explain">The new version is downloaded and checked on the console first. Only then is the installed one removed and the new one installed.</string>
     <string name="hbstore_installed_app">%1$s is on the console. ShadowMountPlus adds it to the home screen the next time it looks.</string>
     <string name="hbstore_installed_app_closed">%1$s is on the console, but its files could not be opened to everyone. If it does not start (CE-107750-0), allow permission changes (CHMOD) in the console\'s FTP server and install it again.</string>
+    <string name="hbstore_files_left">Some of your files could not be moved to the new version. They are still on the console, in: %1$s</string>
     <string name="hbstore_install_followed">The console is installing %1$s. Follow it in its notifications.</string>
     <string name="hbstore_tool_put">%1$s is on the console, in %2$s. It was not run: do that from Payloads.</string>
     <string name="hbstore_removed_app">%1$s was removed from the home screen\'s folder. Its files were moved to %2$s on the console.</string>

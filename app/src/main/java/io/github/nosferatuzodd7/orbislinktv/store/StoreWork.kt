@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import android.content.Context
 import androidx.annotation.StringRes
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
@@ -13,8 +14,22 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.security.MessageDigest
 
-/** How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). */
-data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "")
+/**
+ * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
+ * user's stayed that an update could not take into the new version.
+ */
+data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList()) {
+    fun text(context: Context, app: String): String {
+        val message = context.getString(message, app, detail)
+        if (left.isEmpty()) return message
+        val more = if (left.size > SHOWN) " (+${left.size - SHOWN})" else ""
+        return message + " " + context.getString(R.string.hbstore_files_left, left.take(SHOWN).joinToString() + more)
+    }
+
+    private companion object {
+        const val SHOWN = 5
+    }
+}
 
 /** The user stopped the job. */
 internal class StoreCancelled : Exception()
@@ -245,9 +260,9 @@ internal class StoreWork(
             control.check()
             control.at(Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
-            onConsole { goLive(id, staging, archive.folders.toSet() + archive.files.map { it.first }) }
+            val left = onConsole { goLive(id, staging) }
             live = true
-            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed)
+            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left)
         } finally {
             if (!live) runCatching { removeTree(staging) }
         }
@@ -266,36 +281,88 @@ internal class StoreWork(
         return true
     }
 
-    private fun goLive(id: String, staging: String, shipped: Set<String>) {
+    /**
+     * The app in [staging] takes its place; the copy it replaces waits in [PREVIOUS], and what the user added to it goes
+     * on into the new one. Nothing in [PREVIOUS] is deleted unless the app's folder has it too. Returns what stayed behind.
+     */
+    private fun goLive(id: String, staging: String): List<String> {
         val target = "$HOMEBREW/$id"
         val previous = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
+        files.makeDir(PREVIOUS)
+        val copies = files.listAll(PREVIOUS).map { it.name }
+        // Set aside by an earlier update, perhaps one that was cut before it could say so.
+        val left = copies.filter { it.startsWith("$id-") }.mapTo(ArrayList()) { "$PREVIOUS/$it" }
         val replacing = files.listOrNull(target) != null
-        if (replacing) {
-            files.makeDir(PREVIOUS)
-            removeTree(previous)
-            files.rename(target, previous)
-        }
+        // With no app in place, that copy is the app: an update was cut between the two renames below.
+        if (replacing && id in copies) left += clearPrevious(id, previous, target)
         try {
-            files.rename(staging, target)
+            if (replacing) move(target, previous)
+            move(staging, target)
         } catch (e: FtpException) {
             if (replacing) runCatching { files.rename(previous, target) }
             throw e
         }
-        // The app is in place: a file of the user's that cannot be moved stays in the copy kept, and is not a failure.
-        if (replacing) runCatching { carryOver(previous, target, "", shipped) }
+        if (replacing || id in copies) left += carryOver(previous, target)
+        return left
     }
 
-    /** What the user put in the app's folder, and the new version does not ship, goes on into the new folder. */
-    private fun carryOver(from: String, to: String, inside: String, shipped: Set<String>) {
-        for (entry in files.list(from + inside)) {
-            val child = "$inside/${entry.name}"
-            when {
-                child.drop(1) !in shipped -> runCatching { files.rename(from + child, to + child) }
-                entry.isDirectory -> carryOver(from, to, child, shipped)
+    /** An earlier update's copy makes room: what it still has of the user's goes in now, or the copy is set aside. */
+    private fun clearPrevious(id: String, previous: String, target: String): List<String> {
+        val left = carryOver(previous, target)
+        if (left.isEmpty()) {
+            try {
+                removeTree(previous)
+                return left
+            } catch (e: FtpException) {
+                if (!e.final) throw e
             }
         }
+        val aside = moveAside(previous, PREVIOUS, id)
+        return left.ifEmpty { listOf(previous) }.map { aside + it.removePrefix(previous) }
     }
+
+    /**
+     * What [from] has and [to] lacks goes into [to], links as links; nothing in [to] is ever replaced. Returns the paths
+     * that stayed in [from]: a refused move, a file where [to] has a folder or a link, a folder that could not be read.
+     */
+    private fun carryOver(from: String, to: String): List<String> {
+        val left = ArrayList<String>()
+        fun into(inside: String) {
+            val there = files.listAll(to + inside).associateBy { it.name }
+            for (entry in files.listAll(from + inside)) {
+                val child = "$inside/${entry.name}"
+                val same = there[entry.name]
+                try {
+                    when {
+                        same == null -> move(from + child, to + child)
+                        same.isDirectory && entry.isDirectory -> into(child)
+                        same.isDirectory != entry.isDirectory || same.isSymlink != entry.isSymlink -> left += from + child
+                    }
+                } catch (e: FtpException) {
+                    left += from + child
+                    if (!e.final) files.listAll(to) // a console that is gone ends it here, not at every file
+                }
+            }
+        }
+        try {
+            if (listed(from)?.isSymlink == true) left += from else into("")
+        } catch (_: FtpException) {
+            left += from // and whatever else is in it
+        }
+        return left
+    }
+
+    /** A rename whose answer was lost may have been done all the same: then the name is gone from its folder. */
+    private fun move(from: String, to: String) {
+        try {
+            files.rename(from, to)
+        } catch (e: FtpException) {
+            if (e.final || listed(from) != null) throw e
+        }
+    }
+
+    private fun listed(path: String) = files.listAll(path.substringBeforeLast('/')).firstOrNull { it.name == path.substringAfterLast('/') }
 
     /** Takes a catalogue app off the home screen's folder. Its saves are the system's and stay. */
     fun remove(titleId: String): StoreOutcome {
@@ -305,18 +372,18 @@ internal class StoreWork(
             val target = "$HOMEBREW/$titleId"
             if (files.listOrNull(target) == null) return@onConsole StoreOutcome(R.string.hbstore_not_installed)
             // Open question for the owner, delete instead of move: `removeTree(target); val kept = ""` is the whole change.
-            val kept = moveAside(target, titleId)
+            val kept = moveAside(target, REMOVED, titleId)
             StoreOutcome(R.string.hbstore_removed_app, kept)
         }
     }
 
-    private fun moveAside(target: String, titleId: String): String {
+    private fun moveAside(path: String, folder: String, titleId: String): String {
         files.makeDir(ROOT)
-        files.makeDir(REMOVED)
-        val there = files.list(REMOVED).mapTo(HashSet()) { it.name }
-        // An app removed twice keeps both copies.
+        files.makeDir(folder)
+        val there = files.listAll(folder).mapTo(HashSet()) { it.name }
+        // An app moved there twice keeps both copies.
         val name = generateSequence(1) { it + 1 }.map { if (it == 1) titleId else "$titleId-$it" }.first { it !in there }
-        return "$REMOVED/$name".also { files.rename(target, it) }
+        return "$folder/$name".also { move(path, it) }
     }
 
     /** An official tool ([verified] gives its checked bytes) into the payload folder; nothing is run or set to start. */
@@ -344,11 +411,11 @@ internal class StoreWork(
         files.makeDir(ROOT)
         files.makeDir(STAGING)
         // Packages of an earlier run: only the TV puts files here (the PC's Store has folders).
-        files.list(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) }
+        files.listAll(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) }
     }
 
     private fun removeTree(path: String) {
-        for (entry in files.listOrNull(path) ?: return) if (entry.isDirectory) removeTree(entry.path) else files.delete(entry.path)
+        for (entry in files.listOrNull(path, files::listAll) ?: return) if (entry.isDirectory) removeTree(entry.path) else files.delete(entry.path)
         files.removeDir(path)
     }
 

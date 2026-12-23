@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /** The jobs on a console in memory: what ends up on it when all goes well, and what does not when something breaks. */
 @RunWith(RobolectricTestRunner::class) // org.json
@@ -407,6 +408,168 @@ class StoreWorkTest {
         assertEquals("mine", console.files["/data/homebrew/PPSA99999/data/save.dat"]!!.decodeToString())
     }
 
+    private fun saves() = console.files[SAVE]?.decodeToString()
+
+    @Test
+    fun aFileThatCouldNotGoOnIsSaidAndTheNextUpdateBringsIt() {
+        val failures = listOf<(String) -> Unit>({ console.refuses = failing(it) }, { console.loses = failing(it) })
+        for (failed in failures) {
+            console.file("$APP/eboot.bin", "old").file(SAVE, "mine").file("$APP/zz.dat", "mine too")
+            failed("rename $KEPT/save.dat ")
+            val outcome = installFolder()
+            assertEquals(listOf("$KEPT/save.dat"), outcome.left)
+            assertTrue("$APP/zz.dat" in console.files) // one that fails does not hold the rest
+            for (language in listOf("en", "pt-rPT")) {
+                RuntimeEnvironment.setQualifiers(language)
+                val said = outcome.text(RuntimeEnvironment.getApplication(), "Jogo de Exemplo")
+                assertTrue(said, "$KEPT/save.dat" in said && "Jogo de Exemplo" in said && '%' !in said)
+            }
+
+            console.loses = { false }
+            console.refuses = { false }
+            assertEquals(emptyList<String>(), installFolder().left)
+            assertEquals("mine", saves())
+            assertEquals(setOf("PPSA99999"), copies())
+            console.files.clear()
+            console.folders.removeAll { "PPSA99999" in it }
+        }
+    }
+
+    private fun failing(call: String): (String) -> Boolean = { it.startsWith(call) }
+
+    /** The copies kept of earlier versions, by name. */
+    private fun copies() = console.folders.filter { it.substringBeforeLast('/') == "/data/orbislink/previous" }.map { it.substringAfterLast('/') }.toSet()
+
+    @Test
+    fun aFileThatNeverGoesOnIsSetAsideAndNeverDeleted() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.refuses = failing("rename $KEPT/save.dat ")
+        installFolder()
+        assertEquals(listOf("$KEPT-2/save.dat"), installFolder().left)
+        // Still said later, by its folder: the update that set it aside may have been cut before it said so.
+        assertEquals(listOf("$KEPT-2"), installFolder().left)
+        assertEquals("mine", console.files["$KEPT-2/save.dat"]!!.decodeToString())
+    }
+
+    @Test
+    fun aCopyThatCannotBeEmptiedIsSetAsideAndDoesNotHoldTheUpdate() {
+        console.file("$APP/eboot.bin", "old").file("$KEPT/eboot.bin", "older")
+        console.refuses = failing("rmdir $KEPT") // something in it that no listing shows
+        assertEquals(listOf("$KEPT-2"), installFolder().left)
+        assertEquals("old", console.files["$KEPT/eboot.bin"]!!.decodeToString())
+    }
+
+    @Test
+    fun anUpdateCutBetweenItsTwoRenamesIsPickedUpByTheNextInstall() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.loses = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+        assertEquals(StoreFailure.ConsoleLost, failureOf { installFolder() })
+        console.gone = false
+        console.loses = { false }
+        assertFalse(APP in console.folders)
+        assertEquals("mine", console.files["$KEPT/save.dat"]!!.decodeToString())
+
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertEquals("mine", saves())
+        assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+        assertEquals("old", console.files["$KEPT/eboot.bin"]!!.decodeToString())
+    }
+
+    @Test
+    fun aRenameDoneWhoseAnswerIsLostIsNotAFailure() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.mutes = failing("rename ")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        assertEquals("mine", saves())
+    }
+
+    @Test
+    fun theInstalledAppGoesBackWhenTheNewOneCannotTakeItsPlace() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.refuses = failing("rename $STAGING_DIR")
+        assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
+        assertEquals(setOf("eboot.bin", "save.dat"), console.under(APP))
+        assertEquals("old", console.files["$APP/eboot.bin"]!!.decodeToString())
+    }
+
+    // The user's file where the new version has a folder, a folder where it has a file, links where it has either.
+    @Test
+    fun aNameThatChangedItsKindStaysInTheCopyAndIsSaid() {
+        val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "data/1.dat" to byteArrayOf(1), "extra" to byteArrayOf(2), "roms/readme.txt" to byteArrayOf(3), "cfg.ini" to byteArrayOf(4))
+        console.file("$APP/eboot.bin", "old").file("$APP/data", "a file").file("$APP/extra/save.dat", "mine").link("$APP/roms").link("$APP/cfg.ini")
+        assertEquals(setOf("$KEPT/data", "$KEPT/extra", "$KEPT/roms", "$KEPT/cfg.ini"), installFolder(zip).left.toSet())
+        assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/1.dat", "extra", "roms/readme.txt", "cfg.ini"), console.under(APP))
+        installFolder(zip)
+        assertEquals("a file", console.files["$KEPT-2/data"]!!.decodeToString())
+        assertEquals("mine", console.files["$KEPT-2/extra/save.dat"]!!.decodeToString())
+        assertEquals(setOf("$KEPT-2/roms", "$KEPT-2/cfg.ini"), console.links)
+    }
+
+    @Test
+    fun aFolderThatCannotBeReadIsSaidAndTheRestGoesOn() {
+        console.file("$APP/eboot.bin", "old").file("$APP/data/save.dat", "mine").file("$APP/zz.dat", "mine too")
+        console.refuses = failing("list $KEPT/data")
+        assertEquals(listOf("$KEPT/data"), installFolder().left)
+        assertTrue("$APP/zz.dat" in console.files)
+        console.refuses = { false }
+        installFolder()
+        assertEquals("mine", console.files["$APP/data/save.dat"]!!.decodeToString())
+    }
+
+    @Test
+    fun aConsoleGoneWhileFilesGoOnIsSaidAtOnce() {
+        console.file("$APP/eboot.bin", "old")
+        repeat(50) { console.file("$APP/save$it.dat", "mine") }
+        var asked = 0
+        console.loses = { call -> if (call.startsWith("rename $KEPT/")) console.gone = true; (console.gone).also { if (it) asked++ } }
+        val left = installFolder().left
+        assertEquals(KEPT, left.last()) // and all that is in it
+        assertEquals(2, left.size)
+        assertTrue("$asked", asked < 5) // each one is a wait of many seconds
+        console.gone = false
+        console.loses = { false }
+        installFolder()
+        assertEquals(50, console.under(APP).count { it.startsWith("save") })
+    }
+
+    // Regression: names with ".." inside and links were not seen. They stayed behind, and then no update went through.
+    @Test
+    fun dottedNamesAndLinksGoOnUpdateAfterUpdate() {
+        console.file("$APP/eboot.bin", "old").file("$APP/Jogo...rom", "mine").file("$APP/a..b/x", "mine").link("$APP/data/roms")
+        repeat(4) {
+            assertEquals(emptyList<String>(), installFolder().left)
+            assertEquals("mine", console.files["$APP/Jogo...rom"]!!.decodeToString())
+            assertEquals("mine", console.files["$APP/a..b/x"]!!.decodeToString())
+            assertTrue("$APP/data/roms" in console.links)
+        }
+        // The same link in both: the old copy's goes as itself.
+        console.link("$KEPT/data/roms")
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertTrue("delete $KEPT/data/roms" in console.log)
+    }
+
+    // The app's folder itself may be a link (its files on a USB disk): it moves as a link and nobody goes through it.
+    @Test
+    fun anAppFolderThatIsALinkIsNotGoneThrough() {
+        console.file("$APP/eboot.bin", "old").link(KEPT)
+        val asked = mutableListOf<String>()
+        console.loses = { asked += it; false }
+        assertEquals(listOf("$KEPT-2"), installFolder().left)
+        assertTrue("list $KEPT" !in asked.takeWhile { it != "rename $KEPT $KEPT-2" })
+        assertTrue("$KEPT-2" in console.links)
+    }
+
+    @Test
+    fun stagingIsClearedOfDottedNamesAndLinks() {
+        val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "a..b/c...d" to byteArrayOf(1))
+        assertEquals(StoreFailure.ArchiveHash, failureOf { installFolder(zip, sha256 = "0".repeat(64)) })
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        console.file("$STAGING_DIR/PPSA99999/x...y", "cut").link("$STAGING_DIR/PPSA99999/l").link("$STAGING_DIR/l").file("$STAGING_DIR/a..b.pkg", "left over")
+        installFolder(zip)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        assertTrue("$APP/a..b/c...d" in console.files)
+    }
+
     @Test
     fun aServerWithoutPermissionChangesIsSaidNotFatal() {
         console.chmod = false
@@ -470,6 +633,9 @@ class StoreWorkTest {
 
     private companion object {
         const val STAGING_DIR = "/data/orbislink/staging"
+        const val APP = "/data/homebrew/PPSA99999"
+        const val KEPT = "/data/orbislink/previous/PPSA99999"
+        const val SAVE = "$APP/save.dat"
         const val STAGED = "$STAGING_DIR/LAPY00000.pkg"
     }
 }
