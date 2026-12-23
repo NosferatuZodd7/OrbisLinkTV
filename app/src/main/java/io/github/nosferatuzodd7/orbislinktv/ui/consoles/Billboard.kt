@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -154,6 +155,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -971,12 +973,16 @@ private fun Modifier.progressBar(color: Color, sweep: State<Float>) = drawBehind
 /**
  * An indeterminate bar, 3 dp tall: the track at 20% of [color], and a segment 30% of its width at [at] (0 to 1) of its
  * crossing, which takes 1.2 s. It starts from the middle of the track, so the first frame already shows it moving; it
- * wraps unseen, past the right end.
+ * wraps unseen, past the right end. With a known [fraction] the bar is filled that far from the left, and still.
  */
-internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float) {
+internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float, fraction: Float? = null) {
     val h = 3.dp.toPx()
     val corner = CornerRadius(h / 2)
     drawRoundRect(color, Offset(left, top), Size(width, h), corner, alpha = 0.2f)
+    if (fraction != null) {
+        if (fraction > 0f) drawRoundRect(color, Offset(left, top), Size(maxOf(width * fraction, h), h), corner)
+        return
+    }
     val x = (at + 0.5f) % 1f
     val segment = width * 0.3f
     clipRect(left, top, left + width, top + h) {
@@ -1336,21 +1342,103 @@ internal fun ConsoleSheet(
     onCloseStream: () -> Unit = {},
     onSettingsChange: (StreamSettings) -> Unit = {},
 ) {
-    val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
+    val registered = state.isRegistered(console.id)
+    val confirming = state.selected?.confirmingForget == true
+    val title = type.displaySmall // Archivo, 32 sp
+    // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
+    SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)) {
+        if (streamLevel) {
+            StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange, onCloseStream)
+        } else if (confirming) {
+            SheetConfirm(
+                stringResource(R.string.forget_question, console.name),
+                stringResource(R.string.console_forget_explain),
+                stringResource(R.string.console_forget),
+                focus.sheetCancel,
+                onCancelForget,
+                onForget,
+            )
+        } else {
+            Text(console.name, Modifier.semantics { heading() }, style = title)
+            // Two short values side by side, so the sheet fits a 540 dp screen without scrolling.
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                DetailRow(R.string.sheet_kind, console.kind, Modifier.weight(1f))
+                DetailRow(R.string.sheet_address, console.address, Modifier.weight(2f), mono = true)
+            }
+            DetailRow(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
+            if (registered) state.accountOf(console.id)?.let { account ->
+                val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
+                DetailRow(R.string.sheet_account, accountLabel(saved))
+            }
+            when (val unlock = state.unlocks[console.id]) {
+                is Unlock.Hen -> DetailRow(R.string.sheet_unlock, listOfNotNull(unlock.name, unlock.version).joinToString(" "))
+                Unlock.RemotePlayOnly -> DetailRow(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
+                null -> Unit
+            }
+            // The first focus is always harmless: Register or Wake when offered, else Stream settings (it only opens a
+            // level), else Close.
+            val first = when {
+                !registered -> { OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }; true }
+                console.state == ConsoleState.Standby -> {
+                    OrbisButton(onClick = onWake, modifier = Modifier.focusRequester(focus.sheet)) {
+                        Icon(OrbisIcons.Power, contentDescription = null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.console_wake))
+                    }
+                    true
+                }
+                else -> false
+            }
+            if (registered) {
+                OrbisButton(
+                    onClick = onOpenStream,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first) Modifier else Modifier.focusRequester(focus.sheet)),
+                ) {
+                    // A choice's value under its name (64 dp): what is set, without opening it. Smaller, not dimmer:
+                    // 72% on the resting row's glass is 5:1, under the 7:1 its 15 sp needs.
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text(stringResource(R.string.session_settings))
+                        Text(
+                            settingsSummary(settings),
+                            style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
+                }
+            }
+            OrbisButton(onClick = onClose, modifier = if (first || registered) Modifier else Modifier.focusRequester(focus.sheet)) {
+                Text(stringResource(R.string.sheet_close))
+            }
+            if (registered) {
+                Spacer(Modifier.height(12.dp)) // 24 dp from the rest: Forget stands apart, last
+                OrbisButton(onClick = onAskForget, modifier = Modifier.focusRequester(focus.sheetForget), danger = true) {
+                    Text(stringResource(R.string.console_forget))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
+ * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. [modifier] goes
+ * where the console's sheet keeps its focus in.
+ */
+@Composable
+internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val overscan = overscanPadding()
     val bar = LocalTopBar.current
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
     }
-    val registered = state.isRegistered(console.id)
-    val confirming = state.selected?.confirmingForget == true
-    val title = type.displaySmall // Archivo, 32 sp
     Box(
         Modifier
             .fillMaxSize()
-            .bleed(overscan.calculateLeftPadding(LayoutDirection.Ltr), overscan.calculateBottomPadding(), overscan.calculateTopPadding())
+            .fillWindow(LocalWindowInfo.current.containerSize)
             .semantics { this[Underlay] = listOf(SheetDim) }
             .background(SheetDim),
     ) {
@@ -1360,8 +1448,7 @@ internal fun ConsoleSheet(
                 .fillMaxHeight()
                 .width(SheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
-                // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
-                .keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)
+                .then(modifier)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
@@ -1372,79 +1459,32 @@ internal fun ConsoleSheet(
                     bottom = overscan.calculateBottomPadding() + 24.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (streamLevel) {
-                StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange, onCloseStream)
-            } else if (confirming) {
-                Text(stringResource(R.string.forget_question, console.name), Modifier.semantics { heading() }, style = title)
-                Text(stringResource(R.string.console_forget_explain), style = type.bodyMedium, color = colors.textMuted)
-                Spacer(Modifier.height(8.dp))
-                OrbisButton(onClick = onCancelForget, modifier = Modifier.focusRequester(focus.sheetCancel)) {
-                    Text(stringResource(R.string.consoles_add_cancel))
-                }
-                OrbisButton(onClick = onForget, danger = true) { Text(stringResource(R.string.console_forget)) }
-            } else {
-                Text(console.name, Modifier.semantics { heading() }, style = title)
-                // Two short values side by side, so the sheet fits a 540 dp screen without scrolling.
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DetailRow(R.string.sheet_kind, console.kind, Modifier.weight(1f))
-                    DetailRow(R.string.sheet_address, console.address, Modifier.weight(2f), mono = true)
-                }
-                DetailRow(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
-                if (registered) state.accountOf(console.id)?.let { account ->
-                    val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
-                    DetailRow(R.string.sheet_account, accountLabel(saved))
-                }
-                when (val unlock = state.unlocks[console.id]) {
-                    is Unlock.Hen -> DetailRow(R.string.sheet_unlock, listOfNotNull(unlock.name, unlock.version).joinToString(" "))
-                    Unlock.RemotePlayOnly -> DetailRow(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
-                    null -> Unit
-                }
-                // The first focus is always harmless: Register or Wake when offered, else Stream settings (it only opens a
-                // level), else Close.
-                val first = when {
-                    !registered -> { OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }; true }
-                    console.state == ConsoleState.Standby -> {
-                        OrbisButton(onClick = onWake, modifier = Modifier.focusRequester(focus.sheet)) {
-                            Icon(OrbisIcons.Power, contentDescription = null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(stringResource(R.string.console_wake))
-                        }
-                        true
-                    }
-                    else -> false
-                }
-                if (registered) {
-                    OrbisButton(
-                        onClick = onOpenStream,
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first) Modifier else Modifier.focusRequester(focus.sheet)),
-                    ) {
-                        // A choice's value under its name (64 dp): what is set, without opening it. Smaller, not dimmer:
-                        // 72% on the resting row's glass is 5:1, under the 7:1 its 15 sp needs.
-                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                            Text(stringResource(R.string.session_settings))
-                            Text(
-                                settingsSummary(settings),
-                                style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
-                    }
-                }
-                OrbisButton(onClick = onClose, modifier = if (first || registered) Modifier else Modifier.focusRequester(focus.sheet)) {
-                    Text(stringResource(R.string.sheet_close))
-                }
-                if (registered) {
-                    Spacer(Modifier.height(12.dp)) // 24 dp from the rest: Forget stands apart, last
-                    OrbisButton(onClick = onAskForget, modifier = Modifier.focusRequester(focus.sheetForget), danger = true) {
-                        Text(stringResource(R.string.console_forget))
-                    }
-                }
-            }
-        }
+            content = content,
+        )
     }
+}
+
+/**
+ * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
+ * will happen under it, then Cancel, focused through [cancelFocus], and the action, red text when [danger].
+ */
+@Composable
+internal fun SheetConfirm(
+    question: String,
+    explain: String,
+    action: String,
+    cancelFocus: FocusRequester,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    danger: Boolean = true,
+) {
+    Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+    Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+    Spacer(Modifier.height(8.dp))
+    OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
+        Text(stringResource(R.string.consoles_add_cancel))
+    }
+    OrbisButton(onClick = onConfirm, danger = danger) { Text(action) }
 }
 
 /**
@@ -1533,7 +1573,7 @@ private fun Resolution.label() = "${height}p"
 
 /** A detail of the sheet: its label (15 sp, 72%) over its value (18 sp, white). */
 @Composable
-private fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
+internal fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
     val type = MaterialTheme.typography
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
@@ -1583,6 +1623,12 @@ internal fun Modifier.bleed(side: Dp, bottom: Dp, top: Dp = 0.dp) = layout { mea
     val height = constraints.maxHeight + b + t
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-s, -t) }
+}
+
+/** Lays this out over the whole [window], whatever margins it sits in: a page under the top bar has more than [bleed] undoes. */
+private fun Modifier.fillWindow(window: IntSize) = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints.fixed(window.width, window.height))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-(coordinates?.positionInRoot() ?: Offset.Zero).round()) }
 }
 
 /** Scrolls a focused control only as far as needed to keep it [top] and [bottom] px clear of the edges. */
