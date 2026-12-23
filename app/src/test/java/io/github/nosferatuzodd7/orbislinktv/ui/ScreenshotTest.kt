@@ -1374,6 +1374,9 @@ class ScreenshotTest {
         val most = List(3) { "/data/orbislink/previous/PPSA99999-1/savedata/profile$it/save.dat" }
         shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name))))
         shot("ps5-done-longest", "profile2", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed, left = most))))
+        val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/previous/PPSA99999-1/savedata/profile1", deleted = true)
+        shot("ps5-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Failed(folder.name, stop, canRetry = true)))
+        shot("ps5-done-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1"), stops = listOf(stop)))))
         shot("ps5-no-installer", "DPI v2", StoreSheet(ps5Contents().rows[0], StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.DpiOff), canRetry = true)))
         val offer = ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")
         shot("ps5-tool", string(R.string.hbstore_tool_put_action), StoreSheet(step = StoreStep.ConfirmTool(offer)))

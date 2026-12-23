@@ -25,10 +25,15 @@ data class FtpEntry(
 /**
  * The server refused, or the transfer failed. [final]: the server answered no, for whatever reason; it does not say the
  * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist. [notEmpty]:
- * RMD found something in the folder. The PS5's servers (ftpsrv, etaHEN's) say so of no link.
+ * RMD found something in the folder. The PS5's servers (ftpsrv, etaHEN's) say so of no link. [passing]: a no for now (4xx).
  */
-class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false, val notEmpty: Boolean = false) :
-    IOException(message)
+class FtpException(
+    message: String,
+    val final: Boolean = false,
+    val missing: Boolean = false,
+    val notEmpty: Boolean = false,
+    val passing: Boolean = false,
+) : IOException(message)
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
 interface PayloadTransport {
@@ -73,6 +78,20 @@ interface ConsoleFiles : PayloadTransport {
 
     /** Removes the empty folder [path]; never a link, whatever it leads to ([FtpException.notEmpty]). */
     fun removeDir(path: String)
+
+    /**
+     * Deletes [path], listed as a folder, when it is a link or empty, as the PC does (its removeFolderOrLink). DELE first:
+     * it takes a link and no folder with something in it, while a server's RMD may be of where a link leads. Only after
+     * [FtpException.notEmpty] is it a folder to go into; any other failure is a doubt, and nothing in it is touched.
+     */
+    fun removeFolderOrLink(path: String) {
+        try {
+            return delete(path)
+        } catch (e: FtpException) {
+            if (!e.final || e.passing) throw e
+        }
+        removeDir(path)
+    }
 
     /** `SITE CHMOD 777`: an app's files must be open to everyone for the console to run them. */
     fun openToAll(path: String)
@@ -341,23 +360,35 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         /** Sends a command that is done once answered. Any 2xx is a yes: older ftpsrv code says 226 to DELE, RNTO and RMD. */
         fun done(line: String) {
             val reply = command(line, expect = null)
-            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trimEnd('\n')}", final = reply.startsWith("4") || reply.startsWith("5"))
+            val passing = reply.startsWith("4")
+            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trimEnd('\n')}", final = passing || reply.startsWith("5"), passing = passing)
         }
 
-        /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"). */
+        /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"); one cut before its end is none. */
         private fun readReply(): String {
-            val first = reader.readLine() ?: throw FtpException("the console closed the connection")
+            val first = readLine()
             if (first.length >= 4 && first[3] == '-') {
                 val code = first.take(3)
                 val sb = StringBuilder(first).append('\n')
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = readLine()
                     sb.append(line).append('\n')
                     if (line.length >= 4 && line.startsWith(code) && line[3] == ' ') break
                 }
                 return sb.toString()
             }
             return first
+        }
+
+        /** One whole line. Only "\n" or "\r\n" ends it, as on the PC: a "\r" inside is part of what the server says. */
+        private fun readLine(): String {
+            val line = StringBuilder()
+            while (true) {
+                val c = reader.read()
+                if (c < 0) throw FtpException("the console closed the connection")
+                if (c == '\n'.code) return line.removeSuffix("\r").toString()
+                line.append(c.toChar())
+            }
         }
     }
 

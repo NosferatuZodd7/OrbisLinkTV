@@ -74,6 +74,8 @@
     <string name="hbstore_error_archive">The archive of %1$s is damaged. Nothing was installed.</string>
     <string name="hbstore_error_console_lost">The console stopped answering. It may have been turned off or restarted.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
+    <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
+    <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. Install the app again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_rpi_closed">Open Remote Package Installer on the PS4, then try again.</string>
@@ -148,6 +150,8 @@
     <string name="hbstore_stop">Stop</string>
     <string name="hbstore_stopping">Stopping…</string>
     <string name="hbstore_old_removed">The version that was installed had already been removed.</string>
+    <string name="hbstore_part_deleted">Part of an earlier copy of %1$s was already deleted.</string>
+    <string name="hbstore_nothing_deleted">Nothing in the earlier copy of %1$s was deleted.</string>
     <string name="hbstore_note_ps4_brief">For the PS4</string>
     <string name="hbstore_tools">Official tools (test version)</string>
     <string name="hbstore_tool_card">From its author\'s own releases on GitHub.</string>

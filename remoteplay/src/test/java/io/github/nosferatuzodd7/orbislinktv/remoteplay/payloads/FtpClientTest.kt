@@ -279,6 +279,73 @@ class FtpClientTest {
         assertTrue(link.final && !link.notEmpty)
     }
 
+    private fun MockFtp.removals() = commands.filter { it.startsWith("DELE") || it.startsWith("RMD") }
+
+    private fun refused(c: FtpClient, path: String = "/data/one") = assertThrows(FtpException::class.java) { c.removeFolderOrLink(path) }
+
+    // The answers of a PS4 with nexHEN 1.10, word for word, as in the PC's tests.
+    @Test
+    fun aListedFolderIsAskedForWithDeleAndOnlyThenWithRmd() {
+        val c = client()
+        val s = server!!
+        s.answers = { mapOf("DELE /data/one" to "550 Operation not permitted\r\n", "RMD /data/one" to "550 Directory not empty\r\n")[it] }
+        assertTrue(refused(c).notEmpty)
+        assertEquals(listOf("DELE /data/one", "RMD /data/one"), s.removals())
+
+        // DELE took the link: RMD, which on some servers is of where it led, is not sent.
+        s.commands.clear()
+        s.answers = { if (it.startsWith("DELE")) "250 Done\r\n" else null }
+        c.removeFolderOrLink("/data/one")
+        assertEquals(listOf("DELE /data/one"), s.removals())
+
+        // A no for now is no answer to go by, whatever its words.
+        s.commands.clear()
+        s.answers = { if (it.startsWith("DELE")) "450 Directory not empty\r\n" else null }
+        assertFalse(refused(c).notEmpty)
+        assertEquals(listOf("DELE /data/one"), s.removals())
+        s.answers = { if (it.startsWith("DELE")) "550 No\r\n" else if (it.startsWith("RMD")) "450 Directory not empty\r\n" else null }
+        assertFalse(refused(c).notEmpty)
+    }
+
+    // A last line may be in a known form while the ones before it are about another folder, or the rest never came.
+    @Test
+    fun anAnswerIsJudgedWholeAsItCameFromTheConsole() {
+        val c = client()
+        fun full(answer: String, hangsUp: Boolean = false): Boolean {
+            server!!.hangsUp = hangsUp
+            server!!.answers = { if (it.startsWith("RMD")) answer else null }
+            return assertThrows(FtpException::class.java) { c.removeDir("/data/one") }.notEmpty
+        }
+        assertTrue(full("550 Directory not empty\r\n"))
+        assertTrue(full("550 Directory not empty\n"))
+        for (answer in listOf(
+            "550-Cannot remove /mnt/one\r\n550 Directory not empty\r\n",
+            "550-Cannot remove\r\n /mnt/one\r\n550 Directory not empty\r\n",
+            "550-Directory not empty\r\n550 /mnt/one\r\n",
+            "550-Directory not empty\r\n550 \r\n",
+            "550-\r\n550 Directory not empty\r\n",
+            "550 Directory not empty\r/mnt/one\r\n",
+        )) assertFalse(answer, full(answer))
+        for (cut in listOf("550-Directory not empty\r\n", "550 Directory not empty")) assertFalse(cut, full(cut, hangsUp = true))
+    }
+
+    @Test
+    fun aNameWithSpacesAroundItIsSentAsItWasListed() {
+        for (mlsd in listOf(false, true)) {
+            server?.close()
+            val c = client(mlsd)
+            val s = server!!
+            val names = listOf("one", "one ", " one", " one  ")
+            s.dir("/data/pair", names.map { MockFtp.Node(it, isDir = true) } + MockFtp.Node(" a.bin ", size = 1))
+            names.forEach { s.folders += "/data/pair/$it" }
+            val listed = c.listAll("/data/pair")
+            assertEquals((names + " a.bin ").toSet(), listed.map { it.name }.toSet())
+            listed.filter { it.isDirectory && it.name != "one" }.forEach { c.removeFolderOrLink(it.path) }
+            assertEquals(setOf("/data/pair/one"), s.folders)
+            assertEquals((names - "one").flatMap { listOf("DELE /data/pair/$it", "RMD /data/pair/$it") }.toSet(), s.removals().toSet())
+        }
+    }
+
     /** The PC's rule (its readRefusal): what a mounted folder holds is lost when a name is read as the reason. */
     @Test
     fun onlyAClearAnswerAboutThePathAskedForSaysAFolderIsNotEmpty() {

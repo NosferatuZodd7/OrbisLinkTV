@@ -54,6 +54,13 @@ class MockFtp(
     /** The yes to DELE, RNTO and RMD: 226 in older ftpsrv code. */
     @Volatile var done = "250 Done"
 
+    /** Every command as it came, but the login's; what [answers] gives for one is sent as it is, and nothing is done. */
+    val commands = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile var answers: (String) -> String? = { null }
+
+    /** The connection ends right after one of [answers]. */
+    @Volatile var hangsUp = false
+
     /** Room for so many bytes a file: a longer upload is cut there and answered 552. */
     @Volatile var room = Int.MAX_VALUE
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -94,6 +101,12 @@ class MockFtp(
             val sp = line.indexOf(' ')
             val cmd = (if (sp == -1) line else line.substring(0, sp)).uppercase()
             val arg = if (sp == -1) "" else line.substring(sp + 1)
+            if (cmd !in listOf("USER", "PASS", "TYPE")) commands += line
+            val answer = answers(line)
+            if (answer != null) {
+                out.write(answer.toByteArray(StandardCharsets.UTF_8))
+                if (hangsUp) break else continue
+            }
             when (cmd) {
                 "USER" -> send("331 Need password")
                 "PASS" -> send("230 Logged in")

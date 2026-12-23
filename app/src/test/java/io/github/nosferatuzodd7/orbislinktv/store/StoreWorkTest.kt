@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
@@ -981,6 +982,95 @@ class StoreWorkTest {
         console.refuses = { it == "delete $OLD/roms" }
         assertEquals(listOf("$KEPT-1"), installFolder().left)
         assertEquals(setOf("a.rom"), console.under(USB))
+    }
+
+    // Asked with RMD first, such a server says "not empty" of the folder there, and its files would go.
+    @Test
+    fun aLinkGoesAsItselfWhereRmdFollowsLinks() {
+        console.statsLinks = true
+        console.rmdFollowsLinks = true
+        console.file("$APP/eboot.bin", "old").file("$OLD/a/b.bin", "older").file("$USB/a.rom", "mine").folder("$USB/empty")
+            .link("$OLD/roms", to = USB).link("$OLD/a/empty", to = "$USB/empty").link("$STAGING_DIR/PPSA99999", to = USB)
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        assertEquals(setOf("a.rom"), console.under(USB))
+        assertTrue("$USB/empty" in console.folders)
+        assertEquals(emptySet<String>(), console.links)
+        assertEquals(setOf("eboot.bin"), console.under(OLD))
+    }
+
+    @Test
+    fun aNameWithSpacesAroundItIsNotTheOneWithoutThem() {
+        val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "roms/1.rom" to byteArrayOf(1))
+        console.file("$APP/eboot.bin", "old").file("$APP/save.dat ", "after").file("$APP/ save.dat", "before").file("$APP/roms /a.rom", "mine")
+            .file("$OLD/roms /b.rom", "older").file("$OLD/ x", "older").file("$STAGING_DIR/PPSA99999 /keep", "not the app's")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder(zip))
+        assertEquals(setOf("eboot.bin", "sce_sys/param.json", "roms/1.rom", "save.dat ", " save.dat", "roms /a.rom"), console.under(APP))
+        assertEquals(setOf("eboot.bin"), console.under(OLD))
+        assertEquals(setOf("PPSA99999 /keep"), console.under(STAGING_DIR))
+    }
+
+    /** What the user reads of [error] about Jogo de Exemplo, in each language. */
+    private fun words(text: (Context) -> String) = listOf("en", "pt-rPT").map { language ->
+        RuntimeEnvironment.setQualifiers(language)
+        text(RuntimeEnvironment.getApplication())
+    }
+
+    private fun stopped(): StoreException = assertThrows(StoreException::class.java) { installFolder() }
+
+    @Test
+    fun aDeletionThatStopsSaysItIsForSafetyAndWhetherAnythingWent() {
+        val staging = "$STAGING_DIR/PPSA99999"
+        console.file("$APP/eboot.bin", "the installed one")
+        fun stop(folder: String, deleted: Boolean?, vararg words: String) {
+            console.file("$staging/a/1.bin", "1").file("$staging/b/2.bin", "2")
+            console.refuses = { it == "rmdir $folder" }
+            val stop = stopped()
+            assertEquals(StoreFailure.DeleteUnsure, stop.failure)
+            assertEquals(folder, stop.detail)
+            assertEquals(deleted, stop.deleted)
+            assertEquals(words.toList(), words { stop.text(it, "Jogo de Exemplo") })
+            assertEquals(deleted != true, "$staging/a/1.bin" in console.files)
+            assertTrue("$staging/b/2.bin" in console.files)
+        }
+        fun english(folder: String) = "Stopped for safety: the console did not say for sure whether $folder is a folder or a link. Nothing in it was touched."
+        fun portuguese(folder: String) = "Parou por segurança: a consola não disse com certeza se $folder é uma pasta ou um atalho. Não se tocou em nada do que lá está."
+        stop(staging, null, english(staging), portuguese(staging))
+        stop("$staging/a", false, "Nothing in the earlier copy of Jogo de Exemplo was deleted. " + english("$staging/a"), "Não se apagou nada da cópia anterior de Jogo de Exemplo. " + portuguese("$staging/a"))
+        stop("$staging/b", true, "Part of an earlier copy of Jogo de Exemplo was already deleted. " + english("$staging/b"), "Uma parte de uma cópia anterior de Jogo de Exemplo já tinha sido apagada. " + portuguese("$staging/b"))
+        assertEquals("the installed one", console.files["$APP/eboot.bin"]!!.decodeToString())
+    }
+
+    @Test
+    fun aDeletionThatIsRefusedOrLosesTheConsoleIsNotSaidToBeForSafety() {
+        val staging = "$STAGING_DIR/PPSA99999"
+        console.file("$staging/a/1.bin", "1")
+        console.refuses = { it == "delete $staging/a/1.bin" }
+        stopped().let { assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a/1.bin", false), listOf(it.failure, it.detail, it.deleted)) }
+        // Emptied, and then refused itself: something no listing shows may be in it.
+        console.refuses = { it == "rmdir $staging/a" && "$staging/a/1.bin" !in console.files }
+        val emptied = stopped()
+        assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a", true), listOf(emptied.failure, emptied.detail, emptied.deleted))
+        assertEquals(listOf("Part of an earlier copy of X was already deleted. The console did not delete $staging/a.", "Uma parte de uma cópia anterior de X já tinha sido apagada. A consola não apagou $staging/a."), words { emptied.text(it, "X") })
+        console.refuses = { false }
+        // Its yes may be what got lost: nothing is said of what went.
+        console.file("$staging/a/1.bin", "1")
+        console.mutes = { it == "delete $staging/a/1.bin" }
+        stopped().let { assertEquals(listOf(StoreFailure.ConsoleLost, null), listOf(it.failure, it.deleted)) }
+    }
+
+    // The new version is in by then: said with the end of the install, by the name the copy got.
+    @Test
+    fun aReplacedCopyWhoseDeletionStopsIsSaidWithTheInstall() {
+        console.file("$APP/eboot.bin", "old").file("$OLD/a/1.bin", "1").file("$OLD/b/2.bin", "2")
+        console.refuses = { it == "rmdir $OLD/b" }
+        val outcome = installFolder()
+        assertEquals(listOf("$KEPT-1"), outcome.left)
+        assertEquals(setOf("b/2.bin"), console.under("$KEPT-1"))
+        assertEquals(listOf(listOf(StoreFailure.DeleteUnsure, "$KEPT-1/b", true)), outcome.stops.map { listOf(it.failure, it.detail, it.deleted) })
+        assertEquals(
+            listOf("Part of an earlier copy of X was already deleted. Stopped for safety: ", "Uma parte de uma cópia anterior de X já tinha sido apagada. Parou por segurança: "),
+            words { outcome.text(it, "X").lines().last().substringBefore(": ") + ": " },
+        )
     }
 
     // Regression: the first update emptied the folder the link leads to into the app, the second deleted what came there since.

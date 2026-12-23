@@ -71,6 +71,8 @@
     <string name="hbstore_error_archive">O arquivo de %1$s está danificado. Nada foi instalado.</string>
     <string name="hbstore_error_console_lost">A consola deixou de responder. Pode ter sido desligada ou reiniciada.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
+    <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
+    <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Instala a app de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
     <string name="hbstore_error_rpi_closed">Abre o Remote Package Installer na PS4 e tenta de novo.</string>
@@ -145,6 +147,8 @@
     <string name="hbstore_stop">Parar</string>
     <string name="hbstore_stopping">A parar…</string>
     <string name="hbstore_old_removed">A versão que estava instalada já tinha sido removida.</string>
+    <string name="hbstore_part_deleted">Uma parte de uma cópia anterior de %1$s já tinha sido apagada.</string>
+    <string name="hbstore_nothing_deleted">Não se apagou nada da cópia anterior de %1$s.</string>
     <string name="hbstore_note_ps4_brief">Para a PS4</string>
     <string name="hbstore_tools">Ferramentas oficiais (versão de teste)</string>
     <string name="hbstore_tool_card">Dos lançamentos do próprio autor no GitHub.</string>
