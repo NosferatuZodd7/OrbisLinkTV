@@ -48,6 +48,9 @@ class MockFtp(
     /** The reply after an upload: "552 …" is a full disk. */
     @Volatile var storReply = "226 Transfer complete"
 
+    /** The reply after a listing: "426 …" is one that broke off. */
+    @Volatile var listReply = "226 Transfer complete"
+
     /** Room for so many bytes a file: a longer upload is cut there and answered 552. */
     @Volatile var room = Int.MAX_VALUE
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -113,7 +116,7 @@ class MockFtp(
                         val body = nodes.joinToString("") { (if (cmd == "LIST") unixLine(it) else mlsdLine(it)) + "\r\n" }
                         data.getOutputStream().write(body.toByteArray(StandardCharsets.UTF_8))
                         data.close(); dataListener.close(); dataListener = null
-                        send("226 Transfer complete")
+                        send(listReply)
                     }
                 }
                 "REST" -> { restAt = arg.trim().toInt(); send("350 Restarting at $restAt") }

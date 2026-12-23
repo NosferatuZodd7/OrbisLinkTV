@@ -27,6 +27,12 @@ class PayloadPathsTest {
     }
 
     @Test
+    fun aSegmentWithDotsInsideIsOnlyAName() {
+        for (name in listOf("Jogo...rom", "a..b", "..elf", "...")) assertTrue(name, PayloadPaths.oneSegment(name))
+        for (name in listOf("", ".", "..", "../a", "a/b", "a\\b", "a\u0000", "a\nDELE b", "a\u007f")) assertFalse(name, PayloadPaths.oneSegment(name))
+    }
+
+    @Test
     fun normalizeCollapsesSlashesWithoutResolvingDotDot() {
         assertEquals("/data/GoldHEN/payloads", PayloadPaths.normalize("/data//GoldHEN/payloads/"))
         assertEquals("/data/payloads", PayloadPaths.normalize("data/payloads"))

@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.store
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadPaths
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -22,8 +23,12 @@ class FakeConsole : ConsoleFiles {
     val log = CopyOnWriteArrayList<String>()
     @Volatile var gone = false
 
-    /** Whether the answer to this one ("size /path", "list /path") is lost on the way. */
+    /** The symlinks among [files]. */
+    val links: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Whether this one ("size /path", "list /path", "rename /from /to") is lost on the way, or answered no. */
     var loses: (String) -> Boolean = { false }
+    var refuses: (String) -> Boolean = { false }
     var chmod = true
     var renames = true
 
@@ -35,13 +40,19 @@ class FakeConsole : ConsoleFiles {
     fun file(path: String, text: String) = file(path, text.toByteArray())
     fun under(path: String) = files.keys.filter { it.startsWith("$path/") }.map { it.removePrefix("$path/") }.toSet()
 
-    private fun <T> live(call: String = "", block: () -> T): T = if (gone || loses(call)) throw FtpException("no answer") else block()
+    fun link(path: String) = file(path, "").apply { links += path }
 
-    override fun list(dir: String): List<FtpEntry> = live("list $dir") {
+    private fun <T> live(call: String = "", block: () -> T): T =
+        if (gone || loses(call)) throw FtpException("no answer") else if (refuses(call)) throw FtpException("no", final = true) else block()
+
+    // Filtered as FtpClient does.
+    override fun list(dir: String) = listAll(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+
+    override fun listAll(dir: String): List<FtpEntry> = live("list $dir") {
         if (dir !in folders) throw FtpException("no such folder", final = true, missing = true)
         fun inside(path: String) = path.startsWith("$dir/") && '/' !in path.removePrefix("$dir/")
         folders.filter(::inside).map { FtpEntry(it.substringAfterLast('/'), it, isDirectory = true) } +
-            files.filterKeys(::inside).map { (path, bytes) -> FtpEntry(path.substringAfterLast('/'), path, bytes.size.toLong()) }
+            files.filterKeys(::inside).map { (path, bytes) -> FtpEntry(path.substringAfterLast('/'), path, bytes.size.toLong(), isSymlink = path in links) }
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
@@ -77,6 +88,7 @@ class FakeConsole : ConsoleFiles {
     override fun delete(path: String): Unit = live {
         log += "delete $path"
         files.remove(path) ?: throw FtpException("no such file", final = true)
+        links -= path
     }
 
     override fun makeDir(path: String): Unit = live {
@@ -85,18 +97,19 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun removeDir(path: String): Unit = live {
-        if (list(path).isNotEmpty()) throw FtpException("not empty", final = true)
+        if (listAll(path).isNotEmpty()) throw FtpException("not empty", final = true)
         folders -= path
     }
 
-    override fun rename(from: String, to: String): Unit = live {
+    override fun rename(from: String, to: String): Unit = live("rename $from $to") {
         if (!renames || (from !in folders && from !in files) || to in folders || to.substringBeforeLast('/') !in folders) throw FtpException("cannot rename", final = true)
         log += "rename $from $to"
         files.remove(from)?.let { files[to] = it }
+        if (links.remove(from)) links += to
         if (folders.remove(from)) {
             folders += to
             folders.filter { it.startsWith("$from/") }.forEach { folders -= it; folders += to + it.removePrefix(from) }
-            files.keys.filter { it.startsWith("$from/") }.forEach { files[to + it.removePrefix(from)] = files.remove(it)!! }
+            files.keys.filter { it.startsWith("$from/") }.forEach { files[to + it.removePrefix(from)] = files.remove(it)!!; if (links.remove(it)) links += to + it.removePrefix(from) }
         }
     }
 

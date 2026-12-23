@@ -110,6 +110,38 @@ class FtpClientTest {
         assertTrue(System.currentTimeMillis() - started < 2_000)
     }
 
+    // The Store moves and deletes whole folders: what the payload menu's listing hides, it has to see.
+    @Test
+    fun theWholeListingHasDottedNamesAndLinksAndFailsOnANameNoCommandCanCarry() {
+        for (mlsd in listOf(false, true)) {
+            val c = client(mlsd)
+            val nodes = listOf(MockFtp.Node("..", isDir = true), MockFtp.Node("Jogo...rom", size = 3), MockFtp.Node("roms", isSymlink = true, target = "/mnt/usb0/roms"))
+            server!!.dir("/data/homebrew/PPSA99999", nodes)
+            val all = c.listAll("/data/homebrew/PPSA99999")
+            assertEquals(listOf("Jogo...rom", "roms"), all.map { it.name })
+            assertEquals("/data/homebrew/PPSA99999/Jogo...rom", all[0].path)
+            assertTrue(all[1].isSymlink && !all[1].isDirectory)
+            assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999")) // the payload menu's stays strict
+
+            for (name in listOf("a/b", "a\\b", "a\u0001b")) {
+                server!!.dir("/data/homebrew/PPSA99999", nodes + MockFtp.Node(name))
+                assertTrue(assertThrows(FtpException::class.java) { c.listAll("/data/homebrew/PPSA99999") }.final)
+                assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999"))
+            }
+            server!!.close()
+        }
+    }
+
+    // A listing cut short looks like a folder with fewer files: the ones left out would be lost without a word.
+    @Test
+    fun aListingTheServerReportsAbortedIsNotAWholeFolder() {
+        val c = client()
+        server!!.dir("/data/x", listOf(MockFtp.Node("a.bin")))
+        server!!.listReply = "426 Transfer aborted"
+        assertFalse(assertThrows(FtpException::class.java) { c.listAll("/data/x") }.final)
+        assertThrows(FtpException::class.java) { c.list("/data/x") }
+    }
+
     // "No size" is an answer; a console gone while asked is not.
     @Test
     fun aConsoleGoneWhileAskedASizeIsNotAnAnswer() {

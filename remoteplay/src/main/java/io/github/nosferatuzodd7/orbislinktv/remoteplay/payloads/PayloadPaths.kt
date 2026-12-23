@@ -8,9 +8,11 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
  */
 object PayloadPaths {
     /** Whether [name] is a safe single path segment: no separators, no "..", no NUL or control characters. */
-    fun safeName(name: String): Boolean {
+    fun safeName(name: String): Boolean = oneSegment(name) && !name.contains("..")
+
+    /** Whether [name] stays in its folder and fits in a command: [safeName], but dots inside a name are a name. */
+    fun oneSegment(name: String): Boolean {
         if (name.isEmpty() || name == "." || name == "..") return false
-        if (name.contains("..")) return false
         return name.none { c -> c == '/' || c == '\\' || c.code < 0x20 || c.code == 0x7f }
     }
 

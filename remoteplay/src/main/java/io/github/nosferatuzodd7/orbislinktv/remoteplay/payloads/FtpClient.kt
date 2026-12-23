@@ -43,6 +43,12 @@ interface PayloadTransport {
 
 /** What the Store needs on top: folders, renames, and files streamed through without the TV keeping them. */
 interface ConsoleFiles : PayloadTransport {
+    /**
+     * All of [dir], for moving or deleting it whole: names with dots inside and symlinks too, which are only ever moved
+     * or deleted as themselves. A name no command can carry fails the listing: [dir] is then not known whole.
+     */
+    fun listAll(dir: String): List<FtpEntry>
+
     /** The size the server gives for [path]; null when it gives none (no such file, or no SIZE). */
     fun size(path: String): Long?
 
@@ -120,15 +126,20 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         val writeTimeoutMs: Int = 30_000,
     )
 
-    override fun list(dir: String): List<FtpEntry> = session { s ->
+    // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
+    override fun list(dir: String): List<FtpEntry> = entries(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+
+    override fun listAll(dir: String): List<FtpEntry> = entries(dir).onEach {
+        if (!PayloadPaths.oneSegment(it.name)) throw FtpException("a name that is not one path segment", final = true)
+    }
+
+    private fun entries(dir: String): List<FtpEntry> = session { s ->
         val base = PayloadPaths.normalize(dir)
         // The PS4 servers list their current folder when asked for one that does not exist, so ask first.
         if (s.command("CWD $base", expect = null).startsWith("550")) throw FtpException("no such folder: $base", final = true, missing = true)
         val machine = s.featureMlsd()
         val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base")
-        val entries = if (machine) parseMachineListing(raw, base) else parseListing(raw, base)
-        // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
-        entries.filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+        if (machine) parseMachineListing(raw, base) else parseListing(raw, base)
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray =
@@ -225,15 +236,16 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         /** Runs a data command whose data connection carries text (LIST/MLSD), returning what the server sent. */
         fun transferIn(dataCommand: String): String {
             val data = openPassive()
-            var replyDue = false
-            try {
+            val text = try {
                 command(dataCommand, expect = 150) // 150/125: about to open the data connection
-                replyDue = true
-                return data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
+                data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
             } finally {
                 runCatching { data.close() }
-                if (replyDue) readReply() // the 226 that follows the data connection closing; a refusal has none
             }
+            // Whole only if the server says so (226), as a file: what a cut listing lacks would pass for absent.
+            val end = readReply()
+            if (!end.startsWith("2")) throw FtpException("the listing did not finish: ${end.trim()}")
+            return text
         }
 
         /**
