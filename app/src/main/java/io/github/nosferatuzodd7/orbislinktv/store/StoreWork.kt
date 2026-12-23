@@ -482,15 +482,25 @@ internal class StoreWork(
         control.at(Stage.Sending, 0, bytes.size.toLong())
         onConsole {
             files.makeDir(folder)
-            val part = "$folder/$fileName.part"
+            val target = "$folder/$fileName"
+            val part = "$target.part"
+            val old = "$target.old" // not a name the payload menus list
+            var aside = false
             try {
                 files.upload(part) { it.write(bytes) }
-                if (files.list(folder).any { it.name == fileName }) files.delete("$folder/$fileName")
-                files.rename(part, "$folder/$fileName")
+                val names = files.list(folder).map { it.name }
+                if (fileName in names) {
+                    if ("$fileName.old" in names) files.delete(old)
+                    aside = true
+                    files.rename(target, old)
+                }
+                files.rename(part, target)
             } catch (e: Exception) {
+                if (aside) runCatching { files.rename(old, target) }
                 runCatching { files.delete(part) }
                 throw e
             }
+            runCatching { files.delete(old) }
         }
         return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
     }

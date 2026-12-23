@@ -140,4 +140,24 @@ class OfficialToolsTest {
             assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
         }
     }
+
+    @Test
+    fun aNewerFileThatDoesNotGetItsNameLeavesTheOneThatWasThere() {
+        val console = FakeConsole().folder("/data/etaHEN")
+        val target = "/data/etaHEN/payloads/titan.elf"
+        fun put(what: ByteArray) = StoreWork(console, FakeControl(), mutableSetOf()).putTool("/data/etaHEN/payloads", "titan.elf") { what }
+        put(bytes)
+        console.refuses = { it == "rename $target.part $target" }
+        failureOf { put(bytes + 1) }
+        assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
+        assertEquals(bytes.size, console.files[target]!!.size)
+        // Not even its own name back: it is there under the other, and the next one that arrives takes its place.
+        console.refuses = { it.startsWith("rename") && it.endsWith(" $target") }
+        failureOf { put(bytes + 1) }
+        assertEquals(bytes.size, console.files["$target.old"]!!.size)
+        console.refuses = { false }
+        put(bytes + 1)
+        assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
+        assertEquals(bytes.size + 1, console.files[target]!!.size)
+    }
 }
