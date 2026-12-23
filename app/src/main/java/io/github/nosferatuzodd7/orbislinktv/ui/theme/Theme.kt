@@ -227,6 +227,10 @@ object Spacing {
     val XLarge = 24.dp
 }
 
+/** A large interface and large text together: a page then has room for little more than its first row of cards. */
+@Composable
+internal fun largest() = OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1.4f
+
 /**
  * Overscan-safe margins for TV (about 5% of a 960x540 dp screen), applied once by the app shell. They stay the same
  * on screen whatever the interface size, so they are divided by the factor that scales every dp.

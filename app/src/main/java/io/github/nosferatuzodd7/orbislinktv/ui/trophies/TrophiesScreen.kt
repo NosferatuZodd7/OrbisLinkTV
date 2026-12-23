@@ -40,7 +40,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DateFormat
 import java.util.Date
 
@@ -177,17 +177,21 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, pict
                 ps5Notice(isPs5),
             ),
             gap = if (largest()) Spacing.Small else Spacing.Medium,
+            onRetry = onRetry.takeIf { of.skipped > 0 },
         ) {
             Cards(of.games, gamesPlace) { i, item, modifier -> GameCard(item, pictures, { game = i }, modifier) }
         }
     }
 }
 
-/** A page as the Payloads one: the title, its quiet lines, then [content]. */
+/** A page as the Payloads one: the title, with Try again beside it when it can help (its quiet lines need the whole width), those lines, then [content]. */
 @Composable
-private fun Page(title: String, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, content: @Composable ColumnScope.() -> Unit) {
+private fun Page(title: String, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            if (onRetry != null) OrbisButton(onClick = onRetry, compact = true) { Text(stringResource(R.string.payloads_retry)) }
+        }
         if (lines.isNotEmpty()) Column {
             lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
         }
@@ -258,19 +262,13 @@ private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick:
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 picture()
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                // Android breaks a word anywhere before it breaks it at its own hyphen, unless told that it may.
+                Text(if (largest()) title.replace("-", "-\u200B") else title, style = MaterialTheme.typography.titleSmall, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             }
             content()
         }
     }
 }
-
-/**
- * A large interface and large text together. A two-line title over a game's trophies would leave the list less room than
- * one card takes, so there it is one line, closer to the rest, and the game's own card has the name in three.
- */
-@Composable
-private fun largest() = OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1.4f
 
 @Composable
 private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> Unit, modifier: Modifier) {
@@ -306,6 +304,7 @@ private fun GamePage(game: TrophyGame, user: TrophyUser, pictures: TrophyPicture
         Page(
             game.label(),
             listOf(listOf(user.label(), stringResource(R.string.trophies_percent, game.progress), pluralStringResource(R.plurals.trophies_of, game.total, game.earned, game.total)).joinToString(SEPARATOR)),
+            // Two lines would leave the list less room than one card takes: the game's own card has the name in three.
             titleLines = if (largest()) 1 else 2,
             gap = if (largest()) Spacing.Small else Spacing.Medium,
         ) {

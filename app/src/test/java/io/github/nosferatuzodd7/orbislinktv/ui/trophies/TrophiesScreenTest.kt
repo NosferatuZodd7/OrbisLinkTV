@@ -307,6 +307,21 @@ class TrophiesScreenTest {
     }
 
     @Test
+    fun aUserWithSomeGamesUnreadCanBeReadAgainFromTheirPage() {
+        show(done(TrophyExamples.ps5User), isPs5 = true)
+        assertFocused("Aventura de Exemplo") // the games first
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+        press(Key.DirectionDown)
+        assertTrue(focused(), focused().contains("de Exemplo"))
+        state = done(TrophyExamples.playerOne)
+        rule.waitForIdle()
+        assertFalse(shown(string(R.string.payloads_retry)))
+    }
+
+    @Test
     fun aBuildWithoutThePs5ReaderSaysSo() {
         show(TrophiesState.Done(TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)), isPs5 = true)
         assertTrue(shown(string(R.string.trophies_ps5_build)))
