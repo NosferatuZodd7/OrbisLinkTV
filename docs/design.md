@@ -456,10 +456,18 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     installing again brings them back.
   - A replaced copy that the server will not delete gets a number and is said: it may hold something no listing shows.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
-  - Links are moved or deleted as links and never followed. **Por confirmar**: that each FTP server lists a link as a
-    link (one that shows it as a folder would be gone through; to check on each server before the Store page is
-    connected), and takes names with `..` inside.
-- **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so. Open question for the owner:
+  - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
+    what a link leads to (`stat`): a link to a folder arrives as a folder. So no listed folder is gone through before RMD
+    says "not empty" of it, which they say of a folder and never of a link. After any other refusal it is deleted with
+    DELE, as a link, or stays and is said. A link where the new version has a folder stays and is said.
+  - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
+    neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
+    Either stays in the replaced copy, and the link, never what it leads to, can go with it at the next update.
+  - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but what is
+    in a folder both versions have stays in the copy, and a leftover in `staging/<ID>` stops the next install), and that
+    each server takes names with `..` inside.
+- **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so, also when the answer is lost and
+  the app is not seen back in place. Open question for the owner:
   delete it instead (one line, `StoreWork.remove`). ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
 - **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the

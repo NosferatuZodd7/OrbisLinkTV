@@ -76,6 +76,7 @@
     <string name="hbstore_error_console_lost">The console stopped answering. It may have been turned off or restarted.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. Install the app again.</string>
+    <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_rpi_closed">Open Remote Package Installer on the PS4, then try again.</string>
     <string name="hbstore_error_dpi_off">etaHEN\'s package installer is off. Turn on DPI v2 in etaHEN\'s settings on the console, then try again.</string>
     <string name="hbstore_error_nexhen_silent">nexHEN\'s package server is not answering. Check that nexHEN is running on the console, then try again.</string>

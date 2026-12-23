@@ -25,7 +25,10 @@ data class FtpEntry(
  * The server refused, or the transfer failed. [final]: the server answered no, for whatever reason; it does not say the
  * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist.
  */
-class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false) : IOException(message)
+class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false) : IOException(message) {
+    /** RMD's answer for a folder with something in it. The PS5's servers (ftpsrv, etaHEN's) say so of no link. */
+    val notEmpty get() = final && message.orEmpty().contains("not empty", ignoreCase = true)
+}
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
 interface PayloadTransport {
@@ -46,6 +49,8 @@ interface ConsoleFiles : PayloadTransport {
     /**
      * All of [dir], for moving or deleting it whole: names with dots inside and symlinks too, which are only ever moved
      * or deleted as themselves. A name no command can carry fails the listing: [dir] is then not known whole.
+     * The PS5's servers list what a link leads to: one to a folder looks like a folder (only [removeDir] tells), and one
+     * that leads nowhere is not listed.
      */
     fun listAll(dir: String): List<FtpEntry>
 
@@ -66,7 +71,7 @@ interface ConsoleFiles : PayloadTransport {
 
     fun rename(from: String, to: String)
 
-    /** Removes the empty folder [path]. */
+    /** Removes the empty folder [path]; never a link, whatever it leads to ([FtpException.notEmpty]). */
     fun removeDir(path: String)
 
     /** `SITE CHMOD 777`: an app's files must be open to everyone for the console to run them. */
@@ -162,7 +167,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
 
-    override fun delete(path: String) = session<Unit> { s -> s.command("DELE $path", expect = 250) }
+    override fun delete(path: String) = session { s -> s.done("DELE $path") }
 
     override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream): Unit =
         session { s -> s.retr(path, sink, length, offset, whole = false) }
@@ -177,10 +182,10 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     override fun rename(from: String, to: String): Unit = session { s ->
         s.command("RNFR $from", expect = 350)
-        s.command("RNTO $to", expect = 250)
+        s.done("RNTO $to")
     }
 
-    override fun removeDir(path: String): Unit = session { s -> s.command("RMD $path", expect = 250) }
+    override fun removeDir(path: String): Unit = session { s -> s.done("RMD $path") }
 
     override fun openToAll(path: String): Unit = session { s ->
         val reply = s.command("SITE CHMOD 777 $path", expect = null)
@@ -324,6 +329,12 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 }
             }
             return reply
+        }
+
+        /** Sends a command that is done once answered. Any 2xx is a yes: older ftpsrv code says 226 to DELE, RNTO and RMD. */
+        fun done(line: String) {
+            val reply = command(line, expect = null)
+            if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trim()}", final = reply.startsWith("4") || reply.startsWith("5"))
         }
 
         /** Reads one reply, joining a multi-line reply ("211-..." … "211 end"). */

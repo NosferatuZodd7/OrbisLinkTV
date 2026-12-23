@@ -270,8 +270,25 @@ class FtpClientTest {
     }
 
     @Test
-    fun foldersRenamesPermissionsAndRanges() {
+    fun aFolderWithSomethingInItIsToldFromWhatIsNoFolder() {
         val c = client()
+        c.makeDir("/data/orbislink")
+        server!!.file("/data/orbislink/a", byteArrayOf(1))
+        assertTrue(assertThrows(FtpException::class.java) { c.removeDir("/data/orbislink") }.notEmpty)
+        val link = assertThrows(FtpException::class.java) { c.removeDir("/data/link") }
+        assertTrue(link.final && !link.notEmpty)
+    }
+
+    @Test
+    fun foldersRenamesPermissionsAndRanges() {
+        foldersRenamesPermissionsAndRanges("250 Done")
+        foldersRenamesPermissionsAndRanges("226 Done")
+    }
+
+    private fun foldersRenamesPermissionsAndRanges(done: String) {
+        server?.close()
+        val c = client()
+        server!!.done = done
         c.makeDir("/data/orbislink")
         c.makeDir("/data/orbislink") // there already: refused by MKD, told by CWD
         c.removeDir("/data/orbislink")
@@ -286,6 +303,8 @@ class FtpClientTest {
         val part = java.io.ByteArrayOutputStream()
         c.copyRange("/data/b", offset = 1, length = 3, sink = part)
         assertArrayEquals(byteArrayOf(2, 3, 4), part.toByteArray())
+        c.delete("/data/b")
+        assertFalse(server!!.has("/data/b"))
     }
 
     @Test

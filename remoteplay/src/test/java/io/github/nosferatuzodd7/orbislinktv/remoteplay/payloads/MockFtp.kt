@@ -51,6 +51,9 @@ class MockFtp(
     /** The reply after a listing: "426 …" is one that broke off. */
     @Volatile var listReply = "226 Transfer complete"
 
+    /** The yes to DELE, RNTO and RMD: 226 in older ftpsrv code. */
+    @Volatile var done = "250 Done"
+
     /** Room for so many bytes a file: a longer upload is cut there and answered 552. */
     @Volatile var room = Int.MAX_VALUE
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -145,12 +148,12 @@ class MockFtp(
                     data.close(); dataListener.close(); dataListener = null
                     send(if (sent.size > room) "552 No space left" else storReply)
                 }
-                "DELE" -> if (files.remove(norm(arg)) != null) send("250 Deleted") else send("550 No such file")
+                "DELE" -> if (files.remove(norm(arg)) != null) send(done) else send("550 No such file")
                 // Like the PS5's ftpsrv: MKD of a folder that is there already is refused.
                 "MKD" -> if (folders.add(norm(arg))) send("257 Created") else send("550 File exists")
-                "RMD" -> if (folders.remove(norm(arg))) send("250 Removed") else send("550 No such folder")
+                "RMD" -> if (files.keys.any { it.startsWith(norm(arg) + "/") }) send("550 Directory not empty") else if (folders.remove(norm(arg))) send(done) else send("550 Not a directory")
                 "RNFR" -> if (files.containsKey(norm(arg))) { renameFrom = norm(arg); send("350 Ready") } else send("550 No such file")
-                "RNTO" -> { files[norm(arg)] = files.remove(renameFrom)!!; send("250 Renamed") }
+                "RNTO" -> { files[norm(arg)] = files.remove(renameFrom)!!; send(done) }
                 "SITE" -> if (arg.startsWith("CHMOD 777 ") && norm(arg.removePrefix("CHMOD 777 ")).let { it in files || it in folders }) { opened.add(norm(arg.removePrefix("CHMOD 777 "))); send("200 OK") } else send("500 What")
                 "QUIT" -> { send("221 Bye"); break }
                 else -> send("502 Not supported")

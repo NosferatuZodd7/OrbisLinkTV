@@ -657,8 +657,10 @@ class StoreWorkTest {
         for (folder in listOf(STAGING_DIR, "/data/homebrew", "/data/orbislink/previous")) {
             clean()
             console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
-            console.refuses = { it == "list $folder" }
+            val asked = mutableListOf<String>()
+            console.refuses = { asked += it; it == "list $folder" }
             assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
+            assertTrue(folder, asked.none { it.startsWith("rename ") })
             assertEquals(setOf("eboot.bin", "save.dat"), console.under(APP))
             assertEquals(emptySet<String>(), copies())
             console.refuses = { false }
@@ -746,6 +748,9 @@ class StoreWorkTest {
         repeat(SERIES) { seed ->
             val random = Random(seed)
             clean()
+            // Every other console lists links as what they lead to; there the user's are to a folder outside the app's.
+            console.statsLinks = seed % 2 == 1
+            console.file("$USB/a.rom", "outside").file("$USB/b/c.rom", "outside")
             val mine = mutableSetOf<String>()
             val told = mutableSetOf<String>()
             fun play() {
@@ -754,8 +759,10 @@ class StoreWorkTest {
                     val above = generateSequence("$APP/$name".substringBeforeLast('/')) { it.substringBeforeLast('/') }.takeWhile { it != APP }
                     if (above.any { it in console.files }) continue
                     console.file("$APP/$name", "$seed ${mine.size}".also { mine += it })
-                    if (random.nextInt(5) == 0) console.links += "$APP/$name"
+                    if (!console.statsLinks && random.nextInt(5) == 0) console.links += "$APP/$name"
                 }
+                val link = "$APP/${listOf("roms", "data", "data/more").random(random)}"
+                if (console.statsLinks && random.nextInt(3) == 0 && link !in console.folders && link !in console.files && link.substringBeforeLast('/') in console.folders) console.link(link, to = USB)
             }
             repeat(7) { step ->
                 val last = step == 6
@@ -765,6 +772,7 @@ class StoreWorkTest {
                 console.loses = { call -> if (call == "list /data/orbislink/previous") going = true; if (fault(faults / 4)) console.gone = true; console.gone || fault(faults) }
                 console.mutes = { fault(faults) }
                 console.refuses = { fault(faults) }
+                if (random.nextInt(3) == 0) console.folders -= USB else console.folder(USB) // its drive unplugged now and then
                 val had = APP in console.folders
                 var done = false
                 try {
@@ -786,6 +794,7 @@ class StoreWorkTest {
                         path.startsWith("$APP/") || "/removed/" in path || told.any { path == it || path.startsWith("$it/") } || !last && "-moving-" in path
                     })
                 }
+                assertEquals("series $seed step $step", setOf("a.rom", "b/c.rom"), console.under(USB))
                 assertTrue("series $seed step $step", !had || console.folders.any { it == APP || it.startsWith("/data/orbislink/previous/") || it.startsWith("/data/orbislink/removed/") })
                 play()
             }
@@ -941,6 +950,48 @@ class StoreWorkTest {
         assertTrue("delete $OLD" in console.log && "list $OLD" !in asked)
     }
 
+    // Regression: on a server that lists a link as what it leads to, the next update deleted every file of the folder there.
+    @Test
+    fun aLinkListedAsTheFolderItLeadsToIsNotGoneThrough() {
+        console.statsLinks = true
+        console.file("$APP/eboot.bin", "old").file("$USB/a.rom", "mine").link("$APP/roms", to = USB)
+        console.folders -= USB // unplugged: the link is not listed
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertTrue("$OLD/roms" in console.links)
+        console.folder(USB)
+        console.link("$APP/more", to = USB).link("$STAGING_DIR/PPSA99999", to = USB)
+        assertEquals(emptyList<String>(), installFolder().left)
+        assertTrue("delete $OLD/roms" in console.log && "delete $STAGING_DIR/PPSA99999" in console.log)
+        assertEquals(setOf("$APP/more"), console.links) // it goes on as itself
+        assertEquals(setOf("a.rom"), console.under(USB))
+
+        // One the server will not delete is not gone through either.
+        console.link("$OLD/roms", to = USB)
+        console.refuses = { it == "delete $OLD/roms" }
+        assertEquals(listOf("$KEPT-1"), installFolder().left)
+        assertEquals(setOf("a.rom"), console.under(USB))
+    }
+
+    // Regression: the first update emptied the folder the link leads to into the app, the second deleted what came there since.
+    @Test
+    fun aLinkListedAsAFolderStaysWhereTheNewVersionHasOne() {
+        console.statsLinks = true
+        console.file("$APP/eboot.bin", "old").file("$USB/a.rom", "mine").link("$APP/data", to = USB)
+        assertEquals(listOf("$KEPT-1/data"), installFolder().left)
+        console.file("$USB/new.rom", "mine too")
+        repeat(2) { assertEquals(emptyList<String>(), installFolder().left) }
+        assertEquals(setOf("a.rom", "new.rom"), console.under(USB))
+        assertEquals(setOf("$KEPT-1/data"), console.links)
+
+        // The app's whole folder, the same.
+        clean()
+        console.file("$USB/eboot.bin", "old").file("$USB/save.dat", "mine").link(APP, to = USB)
+        assertEquals(listOf("$KEPT-1"), installFolder().left)
+        installFolder()
+        assertEquals(setOf("eboot.bin", "save.dat"), console.under(USB).filterTo(HashSet()) { !it.endsWith(".rom") })
+        assertEquals(setOf("$KEPT-1"), console.links)
+    }
+
     @Test
     fun stagingIsClearedOfDottedNamesAndLinks() {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "a..b/c...d" to byteArrayOf(1))
@@ -1013,6 +1064,30 @@ class StoreWorkTest {
         assertEquals("three", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
     }
 
+    // Regression: the console lost, or the check refused, after the move: the next try only said "not installed".
+    @Test
+    fun aRemovalWhoseAnswerIsLostSaysWhereTheFilesAre() {
+        for (lost in listOf(true, false)) {
+            clean()
+            console.file(SAVE, "mine")
+            var moved = false
+            console.mutes = { call -> call.startsWith("rename $APP ").also { if (it) moved = true } }
+            console.loses = { moved && lost }
+            console.refuses = { moved }
+            val cut = assertThrows(StoreException::class.java) { work.remove("PPSA99999") }
+            assertEquals(StoreFailure.RemovalCut, cut.failure)
+            assertEquals("mine", console.files["${cut.detail}/save.dat"]!!.decodeToString())
+            for (language in listOf("en", "pt-rPT")) {
+                RuntimeEnvironment.setQualifiers(language)
+                val said = cut.text(RuntimeEnvironment.getApplication(), "Jogo de Exemplo")
+                assertTrue(said, "/data/orbislink/removed/PPSA99999" in said && "Jogo de Exemplo" in said)
+            }
+            console.mutes = { false }
+            console.loses = { false }
+            console.refuses = { false }
+        }
+    }
+
     private companion object {
         const val STAGING_DIR = "/data/orbislink/staging"
         const val APP = "/data/homebrew/PPSA99999"
@@ -1020,6 +1095,9 @@ class StoreWorkTest {
         const val MOVING = "$KEPT-moving-1"
         const val OLD = "$KEPT-replaced"
         const val SERIES = 2_000
+
+        /** A folder of the user's outside the app's. */
+        const val USB = "/data/usb/roms"
         const val SAVE = "$APP/save.dat"
         val FAULTS = listOf("refused", "refused from there on", "lost", "lost from there on", "done without an answer", "done and lost", "killed")
         const val STAGED = "$STAGING_DIR/LAPY00000.pkg"

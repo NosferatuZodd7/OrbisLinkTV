@@ -23,8 +23,11 @@ class FakeConsole : ConsoleFiles {
     val log = CopyOnWriteArrayList<String>()
     @Volatile var gone = false
 
-    /** The symlinks among [files]. */
+    /** The symlinks among [files]; what one holds is where it leads. */
     val links: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Lists what a link leads to in its place, and none that leads nowhere, as both PS5 servers do (stat). */
+    var statsLinks = false
 
     /** Whether this one ("size /path", "list /path", "rename /from /to") is lost on the way, done but not answered, or answered no. */
     var loses: (String) -> Boolean = { false }
@@ -44,7 +47,14 @@ class FakeConsole : ConsoleFiles {
     fun file(path: String, text: String) = file(path, text.toByteArray())
     fun under(path: String) = files.keys.filter { it.startsWith("$path/") }.map { it.removePrefix("$path/") }.toSet()
 
-    fun link(path: String) = file(path, "").apply { links += path }
+    fun link(path: String, to: String = "") = file(path, to).apply { links += path }
+
+    /** [path] as the console finds it: through the links on its way, and through itself if it is one and [last]. */
+    private fun real(path: String, last: Boolean = false): String {
+        val above = path.substringBeforeLast('/')
+        val at = (if (above.isEmpty()) "" else real(above, last = true)) + path.removePrefix(above)
+        return files[at]?.takeIf { last && at in links }?.decodeToString()?.takeIf { it.startsWith("/") } ?: at
+    }
 
     private fun <T> live(call: String = "", block: () -> T): T =
         if (gone || loses(call)) throw FtpException("no answer") else if (refuses(call)) throw FtpException("no", final = true) else block().also { if (mutes(call)) throw FtpException("no answer") }
@@ -53,10 +63,20 @@ class FakeConsole : ConsoleFiles {
     override fun list(dir: String) = listAll(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
 
     override fun listAll(dir: String): List<FtpEntry> = live("list $dir") {
+        inside(real(dir, last = true)).mapNotNull { path ->
+            val name = path.substringAfterLast('/')
+            val shown = if (statsLinks) real(path, last = true) else path
+            when {
+                shown in folders -> FtpEntry(name, "$dir/$name", isDirectory = true)
+                statsLinks && shown in links -> null
+                else -> files[shown]?.let { FtpEntry(name, "$dir/$name", it.size.toLong(), isSymlink = shown in links) }
+            }
+        }
+    }
+
+    private fun inside(dir: String): List<String> {
         if (dir !in folders) throw FtpException("no such folder", final = true, missing = true)
-        fun inside(path: String) = path.startsWith("$dir/") && '/' !in path.removePrefix("$dir/")
-        folders.filter(::inside).map { FtpEntry(it.substringAfterLast('/'), it, isDirectory = true) } +
-            files.filterKeys(::inside).map { (path, bytes) -> FtpEntry(path.substringAfterLast('/'), path, bytes.size.toLong(), isSymlink = path in links) }
+        return (folders + files.keys).filter { it.startsWith("$dir/") && '/' !in it.removePrefix("$dir/") }
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
@@ -70,6 +90,7 @@ class FakeConsole : ConsoleFiles {
     private fun minOf(a: Int, b: Long, c: Long) = kotlin.comparisons.minOf(a.toLong(), b, c)
 
     override fun upload(path: String, write: (OutputStream) -> Unit) = live {
+        @Suppress("NAME_SHADOWING") val path = real(path, last = true)
         if (path.substringBeforeLast('/') !in folders) throw FtpException("no such folder", final = true)
         log += "upload $path"
         val got = ByteArrayOutputStream()
@@ -89,10 +110,10 @@ class FakeConsole : ConsoleFiles {
         }
     }
 
-    override fun delete(path: String): Unit = live {
+    override fun delete(path: String): Unit = live("delete $path") {
         log += "delete $path"
-        files.remove(path) ?: throw FtpException("no such file", final = true)
-        links -= path
+        files.remove(real(path)) ?: throw FtpException("no such file", final = true)
+        links -= real(path)
     }
 
     override fun makeDir(path: String): Unit = live {
@@ -101,11 +122,13 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun removeDir(path: String): Unit = live("rmdir $path") {
-        if (listAll(path).isNotEmpty()) throw FtpException("not empty", final = true)
-        folders -= path
+        if (inside(real(path)).isNotEmpty()) throw FtpException("not empty", final = true)
+        folders -= real(path)
     }
 
     override fun rename(from: String, to: String): Unit = live("rename $from $to") {
+        @Suppress("NAME_SHADOWING") val from = real(from)
+        @Suppress("NAME_SHADOWING") val to = real(to)
         if (!renames || (from !in folders && from !in files) || to in folders || to.substringBeforeLast('/') !in folders) throw FtpException("cannot rename", final = true)
         log += "rename $from $to"
         files.remove(from)?.let { files[to] = it }

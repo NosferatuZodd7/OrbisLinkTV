@@ -73,6 +73,7 @@
     <string name="hbstore_error_console_lost">A consola deixou de responder. Pode ter sido desligada ou reiniciada.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Instala a app de novo.</string>
+    <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
     <string name="hbstore_error_rpi_closed">Abre o Remote Package Installer na PS4 e tenta outra vez.</string>
     <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN está desligado. Liga o DPI v2 nas definições do etaHEN na consola e tenta outra vez.</string>
     <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde. Confirma que o nexHEN está a correr na consola e tenta outra vez.</string>

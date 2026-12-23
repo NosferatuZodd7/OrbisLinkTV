@@ -387,7 +387,7 @@ internal class StoreWork(
     /**
      * What [from] has and the new [version] lacks goes on into it, links as links; nothing there is ever replaced. Returns
      * what stayed in [from], "" for all of it: a refused move, a name that changed its kind or that a newer copy or the
-     * app has too, a folder that could not be read. Throws [StoreFailure.ConsoleLost] at the first sign of it.
+     * app has too, a link where the version has a folder, a folder that could not be read. Throws [StoreFailure.ConsoleLost] at the first sign of it.
      */
     private fun carryOver(from: FtpEntry, version: NewVersion): List<String> {
         val left = ArrayList<String>()
@@ -404,6 +404,7 @@ internal class StoreWork(
             }
         }
         fun into(folder: String) {
+            if (!isFull(from.path + folder)) return
             val there = files.listAll(version.path + folder).mapTo(HashSet()) { it.name }
             for (entry in files.listAll(from.path + folder)) {
                 val name = "$folder/${entry.name}"
@@ -456,7 +457,14 @@ internal class StoreWork(
         files.makeDir(folder)
         val there = files.listAll(folder).mapTo(HashSet()) { it.name }
         // An app moved there twice keeps both copies.
-        return "$folder/${freeName(titleId) { it in there }}".also { move(path, it) }
+        val kept = "$folder/${freeName(titleId) { it in there }}"
+        try {
+            move(path, kept)
+        } catch (e: FtpException) {
+            if (runCatching { listed(path) != null }.getOrDefault(false)) throw e // still in place
+            throw StoreException(StoreFailure.RemovalCut, kept)
+        }
+        return kept
     }
 
     private fun freeName(titleId: String, taken: (String) -> Boolean) =
@@ -497,8 +505,27 @@ internal class StoreWork(
     /** A link goes as itself, never what it leads to. */
     private fun removeTree(entry: FtpEntry) {
         if (!entry.isDirectory) return files.delete(entry.path)
+        val full = try {
+            isFull(entry.path)
+        } catch (e: FtpException) {
+            if (!e.final) throw e
+            return files.delete(entry.path) // a link; the servers' DELE takes no folder with something in it
+        }
+        if (!full) return
         files.listAll(entry.path).forEach(::removeTree)
         files.removeDir(entry.path)
+    }
+
+    /**
+     * Whether [path], listed as a folder, is one with something in it, to go into; an empty one is gone after this. Throws
+     * for a link: the PS5's servers list one as the folder it leads to, and only RMD's answer tells them apart.
+     */
+    private fun isFull(path: String): Boolean = try {
+        files.removeDir(path)
+        false
+    } catch (e: FtpException) {
+        if (!e.notEmpty) throw e
+        true
     }
 
     private fun requirePlain(titleId: String) = require(Regex("[A-Z0-9]{9}").matches(titleId)) { "not a title ID" }
