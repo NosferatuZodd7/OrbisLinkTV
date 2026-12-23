@@ -20,8 +20,8 @@ gets no features outside this list:
   - Same logic, sources and checks as the PC app's store: the homebrew.page catalogue's signature; PKG-Zone's list by
     its MD5, a package by its MD5 and by being a package. No content filter of its own: like the PC app, it hosts
     nothing and shows what the stores list. A source decision taken for the PC applies here too.
-  - The console installs (etaHEN's package installer/DPI or equivalent), preferably downloading the package itself;
-    the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters.
+  - The console installs (etaHEN's package installer/DPI or equivalent), from a copy already whole and verified on it;
+    the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters. How: "Store" below.
   - The official tools (etaHEN, kstuff-lite, Titan Core) follow the PC's rules: the project's official release only,
     SHA-256 checked, the hash kept per version, confirmation the first time; and, like the PC, only in test builds.
   - Confirmation before installing and before removing, progress shown, errors in plain words, remote focus on
@@ -341,7 +341,7 @@ contrast, the D-pad order unchanged.
 
 ## Top bar (always on top)
 
-`[OrbisLink TV wordmark]  L1  [Remote Play] [Trophy Vault]  R1   ……   [network indicator] [profile icon]`
+`[OrbisLink TV wordmark]  L1  [Remote Play]  R1   ……   [network indicator] [profile icon]`
 
 - Tabs: **Remote Play** only. The Store and the Trophy Vault have no tab: they live in each unlocked console's card (see "Scope"). Active tab: icon + text + blue highlight + glowing underline.
 - L1/R1 switch tabs (already implemented). Name: **OrbisLink TV** (user decision: "ORBIT" in the mockup was a mistake).
@@ -393,6 +393,47 @@ non-secret metadata next to the registration), select, remove (with confirmation
 Wake when in Standby. "Register another console" re-enters the stepper. Connection states: connecting, connected,
 error, offline.
 
+## Store
+
+Not a tab: inside an unlocked console's card (see "Scope"). The logic is in `app/.../store/`; what follows is verified
+in build only, against made-up fixtures. **Por confirmar** marks what nobody has seen on a console yet. Protocol facts
+come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and from its Store's own code.
+
+- **Lists.** `https://prosperostore.net/api/v1/`, then `https://homebrew.page/api/v1/` (same keys): Ed25519 signature of
+  the manifest, a sequence never lower than one already accepted, the SHA-256 of every file read. PKG-Zone: the list's
+  MD5 when its server gives one. The last good copy of each is kept and shown, marked as such, when a new one fails;
+  one store failing does not hide the other. PKG-Zone's `http://` links are asked for over https; any other plain-http
+  address is refused.
+- **Shown** when the last probe found the console unlocked and there is something to do on it: always on a PS5 (app
+  folders need only its FTP server); on a PS4 only with a known package installer. The probe is the one Payloads'
+  padlock uses, on the same ports (2121; 1337 then 2121 on a PS5): after a search, when the console's tile takes the
+  focus, and before the Store opens; never two at once. In standby, not answering as unlocked, or never probed: hidden.
+- **Installer**, from that same answer, never by trying another port: GoldHEN, Remote Package Installer (12800); nexHEN,
+  its own (12800 on a PS4, 9090 on a PS5); a PS5's FTP on 1337, etaHEN's DPI v2 (12800). Folders of several enablers in
+  `/data`, or a PS5 on 2121 without nexHEN's folder: unknown, so packages are listed and say why they do not install.
+- **A package** is streamed by the TV into `/data/orbislink/staging/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
+  checked on the way; nothing is stored on the TV. Only the complete, verified file is handed over: by its path to DPI
+  v2 and nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
+  addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
+  and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
+  FTP server, and the speed of a file that crosses the network twice).
+- **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
+  on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
+- **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
+  confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications; the
+  staged file then stays until the next install. In every other case it goes at the end, on failure and on cancel.
+- **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
+  title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
+  goes to `/data/orbislink/previous/<ID>`, and files the user added carry over.
+- **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so. Open question for the owner:
+  delete it instead (one line, `StoreWork.remove`). ShadowMountPlus is not told: whether the icon then goes by itself is
+  **por confirmar**.
+- **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
+  build refuses it with a stable tag; the Release workflow does not pass it). PS5 only. The project's own latest
+  release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. The file goes
+  to the payload folder; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
+  confirmar** (`.elf`, then `.bin`, is taken).
+
 ## Trophy Vault (owner decisions, 2026-12-21)
 
 Not a tab: inside an unlocked console's card, like the Store, with the same look and the same access rule (see "Scope").
@@ -420,6 +461,6 @@ connecting; connected; connection error; storage warnings (unreadable: forget al
 
 ## Components
 
-TopNavigation, RemotePlayScreen, TrophyVaultScreen, ConsoleDiscovery, ConsoleList, ConsolePairing, PinInput,
+TopNavigation, RemotePlayScreen, ConsoleDiscovery, ConsoleList, ConsolePairing, PinInput,
 RegisteredConsoles, ControllerNavigation, ThemeManager. Business logic stays in ViewModels/repositories; screens are
 stateless. Every UI change regenerates `docs/screenshots/` in the same commit (user rule).
