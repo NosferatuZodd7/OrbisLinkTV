@@ -176,6 +176,18 @@ class FtpClientTest {
         assertEquals("new.elf\n", String(s.content(autoload)!!))
     }
 
+    // Numbers no address or port has: the console's failure to report, never a crash.
+    @Test
+    fun aPassiveReplyWithImpossibleNumbersIsAnFtpError() {
+        for (reply in listOf("227 x (127,0,0,1,999,1)", "227 x (127,0,0,1,99999999999,1)", "227 x (300,0,0,1,4,1)", "227 no address")) {
+            val s = MockFtp(mlsd = false, pasvReply = reply).also { it.start() }
+            s.file("/data/a.txt", "a".toByteArray())
+            val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+            assertFalse(reply, assertThrows(FtpException::class.java) { c.fetch("/data/a.txt", 10) }.final)
+            s.close()
+        }
+    }
+
     @Test
     fun storeAndDeleteRoundTrip() {
         val c = client()

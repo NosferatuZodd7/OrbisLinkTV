@@ -302,9 +302,10 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         private fun openPassive(): Socket {
             val reply = command("PASV", expect = 227)
-            val nums = PASV.find(reply)?.groupValues ?: throw FtpException("the console did not open a data connection")
-            val host = "${nums[1]}.${nums[2]}.${nums[3]}.${nums[4]}"
-            val port = (nums[5].toInt() shl 8) or nums[6].toInt()
+            val nums = PASV.find(reply)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: -1 }?.takeIf { n -> n.all { it in 0..255 } }
+                ?: throw FtpException("the console did not open a data connection")
+            val host = "${nums[0]}.${nums[1]}.${nums[2]}.${nums[3]}"
+            val port = (nums[4] shl 8) or nums[5]
             val data = Socket()
             data.connect(InetSocketAddress(host, port), config.connectTimeoutMs)
             data.soTimeout = config.readTimeoutMs
