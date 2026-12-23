@@ -94,8 +94,28 @@ class FtpClientTest {
         val started = System.currentTimeMillis()
         val e = assertThrows(FtpException::class.java) { c.fetch("/user/home/00000001/username.dat", maxBytes = 64) }
         assertTrue(e.final)
+        assertTrue(e.missing)
         assertTrue(System.currentTimeMillis() - started < 2_000)
         assertEquals(null, c.size("/user/home/00000001/username.dat"))
+    }
+
+    // As for a refused RETR: no second reply comes, so the server's "no" must not become a timeout.
+    @Test
+    fun aRefusedListingFailsAtOnceAndFinal() {
+        val s = MockFtp(mlsd = false, refuseList = true).also { server = it; it.start() }
+        s.dir("/system_data/priv/appmeta", emptyList())
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        val started = System.currentTimeMillis()
+        assertTrue(assertThrows(FtpException::class.java) { c.list("/system_data/priv/appmeta") }.final)
+        assertTrue(System.currentTimeMillis() - started < 2_000)
+    }
+
+    // "No size" is an answer; a console gone while asked is not.
+    @Test
+    fun aConsoleGoneWhileAskedASizeIsNotAnAnswer() {
+        val s = MockFtp(mlsd = false, dropOnSize = true).also { server = it; it.start() }
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        assertFalse(assertThrows(FtpException::class.java) { c.size("/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP") }.final)
     }
 
     // A transfer that broke off (426) is not a whole file, even though the data connection closed normally.
@@ -106,6 +126,54 @@ class FtpClientTest {
         val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 4_000))
         val e = assertThrows(FtpException::class.java) { c.fetch("/user/home/00000001/trophy/db/trophy_local.db", maxBytes = 4_096) }
         assertFalse(e.final) // asking again may work
+    }
+
+    private val autoload = "/data/ps5_autoloader/autoload.txt"
+
+    /** Turns new.elf's start-at-boot on, through the engine and the real client, on [s]. */
+    private fun bootOn(s: MockFtp, maxConfigBytes: Int = 1 shl 20): BootResult {
+        server = s
+        s.start()
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 3_000))
+        val item = PayloadItem(
+            name = "new.elf", path = "/data/ps5_autoloader/new.elf", folderId = "autoloader", size = 10, version = "",
+            description = "", source = "", port = 9021, critical = false, bootMechanism = PayloadLayout.AutoStart.LIST,
+            configPath = autoload, onBoot = false,
+        )
+        return PayloadsEngine(PayloadLayout.Kind.PS5, "127.0.0.1", c, FakeLoader(true), maxConfigBytes = maxConfigBytes).setBoot(item, on = true)
+    }
+
+    // Regression: a refused read of the start-at-boot list was taken for "no list yet" and the list was overwritten.
+    @Test
+    fun aBootListThatExistsButCannotBeReadIsNeverOverwritten() {
+        val list = "first.elf\nsecond.elf\n".toByteArray()
+        val servers = listOf(
+            MockFtp(mlsd = false, refuseRetr = "550 Too many open files") to 1024,
+            MockFtp(mlsd = false, refuseRetr = "451 Requested action aborted") to 1024,
+            MockFtp(mlsd = false, refuseRetr = "550 Too many open files", noSize = true) to 1024, // cannot tell: not absent
+            MockFtp(mlsd = false) to 4, // over the size limit
+        )
+        for ((s, limit) in servers) {
+            s.file(autoload, list)
+            assertEquals(BootResult.Failed, bootOn(s, limit))
+            assertArrayEquals(list, s.content(autoload))
+            s.close()
+        }
+    }
+
+    // SIZE says no such file, but RETR fails for a passing reason: not proof enough to start a new list.
+    @Test
+    fun aBootListIsNotCreatedWhenTheReadFailsForAnotherReason() {
+        val s = MockFtp(mlsd = false, refuseRetr = "451 Requested action aborted")
+        assertEquals(BootResult.Failed, bootOn(s))
+        assertFalse(s.has(autoload))
+    }
+
+    @Test
+    fun aBootListThatDoesNotExistIsCreated() {
+        val s = MockFtp(mlsd = false)
+        assertEquals(BootResult.Changed(true), bootOn(s))
+        assertEquals("new.elf\n", String(s.content(autoload)!!))
     }
 
     @Test

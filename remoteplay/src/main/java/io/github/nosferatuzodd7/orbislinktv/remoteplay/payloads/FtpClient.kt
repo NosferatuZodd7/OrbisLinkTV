@@ -21,8 +21,10 @@ data class FtpEntry(
     val isSymlink: Boolean = false,
 )
 
-/** The server refused, or the transfer failed. [final] means asking again will not change the answer (no such file, access denied). */
-/** [missing]: the folder does not exist on the console (CWD said 550), as opposed to not answering. */
+/**
+ * The server refused, or the transfer failed. [final]: the server answered no, for whatever reason; it does not say the
+ * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist.
+ */
 class FtpException(message: String, val final: Boolean = false, val missing: Boolean = false) : IOException(message)
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
@@ -134,8 +136,10 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     /** Copies the file at [path] into [sink], failing if it is larger than [maxBytes]. */
     fun download(path: String, sink: OutputStream, maxBytes: Long): Unit = session { s ->
-        s.size(path)?.let { if (it > maxBytes) throw FtpException("file too large: $it bytes", final = true) }
-        s.retr(path, sink, maxBytes, offset = 0, whole = true)
+        val sizeReply = s.command("SIZE $path", expect = null)
+        s.sizeIn(sizeReply)?.let { if (it > maxBytes) throw FtpException("file too large: $it bytes", final = true) }
+        // The servers answer 550 to a RETR for any failure to open, so it means "no such file" only if SIZE said so too.
+        s.retr(path, sink, maxBytes, offset = 0, whole = true, absent = sizeReply.startsWith("550"))
     }
 
     /** Up to [length] bytes of [path] from [offset] (fewer at its end): REST, then a RETR stopped once read. */
@@ -212,33 +216,37 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             return (reply.lineSequence().any { it.trim().equals("MLSD", ignoreCase = true) }).also { mlsd = it }
         }
 
-        fun size(path: String): Long? {
-            val reply = runCatching { command("SIZE $path", expect = 213) }.getOrNull() ?: return null
-            return reply.substringAfterLast(' ').trim().toLongOrNull()
-        }
+        // Only an answer without a size is null; a console gone while asked throws, as everywhere else.
+        fun size(path: String): Long? = sizeIn(command("SIZE $path", expect = null))
+
+        fun sizeIn(reply: String): Long? =
+            if (reply.startsWith("213")) reply.substringAfterLast(' ').trim().toLongOrNull() else null
 
         /** Runs a data command whose data connection carries text (LIST/MLSD), returning what the server sent. */
         fun transferIn(dataCommand: String): String {
             val data = openPassive()
+            var replyDue = false
             try {
                 command(dataCommand, expect = 150) // 150/125: about to open the data connection
+                replyDue = true
                 return data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
             } finally {
                 runCatching { data.close() }
-                readReply() // the 226 that follows the data connection closing
+                if (replyDue) readReply() // the 226 that follows the data connection closing; a refusal has none
             }
         }
 
         /**
          * RETR of [path] into [sink], from [offset] (REST first) and at most [limit] bytes. [whole]: a longer file is an
-         * error; otherwise the read just stops there and the data connection is closed early.
+         * error; otherwise the read just stops there and the data connection is closed early. [absent]: SIZE already
+         * said 550, so a 550 here is a missing file.
          */
-        fun retr(path: String, sink: OutputStream, limit: Long, offset: Long, whole: Boolean) {
+        fun retr(path: String, sink: OutputStream, limit: Long, offset: Long, whole: Boolean, absent: Boolean = false) {
             val data = openPassive()
             var replyDue = false
             try {
                 if (offset > 0) command("REST $offset", expect = 350)
-                command("RETR $path", expect = 150)
+                command("RETR $path", expect = 150, absent = absent)
                 replyDue = true
                 val input = data.getInputStream()
                 val buf = ByteArray(64 * 1024)
@@ -303,14 +311,16 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             return data
         }
 
-        /** Sends a command and reads its reply. When [expect] is set, a different code throws (final for 4xx/5xx). */
-        fun command(line: String, expect: Int?): String {
+        /** Sends a command and reads its reply. When [expect] is set, a different code throws (final for 4xx/5xx; missing for 550 if [absent]). */
+        fun command(line: String, expect: Int?, absent: Boolean = false): String {
             writer.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8))
             writer.flush()
             val reply = readReply()
             if (expect != null) {
                 val code = reply.take(3).toIntOrNull()
-                if (code != expect) throw FtpException("server said: ${reply.trim()}", final = code != null && code >= 400)
+                if (code != expect) {
+                    throw FtpException("server said: ${reply.trim()}", final = code != null && code >= 400, missing = absent && code == 550)
+                }
             }
             return reply
         }

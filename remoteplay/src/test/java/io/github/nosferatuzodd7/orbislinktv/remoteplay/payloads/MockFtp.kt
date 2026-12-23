@@ -16,11 +16,17 @@ import kotlin.concurrent.thread
  */
 // ps4Style: like the PS4 servers, LIST of a folder that does not exist lists the current folder ("/") instead of failing.
 // abortRetr: RETR sends half of the file, then 426, as a server whose transfer broke off.
+// refuseRetr: the reply to every RETR, though SIZE knows the file. noSize: a server without SIZE.
+// refuseList: a folder that opens (CWD) but may not be listed. dropOnSize: the connection is cut when SIZE is asked.
 class MockFtp(
     private val mlsd: Boolean,
     private val stall: Boolean = false,
     private val ps4Style: Boolean = false,
     private val abortRetr: Boolean = false,
+    private val refuseList: Boolean = false,
+    private val dropOnSize: Boolean = false,
+    private val refuseRetr: String? = null,
+    private val noSize: Boolean = false,
 ) {
     data class Node(
         val name: String,
@@ -96,7 +102,7 @@ class MockFtp(
                 "CWD" -> if (listings.containsKey(norm(arg)) || norm(arg) in folders) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {
                     val nodes = listings[norm(arg)] ?: if (ps4Style) listings["/"] else null
-                    if (nodes == null) { send("550 No such folder"); dataListener?.close(); dataListener = null }
+                    if (nodes == null || refuseList) { send("550 No such folder"); dataListener?.close(); dataListener = null }
                     else {
                         send("150 Here it comes")
                         val data = dataListener!!.accept()
@@ -107,10 +113,10 @@ class MockFtp(
                     }
                 }
                 "REST" -> { restAt = arg.trim().toInt(); send("350 Restarting at $restAt") }
-                "SIZE" -> files[norm(arg)]?.let { send("213 ${it.size}") } ?: send("550 No such file")
+                "SIZE" -> if (dropOnSize) break else if (noSize) send("502 Not supported") else files[norm(arg)]?.let { send("213 ${it.size}") } ?: send("550 No such file")
                 "RETR" -> {
                     val bytes = files[norm(arg)]
-                    if (bytes == null) { send("550 No such file"); dataListener?.close(); dataListener = null }
+                    if (bytes == null || refuseRetr != null) { send(refuseRetr ?: "550 No such file"); dataListener?.close(); dataListener = null }
                     else {
                         send("150 Sending")
                         val data = dataListener!!.accept()
