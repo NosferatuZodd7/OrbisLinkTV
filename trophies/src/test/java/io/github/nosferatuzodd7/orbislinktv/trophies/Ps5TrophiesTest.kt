@@ -105,6 +105,13 @@ class Ps5TrophiesTest {
     }
 
     @Test
+    fun eachStepSaysTheUserAndTheGameByNumber() {
+        val steps = mutableListOf<TrophyStep>()
+        vault(MemoryFtp(Fixtures.ps5Tree())).read { steps += it }
+        assertEquals(listOf(TrophyStep(1, 2), TrophyStep(1, 2, 1, 2), TrophyStep(1, 2, 2, 2), TrophyStep(2, 2)), steps)
+    }
+
+    @Test
     fun withoutThePs5SwitchNoPictureIsAskedFor() {
         val ftp = MemoryFtp(Fixtures.ps5Tree())
         val images = TrophyImages(ftp, isPs5 = true, ps5Enabled = false)

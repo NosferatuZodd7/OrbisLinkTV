@@ -19,10 +19,14 @@ import java.time.ZoneOffset
  */
 internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: File) {
     // One read at a time: the clean-up below would take the copy another read is still using.
-    fun read(): List<UserTrophies> = synchronized(Companion) {
+    fun read(onStep: (TrophyStep) -> Unit): List<UserTrophies> = synchronized(Companion) {
         // A copy a killed app left behind is account data too: it goes at the next read.
         cacheDir.listFiles { file -> file.name.startsWith(COPY) }?.forEach { it.delete() }
-        TrophyVault.users(ftp).mapNotNull(::user)
+        val users = TrophyVault.users(ftp)
+        users.mapIndexedNotNull { i, folder ->
+            onStep(TrophyStep(i + 1, users.size))
+            user(folder)
+        }
     }
 
     private fun user(folder: String): UserTrophies? {

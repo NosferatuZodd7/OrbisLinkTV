@@ -15,16 +15,21 @@ internal class Ps5Trophies(private val ftp: TrophyFtp, private val language: Str
 
     private val sets = HashMap<String, SetInfo?>()
 
-    fun read(): List<UserTrophies> {
+    fun read(onStep: (TrophyStep) -> Unit): List<UserTrophies> {
         val titles = titleIds()
-        return TrophyVault.users(ftp).mapNotNull { folder ->
+        val users = TrophyVault.users(ftp)
+        return users.mapIndexedNotNull { i, folder ->
+            onStep(TrophyStep(i + 1, users.size))
             val played = TrophyVault.listOrNull(ftp, "/user/home/$folder/trophy2/nobackup/data")
                 ?.filter { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }.orEmpty()
             // Only whether the folder is there: its trophy.img is sealed with a console key and is never read.
             val ps4 = TrophyVault.listOrNull(ftp, "/user/home/$folder/trophy/data/sce_trop") != null
-            if (played.isEmpty() && !ps4) return@mapNotNull null
+            if (played.isEmpty() && !ps4) return@mapIndexedNotNull null
             var skipped = 0
-            val games = played.mapNotNull { set -> game(folder, set.name, titles[set.name]) ?: run { skipped++; null } }
+            val games = played.mapIndexedNotNull { n, set ->
+                onStep(TrophyStep(i + 1, users.size, n + 1, played.size))
+                game(folder, set.name, titles[set.name]) ?: run { skipped++; null }
+            }
             UserTrophies(
                 TrophyVault.user(ftp, folder), games.sortedWith(TrophyVault.byName()), skipped,
                 notSupported = if (ps4) Unsupported.PS4_GAMES_ON_PS5 else null,

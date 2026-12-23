@@ -70,6 +70,12 @@ enum class Unsupported {
     PS4_GAMES_ON_PS5,
 }
 
+/**
+ * What a read is at: [user] of the console's [users], and on a PS5 the user's [game] of [games] (a PS4's games come in
+ * one file; 0 of 0). Positions only: account data does not leave the result.
+ */
+data class TrophyStep(val user: Int, val users: Int, val game: Int = 0, val games: Int = 0)
+
 /** The result of reading a console's trophies. Never an exception: every failure is one of these. */
 sealed interface TrophyRead {
     /** The users with a trophy list (none: no user of the console has one). */
