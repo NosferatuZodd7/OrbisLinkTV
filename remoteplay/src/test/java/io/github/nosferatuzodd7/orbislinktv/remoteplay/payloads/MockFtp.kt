@@ -34,6 +34,14 @@ class MockFtp(
     private val files = HashMap<String, ByteArray>()
     private lateinit var listener: ServerSocket
     @Volatile private var running = true
+
+    /** An upload is accepted and never read, as from a console switched off in the middle. */
+    @Volatile var stuckStor = false
+
+    /** The reply after an upload: "552 …" is a full disk. */
+    @Volatile var storReply = "226 Transfer complete"
+    val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val port: Int get() = listener.localPort
 
     fun dir(path: String, nodes: List<Node>) { listings[norm(path)] = nodes }
@@ -64,6 +72,7 @@ class MockFtp(
         if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
         var dataListener: ServerSocket? = null
         var restAt = 0
+        var renameFrom = ""
         while (true) {
             val line = reader.readLine() ?: break
             val sp = line.indexOf(' ')
@@ -84,7 +93,7 @@ class MockFtp(
                     val p = dataListener.localPort
                     send("227 Entering Passive Mode (127,0,0,1,${p shr 8},${p and 0xFF})")
                 }
-                "CWD" -> if (listings.containsKey(norm(arg))) send("250 OK") else send("550 Invalid directory")
+                "CWD" -> if (listings.containsKey(norm(arg)) || norm(arg) in folders) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {
                     val nodes = listings[norm(arg)] ?: if (ps4Style) listings["/"] else null
                     if (nodes == null) { send("550 No such folder"); dataListener?.close(); dataListener = null }
@@ -117,11 +126,18 @@ class MockFtp(
                 "STOR" -> {
                     send("150 Receiving")
                     val data = dataListener!!.accept()
+                    while (stuckStor && running) Thread.sleep(50)
                     files[norm(arg)] = data.getInputStream().readBytes()
                     data.close(); dataListener.close(); dataListener = null
-                    send("226 Transfer complete")
+                    send(storReply)
                 }
                 "DELE" -> if (files.remove(norm(arg)) != null) send("250 Deleted") else send("550 No such file")
+                // Like the PS5's ftpsrv: MKD of a folder that is there already is refused.
+                "MKD" -> if (folders.add(norm(arg))) send("257 Created") else send("550 File exists")
+                "RMD" -> if (folders.remove(norm(arg))) send("250 Removed") else send("550 No such folder")
+                "RNFR" -> if (files.containsKey(norm(arg))) { renameFrom = norm(arg); send("350 Ready") } else send("550 No such file")
+                "RNTO" -> { files[norm(arg)] = files.remove(renameFrom)!!; send("250 Renamed") }
+                "SITE" -> if (arg.startsWith("CHMOD 777 ")) { opened.add(norm(arg.removePrefix("CHMOD 777 "))); send("200 OK") } else send("500 What")
                 "QUIT" -> { send("221 Bye"); break }
                 else -> send("502 Not supported")
             }

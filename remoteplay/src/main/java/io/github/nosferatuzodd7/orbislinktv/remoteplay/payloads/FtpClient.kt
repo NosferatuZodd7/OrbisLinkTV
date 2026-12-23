@@ -3,12 +3,14 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import kotlin.concurrent.thread
 
 /** One entry a listing returned. [name] is a single path segment; [path] is the absolute path on the console. */
 data class FtpEntry(
@@ -35,6 +37,32 @@ interface PayloadTransport {
     fun store(path: String, bytes: ByteArray)
 
     fun delete(path: String)
+}
+
+/** What the Store needs on top: folders, renames, and files streamed through without the TV keeping them. */
+interface ConsoleFiles : PayloadTransport {
+    /** The size the server gives for [path]; null when it gives none (no such file, or no SIZE). */
+    fun size(path: String): Long?
+
+    /** Copies up to [length] bytes of [path] from [offset] into [sink], as they arrive. */
+    fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream)
+
+    /**
+     * Stores at [path] what [write] writes; returns only once the server says the file is whole. What [write] throws
+     * comes out as it is, unless it is an IOException: that is the console's connection, an [FtpException].
+     */
+    fun upload(path: String, write: (OutputStream) -> Unit)
+
+    /** Makes the folder [path] (its parent must exist); one that is there already is fine. */
+    fun makeDir(path: String)
+
+    fun rename(from: String, to: String)
+
+    /** Removes the empty folder [path]. */
+    fun removeDir(path: String)
+
+    /** `SITE CHMOD 777`: an app's files must be open to everyone for the console to run them. */
+    fun openToAll(path: String)
 }
 
 /**
@@ -74,7 +102,7 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
  * (the Trophy Vault reads through it too, never writing: `:trophies`' TrophyFtp). A subset ported from OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes
  * its own control connection: HEN servers dislike parallel connections, and the menu never needs two at once.
  */
-class FtpClient(private val config: Config) : PayloadTransport {
+class FtpClient(private val config: Config) : ConsoleFiles {
     /** The server's 220 greeting from the last connection that got one (it may name the HEN and its version). */
     @Volatile var greeting: String? = null
         private set
@@ -86,6 +114,8 @@ class FtpClient(private val config: Config) : PayloadTransport {
         val password: String = "anonymous@orbislinktv",
         val connectTimeoutMs: Int = 10_000,
         val readTimeoutMs: Int = 15_000,
+        /** A console that takes nothing of an upload for this long is gone (sockets have no write timeout of their own). */
+        val writeTimeoutMs: Int = 30_000,
     )
 
     override fun list(dir: String): List<FtpEntry> = session { s ->
@@ -113,12 +143,34 @@ class FtpClient(private val config: Config) : PayloadTransport {
         ByteArrayOutputStream().also { s.retr(path, it, length.toLong(), offset, whole = false) }.toByteArray()
     }
 
-    /** The size the server gives for [path]; null when it gives none (no such file, or no SIZE). */
-    fun size(path: String): Long? = session { s -> s.size(path) }
+    override fun size(path: String): Long? = session { s -> s.size(path) }
 
     override fun store(path: String, bytes: ByteArray) = session { s -> s.stor(path, bytes) }
 
     override fun delete(path: String) = session<Unit> { s -> s.command("DELE $path", expect = 250) }
+
+    override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream): Unit =
+        session { s -> s.retr(path, sink, length, offset, whole = false) }
+
+    override fun upload(path: String, write: (OutputStream) -> Unit): Unit = session { s -> s.upload(path, write) }
+
+    override fun makeDir(path: String): Unit = session { s ->
+        // Some servers (the PS5's ftpsrv) refuse MKD for a folder that is there already; going into it tells.
+        val reply = s.command("MKD $path", expect = null)
+        if (!reply.startsWith("2")) s.command("CWD $path", expect = 250)
+    }
+
+    override fun rename(from: String, to: String): Unit = session { s ->
+        s.command("RNFR $from", expect = 350)
+        s.command("RNTO $to", expect = 250)
+    }
+
+    override fun removeDir(path: String): Unit = session { s -> s.command("RMD $path", expect = 250) }
+
+    override fun openToAll(path: String): Unit = session { s ->
+        val reply = s.command("SITE CHMOD 777 $path", expect = null)
+        if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trim()}", final = true)
+    }
 
     private fun <T> session(block: (Session) -> T): T {
         val control = Socket()
@@ -223,6 +275,23 @@ class FtpClient(private val config: Config) : PayloadTransport {
             }
         }
 
+        fun upload(path: String, write: (OutputStream) -> Unit) {
+            val data = openPassive()
+            val out = GuardedOutput(data, config.writeTimeoutMs)
+            try {
+                val reply = command("STOR $path", expect = null)
+                if (!reply.startsWith("1")) throw FtpException("server said: ${reply.trim()}", final = true)
+                write(out)
+                out.flush()
+            } finally {
+                out.stopGuard()
+                runCatching { data.close() }
+            }
+            // The file is whole only if the server says so: a full disk or an aborted transfer shows up here.
+            val end = readReply()
+            if (!end.startsWith("2")) throw FtpException("the transfer did not finish: ${end.trim()}", final = !end.startsWith("426"))
+        }
+
         private fun openPassive(): Socket {
             val reply = command("PASV", expect = 227)
             val nums = PASV.find(reply)?.groupValues ?: throw FtpException("the console did not open a data connection")
@@ -261,6 +330,35 @@ class FtpClient(private val config: Config) : PayloadTransport {
             }
             return first
         }
+    }
+
+    /** Closes [socket] when one write has been stuck for [timeoutMs]: a console switched off mid-upload answers nothing. */
+    private class GuardedOutput(private val socket: Socket, timeoutMs: Int) : FilterOutputStream(socket.getOutputStream()) {
+        @Volatile private var since = 0L
+        private val guard = thread(isDaemon = true, name = "ftp-upload-guard") {
+            try {
+                while (true) {
+                    Thread.sleep(minOf(1_000, timeoutMs / 2).toLong())
+                    val started = since
+                    if (started != 0L && System.nanoTime() - started > timeoutMs * 1_000_000L) socket.close()
+                }
+            } catch (_: InterruptedException) {
+            }
+        }
+
+        // In pieces, so the guard times the console's pace and not the size of what one call hands over.
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            var at = offset
+            while (at < offset + length) {
+                val n = minOf(64 * 1024, offset + length - at)
+                since = System.nanoTime()
+                out.write(bytes, at, n)
+                since = 0
+                at += n
+            }
+        }
+
+        fun stopGuard() = guard.interrupt()
     }
 
     companion object {

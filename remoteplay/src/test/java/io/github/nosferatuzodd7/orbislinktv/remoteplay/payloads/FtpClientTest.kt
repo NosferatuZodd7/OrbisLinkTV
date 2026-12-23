@@ -118,6 +118,50 @@ class FtpClientTest {
     }
 
     @Test
+    fun aStreamedUploadIsWholeOnlyWhenTheServerSaysSo() {
+        val c = client()
+        val content = ByteArray(200_000) { (it % 251).toByte() }
+        c.upload("/data/orbislink/staging/LAPY00000.pkg") { out -> out.write(content, 0, 100_000); out.write(content, 100_000, 100_000) }
+        assertArrayEquals(content, server!!.content("/data/orbislink/staging/LAPY00000.pkg"))
+
+        server!!.storReply = "552 No space left"
+        val full = assertThrows(FtpException::class.java) { c.upload("/data/x") { it.write(1) } }
+        assertTrue(full.final)
+
+        // The reader's own failure is not the console's.
+        assertThrows(IllegalStateException::class.java) { c.upload("/data/x") { error("the download broke off") } }
+    }
+
+    // A socket write has no timeout: a console that went away mid-upload would hold the job for many minutes.
+    @Test
+    fun anUploadAConsoleStopsTakingFails() {
+        val s = MockFtp(mlsd = false).also { server = it; it.stuckStor = true; it.start() }
+        val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 1_000, writeTimeoutMs = 600))
+        val started = System.currentTimeMillis()
+        val e = assertThrows(FtpException::class.java) { c.upload("/data/x") { out -> repeat(1_000) { out.write(ByteArray(64 * 1024)) } } }
+        assertFalse(e.final)
+        assertTrue(System.currentTimeMillis() - started < 10_000)
+    }
+
+    @Test
+    fun foldersRenamesPermissionsAndRanges() {
+        val c = client()
+        c.makeDir("/data/orbislink")
+        c.makeDir("/data/orbislink") // there already: refused by MKD, told by CWD
+        c.removeDir("/data/orbislink")
+        assertFalse("/data/orbislink" in server!!.folders)
+        server!!.file("/data/a", byteArrayOf(1, 2, 3, 4, 5))
+        c.rename("/data/a", "/data/b")
+        assertFalse(server!!.has("/data/a"))
+        assertTrue(assertThrows(FtpException::class.java) { c.rename("/data/a", "/data/c") }.final)
+        c.openToAll("/data/b")
+        assertTrue("/data/b" in server!!.opened)
+        val part = java.io.ByteArrayOutputStream()
+        c.copyRange("/data/b", offset = 1, length = 3, sink = part)
+        assertArrayEquals(byteArrayOf(2, 3, 4), part.toByteArray())
+    }
+
+    @Test
     fun aServerThatNeverAnswersFailsWithinTheReadTimeout() {
         val stalled = MockFtp(mlsd = false, stall = true).also { server = it; it.start() }
         val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = stalled.port, connectTimeoutMs = 2_000, readTimeoutMs = 400))
