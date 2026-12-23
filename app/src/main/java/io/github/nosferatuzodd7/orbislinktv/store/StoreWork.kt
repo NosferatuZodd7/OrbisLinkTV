@@ -8,6 +8,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.security.MessageDigest
@@ -50,18 +51,15 @@ internal class StoreWork(
         if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
 
         makeStaging()
-        // Leftovers of an earlier run: only the TV puts files here (the PC's Store has folders).
-        onConsole { files.list(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) } }
         val staged = "$STAGING/${app.titleId}.pkg"
         var handedOver = false
         try {
             val size = send(app, web, staged)
             control.check()
-            if (installed) talking(installer) { uninstall(app.titleId) }
-            val finished = if (installer.takesPath) {
-                follow(installer, staged, app.titleId, size, server = null)
-            } else {
-                StagedFileServer(files, staged, size, console, installer.local!!).use { follow(installer, it.url, app.titleId, size, it) }
+            val finished = (if (installer.takesPath) null else serve(staged, size, console, installer.local!!)).use { server ->
+                // Last: nothing that can still go wrong on this TV comes after it.
+                if (installed) talking(installer) { uninstall(app.titleId) }
+                follow(installer, server?.url ?: staged, app.titleId, size, server)
             }
             // The console may still be reading it: it stays, and goes before the next install.
             handedOver = !finished
@@ -69,6 +67,12 @@ internal class StoreWork(
         } finally {
             if (!handedOver) runCatching { files.delete(staged) }
         }
+    }
+
+    private fun serve(staged: String, size: Long, console: InetAddress, local: InetAddress) = try {
+        StagedFileServer(files, staged, size, console, local)
+    } catch (_: IOException) {
+        throw StoreException(StoreFailure.NotFetched) // the TV's address changed meanwhile
     }
 
     /** Streams the package into [staged], its first bytes and its MD5 checked on the way; returns its size. */
@@ -309,6 +313,8 @@ internal class StoreWork(
     private fun makeStaging() = onConsole {
         files.makeDir(ROOT)
         files.makeDir(STAGING)
+        // Packages of an earlier run: only the TV puts files here (the PC's Store has folders).
+        files.list(STAGING).filter { !it.isDirectory }.forEach { files.delete(it.path) }
     }
 
     private fun removeTree(path: String) {

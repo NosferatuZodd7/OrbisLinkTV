@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
@@ -29,6 +30,7 @@ internal class StagedFileServer(
     private val socket = ServerSocket(0, 16, local)
     private val route = "/f/${hex(ByteArray(16).also(SecureRandom()::nextBytes))}/${path.substringAfterLast('/')}"
     private val slots = Semaphore(8)
+    private val clients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
     private val sent = ArrayList<LongRange>()
 
     val url = "http://${local.hostAddress}:${socket.localPort}$route"
@@ -48,12 +50,15 @@ internal class StagedFileServer(
                     runCatching { client.close() }
                     continue
                 }
+                clients += client
+                if (socket.isClosed) runCatching { client.close() } // closed between the two
                 thread(isDaemon = true, name = "store-server-client") {
                     try {
                         client.use(::answer)
                     } catch (_: IOException) {
                         // The console closed it, or its FTP server did: it asks again for what it lacks.
                     } finally {
+                        clients -= client
                         slots.release()
                     }
                 }
@@ -61,7 +66,11 @@ internal class StagedFileServer(
         }
     }
 
-    override fun close() = socket.close()
+    /** Ends the transfers under way too. */
+    override fun close() {
+        socket.close()
+        clients.forEach { runCatching { it.close() } }
+    }
 
     private fun answer(client: Socket) {
         client.soTimeout = 30_000

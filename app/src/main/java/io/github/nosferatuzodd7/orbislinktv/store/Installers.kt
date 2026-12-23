@@ -28,7 +28,7 @@ internal abstract class Installer(protected val http: ConsoleHttp, val silent: S
 
     /** The TV's own address towards the console, known once [check] has passed. */
     var local: InetAddress? = null
-        private set
+        internal set
 
     /** That it answers, and as itself: asked first, so a long upload does not end at an installer that is closed. */
     abstract fun check()

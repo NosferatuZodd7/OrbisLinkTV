@@ -169,6 +169,17 @@ class InstallersTest {
     }
 
     @Test
+    fun closingTheServerEndsWhatItWasServing() {
+        val server = server()
+        Socket("127.0.0.1", server.url.substringAfter("127.0.0.1:").substringBefore('/').toInt()).use { waiting ->
+            waiting.soTimeout = 5_000
+            ask(server) // answered after it: the one waiting is in
+            server.close()
+            assertEquals(-1, waiting.getInputStream().read())
+        }
+    }
+
+    @Test
     fun bytesAskedForTwiceCountOnce() {
         val server = server()
         ask(server, "Range: bytes=0-99")

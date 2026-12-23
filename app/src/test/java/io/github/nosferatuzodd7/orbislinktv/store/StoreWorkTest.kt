@@ -113,6 +113,12 @@ class StoreWorkTest {
         install(installer = rpi, agreed = true)
         assertEquals(listOf("uninstall LAPY00000, staged ${pkg.size}", "install"), rpi.calls)
 
+        // This TV cannot serve the file (its address went away): said while the installed one is still there.
+        console.folder("/user/app/LAPY00000")
+        val unserved = TestInstaller(takesPath = false, uninstalls = true).apply { local = InetAddress.getByName("192.0.2.10") }
+        assertEquals(StoreFailure.NotFetched, failureOf { install(installer = unserved, agreed = true) })
+        assertEquals(emptyList<String>(), unserved.calls)
+
         // An installer that cannot uninstall: said before anything is downloaded.
         console.folder("/user/app/LAPY00000")
         web.asked.clear()
@@ -263,8 +269,9 @@ class StoreWorkTest {
     @Test
     fun aNewVersionKeepsTheOldCopyAndTheUsersFiles() {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "old").file("/data/homebrew/PPSA99999/data/save.dat", "mine").file("/data/homebrew/PPSA99999/roms/a.rom", "mine too")
-            .file("/data/orbislink/previous/PPSA99999/eboot.bin", "older")
+            .file("/data/orbislink/previous/PPSA99999/eboot.bin", "older").file("$STAGING_DIR/OLD000000.pkg", "left over")
         installFolder()
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "data/save.dat", "roms/a.rom"), console.under("/data/homebrew/PPSA99999"))
         assertEquals("old", console.files["/data/orbislink/previous/PPSA99999/eboot.bin"]!!.decodeToString())
         assertEquals("mine", console.files["/data/homebrew/PPSA99999/data/save.dat"]!!.decodeToString())
