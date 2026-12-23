@@ -1322,11 +1322,10 @@ class ScreenshotTest {
             save("store-$what-$language", title)
             val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
             assertTrue("$what: nothing focused", focused.isNotEmpty())
-            // Whole in view: grown (a card from its top left), and its ring. A confirmation's answer after it too.
+            // Whole in view: grown (a card from its top left), and its ring. In a sheet the control after it too: there is more to choose.
             val bottom = if (sheet != null) 1080f else rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.bottom ?: 1080f
-            val answer = if (sheet?.step?.let { it is StoreStep.ConfirmInstall || it is StoreStep.ConfirmRemove || it is StoreStep.ConfirmTool || it is StoreStep.ConfirmStop } == true)
-                rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().last().let { it.positionInRoot.y + it.size.height } else 0f
-            if (maxOf(focused[0].positionInRoot.y + focused[0].size.height * 1.06f + 11, answer) > bottom) cut += "$what: ${focused[0].positionInRoot} ${focused[0].size}"
+            val next = if (sheet == null) null else rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().dropWhile { it.id != focused[0].id }.getOrNull(1)
+            if (maxOf(focused[0].positionInRoot.y + focused[0].size.height * 1.06f + 11, next?.let { it.positionInRoot.y + it.size.height } ?: 0f) > bottom) cut += "$what: ${focused[0].positionInRoot} ${focused[0].size}"
         }
         val silent = StoreException(StoreFailure.PackagesSilent)
         shot("empty", string(R.string.hbstore_empty), contents = ps4Contents(packages = StoreList(emptyList())))
