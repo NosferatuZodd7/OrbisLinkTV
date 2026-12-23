@@ -241,6 +241,20 @@ class StoreWorkTest {
     }
 
     @Test
+    fun aStalledDownloadIsCancelledBetweenItsTries() {
+        web.cuts += List(8) { 0 }
+        onSleep = { control.cancel() }
+        web.body(url, pkg)
+        assertThrows(StoreCancelled::class.java) { install() }
+        assertEquals(1_000, clock)
+        control.reset()
+        web.cuts.clear()
+        console.loses = { if (it == "list $STAGING_DIR") web.cuts += List(8) { 0 }; false } // the archive itself, not its list
+        assertThrows(StoreCancelled::class.java) { installFolder() }
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    @Test
     fun cancellingAnInstallStopsTheConsolesTask() {
         web.body(url, pkg)
         control.cancelAt = { stage, _ -> stage == Stage.Installing }
@@ -733,6 +747,7 @@ class FakeControl(var cancelAt: (Stage, Long) -> Boolean = { _, _ -> false }) : 
     var stoppable = true
     private var cancelled = false
     fun reset() { cancelled = false }
+    fun cancel() { cancelled = true }
     override fun check() { if (cancelled) throw StoreCancelled() }
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
         if (stages.lastOrNull() != stage) stages += stage

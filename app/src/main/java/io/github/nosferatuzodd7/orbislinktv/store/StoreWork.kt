@@ -88,6 +88,12 @@ internal class StoreWork(
         }
     }
 
+    /** A stalled download is cancelled between its tries. */
+    private fun waitToRetry(ms: Long) {
+        sleep(ms)
+        control.check()
+    }
+
     private fun serve(staged: String, size: Long, console: InetAddress, local: InetAddress) = try {
         StagedFileServer(files, staged, size, console, local)
     } catch (_: IOException) {
@@ -99,7 +105,7 @@ internal class StoreWork(
         if (!app.packageUrl.startsWith("https://", ignoreCase = true)) throw StoreException(StoreFailure.NotHttps)
         val md5 = MessageDigest.getInstance("MD5")
         var sent = 0L
-        SteadyDownload(web, app.packageUrl, pause = sleep).use { input ->
+        SteadyDownload(web, app.packageUrl, pause = ::waitToRetry).use { input ->
             val buffer = ByteArray(BLOCK)
             var filled = 0
             while (filled < MAGIC.size) filled += input.read(buffer, filled, MAGIC.size - filled).also { if (it < 0) throw StoreException(StoreFailure.NotAPackage) }
@@ -251,7 +257,7 @@ internal class StoreWork(
                 archive.folders.forEach { files.makeDir("$staging/$it") }
             }
             val param = ByteArrayOutputStream()
-            val sha256 = SteadyDownload(web, detail.artifactUrl, pause = sleep).use { input ->
+            val sha256 = SteadyDownload(web, detail.artifactUrl, pause = ::waitToRetry).use { input ->
                 archive.unpack(input, passed = { control.check(); control.at(Stage.Sending, it, size) }) { path, write ->
                     onConsole { files.upload("$staging/$path") { out -> write(if (path == AppArchive.PARAM) Copied(out, param) else out) } }
                 }
