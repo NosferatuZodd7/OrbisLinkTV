@@ -481,8 +481,8 @@ internal class StoreWork(
         return kept
     }
 
-    private fun freeName(titleId: String, taken: (String) -> Boolean) =
-        generateSequence(1) { it + 1 }.map { if (it == 1) titleId else "$titleId-$it" }.first { !taken(it) }
+    private fun freeName(name: String, taken: (String) -> Boolean) =
+        generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name-$it" }.first { !taken(it) }
 
     /** An official tool ([verified] gives its checked bytes) into the payload folder; nothing is run or set to start. */
     fun putTool(folder: String, fileName: String, verified: () -> ByteArray): StoreOutcome {
@@ -494,23 +494,22 @@ internal class StoreWork(
             files.makeDir(folder)
             val target = "$folder/$fileName"
             val part = "$target.part"
-            val old = "$target.old" // not a name the payload menus list
-            var aside = false
+            var old: String? = null // where the earlier one is set aside
             try {
                 files.upload(part) { it.write(bytes) }
-                val names = files.list(folder).map { it.name }
+                val names = files.listAll(folder).map { it.name }
                 if (fileName in names) {
-                    if ("$fileName.old" in names) files.delete(old)
-                    aside = true
+                    // Not a name the payload menus list, nor one that is there: that file is the user's.
+                    old = "$folder/${freeName("$fileName.old") { it in names }}"
                     files.rename(target, old)
                 }
                 files.rename(part, target)
             } catch (e: Exception) {
-                if (aside) runCatching { files.rename(old, target) }
+                old?.let { runCatching { files.rename(it, target) } }
                 runCatching { files.delete(part) }
                 throw e
             }
-            runCatching { files.delete(old) }
+            old?.let { runCatching { files.delete(it) } }
         }
         return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
     }

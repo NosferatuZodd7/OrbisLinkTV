@@ -151,13 +151,29 @@ class OfficialToolsTest {
         failureOf { put(bytes + 1) }
         assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
         assertEquals(bytes.size, console.files[target]!!.size)
-        // Not even its own name back: it is there under the other, and the next one that arrives takes its place.
+        // Not even its own name back: it is there under the other, and stays there: it is no longer told from a file of the user's.
         console.refuses = { it.startsWith("rename") && it.endsWith(" $target") }
         failureOf { put(bytes + 1) }
         assertEquals(bytes.size, console.files["$target.old"]!!.size)
         console.refuses = { false }
         put(bytes + 1)
-        assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
+        assertEquals(setOf("titan.elf", "titan.elf.old"), console.under("/data/etaHEN/payloads"))
         assertEquals(bytes.size + 1, console.files[target]!!.size)
+    }
+
+    // Only what this run set aside is deleted.
+    @Test
+    fun aFileOfTheUsersWithTheNameForTheOneSetAsideStays() {
+        val target = "/data/etaHEN/payloads/titan.elf"
+        for (earlier in listOf(true, false)) for (refused in listOf(null, "rename $target.part $target", "rename $target ")) {
+            val console = FakeConsole().file("$target.old", "mine")
+            if (earlier) console.file(target, bytes)
+            console.refuses = { refused != null && it.startsWith(refused) }
+            val put = runCatching { StoreWork(console, FakeControl(), mutableSetOf()).putTool("/data/etaHEN/payloads", "titan.elf") { bytes + 1 } }.isSuccess
+            assertEquals("$earlier $refused", refused == null || !earlier && refused == "rename $target ", put)
+            assertEquals("$earlier $refused", listOfNotNull("titan.elf".takeIf { put || earlier }, "titan.elf.old").toSet(), console.under("/data/etaHEN/payloads"))
+            assertEquals("mine", console.files["$target.old"]!!.decodeToString())
+            if (put || earlier) assertEquals(bytes.size + if (put) 1 else 0, console.files[target]!!.size)
+        }
     }
 }

@@ -483,7 +483,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
   build refuses it with a stable tag; the Release workflow does not pass it). PS5 only. The project's own latest
   release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. The file goes
-  to the payload folder, where an earlier one is set aside as `<name>.old` until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
+  to the payload folder, where an earlier one is set aside as `<name>.old` (`<name>.old-2` when the user has a file of that name, which stays) until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).
 
 - **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
