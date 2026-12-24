@@ -56,7 +56,8 @@ jobs:
       - name: Check the cached native runtime
         run: |
           cd ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat 2>/dev/null || exit 0
-          find . -type f | sed -E 's|^.*/([0-9a-f]+)/[^/]+$|\1  &|' | sha1sum -c && exit 0
+          # Gradle leaves out the SHA-1's leading zeros.
+          find . -type f | sed -E 's|^.*/([0-9a-f]+)/[^/]+$|000000000\1  &|; s|^0*([0-9a-f]{40}  )|\1|' | sha1sum -c --strict && exit 0
           echo "::warning::The cached native runtime does not match its SHA-1: downloading it again"
           rm -rf "$PWD"
       # Plugin downloads sometimes fail on the runner: up to 3 tries. The wrapper checksum check above still runs.
