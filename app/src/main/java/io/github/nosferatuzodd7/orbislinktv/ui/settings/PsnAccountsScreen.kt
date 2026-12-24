@@ -196,15 +196,15 @@ private fun AccountList(
     }
 }
 
-/** A saved item: a raised panel row (26%) with its name (18 sp), a 72% line under it, and its actions on the right. */
+/** A saved item: an opaque panel row (its red actions need 7:1 whatever the backdrop) with its name (18 sp), a 72% line under it, and its actions on the right. */
 @Composable
 private fun PanelRow(title: String, detail: String?, actions: @Composable RowScope.() -> Unit) {
     val colors = OrbisTheme.colors
     val shape = MaterialTheme.shapes.medium
     Row(
         Modifier.widthIn(max = 720.dp).fillMaxWidth()
-            .semantics { this[Underlay] = listOf(colors.glassRaised) }
-            .background(colors.glassRaised, shape)
+            .semantics { this[Underlay] = listOf(colors.panel) }
+            .background(colors.panel, shape)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
         verticalAlignment = Alignment.CenterVertically,

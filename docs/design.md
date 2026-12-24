@@ -97,7 +97,8 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   0.55 / Medium 0.45 / High 0.40), where the text stays on the scrims; elsewhere it stays 0.70–0.78 for now.
   `ContrastTest` checks every text of Consoles' states, its sheet and the registration page over the brightest pixel of
   each backdrop (`scripts/make-contrast-fixtures.py`, fixtures in `app/src/test/resources/contrast/`): 4.5:1, 7:1 up
-  to 20 sp.
+  to 20 sp. The red of what cannot be undone is checked in every place it is drawn, at rest and focused; it needs an
+  opaque panel under it (7.5:1), or the scrim: on 26% white it is 4.5:1 even over black.
 - Billboard (Consoles): the hero console bottom-weighted on the left, at most 46% of the width (a meta line, 24 dp
   gaps and no dots: state, "Not registered", the unlock, the kind and the IP address in tabular figures at 72%; on
   overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
