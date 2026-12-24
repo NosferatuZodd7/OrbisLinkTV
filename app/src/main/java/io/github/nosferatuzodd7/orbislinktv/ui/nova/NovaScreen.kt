@@ -655,8 +655,8 @@ private fun About(low: Boolean) {
 @Composable
 private fun BigDisk(name: String, space: DiskSpace?, none: String, aside: String? = null, bar: Boolean = true) = Column(Modifier.semantics(mergeDescendants = true) {}) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(name, Modifier.padding(end = Spacing.Medium), style = MaterialTheme.typography.bodySmall.open())
-        if (aside != null) Text(aside, style = MaterialTheme.typography.labelSmall.copy(lineHeight = 21.sp), color = OrbisTheme.colors.textMuted)
+        Text(name, Modifier.padding(end = Spacing.Medium).alignByBaseline(), style = MaterialTheme.typography.bodySmall.open())
+        if (aside != null) Text(aside, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall.copy(lineHeight = 21.sp).open(), color = OrbisTheme.colors.textMuted)
     }
     if (space == null) NoNumber(none, 42)
     else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
