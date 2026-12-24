@@ -395,9 +395,13 @@ contrast, the D-pad order unchanged.
   animations on and the app's motion not off. Under it the one main action and at most a second, equal in width.
   - The main button is always there, whatever its label, and has the first focus. While the page asks the console
     something the buttons stay as they were and do nothing; while NOVA is being put on the console it is Cancel, then Back
-    once the console was touched, and the sentence says that it goes on. A control that goes away leaves the focus to it.
+    once the console was touched, and the sentence says that it goes on, also when the page is left. A button that has just
+    become Cancel or Back ignores OK for half a second. A control that goes away leaves the focus to it.
+  - What went wrong takes the place of the state's sentence; good news goes with it. With more text than fits, the page
+    scrolls as far as shows the focused main button whole, also when the text grows over it.
   - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back
-    and press the button by its name) stay in the card until NOVA runs with it.
+    and press the button by its name) are in the card. With no NOVA answering there is nothing to restart: the choice goes
+    along with the one that is sent, and the page says so.
   - Below: free space (what is free of what, and a bar of what is used; a skeleton only before the first answer, and rows
     never leave) and the two choices as switches, where the knob's side says which way each is. One this NOVA does not
     have is a sentence, not a switch. The test notice is there only when it can be sent.
@@ -405,8 +409,9 @@ contrast, the D-pad order unchanged.
     latest events) and Forget on this TV. Down always reaches Details, never Forget.
   - Questions are side sheets with the focus on the safe answer: the version (version, size, source, licence), the
     unencrypted network, Forget. Closed, they give the focus back to what opened them.
-  - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Back cancels the
-    pairing and stays in the page.
+  - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Nothing else opens
+    a connection while it is there. An unfinished code is kept and not sent; one sent says that it is being checked. Back
+    cancels the pairing at once, answered or not, and stays in the page.
   Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
