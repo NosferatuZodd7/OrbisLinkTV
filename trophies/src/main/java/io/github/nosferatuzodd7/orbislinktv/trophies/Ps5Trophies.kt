@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.trophies
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import java.nio.charset.StandardCharsets
 
@@ -22,7 +23,7 @@ internal class Ps5Trophies(private val ftp: TrophyFtp, private val language: Str
             onStep(TrophyStep(i + 1, users.size))
             var skipped = 0
             val played = try {
-                ftp.list("/user/home/$folder/trophy2/nobackup/data").filter { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }
+                played(folder)
             } catch (e: FtpException) {
                 if (!e.final) throw e
                 if (!e.missing) skipped++ // there but refused is unread: only a folder that is not there means nothing played
@@ -37,15 +38,36 @@ internal class Ps5Trophies(private val ftp: TrophyFtp, private val language: Str
                 !e.missing
             }
             if (played.isEmpty() && !ps4 && skipped == 0) return@mapIndexedNotNull null
-            val games = played.mapIndexedNotNull { n, set ->
-                onStep(TrophyStep(i + 1, users.size, n + 1, played.size))
-                game(folder, set.name) ?: run { skipped++; null }
-            }
+            val games = games(folder, played) { game, games -> onStep(TrophyStep(i + 1, users.size, game, games)) }
+            skipped += played.size - games.size
             UserTrophies(
                 TrophyVault.user(ftp, folder), games.sortedWith(TrophyVault.byName()), skipped,
                 notSupported = if (ps4) Unsupported.PS4_GAMES_ON_PS5 else null,
             )
         }
+    }
+
+    /** [user] with the games that were not read asked for again; those that were stay as they are. */
+    fun readAgain(user: UserTrophies, onGame: (Int, Int) -> Unit): UserTrophies {
+        val folder = user.user.folder
+        val read = user.games.mapTo(HashSet()) { it.npCommId }
+        val unread = try {
+            played(folder).filter { it.name !in read }
+        } catch (e: FtpException) {
+            if (!e.final) throw e
+            return if (e.missing) user.copy(skipped = 0) else user
+        }
+        val games = games(folder, unread, onGame)
+        return user.copy(games = (user.games + games).sortedWith(TrophyVault.byName()), skipped = unread.size - games.size)
+    }
+
+    private fun played(folder: String): List<FtpEntry> =
+        ftp.list("/user/home/$folder/trophy2/nobackup/data").filter { it.isDirectory && TrophyImages.SET_ID.matches(it.name) }
+
+    /** Those of [sets] that read, [onGame] told of each before it. */
+    private fun games(folder: String, sets: List<FtpEntry>, onGame: (Int, Int) -> Unit): List<TrophyGame> = sets.mapIndexedNotNull { n, set ->
+        onGame(n + 1, sets.size)
+        game(folder, set.name)
     }
 
     private fun game(folder: String, set: String): TrophyGame? {

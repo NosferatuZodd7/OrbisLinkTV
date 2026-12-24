@@ -5,17 +5,20 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.EARNED_AT
+import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.OTHER_SET
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.SET
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.USER
 import io.github.nosferatuzodd7.orbislinktv.trophies.Fixtures.assertPng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -180,6 +183,70 @@ class Ps5TrophiesTest {
         val steps = mutableListOf<TrophyStep>()
         vault(MemoryFtp(Fixtures.ps5Tree())).read { steps += it }
         assertEquals(listOf(TrophyStep(1, 2), TrophyStep(1, 2, 1, 2), TrophyStep(1, 2, 2, 2), TrophyStep(2, 2)), steps)
+    }
+
+    private val otherProgress = "/user/home/$USER/trophy2/nobackup/data/$OTHER_SET/TRPTITLE.DAT"
+
+    /** [base], keeping what is asked of it. */
+    private class Asked(private val base: TrophyFtp) : TrophyFtp {
+        val paths = mutableListOf<String>()
+        override fun list(dir: String) = base.list(dir.also(paths::add))
+        override fun size(path: String) = base.size(path.also(paths::add))
+        override fun read(path: String, maxBytes: Int) = base.read(path.also(paths::add), maxBytes)
+        override fun readRange(path: String, offset: Long, length: Int) = base.readRange(path.also(paths::add), offset, length)
+        override fun readToFile(path: String, target: File, maxBytes: Long) = base.readToFile(path.also(paths::add), target, maxBytes)
+    }
+
+    // Try again: the game that did not read, and nothing of the one that did.
+    @Test
+    fun onlyTheGamesNotReadAreReadAgain() {
+        val tree = Fixtures.ps5Tree()
+        val ftp = Asked(MemoryFtp(tree))
+        val vault = vault(ftp)
+        val before = vault.read() as TrophyRead.Users
+        ftp.paths.clear()
+        val steps = mutableListOf<TrophyStep>()
+        assertEquals("still damaged: the same as before", before, vault.readAgain(before) { steps += it })
+        assertEquals(listOf(TrophyStep(1, 1), TrophyStep(1, 1, 1, 1)), steps)
+        assertEquals("asked once, no loop", 1, ftp.paths.count { it == otherProgress })
+
+        tree.file(otherProgress, Fixtures.trpTitle(emptyMap(), 1))
+        val after = (vault.readAgain(before) as TrophyRead.Users).users.single()
+        assertEquals(0, after.skipped)
+        assertEquals(listOf("Another Example", "Jogo de Exemplo"), after.games.map { it.name }) // by name, as in a whole read
+        assertSame(before.users.single().games.single(), after.games[1])
+        assertEquals(before.users.single().notSupported, after.notSupported)
+        assertEquals(emptyList<String>(), ftp.paths.filter { SET in it || "username" in it })
+
+        ftp.paths.clear()
+        assertEquals("nothing left to ask for", TrophyRead.Users(listOf(after)), vault.readAgain(TrophyRead.Users(listOf(after))))
+        assertEquals(emptyList<String>(), ftp.paths)
+    }
+
+    @Test
+    fun aUserWhoseSetsWereRefusedIsReadAgainWhole() {
+        var refuse = true
+        val base = MemoryFtp(Fixtures.ps5Tree())
+        val vault = vault(object : TrophyFtp by base {
+            override fun list(dir: String) =
+                if (refuse && dir.endsWith("/trophy2/nobackup/data")) throw FtpException("server said: 450 Try later", final = true) else base.list(dir)
+        })
+        val before = vault.read() as TrophyRead.Users
+        assertEquals(listOf(0 to 1, 0 to 1), before.users.map { it.games.size to it.skipped })
+        assertEquals(before, vault.readAgain(before))
+        refuse = false
+        // PlayerTwo's folder is not there after all: nothing played, and still in their place.
+        assertEquals(listOf(1 to 1, 0 to 0), (vault.readAgain(before) as TrophyRead.Users).users.map { it.games.size to it.skipped })
+    }
+
+    @Test
+    fun aConsoleThatStopsAnsweringWhileReadAgainIsConsoleLost() {
+        val before = vault(MemoryFtp(Fixtures.ps5Tree())).read() as TrophyRead.Users
+        val calls = MemoryFtp(Fixtures.ps5Tree()).also { vault(it).readAgain(before) }.calls
+        assertTrue(calls > 0)
+        for (lostAfter in 0 until calls) {
+            assertEquals("lost after $lostAfter calls", TrophyRead.ConsoleLost, vault(MemoryFtp(Fixtures.ps5Tree(), lostAfter)).readAgain(before))
+        }
     }
 
     @Test

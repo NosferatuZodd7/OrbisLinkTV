@@ -28,11 +28,26 @@ class TrophyVault(
         if (isPs5 && !ps5Enabled) return TrophyRead.NotSupported(Unsupported.PS5_NOT_IN_THIS_BUILD)
         // One read at a time, also when the vault is left and opened again: the first one stops at its next step. Two at
         // once would crowd the console's FTP, and the PS4 reader's clean-up would take the other's copy.
-        return oneRead.withLock { readUsers(onStep) }
+        return asUsers { if (isPs5) Ps5Trophies(ftp, language).read(onStep) else Ps4Trophies(ftp, cacheDir).read(onStep) }
     }
 
-    private fun readUsers(onStep: (TrophyStep) -> Unit): TrophyRead = try {
-        TrophyRead.Users(if (isPs5) Ps5Trophies(ftp, language).read(onStep) else Ps4Trophies(ftp, cacheDir).read(onStep))
+    /**
+     * What [before], this vault's own read, could not read, asked again: a PS5's games one by one, a PS4 user's one list.
+     * The same users in the same order, with every game already read as it was. Otherwise as [read].
+     */
+    fun readAgain(before: TrophyRead.Users, onStep: (TrophyStep) -> Unit = {}): TrophyRead = asUsers {
+        val ps5 = Ps5Trophies(ftp, language)
+        val ps4 = Ps4Trophies(ftp, cacheDir)
+        before.users.mapIndexed { i, user ->
+            val step = TrophyStep(i + 1, before.users.size)
+            if (user.skipped == 0) return@mapIndexed user
+            onStep(step)
+            if (isPs5) ps5.readAgain(user) { game, games -> onStep(step.copy(game = game, games = games)) } else ps4.readAgain(user)
+        }
+    }
+
+    private fun asUsers(read: () -> List<UserTrophies>): TrophyRead = try {
+        TrophyRead.Users(oneRead.withLock(read))
     } catch (e: FtpException) {
         // The readers handle the server's "no" file by file; what reaches here is /user/home not listed, or the console gone.
         if (e.final) TrophyRead.Unread else TrophyRead.ConsoleLost

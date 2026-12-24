@@ -591,7 +591,10 @@ Research: the owner's report (not in the repository), option A accepted.
     so a whole trophy card fits under it; the game's own card then gives the name three, and a trophy's sheet has it whole.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
-  - A user with some games unread has Try again beside the page's title; it reads the whole vault again.
+  - A user with some games unread has Try again beside the page's title; it asks only for what was not read, of any user.
+    The list stays, with a line on what is being read and the focus on the card it came from, also when games come in
+    before it; what fails again is said as before, and nothing is asked again by itself. The console lost meanwhile, and
+    still unlocked, leaves the list as it was.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
     /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
     console lost, in the first read or for a picture (asked twice): a message, Try again and Back.

@@ -29,10 +29,14 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** What the vault's screens show: the console being read ([step]: what is read now, once known), or what came of it. */
+/**
+ * What the vault's screens show: the console being read ([Reading.step]: what is read now, once known), or what came of
+ * it. While only what was not read is asked for again, [Reading.kept] is what was; [Done.first] is the read it goes back
+ * to, so the screens know the lists for the same ones and keep the viewer's place in them.
+ */
 sealed interface TrophiesState {
-    data class Reading(val step: TrophyStep? = null) : TrophiesState
-    data class Done(val read: TrophyRead) : TrophiesState
+    data class Reading(val step: TrophyStep? = null, val kept: Done? = null) : TrophiesState
+    data class Done(val read: TrophyRead, val first: TrophyRead = read) : TrophiesState
 
     /** The console is no longer unlocked: the vault closes, and its card says why. */
     data object Closed : TrophiesState
@@ -75,31 +79,43 @@ class TrophiesViewModel(
     private val pictures = LruCache<TrophyArt, ImageBitmap>(48) // a few screens' worth
     private val none = ConcurrentHashMap.newKeySet<TrophyArt>()
 
+    private var reading: Job? = null
     private var asking: Job? = null
 
     init {
         refresh()
     }
 
-    /** Reads the console (again). Leaving the vault stops the read at its next step. */
+    /**
+     * Reads the console (again): only what was not read, when some of it was, and what was stays shown whatever comes of
+     * it. Leaving the vault stops the read at its next step.
+     */
     fun refresh() {
-        _state.value = TrophiesState.Reading()
-        viewModelScope.launch {
+        val now = _state.value
+        val kept = (now as? TrophiesState.Reading)?.kept ?: (now as? TrophiesState.Done)?.takeIf { (it.read as? TrophyRead.Users)?.users.orEmpty().any { user -> user.skipped > 0 } }
+        _state.value = TrophiesState.Reading(kept = kept)
+        reading?.cancel()
+        reading = viewModelScope.launch {
             val read = withContext(io) {
-                vault.read { step ->
+                val onStep = { step: TrophyStep ->
                     ensureActive()
-                    _state.value = TrophiesState.Reading(step)
+                    _state.value = TrophiesState.Reading(step, kept)
                 }
+                if (kept == null) vault.read(onStep) else vault.readAgain(kept.read as TrophyRead.Users, onStep)
             }
-            if (read == TrophyRead.ConsoleLost) lost() else _state.value = TrophiesState.Done(read)
+            when {
+                read == TrophyRead.ConsoleLost -> lost(kept)
+                kept == null -> _state.value = TrophiesState.Done(read)
+                else -> _state.value = kept.copy(read = read)
+            }
         }
     }
 
-    /** Whoever asks may leave (a card off the screen); the answer still comes, once. */
-    private suspend fun lost() {
+    /** Whoever asks may leave (a card off the screen); the answer still comes, once. Still unlocked, [kept] is shown again if there is a game in it. */
+    private suspend fun lost(kept: TrophiesState.Done? = null) {
         if (asking?.isActive != true) {
             asking = viewModelScope.launch {
-                _state.value = if (stillUnlocked()) TrophiesState.Done(TrophyRead.ConsoleLost) else TrophiesState.Closed
+                _state.value = if (stillUnlocked()) kept?.takeIf { (it.read as TrophyRead.Users).users.any { user -> user.games.isNotEmpty() } } ?: TrophiesState.Done(TrophyRead.ConsoleLost) else TrophiesState.Closed
             }
         }
         asking?.join()

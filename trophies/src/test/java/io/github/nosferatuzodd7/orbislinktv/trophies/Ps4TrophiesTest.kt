@@ -75,6 +75,25 @@ class Ps4TrophiesTest {
         assertEquals(emptyList<String>(), cache.list()!!.toList())
     }
 
+    @Test
+    fun aListNotReadIsReadAgainAndTheOtherUsersAreNotAsked() {
+        val tree = Fixtures.ps4Tree("not an SQLite file at all".toByteArray())
+        val ftp = MemoryFtp(tree)
+        val vault = vault(ftp)
+        val other = UserTrophies(TrophyUser("00000002", "PlayerTwo"), emptyList())
+        val before = TrophyRead.Users((vault.read() as TrophyRead.Users).users + other)
+        assertEquals(before, vault.readAgain(before))
+        tree.file("/user/home/$USER/trophy/db/trophy_local.db", Fixtures.ps4Database(tmp.root))
+        val calls = ftp.calls
+        val after = vault.readAgain(before) as TrophyRead.Users
+        assertEquals(listOf(2 to 0, 0 to 0), after.users.map { it.games.size to it.skipped })
+        assertEquals("PlayerOne's list and name", 2, ftp.calls - calls)
+        assertEquals(emptyList<String>(), cache.list()!!.toList())
+        // Gone since: a user without a list, in the same place.
+        tree.files.remove("/user/home/$USER/trophy/db/trophy_local.db")
+        assertEquals(listOf(0 to 0, 0 to 0), (vault.readAgain(before) as TrophyRead.Users).users.map { it.games.size to it.skipped })
+    }
+
     // There but refused, or over the limit: said as unread, not as a user without trophies.
     @Test
     fun aListTheConsoleWillNotSendIsUnreadNotAbsent() {

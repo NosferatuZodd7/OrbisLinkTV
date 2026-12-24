@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -100,17 +101,15 @@ fun TrophiesRoute(viewModel: TrophiesViewModel, consoleName: String, onDone: () 
 @Composable
 internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: TrophiesState, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
     val title = stringResource(R.string.trophies_title, consoleName)
-    when (state) {
-        TrophiesState.Closed -> Page(title) {}
-        is TrophiesState.Reading -> Page(title) {
-            // Two lines from the start: the button does not move when the first step is known.
-            Column {
-                Text(stringResource(R.string.trophies_reading))
-                Text(state.step?.text() ?: stringResource(R.string.trophies_reading_start), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-            }
+    val reading = state as? TrophiesState.Reading
+    val done = state as? TrophiesState.Done ?: reading?.kept
+    when {
+        state == TrophiesState.Closed -> Page(title) {}
+        done == null -> Page(title) {
+            ReadingLines(reading?.step)
             Buttons(null, onDone)
         }
-        is TrophiesState.Done -> when (val read = state.read) {
+        else -> when (val read = done.read) {
             is TrophyRead.Users ->
                 if (read.users.isEmpty()) {
                     Page(title) {
@@ -118,7 +117,8 @@ internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: Trophies
                         Buttons(null, onDone)
                     }
                 } else {
-                    key(read) { Users(title, isPs5, read.users, pictures, onRetry, onDone) } // where one was is by position in this read
+                    // Where one was is by position in the first read; what is read again after it keeps the users' order.
+                    key(done.first) { Users(title, isPs5, read.users, reading, pictures, onRetry, onDone) }
                 }
             is TrophyRead.NotSupported -> Page(title) {
                 Text(stringResource(read.why.text()))
@@ -136,27 +136,40 @@ internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: Trophies
     }
 }
 
-/** Where a list was left: its scroll, and the card the focus goes to when the list is next shown (the first, to begin with). */
+/** Two lines from the start: the button under them does not move when the first step is known. */
+@Composable
+private fun ReadingLines(step: TrophyStep?) = Column {
+    Text(stringResource(R.string.trophies_reading))
+    Text(step?.text() ?: stringResource(R.string.trophies_reading_start), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
+}
+
+/**
+ * Where a list was left: its scroll, and the card the focus goes to when the list is next shown (the first, to begin
+ * with). [last] is the item last focused, [focused] whether the focus is still in the list.
+ */
 private class Place {
     val list = LazyListState()
     var focus by mutableStateOf<Int?>(0)
+    var last: Any? = null
+    var focused = false
 }
 
 @Composable
-private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
+private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, reading: TrophiesState.Reading?, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
     val several = users.size > 1
     var user by remember { mutableStateOf(if (several) null else 0) }
-    var game by remember { mutableStateOf<Int?>(null) }
+    var game by remember { mutableStateOf<TrophyGame?>(null) } // itself, not its position: more games may come while it is open
     val usersPlace = remember { Place() }
     val gamesPlace = remember(user) { Place() }
     val leaveUser = { usersPlace.focus = user; user = null }
     // One level at a time; on the first one the caller's own Back leaves the vault.
     BackHandler(enabled = several && user != null, onBack = leaveUser)
-    val leaveGame = { gamesPlace.focus = game; game = null }
+    val leaveGame = { gamesPlace.focus = user?.let(users::get)?.games?.indexOf(game)?.coerceAtLeast(0); game = null }
     BackHandler(enabled = game != null, onBack = leaveGame)
 
     val of = user?.let(users::get)
-    val shown = game?.let { of?.games?.get(it) }
+    val shown = game
+    val again = reading.takeIf { of != null && of.skipped > 0 } // what was not read of this user is asked for now
     when {
         of == null -> Page(title, listOfNotNull(stringResource(R.string.trophies_choose_user), ps5Notice(isPs5))) {
             Cards(users, usersPlace) { i, item, modifier -> UserCard(item, { user = i }, modifier) }
@@ -164,23 +177,25 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, pict
         shown != null -> GamePage(shown, of.user, pictures, onBack = leaveGame)
         of.games.isEmpty() -> Page(title, listOfNotNull(ps5Notice(isPs5))) {
             // Nothing to list, and why: not read is not the same as nothing there.
-            if (of.skipped > 0) ErrorText(stringResource(R.string.trophies_user_unread, of.user.label()))
+            if (again != null) ReadingLines(again.step) else if (of.skipped > 0) ErrorText(stringResource(R.string.trophies_user_unread, of.user.label()))
             of.notSupported?.let { Text(stringResource(it.text())) }
             if (of.skipped == 0 && of.notSupported == null) Text(stringResource(R.string.trophies_user_empty))
-            Buttons(onRetry.takeIf { of.skipped > 0 }, if (several) leaveUser else onDone)
+            Buttons(onRetry.takeIf { of.skipped > 0 && again == null }, if (several) leaveUser else onDone)
         }
         else -> Page(
             title,
             listOfNotNull(
                 listOf(of.user.label(), games(of.games.size), earned(of)).joinToString(SEPARATOR),
-                of.skipped.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.trophies_games_skipped, it, it) },
+                if (again != null) listOf(stringResource(R.string.trophies_reading), again.step?.text() ?: stringResource(R.string.trophies_reading_start)).joinToString(SEPARATOR)
+                else of.skipped.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.trophies_games_skipped, it, it) },
                 of.notSupported?.let { stringResource(it.text()) },
                 ps5Notice(isPs5),
             ),
             gap = if (largest()) Spacing.Small else Spacing.Medium,
-            onRetry = onRetry.takeIf { of.skipped > 0 },
+            // Pressed, it goes: the focus goes back to the card it came from.
+            onRetry = { gamesPlace.focus = of.games.indexOf(gamesPlace.last).coerceAtLeast(0); onRetry() }.takeIf { of.skipped > 0 && again == null },
         ) {
-            Cards(of.games, gamesPlace) { i, item, modifier -> GameCard(item, pictures, { game = i }, modifier) }
+            Cards(of.games, gamesPlace) { _, item, modifier -> GameCard(item, pictures, { game = item }, modifier) }
         }
     }
 }
@@ -211,12 +226,17 @@ private fun Buttons(onRetry: (() -> Unit)?, onBack: () -> Unit) {
     }
 }
 
-/** [items] as cards three a row, as on the Payloads page. A card is known by its position: a read's lists do not change. */
+/** [items] as cards three a row, as on the Payloads page. More of them may come among those shown: the focus stays on its item. */
 @Composable
 private fun <T> Cards(items: List<T>, place: Place, card: @Composable (Int, T, Modifier) -> Unit) {
     val rows = (items.size + COLUMNS - 1) / COLUMNS
+    LaunchedEffect(items) { items.indexOf(place.last).let { if (place.focused && it >= 0) place.focus = it } }
+    LaunchedEffect(place.focus) {
+        val row = (place.focus ?: return@LaunchedEffect) / COLUMNS
+        if (place.list.layoutInfo.visibleItemsInfo.none { it.index == row }) place.list.scrollToItem(row)
+    }
     // Room above and below for a focused card's growth.
-    LazyColumn(state = place.list, contentPadding = PaddingValues(vertical = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+    LazyColumn(Modifier.onFocusChanged { place.focused = it.hasFocus }, state = place.list, contentPadding = PaddingValues(vertical = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         items(rows, key = { it }) { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 for (i in row * COLUMNS until (row + 1) * COLUMNS) {
@@ -226,7 +246,7 @@ private fun <T> Cards(items: List<T>, place: Place, card: @Composable (Int, T, M
                     } else {
                         val focus = remember { FocusRequester() }
                         LaunchedEffect(place.focus) { if (place.focus == i) { focus.requestFocus(); place.focus = null } }
-                        card(i, item, Modifier.weight(1f).fillMaxHeight().focusRequester(focus))
+                        card(i, item, Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.hasFocus) place.last = item }.focusRequester(focus))
                     }
                 }
             }

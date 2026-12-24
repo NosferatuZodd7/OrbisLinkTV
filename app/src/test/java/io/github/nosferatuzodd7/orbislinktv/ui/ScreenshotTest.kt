@@ -909,6 +909,8 @@ class ScreenshotTest {
         val first = rule.onNode(isFocused()).fetchSemanticsNode()
         val page = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
         assertTrue("$language: $page ${first.positionInRoot} ${first.size}", first.positionInRoot.y + first.size.height * 1.06f <= page.bottom) // under four lines, whole
+        show("Quarto PS5", TrophiesState.Reading(TrophyStep(1, 2, 1, 2), kept = state as TrophiesState.Done))
+        shot("ps5-again", string(R.string.trophies_reading))
         show("Quarto PS5", TrophyExamples.done(TrophyExamples.ps4OnlyUser))
         shot("ps4-games-on-ps5", string(R.string.trophies_ps4_on_ps5))
         show("Quarto PS5", TrophiesState.Reading(TrophyStep(2, 2, 12, 48)))
