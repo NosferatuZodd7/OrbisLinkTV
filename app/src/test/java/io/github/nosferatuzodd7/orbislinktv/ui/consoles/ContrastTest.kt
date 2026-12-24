@@ -8,6 +8,13 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.AirStops
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.Bell
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.Cable
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.Glint
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.SentAir
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.WaveAir
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.reading
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.turn
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.Arc
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.CableMoves
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.GroundDeep
@@ -307,7 +314,7 @@ private fun style(node: SemanticsNode): TextStyle? {
 }
 
 /** Null when the node is not checked (off screen, or in a focused control unless [focusFill] is what that is filled with); else "" or what failed. */
-internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = null, page: NovaLight? = null): String? {
+internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = null, page: NovaLight? = null, passing: Boolean = false): String? {
     val layers = mutableListOf<Color>()
     var parent: SemanticsNode? = node
     val chain = mutableListOf<SemanticsNode>()
@@ -327,11 +334,11 @@ internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = n
     val x1 = min(W - 1, (((page?.right(node, text, style) ?: bounds.right) - 1) / cell).toInt())
     val y1 = min(H - 1, ((bounds.bottom - 1) / cell).toInt())
     if (x1 < x0 || y1 < y0) return null
-    val need = if (style.fontSize.value <= 20f) 7.0 else 4.5
+    val need = if (style.fontSize.value <= 20f && !passing) 7.0 else 4.5 // a light goes by in a moment
     var worst = Double.MAX_VALUE
     for (y in y0..y1) for (x in x0..x1) {
         var bg = backdrop.pixels?.get(y * W + x)?.let { rgb(it).map { c -> c * (1 - backdrop.veil) } } ?: listOf(0f, 0f, 0f)
-        if (page != null) for (layer in page.at((x + 0.5f) * cell, (y + 0.5f) * cell)) bg = over(bg, layer)
+        if (page != null) for (layer in page.at((x + 0.5f) * cell, (y + 0.5f) * cell, passing)) bg = over(bg, layer)
         for (layer in layers) bg = over(bg, layer)
         val fg = over(bg, style.color)
         worst = min(worst, contrast(luminance(fg), luminance(bg)))
@@ -364,19 +371,31 @@ internal class NovaLight(rule: SemanticsNodeInteractionsProvider, context: Conte
     private val peak = cable.positionInRoot.y + HorizonPeak.value * scaled
     private val arc = Arc(width, 28 * scaled)
     private val from = rule.onNode(hasAnyAncestor(SemanticsMatcher.keyIsDefined(CableMoves)) and (hasText("PS4") or hasText("PS5")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.x + 19 * scaled
-    private val along = listOf(false, true).map { state.airAlong(from, width - from, width, scaled, moves = it) }
+    private val along = state.airAlong(from, width - from, width, scaled)
+
+    /** The strongest that the glow of what moves gets, along the cable. */
+    private val passing = Cable.entries.filter { it.state == state }.flatMap { listOfNotNull(turn(it)?.first, reading(it).takeIf { _ -> state == NovaPanelState.Connected }) }.flatMap { it.lights }.filter { it.lasts > 0 }
+    private fun passing(x: Float) = passing.maxOfOrNull { light ->
+        (0..light.lasts step 20).maxOf { t ->
+            val (half, most) = if (light.glint == Glint.Sending) SentAir else WaveAir
+            light.alpha(t.toFloat()) * most * Bell.between((x - from - (width - 2 * from) * light.place(t.toFloat()).share) / (half.value * scaled))
+        }
+    } ?: 0f
     private val tint = state.tint(PremiereColors)
 
     /** Without real fonts a text is a pixel a letter wide: about what it takes then, as far as the margin. */
     fun right(node: SemanticsNode, text: String, style: TextStyle) =
         if (real) node.boundsInRoot.right else min(node.boundsInRoot.left + text.length * style.fontSize.value * sp * 0.55f, width - 48 * dp)
 
-    fun at(x: Float, y: Float): List<Color> = listOf(
+    fun at(x: Float, y: Float, moving: Boolean): List<Color> = listOfNotNull(
         Color.Black.copy(alpha = VEIL),
         Color.Black.copy(alpha = TextShadeStops.map { it.first to it.second.alpha }.between(x / width)),
         if (y > peak + arc.drop(x)) lerp(GroundTop, GroundDeep, ((y - peak) / (GroundDepth.value * scaled)).coerceIn(0f, 1f)) else Color.Transparent,
-        tint.copy(alpha = AirStops.between((hypot(x - width / 2, y - peak - arc.radius) - arc.radius) / scaled) * along.maxOf { it.between(x) }),
+        tint.copy(alpha = air(x, y) * along.between(x)),
+        if (moving) tint.copy(alpha = air(x, y) * passing(x)) else null,
     )
+
+    private fun air(x: Float, y: Float) = AirStops.between((hypot(x - width / 2, y - peak - arc.radius) - arc.radius) / scaled)
 
     private fun List<Pair<Float, Float>>.between(at: Float): Float {
         val next = indexOfFirst { it.first >= at }
@@ -390,7 +409,7 @@ internal class NovaLight(rule: SemanticsNodeInteractionsProvider, context: Conte
 internal fun SemanticsNodeInteractionsProvider.novaContrast(context: Context, size: UiSize, state: NovaPanelState, real: Boolean): List<String> {
     val light = NovaLight(this, context, size, state, real)
     val texts = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
-    val results = novaBackdrops.flatMap { over -> texts.mapNotNull { node -> check(node, over, page = light)?.let { it to over.name } } }
+    val results = novaBackdrops.flatMap { over -> texts.flatMap { node -> listOf(false, true).mapNotNull { check(node, over, page = light, passing = it)?.let { failed -> failed to over.name } } } }
     check(results.size > 10) { "nothing was checked" }
     return results.filter { it.first.isNotEmpty() }.map { (failed, name) -> "over $name: $failed" }
 }

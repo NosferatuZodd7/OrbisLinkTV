@@ -80,6 +80,8 @@ internal object NovaExamples {
     val waitingRefused = waiting.copy(choices = bothOn.copy(waiting = setOf(NovaSetting.DiskSpace)), notices = NovaFunction.Refused)
     val stillRunning = waitingRefused.copy(note = NovaNote(NovaSetupFailure.StillRunning.message, stays = true))
     val update = connected.copy(facts = session.copy(running = "0.1.0-dev.4", kept = "v0.1.0-dev.4"))
+    val updateOff = bothOff.copy(note = NovaNote(R.string.nova_connected_kept, "0.1.0-dev.4", error = false, stays = true), facts = update.facts)
+    val updateWaiting = waiting.copy(facts = update.facts)
     val inexact = connected.copy(facts = session.copy(running = null, kept = null))
     val older = connected.copy(facts = session.copy(running = null, kept = null), space = NovaFunction.Missing, notices = NovaFunction.Missing, disks = emptyList(), choices = NovaChoices())
     val permission = connected.copy(granted = Scope.TV_DEFAULTS.toSet(), notices = NovaFunction.Refused)
@@ -132,7 +134,9 @@ internal object NovaExamples {
             Triple("older", older, listOf(details, newest, again)),
             Triple("waiting", waiting, listOf(again, details)),
             Triple("waitingUnwritten", waitingUnwritten, listOf(again, details)),
-            Triple("update", update, listOf(again, details, test)),
+            Triple("update", update, listOf(R.string.nova_update_how, details, test, again)),
+            Triple("updateOff", updateOff, listOf(R.string.nova_update_how, details, again)),
+            Triple("updateWaiting", updateWaiting, listOf(again, details)),
             Triple("waitingRefused", waitingRefused, listOf(pair, details)),
             Triple("stillRunning", stillRunning, listOf(pair, details)),
             Triple("permission", permission, listOf(pair, details)),

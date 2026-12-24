@@ -361,7 +361,7 @@ class NovaScreenTest {
 
     @Test
     fun aSecondPressAtOnceNeitherCancelsNorLeavesNorDoesWhatTheNewLabelSays() {
-        page(NovaExamples.silent)
+        page(NovaExamples.silent, appearance = Appearance(motion = Motion.Off)) // the cable's passages take the test's time
         press(Key.DirectionCenter)
         turnTo(NovaExamples.silent.copy(note = null, stage = NovaStage.Checking, cancellable = true))
         assertFocused(R.string.consoles_add_cancel)
@@ -411,7 +411,7 @@ class NovaScreenTest {
         }
         asks(NovaExamples.connected, "start") { rightTo(R.string.nova_check_again) }
         asks(NovaExamples.connected, string(R.string.nova_notice_test)) { rightTo(R.string.nova_send_test) }
-        asks(NovaExamples.update, "start") // the update is for after the restart
+        asks(NovaExamples.update, "start") { repeat(3) { press(Key.DirectionRight) } } // the update is for after the restart
         asks(NovaExamples.silent, "reconnect")
         asks(NovaExamples.silentNewer, "connect false")
         asks(NovaExamples.silentNewer, "reconnect") { rightTo(R.string.nova_reconnect) }
@@ -646,8 +646,11 @@ class NovaScreenTest {
         shown(string(R.string.nova_setup_files))
         shown(string(R.string.nova_say_to_work))
         rule.onAllNodesWithText(string(R.string.nova_say_waiting), substring = true).assertCountEquals(0) // it was not saved
-        turnTo(NovaExamples.update.copy(note = NovaExamples.waitingUnwritten.note))
+        turnTo(NovaExamples.inexact.copy(note = NovaExamples.waitingUnwritten.note))
         shown(string(R.string.nova_setup_files))
+        rule.onAllNodesWithText(string(R.string.nova_say_to_update), substring = true).assertCountEquals(0)
+        rightTo(R.string.nova_install_newest)
+        press(Key.DirectionCenter)
         shown(string(R.string.nova_say_to_update))
     }
 
@@ -750,6 +753,58 @@ class NovaScreenTest {
             turnTo(still)
             assertFalse(moves())
         }
+    }
+
+    // Without the test's clock running by itself: a wave goes along the cable for each answer, and then nothing asks for a frame.
+    @Test
+    fun aWaveGoesAlongTheCableForEachAnswerOnly() {
+        page(NovaExamples.connected)
+        assertFalse(moves())
+        rule.mainClock.autoAdvance = false
+        fun after(ms: Long) = rule.mainClock.advanceTimeBy(ms).let { moves() }
+        assertFalse(after(10_000))
+        turnTo(NovaExamples.connected.copy(readings = 1)) // with the same numbers
+        assertTrue(after(100))
+        assertTrue(after(1_500))
+        assertFalse(after(500))
+        assertFalse(after(10_000))
+    }
+
+    @Test
+    fun underASheetTheCableKeepsStill() {
+        page(NovaExamples.sending)
+        assertTrue(moves())
+        rightTo(R.string.nova_details)
+        press(Key.DirectionCenter)
+        assertFocused(R.string.sheet_close)
+        assertFalse(moves())
+        back()
+        assertTrue(moves())
+    }
+
+    // The offer is no headline: the state stays, and the steps are a press away.
+    @Test
+    fun aNewerVersionIsALineAndItsStepsAreInASheet() {
+        page(NovaExamples.update)
+        shown(string(R.string.nova_state_on))
+        shown(rule.activity.getString(R.string.nova_update_available, "0.1.0-dev.5"))
+        shown(string(R.string.nova_update_no_hurry))
+        absent(R.string.nova_step_restart)
+        assertFocused(R.string.nova_update_how)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertFocused(R.string.sheet_close)
+        assertTrue(asked.isEmpty())
+        shown(string(R.string.nova_update_title))
+        rule.onAllNodesWithText("0.1.0-dev.4").assertCountEquals(2) // over the state, and in the sheet
+        shown(string(R.string.nova_step_restart))
+        shown(rule.activity.getString(R.string.nova_update_step, string(R.string.nova_update)))
+        press(Key.DirectionCenter)
+        assertFocused(R.string.nova_update_how)
+        // Once the console has restarted nothing answers, and the button the steps name is there.
+        turnTo(NovaExamples.silentNewer)
+        shown(rule.activity.getString(R.string.nova_say_silent_newer, "0.1.0-dev.5"))
+        assertFocused(R.string.nova_update)
     }
 
     @Test

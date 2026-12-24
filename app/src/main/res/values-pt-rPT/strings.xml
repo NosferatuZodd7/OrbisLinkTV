@@ -198,7 +198,6 @@
     <string name="console_nova">NOVA</string>
     <string name="nova_title">NOVA · %1$s</string>
     <string name="nova_state_on">Ligada</string>
-    <string name="nova_state_newer">Há uma versão mais recente</string>
     <string name="nova_state_waiting">Falta reiniciar a consola</string>
     <string name="nova_state_off">Não ligada</string>
     <string name="nova_state_silent">Sem resposta</string>
@@ -210,7 +209,6 @@
     <string name="nova_not_paired">Não emparelhada</string>
     <string name="nova_version_up_to_dev2">%1$s, dev.2 ou anterior</string>
     <string name="nova_say_inexact">A NOVA não diz ao certo que versão é.</string>
-    <string name="nova_say_newer">Esta consola tem a NOVA %1$s. Para passares à %2$s:</string>
     <string name="nova_say_install_newest">Esta consola tem a NOVA %1$s. Para instalares a versão mais recente (%2$s):</string>
     <string name="nova_say_waiting">Gravado na consola. Começa a funcionar depois destes três passos:</string>
     <string name="nova_say_permission">Para os avisos, esta TV precisa de mais uma permissão: emparelha de novo para a dares.</string>
@@ -218,7 +216,6 @@
     <string name="nova_say_silent">A NOVA não responde. Confirma que a consola está ligada e, se a reiniciaste, corre primeiro o jailbreak.</string>
     <string name="nova_say_to_update">Para a atualizar:</string>
     <string name="nova_say_to_work">Para começar a funcionar:</string>
-    <string name="nova_say_newer_there">Há uma versão mais recente: %1$s.</string>
     <string name="nova_say_off">Com o jailbreak a correr na consola, esta TV envia-lhe a NOVA, com as escolhas aqui em baixo, e emparelha-se com ela. Da primeira vez, pede-te que confirmes.</string>
     <string name="nova_say_pair">A NOVA está a correr na consola, mas esta TV ainda não está emparelhada com ela. Emparelha, e a consola mostra um código no ecrã.</string>
     <string name="nova_say_check">A NOVA responde, mas esta TV não tem sessão iniciada. Verifica de novo.</string>
@@ -229,6 +226,15 @@
     <string name="nova_connect">Ligar a NOVA</string>
     <string name="nova_reconnect">Voltar a ligar</string>
     <string name="nova_update">Atualizar</string>
+    <string name="nova_update_how">Como atualizar</string>
+    <string name="nova_update_available">Versão %1$s disponível</string>
+    <string name="nova_update_no_hurry">A que tens continua a funcionar. Atualiza quando quiseres.</string>
+    <string name="nova_update_title">Atualizar a NOVA</string>
+    <string name="nova_update_here">Nesta consola</string>
+    <string name="nova_update_newest">Mais recente</string>
+    <string name="nova_update_step">Volta aqui e carrega em «%1$s», que aparece nessa altura.</string>
+    <string name="nova_update_why">A NOVA não pode ser trocada enquanto corre.</string>
+    <string name="nova_say_silent_newer">A NOVA não responde. Se já reiniciaste a consola e correste o jailbreak, carrega em «Atualizar» para instalar a %1$s.</string>
     <string name="nova_install_newest">Instalar a mais recente</string>
     <string name="nova_check_again">Verificar de novo</string>
     <string name="nova_step_restart">Reinicia a consola.</string>

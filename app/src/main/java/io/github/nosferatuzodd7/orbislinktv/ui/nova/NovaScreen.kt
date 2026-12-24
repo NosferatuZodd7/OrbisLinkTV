@@ -87,6 +87,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -159,7 +160,7 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
 }
 
 /** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). */
-private enum class NovaSheet { Offer, Lan, Forget, Details }
+private enum class NovaSheet { Offer, Lan, Forget, Details, Update }
 
 /** One of the buttons of the row. */
 private class NovaButton(val label: String, val onClick: () -> Unit)
@@ -213,7 +214,7 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
                 PageTitle(console)
                 CodeStep(state, main, events)
             } else {
-                Page(console, state, events, window, main, details, typed[0], onBar && sheet == null, onDone) {
+                Page(console, state, events, window, main, details, typed[0], onBar && sheet == null, sheet != null, onDone) {
                     back[0] = if (it == NovaSheet.Details) details else main
                     opened = it
                 }
@@ -269,6 +270,7 @@ private fun Page(
     details: FocusRequester,
     afterCode: Boolean,
     underBar: Boolean,
+    underSheet: Boolean,
     onDone: () -> Unit,
     open: (NovaSheet) -> Unit,
 ) {
@@ -278,9 +280,9 @@ private fun Page(
     val settled = before[0]
     // The newest version, of a NOVA that does not say which it is, is asked for: nobody has to be told to install it.
     var wantsNewest by remember(settled.panel.action) { mutableStateOf(false) }
-    val steps = settled.panel.restartFirst && (settled.panel.action == NovaPanelAction.Update || wantsNewest) ||
+    val steps = settled.panel.restartFirst && wantsNewest ||
         settled.choices.waiting.isNotEmpty() && settled.facts.session // with none running they go along with it
-    val afterRestart = settled.copy(facts = settled.facts.copy(answers = false, session = false, failed = false)).panel.action.label()
+    val afterRestart = settled.afterRestart()
     val lacksSpace = settled.facts.session && settled.space == NovaFunction.Missing
     val lacksNotices = settled.facts.session && settled.notices == NovaFunction.Missing
 
@@ -289,6 +291,8 @@ private fun Page(
     val leave = stringResource(R.string.payloads_back)
     val action = settled.panel.action
     val label = action.label()
+    val offered = action == NovaPanelAction.Update && settled.panel.restartFirst
+    val update = NovaButton(stringResource(R.string.nova_update_how)) { open(NovaSheet.Update) }.takeIf { offered }
     val info = NovaButton(stringResource(R.string.nova_details)) { open(NovaSheet.Details) }
     val check = NovaButton(stringResource(R.string.nova_check_again), events::start)
     val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.Lan) }
@@ -301,14 +305,13 @@ private fun Page(
         live.stage != null -> listOf(if (live.cancellable) NovaButton(cancel, events::cancel) else NovaButton(leave, onDone), info)
         live.busy -> held[0].ifEmpty { listOf(info) }
         settled.panel.state == NovaPanelState.Connected && action != NovaPanelAction.Pair ->
-            if (steps) listOfNotNull(check, info, test) else listOfNotNull(info, newest, test, check)
+            if (steps) listOfNotNull(check, info, test) else listOfNotNull(update, info, newest, test, check)
         else -> listOfNotNull(
             when (action) {
                 NovaPanelAction.Pair -> NovaButton(label, events::pair)
                 NovaPanelAction.Reconnect -> reconnect
                 NovaPanelAction.Connect -> connect
-                // With one that runs it is for after the restart: the steps say so, and the button comes with it.
-                NovaPanelAction.Update -> if (settled.panel.restartFirst) check else connect
+                NovaPanelAction.Update -> update ?: connect
                 else -> check
             },
             reconnect.takeIf { settled.panel.orReconnect },
@@ -397,7 +400,7 @@ private fun Page(
         val rowBottom = rowTop + FocusTargetHeight.roundToPx()
         rowEnd = rowBottom + margin
         val height = rowTop + foot.height + margin
-        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.panel.state, console.name, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
+        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.cable(steps && !wantsNewest, offered), live.readings, underSheet, console.name, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
         layout(constraints.maxWidth, height) {
             horizon.place(0, rowBottom)
             text.place(side.roundToPx(), top)
@@ -407,6 +410,18 @@ private fun Page(
 }
 
 private const val PressAgainMs = 500L
+
+/** What the first button says once the console has restarted, and so what the steps end with. */
+@Composable
+private fun NovaUiState.afterRestart() = copy(facts = facts.copy(answers = false, session = false, failed = false)).panel.action.label()
+
+private fun NovaUiState.cable(waits: Boolean, offered: Boolean) = when (panel.state) {
+    NovaPanelState.Connected -> if (waits) Cable.Waits else if (offered) Cable.Newer else Cable.On
+    NovaPanelState.Working -> if (stage == null) Cable.Asks else Cable.Sends
+    NovaPanelState.NotConnected -> Cable.Off
+    NovaPanelState.NoAnswer -> Cable.Silent
+    NovaPanelState.Failed -> Cable.Failed
+}
 
 @Composable
 private fun NovaPanelAction.label() = stringResource(
@@ -509,7 +524,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         NovaPanelState.Failed -> R.string.nova_state_failed
         NovaPanelState.NoAnswer -> R.string.nova_state_silent
         NovaPanelState.NotConnected -> R.string.nova_state_off
-        NovaPanelState.Connected -> if (settled.panel.action == NovaPanelAction.Update) R.string.nova_state_newer else if (steps && !wantsNewest) R.string.nova_state_waiting else R.string.nova_state_on
+        NovaPanelState.Connected -> if (steps && !wantsNewest) R.string.nova_state_waiting else R.string.nova_state_on
     }
     Column {
         Column(Modifier.semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }) {
@@ -524,10 +539,15 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         }
         val style = (if (low) type.bodyLarge.copy(lineHeight = 1.35.em) else type.bodyLarge).open()
         val shown = steps && live.stage == null
+        val offered = !steps && !live.busy && settled.panel.state == NovaPanelState.Connected && settled.panel.action == NovaPanelAction.Update
         // Two lines' room: with one or two, the word stays where it is.
         val two = with(LocalDensity.current) { (style.fontSize * style.lineHeight.let { if (it.isEm) it.value else it.value / style.fontSize.value } * 2).toDp() }
         ProvideTextStyle(style) {
             Column(Modifier.padding(top = if (low) 3.dp else 5.dp).widthIn(max = if (low) Dp.Unspecified else 690.dp).heightIn(min = if (shown) 0.dp else two).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                if (offered) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(OrbisIcons.Newer, contentDescription = null, Modifier.size(20.dp))
+                    Text(stringResource(R.string.nova_update_available, settled.newest.orEmpty().removePrefix("v")), fontWeight = FontWeight.SemiBold)
+                }
                 sentences(live, settled, steps, wantsNewest).forEach { (text, error) -> if (error) ErrorText(text) else Text(text) }
             }
         }
@@ -555,15 +575,14 @@ private fun sentences(live: NovaUiState, settled: NovaUiState, steps: Boolean, w
     // What went wrong says what to do: the state's sentence too would be too much to read, and to fit. Only what the steps are for stays.
     val saved = note?.text == R.string.nova_settings_saved
     val sentence = when {
-        note?.error == true -> if (!steps) null else stringResource(if (wantsNewest || action == NovaPanelAction.Update) R.string.nova_say_to_update else R.string.nova_say_to_work)
-        connected && action == NovaPanelAction.Update -> stringResource(R.string.nova_say_newer, version(settled).orEmpty(), newest)
+        note?.error == true -> if (!steps) null else stringResource(if (wantsNewest) R.string.nova_say_to_update else R.string.nova_say_to_work)
         connected && wantsNewest && action == NovaPanelAction.InstallNewest -> stringResource(R.string.nova_say_install_newest, version(settled).orEmpty(), newest)
         connected && action == NovaPanelAction.Pair -> stringResource(if (steps) R.string.nova_say_permission_waiting else R.string.nova_say_permission)
         connected && steps -> stringResource(if (saved) R.string.nova_say_waiting else R.string.nova_say_to_work)
-        connected -> stringResource(if (action == NovaPanelAction.InstallNewest) R.string.nova_say_inexact else R.string.nova_connected)
+        connected -> stringResource(if (action == NovaPanelAction.InstallNewest) R.string.nova_say_inexact else if (action == NovaPanelAction.Update) R.string.nova_update_no_hurry else R.string.nova_connected)
         action == NovaPanelAction.Pair -> stringResource(R.string.nova_say_pair)
         action == NovaPanelAction.CheckAgain -> stringResource(R.string.nova_say_check)
-        settled.facts.paired -> stringResource(R.string.nova_say_silent) + if (action == NovaPanelAction.Update) " " + stringResource(R.string.nova_say_newer_there, newest) else ""
+        settled.facts.paired -> if (action == NovaPanelAction.Update) stringResource(R.string.nova_say_silent_newer, newest) else stringResource(R.string.nova_say_silent)
         else -> stringResource(R.string.nova_say_off)
     }
     // Generic, it gives its place to what turning on a choice asks for.
@@ -574,7 +593,10 @@ private fun sentences(live: NovaUiState, settled: NovaUiState, steps: Boolean, w
         live.noticeNote?.takeIf { connected }?.let { stringResource(it.text, it.arg) to it.error },
     ).distinct().let { if (steps || note?.error == true || note == null) it else it.sortedBy { line -> line.first != sentence } } // good news goes after the state, but the steps follow their own sentence
     val generic = stringResource(R.string.nova_connected)
-    return if (off) lines.filter { lines.size == 1 || it.first != generic } + (stringResource(R.string.nova_choice_restart) to false) else lines
+    val asks = (stringResource(R.string.nova_choice_restart) to false).takeIf { off }
+    // The newer version has a line of its own over these: that there is no hurry is said only when nothing else is.
+    if (connected && !steps && action == NovaPanelAction.Update) return (lines.filter { it.first != generic && it.first != sentence } + listOfNotNull(asks)).ifEmpty { listOf(sentence.orEmpty() to false) }
+    return if (asks != null) lines.filter { lines.size == 1 || it.first != generic } + asks else lines
 }
 
 /** What the person does so that NOVA starts again with what is new. */
@@ -583,15 +605,19 @@ private fun Steps(action: String, low: Boolean) {
     val size = if (low) 15.sp else 17.sp
     FlowRow(Modifier.padding(top = if (low) 5.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(if (low) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(stringResource(R.string.nova_step_restart), stringResource(R.string.nova_step_jailbreak), stringResource(R.string.nova_step_action, action)).forEachIndexed { i, step ->
-            Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(if (low) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, OrbisTheme.colors.warn, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall.copy(fontSize = if (low) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold))
-                }
-                Text(step, style = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = 1.3.em))
-            }
+            Step(i + 1, step, OrbisTheme.colors.warn, size, low)
         }
     }
 }
+
+@Composable
+private fun Step(number: Int, text: String, ring: Color, size: TextUnit, low: Boolean = false) =
+    Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(if (low) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
+            Text("$number", style = MaterialTheme.typography.labelSmall.copy(fontSize = if (low) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold))
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = 1.3.em))
+    }
 
 // --- The free space ---
 
@@ -893,6 +919,10 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
                 leave,
                 { agreed(); events.forget() },
             )
+            NovaSheet.Update -> {
+                HowToUpdate(state)
+                listOf(SheetAction(stringResource(R.string.sheet_close), first, onClick = leave))
+            }
             NovaSheet.Details -> {
                 Details(state, forget, onForget)
                 listOf(SheetAction(stringResource(R.string.sheet_close), first, up = forget.takeIf { state.facts.paired }, onClick = leave))
@@ -917,6 +947,22 @@ private fun offerQuestion(offer: NovaOffer, first: FocusRequester, onNo: () -> U
 
 @Composable
 private fun SheetTitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+
+/** Both versions, and what the person does: a NOVA that runs is never replaced by a second one. */
+@Composable
+private fun HowToUpdate(state: NovaUiState) {
+    SheetTitle(stringResource(R.string.nova_update_title))
+    Column {
+        version(state)?.let { DetailLine(R.string.nova_update_here, it) }
+        DetailLine(R.string.nova_update_newest, state.newest.orEmpty().removePrefix("v"))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(stringResource(R.string.nova_step_restart), stringResource(R.string.nova_step_jailbreak), stringResource(R.string.nova_update_step, state.afterRestart())).forEachIndexed { i, step ->
+            Step(i + 1, step, LocalContentColor.current, 17.sp)
+        }
+    }
+    Small(R.string.nova_update_why)
+}
 
 /** Whether this TV is paired, the permissions by their own names, what the Bridge reports and its latest events, what the app can do through NOVA, and Forget. */
 @Composable

@@ -96,6 +96,8 @@ data class NovaUiState(
     val space: NovaFunction? = null,
     val notices: NovaFunction? = null,
     val disks: List<NovaDisk> = emptyList(),
+    /** How many times the console has answered with them: equal numbers are an answer too. */
+    val readings: Int = 0,
     /** What came of the test notice. */
     val noticeNote: NovaNote? = null,
 ) {
@@ -478,7 +480,7 @@ class NovaViewModel(
             answers.forEach { (name, answer) -> if (answer.isSuccess) readAt[name] = time }
             _state.update { s ->
                 val before = s.disks.associateBy(NovaDisk::name)
-                s.copy(disks = if (!s.spaceOn) emptyList() else answers.mapNotNull { (name, answer) ->
+                s.copy(readings = s.readings + if (answers.any { it.second.isSuccess }) 1 else 0, disks = if (!s.spaceOn) emptyList() else answers.mapNotNull { (name, answer) ->
                     // One failure is not worth a flicker: what it said stays for its 15 s. A USB place that is empty, or got no answer at all, is no news.
                     if (answer.isFailure) before[name] ?: NovaDisk(name, null, read = false).takeUnless { "usb" in name && (answer.exceptionOrNull() as NovaException).code in SILENT }
                     else NovaDisk(name, answer.getOrNull()).takeUnless { it.space == null && "usb" in name }

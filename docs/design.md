@@ -404,16 +404,23 @@ contrast, the D-pad order unchanged.
   - The **cable** is a horizon of light: one arc of a very large circle between the console, named at the left margin, and
     this TV at the right one, both ends level. It says the state by its shape too: whole (connected), broken on the
     console's side (no answer), crossed out there (failed), dashed (not connected). The glow has no blur (a gradient by the
-    distance to the arc) and, with the dark under the line, is one layer drawn once; only while something is done does a
-    light go along it, from the TV to the console, on a page in front, with the system's animations on and the app's motion
-    not off. Otherwise it rests near the middle. TalkBack does not hear it.
+    distance to the arc) and, like the line, is a layer drawn once; what moves is small lights in a third one. The motion
+    says something (`NovaCable.kt`): a green wave comes from the console with each answer of the free space, and nothing
+    moves while there is none; a white one goes there and back while the page asks; a light goes to the console while NOVA
+    is being put there; a connection just made is celebrated once; a choice that waits for a restart is an amber bead by
+    the console, a newer version a white one by the TV; with no answer or an error one wave reaches the break, once. It is
+    still with the page in the background, under a sheet, with the system's animations off or the app's motion off, and the
+    shape says the same. TalkBack does not hear it.
   - Below, on the dark: at the left the free space (one disk large, two side by side, three or more a line each, all of
     them at the largest size at which none breaks; without a number a word says why, and a disk that is not there is
     only in Details), or, before the first pairing, what NOVA is and what to know before it. At the right the two
     choices as switches, where the knob's side says which way each is. One this NOVA does not have is text, not a
     switch.
-  - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back
-    and press the button by its name) are over the row. With no NOVA answering there is nothing to restart: the choice goes
+  - A newer version for a NOVA that runs changes neither the state ("Connected") nor what works, so it is one line with an
+    arrow and "Update when you like"; the first button is How to update, a side sheet with both versions, the three
+    steps (restart, jailbreak, come back and press the button by its name) and why. It is said only with certainty: the
+    version that runs is known and an official one is newer.
+  - With a choice NOVA did not start with, the same three steps are over the row. With no NOVA answering there is nothing to restart: the choice goes
     along with the one that is sent, and the page says so.
   - Left and Right stay in the row. Down goes to the choices, Up from them to the button that was left, Up from the row to
     the top bar. With more text than fits the word is smaller, then the small line goes, then the page scrolls: as far as

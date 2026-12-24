@@ -1090,6 +1090,11 @@ class ScreenshotTest {
         shot("details-forget")
         press(Key.DirectionDown)
         shot("details-end")
+        press(Key.DirectionCenter) // Close
+        shot("update", NovaExamples.update)
+        rule.mainClock.advanceTimeBy(500) // an OK right after its label changed is ignored
+        press(Key.DirectionCenter)
+        shot("update-how")
     }
 
     // Today's screens the Store is compared with, in English and pt-PT at 1080p: existing-<screen>-<language>.png.
