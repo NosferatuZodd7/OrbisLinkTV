@@ -694,6 +694,8 @@ class NovaScreenTest {
         shown(string(R.string.nova_disk_unread))
         fun none(vararg ids: Int) = ids.forEach { rule.onAllNodesWithText(string(it), substring = true).assertCountEquals(0) }
         none(R.string.nova_space_back)
+        turnTo(NovaExamples.waitingRefused)
+        none(R.string.nova_space_not_yet)
         turnTo(NovaExamples.waiting)
         shown(string(R.string.nova_space_waiting))
         // The steps are not on the page while the settings are written.
@@ -799,6 +801,21 @@ class NovaScreenTest {
         page(NovaExamples.code())
         fun bottom(@StringRes id: Int) = rule.onNodeWithText(string(id)).fetchSemanticsNode().boundsInRoot.bottom
         assertEquals(bottom(R.string.keypad_ok), bottom(R.string.consoles_add_cancel), 1f)
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun theCodesPageIsWholeAtEverySize() {
+        var size by mutableStateOf(UiSize.Small)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance()) { CompositionLocalProvider(LocalTopInset provides 72.dp) {
+                Box(Modifier.padding(overscanPadding())) { NovaScreen(NovaExamples.ps4, NovaExamples.code(), events, onDone = {}) }
+            } }
+        }
+        for (each in UiSize.entries) {
+            size = each
+            rule.waitForIdle()
+            assertEquals("$each", 0f, rule.onNode(hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
+        }
     }
 
     @Test

@@ -121,7 +121,7 @@ private fun Slots(filled: Int, count: Int, mask: Boolean, value: String, large: 
     val spoken = if (mask) "•".repeat(filled) else value
     Row(
         Modifier.clearAndSetSemantics { contentDescription = spoken.ifEmpty { "—" } },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.6.dp), // six are as wide as three keys with their gaps
     ) {
         repeat(count) { i ->
             Box(
@@ -159,7 +159,7 @@ private fun Key(
 }
 
 private val KeyWidth = 60.dp
-private val LargeKeyWidth = 84.dp // three with their gaps are as wide as the six large boxes
+private val LargeKeyWidth = 84.dp
 
 private val DigitKeys = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
 private val NumPadKeys =

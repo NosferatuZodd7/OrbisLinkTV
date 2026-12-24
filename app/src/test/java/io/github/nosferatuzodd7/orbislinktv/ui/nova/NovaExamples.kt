@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.text.TextLayoutResult
@@ -30,6 +31,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 
 /** The NOVA page's states, all made up, as [NovaViewModel] would give them. */
 internal object NovaExamples {
@@ -62,6 +64,7 @@ internal object NovaExamples {
     val three = connected.copy(disks = listOf(NovaDisk("internal", DiskSpace(1_120_400_000_000, 1_968_200_000_000)), external, usb))
     val twoLarge = connected.copy(disks = three.disks.take(2))
     val oneLost = connected.copy(disks = listOf(disks[0], external.copy(space = null, read = false), usb))
+    val twoOneLost = connected.copy(disks = oneLost.disks.take(2))
     val justConnected = connected.copy(note = NovaNote(R.string.nova_connected, error = false, stays = true))
     val reading = connected.copy(disks = emptyList())
     val bothOff = connected.copy(choices = NovaChoices(lanAccepted = true), space = NovaFunction.Off, notices = NovaFunction.Off, disks = emptyList())
@@ -117,6 +120,7 @@ internal object NovaExamples {
             Triple("twoLarge", twoLarge, listOf(details, test, again)),
             Triple("three", three, listOf(details, test, again)),
             Triple("oneLost", oneLost, listOf(details, test, again)),
+            Triple("twoOneLost", twoOneLost, listOf(details, test, again)),
             Triple("justConnected", justConnected, listOf(details, test, again)),
             Triple("reading", reading, listOf(details, test, again)),
             Triple("turnedOff", turnedOff, listOf(details, test, again)),
@@ -193,7 +197,12 @@ internal fun SemanticsNodeInteractionsProvider.assertNovaPage(name: String, cont
     }
     val disks = shown.filter { (text, _) -> text in listOf(R.string.nova_disk_internal, R.string.nova_disk_external, R.string.nova_disk_usb).map(::string) }.map { it.second }
     val totals = shown.filter { (text, _) -> string(R.string.nova_disk_of).substringBefore('%') in text || text == string(R.string.nova_disk_unread) }.map { it.second }
-    if (disks.size == 2) for (pair in listOf(disks, totals)) assertTrue("$name: two disks level: $pair", pair.size == 2 && pair[0].top == pair[1].top && pair[0].height == pair[1].height)
+    if (disks.size == 2) {
+        // Name, number and bar: one that lost its number is as high as the other.
+        val halves = listOf(R.string.nova_disk_internal, R.string.nova_disk_external, R.string.nova_disk_usb).flatMap { onAllNodes(hasText(string(it))).fetchSemanticsNodes() }.map { it.boundsInRoot }
+        assertTrue("$name: two disks level: $halves", halves.size == 2 && halves[0].top == halves[1].top && abs(halves[0].bottom - halves[1].bottom) <= 1)
+        if (shown.none { (text, _) -> text == string(R.string.nova_disk_unread) }) assertTrue("$name: two disks level: $totals", totals.size == 2 && totals[0].top == totals[1].top && totals[0].height == totals[1].height)
+    }
     if (disks.size == 3) {
         assertEquals("$name: a number each", 3, totals.size)
         for (i in 0..2) {

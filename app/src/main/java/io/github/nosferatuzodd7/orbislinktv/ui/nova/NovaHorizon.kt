@@ -219,7 +219,7 @@ internal fun NovaHorizon(state: NovaPanelState, name: String, kind: String, tv: 
                     val from = reach + EndSize.toPx() / 2 - dp
                     val to = size.width - from
                     val trail = (to - from) * TAIL
-                    // From x = 0, and the canvas goes with the light: nothing is made anew for a frame.
+                    // From x = 0, and the canvas goes with the light: no shader is made anew for a frame.
                     val fade = Brush.horizontalGradient(0f to Color.White, 0.25f to tint.copy(alpha = 0.85f), 1f to tint.copy(alpha = 0f), startX = 0f, endX = trail)
                     val halo = Brush.radialGradient(0f to Color.White.copy(alpha = 0.8f), 0.3f to tint.copy(alpha = 0.3f), 1f to tint.copy(alpha = 0f), center = Offset.Zero, radius = 30 * dp)
                     onDrawBehind {

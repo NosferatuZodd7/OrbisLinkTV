@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -468,8 +469,8 @@ private val ActionGap = 16.dp
 private fun Heading(text: Int) = stringResource(text).let { Spacer(Modifier.fillMaxWidth().height(1.dp).semantics { heading(); contentDescription = it }) }
 
 @Composable
-private fun Panel(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.medium).padding(Spacing.Large), verticalArrangement = Arrangement.spacedBy(Spacing.Small), content = content)
+private fun Panel(modifier: Modifier, above: Dp = Spacing.Large, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.medium).padding(Spacing.Large, above), verticalArrangement = Arrangement.spacedBy(Spacing.Small), content = content)
 
 @Composable
 private fun PanelTitle(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
@@ -623,8 +624,8 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
     val note = when {
         live -> R.string.nova_space_live
         waiting && steps -> R.string.nova_space_waiting.takeIf { state.stage == null } // meanwhile there are no steps on the page
-        waiting -> R.string.nova_space_not_yet
         state.facts.answers || opening -> null
+        waiting -> R.string.nova_space_not_yet
         else -> R.string.nova_space_back
     }
     val usb = there.filter { "usb" in it.name }
@@ -665,7 +666,7 @@ private fun BigDisk(name: String, space: DiskSpace?, none: String, aside: String
         Text(name, Modifier.padding(end = Spacing.Medium).alignByBaseline(), style = MaterialTheme.typography.bodySmall.open())
         if (aside != null) Text(aside, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall.copy(lineHeight = 21.sp).open(), color = OrbisTheme.colors.textMuted)
     }
-    if (space == null) NoNumber(none, 42)
+    if (space == null) Box(Modifier.heightIn(min = 42.dp), contentAlignment = Alignment.CenterStart) { NoNumber(none) }
     else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(gigabytes(space.freeBytes), Modifier.alignByBaseline(), style = numberStyle(36, 42), maxLines = 1)
         Text(stringResource(R.string.nova_disk_of, gigabytes(space.totalBytes)), Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
@@ -681,10 +682,12 @@ private fun HalfDisks(disks: List<Pair<String, DiskSpace?>>, none: String) = Box
     val number = numberStyle(30, 36)
     val texts = disks.map { (_, space) -> space?.let { gigabytes(it.freeBytes) to stringResource(R.string.nova_disk_of, gigabytes(it.totalBytes)) } }
     val density = LocalDensity.current
-    val size = remember(texts, style, number, density, constraints.maxWidth) {
+    val (size, tall) = remember(texts, style, number, density, constraints.maxWidth) {
         val room = (constraints.maxWidth - with(density) { Spacing.XLarge.roundToPx() }) / 2
         fun fits(text: String, style: TextStyle, size: Int) = measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false).size.width <= room
-        (15 downTo 8).firstOrNull { size -> texts.filterNotNull().all { (free, total) -> fits(free, number, size * 2) && fits(total, style, size) } } ?: 8
+        val size = (15 downTo 8).firstOrNull { size -> texts.filterNotNull().all { (free, total) -> fits(free, number, size * 2) && fits(total, style, size) } } ?: 8
+        // How tall a number and the line under it are: where there is none its place is kept, so both bars stay level at any text size.
+        size to measurer.measure("0", number.copy(fontSize = (size * 2).sp)).size.height + measurer.measure("0", style.copy(fontSize = size.sp)).size.height
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
         disks.forEachIndexed { i, (name, space) ->
@@ -693,7 +696,7 @@ private fun HalfDisks(disks: List<Pair<String, DiskSpace?>>, none: String) = Box
                 texts[i]?.let { (free, total) ->
                     Text(free, style = number.copy(fontSize = (size * 2).sp), maxLines = 1)
                     Text(total, style = style.copy(fontSize = size.sp), color = OrbisTheme.colors.textMuted, maxLines = 1)
-                } ?: NoNumber(none, 57)
+                } ?: Box(Modifier.height(with(density) { tall.toDp() }), contentAlignment = Alignment.CenterStart) { NoNumber(none) }
                 UsedBar(space, 6.dp, Modifier.padding(top = 9.dp, bottom = 11.dp))
             }
         }
@@ -733,9 +736,7 @@ private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: 
 }
 
 @Composable
-private fun NoNumber(word: String, height: Int) = Box(Modifier.heightIn(min = height.dp), contentAlignment = Alignment.CenterStart) {
-    Text(word, style = MaterialTheme.typography.headlineSmall, color = OrbisTheme.colors.textMuted)
-}
+private fun NoNumber(word: String) = Text(word, style = MaterialTheme.typography.headlineSmall, color = OrbisTheme.colors.textMuted)
 
 @Composable
 private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.displayLarge.copy(fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum").open()
@@ -811,9 +812,10 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
     val code = state.code
     var typed by remember { mutableStateOf("") }
     var short by remember { mutableStateOf(false) }
-    // It fits; with both the interface and the system's text at their largest it scrolls, and no key is squeezed.
+    // It fits, with less room around it on a low page; with both the interface and the system's text at their largest it scrolls.
+    BoxWithConstraints { val around = if (maxHeight < 320.dp) Spacing.Small else Spacing.Large
     Row(Modifier.verticalScroll(rememberScrollState()).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Panel(Modifier.weight(1f).fillMaxHeight()) {
+        Panel(Modifier.weight(1f).fillMaxHeight(), around) {
             Text(stringResource(if (code.onScreen) R.string.nova_code_on_screen else R.string.nova_code_help), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             Column(Modifier.padding(vertical = Spacing.Small)) {
                 code.endsAt?.let { end ->
@@ -839,7 +841,7 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomStart) { SheetButton(stringResource(R.string.consoles_add_cancel), events::cancelPairing, look = SheetLook.Plain) }
         }
-        Panel(Modifier.fillMaxHeight()) {
+        Panel(Modifier.fillMaxHeight(), around) {
             // The code is single-use: it does not stay on the keypad after the attempt.
             NumericKeypad(
                 typed,
@@ -852,7 +854,7 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
                 maxLength = CodeLength, firstKeyFocus = first, slots = true, large = true,
             )
         }
-    }
+    } }
 }
 
 private const val CodeLength = 6

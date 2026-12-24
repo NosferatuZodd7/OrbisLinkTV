@@ -1075,6 +1075,7 @@ class ScreenshotTest {
         console = NovaExamples.ps4
         shot("offer", NovaExamples.offer)
         shot("code", NovaExamples.code())
+        if (!language.endsWith("largest")) assertEquals("nova-code-$language: px that do not fit", 0f, rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
         shot("wrong-code", NovaExamples.wrongCode())
         shot("checking-code", NovaExamples.checkingCode())
         shot("connected", NovaExamples.connected)
