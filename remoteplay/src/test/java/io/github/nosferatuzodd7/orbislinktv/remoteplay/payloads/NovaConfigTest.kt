@@ -103,6 +103,7 @@ class NovaConfigTest {
             """{"schema_version":2,"error_code":0x10}""", """{"schema_version":2,/* mine */"a":1}""", """{'schema_version':2}""", """{"schema_version":2;"a":1}""",
             """{"schema_version":2,"x":[1e999]}""", """{"schema_version":2,"x":[-1e999]}""", """{"schema_version":2,"x":1e999}""",
             """{"schema_version":2,"big":18446744073709551616}""", """{"schema_version":2,"deep":${"[".repeat(5000)}${"]".repeat(5000)}}""",
+            """{"schema_version":2,"n":"\u00zz"}""", """{"schema_version":2,"n":"\ud800"}""", """{"schema_version":2,"\udc00":1}""",
         )) {
             val ftp = console(strange).apply { file(backup, mine.toByteArray()) }
             assertEquals(strange.take(80), Refused, ftp.failure(setOf(NovaSetting.DiskSpace)))
@@ -129,6 +130,12 @@ class NovaConfigTest {
         assertTrue(pc.turnOn())
         same(mineOn, pc.text())
         assertEquals(mine, pc.text(pcBackup))
+        // Nor when this app's own holds what no parser takes, or what cannot be written back.
+        for (escape in listOf("\\u00zz", "\\ud800")) {
+            val ftp = console(null).apply { file(backup, """{"schema_version":2,"n":"$escape"}""".toByteArray()); file(pcBackup, mine.toByteArray()) }
+            assertTrue(ftp.turnOn())
+            same(mineOn, ftp.text())
+        }
         // One that is not whole is no backup.
         val bad = console(null).apply { file(backup, mine.take(20).toByteArray()) }
         assertTrue(bad.turnOn())

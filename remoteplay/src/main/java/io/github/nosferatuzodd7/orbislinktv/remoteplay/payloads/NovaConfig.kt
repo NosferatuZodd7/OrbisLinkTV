@@ -187,7 +187,8 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
 
         /** Null for anything but a JSON object to the letter: org.json alone takes comments, 0x10 and text after the end. */
         private fun parse(text: String): JSONObject? = try {
-            if (strict(text)) JSONObject(text) else null
+            // A lone surrogate ("\ud800") has no UTF-8 to be written back in, and NOVA's own parser refuses it.
+            if (strict(text)) JSONObject(text).takeIf { json -> json.toString().let { it.toByteArray().decodeToString() == it } } else null
         } catch (_: JSONException) {
             null
         }
@@ -212,6 +213,8 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
                 }
             } catch (_: IOException) {
                 return false
+            } catch (_: NumberFormatException) {
+                return false // what JsonReader throws for "\u00zz"
             }
         }
 

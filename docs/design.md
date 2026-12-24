@@ -90,7 +90,7 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
   reach NOVA), the free space and the notices, each only ever turned **on** (the other app may want it). `features.files`
   is never written. The file is never opened for writing: the new one goes beside it, is read back, the old one is read
   again and must not have changed, and only then it is renamed. A backup of the whole file is kept, and used if the file
-  is lost or half there. One that is not schema 2 is left alone, and so is one with a number that cannot be written back.
+  is lost or half there. One that is not schema 2 is left alone, and so is one with a number or a text that cannot be written back.
   Two limits. With a server that refuses to rename over a file (none is known on these consoles), a change cut between
   the two renames leaves no file; a NOVA started before the next change then writes its defaults, which become the file
   and then the backup (as on the PC). And when the file is lost, the TV's own backup is used before the PC's, whichever
