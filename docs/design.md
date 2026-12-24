@@ -308,7 +308,7 @@ contrast, the D-pad order unchanged.
   Interface size, and Appearance (Colour, Background, with Orbit its
   palette and Animated background, Background intensity). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
-  Settings > PSN accounts: Add account first, then one raised row (26%) per account, its name over "ID ending in
+  Settings > PSN accounts: Add account first, then one opaque panel row per account, its name over "ID ending in
   NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused (Cancel returns to that row's Delete). Screenshot:
   `docs/screenshots/settings-psn-accounts-medium-1080p.png`. Connected controllers: one card per controller
   (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
