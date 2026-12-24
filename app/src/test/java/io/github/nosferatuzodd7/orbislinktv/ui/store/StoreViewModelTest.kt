@@ -23,7 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -56,14 +58,20 @@ class StoreViewModelTest {
     @Volatile private var ftpPort = 0
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
-    @After fun tearDown() { gate.countDown(); scope.cancel(); Dispatchers.resetMain() }
+
+    // What still runs reads Main as it ends: it ends first.
+    @After fun tearDown() {
+        gate.countDown()
+        runBlocking { listOf(scope, viewModel.viewModelScope).forEach { it.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private val viewModel by lazy {
         val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
         val store = ConsoleStore(Ps5, running, jobs, temp.root, { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
-        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = false), { probes++; running.takeIf { offered } })
+        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = true), { probes++; running.takeIf { offered } })
     }
 
     private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
@@ -265,7 +273,9 @@ class StoreViewModelTest {
         assertEquals(StoreFailure.ToolNoFolder, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
         running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
         viewModel.retry()
-        until { it.toolFolder == "/data/ps5_autoloader" }
+        val asked = until { it.sheet?.step is StoreStep.Failed }
+        assertEquals("/data/ps5_autoloader", asked.toolFolder)
+        assertEquals(StoreFailure.ToolSilent, (asked.sheet!!.step as StoreStep.Failed).error.failure) // looked for: the example web has no release
     }
 
     @Test
