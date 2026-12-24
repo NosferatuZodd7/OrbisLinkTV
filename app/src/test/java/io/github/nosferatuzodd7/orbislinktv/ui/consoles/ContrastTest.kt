@@ -1,6 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import android.content.Context
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.AirStops
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.Arc
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.CableMoves
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.GroundDeep
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.GroundDepth
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.GroundTop
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.HorizonPeak
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaExamples
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.TextShadeStops
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.VEIL
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.airAlong
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.tint
+import org.robolectric.RuntimeEnvironment
+import kotlin.math.hypot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -145,14 +167,6 @@ class ContrastTest {
         ConsoleSheet(console, state, remember { BillboardFocus() }, {}, {}, {}, {}, {}, streamLevel = streamLevel)
     }
 
-    private class Fixture(val name: String, val pixels: IntArray?, val veil: Float)
-
-    private fun fixture(name: String, veil: Float = 0f): Fixture {
-        val image = ImageIO.read(checkNotNull(javaClass.getResourceAsStream("/contrast/$name.png")) { "missing fixture $name" })
-        check(image.width == W && image.height == H)
-        return Fixture(name, image.getRGB(0, 0, W, H, null, 0, W), veil)
-    }
-
     private val folderApp = ps5Contents(StoreList(listOf(examplePackage("PPSA99999", "Loja de Exemplo", firmware = "ps5_supported")))).let { contents ->
         fun(step: StoreStep) = StoreUiState(contents, sheet = StoreSheet(contents.rows.single { it.titleId == "PPSA99999" }, step, description = ""))
     }
@@ -253,59 +267,137 @@ class ContrastTest {
         assertTrue(failures.distinct().joinToString("\n"), failures.isEmpty())
     }
 
-    private fun style(node: SemanticsNode): TextStyle? {
-        val results = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-        return results.firstOrNull()?.layoutInput?.style
-    }
-
-    /** Null when the node is not checked (off screen, or in a focused control unless [focusFill] is what that is filled with); else "" or what failed. */
-    private fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = null): String? {
-        val layers = mutableListOf<Color>()
-        var parent: SemanticsNode? = node
-        val chain = mutableListOf<SemanticsNode>()
-        while (parent != null) { chain += parent; parent = parent.parent }
-        for (each in chain.asReversed()) {
-            if (each.config.getOrNull(OverArt) == true) return null
-            if (each.config.getOrNull(FocusShown) == true) layers += focusFill ?: return null
-            else each.config.getOrNull(Underlay)?.let(layers::addAll)
+    // The NOVA page over the same veil, in every state: the bright right of the picture is behind its steps and the TV's
+    // name, and the cable's glow over it. ScreenshotTest checks the same with real fonts, in both languages.
+    @Test
+    fun everyTextOnTheNovaPageHoldsItsContrastWithTheCablesGlow() {
+        var state by mutableStateOf(NovaExamples.connected)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size = size) {
+                Surface(colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    Box(Modifier.fillMaxSize().padding(overscanPadding())) { key(state, size) { NovaScreen(NovaExamples.ps4, state, object : NovaEvents {}, onDone = {}) } }
+                }
+            }
         }
-        val style = style(node) ?: return null
-        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty()
-        if (text.isBlank()) return null
-        val bounds = node.boundsInRoot
-        val x0 = max(0, (bounds.left / CELL).toInt())
-        val y0 = max(0, (bounds.top / CELL).toInt())
-        val x1 = min(W - 1, ((bounds.right - 1) / CELL).toInt())
-        val y1 = min(H - 1, ((bounds.bottom - 1) / CELL).toInt())
-        if (x1 < x0 || y1 < y0) return null
-        val need = if (style.fontSize.value <= 20f) 7.0 else 4.5
-        var worst = Double.MAX_VALUE
-        for (y in y0..y1) for (x in x0..x1) {
-            var bg = backdrop.pixels?.get(y * W + x)?.let { rgb(it).map { c -> c * (1 - backdrop.veil) } } ?: listOf(0f, 0f, 0f)
-            for (layer in layers) bg = over(bg, layer)
-            val fg = over(bg, style.color)
-            worst = min(worst, contrast(luminance(fg), luminance(bg)))
+        val failures = mutableListOf<String>()
+        for (each in UiSize.entries) for ((name, next) in NovaExamples.pages.map { it.first to it.second }) {
+            size = each
+            state = next
+            rule.mainClock.advanceTimeBy(300)
+            rule.waitForIdle()
+            failures += rule.novaContrast(RuntimeEnvironment.getApplication(), each, next.panel.state, real = false).map { "$name at $each $it" }
         }
-        return if (worst >= need) "" else "\"$text\" ${"%.2f".format(worst)}:1 < $need:1 (${style.fontSize})"
-    }
-
-    private fun rgb(argb: Int) = listOf((argb shr 16 and 255).toFloat(), (argb shr 8 and 255).toFloat(), (argb and 255).toFloat())
-
-    // Blending as the screen does it: in sRGB values, 0–255.
-    private fun over(bg: List<Float>, color: Color) = listOf(color.red, color.green, color.blue).mapIndexed { i, c -> bg[i] * (1 - color.alpha) + c * 255 * color.alpha }
-
-    private fun luminance(c: List<Float>): Double {
-        fun lin(v: Float) = (v / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
-        return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-    }
-
-    private fun contrast(a: Double, b: Double) = (max(a, b) + 0.05) / (min(a, b) + 0.05)
-
-    private companion object {
-        const val W = 240
-        const val H = 135
-        /** Screen pixels per fixture cell: 1920 / 240 at 1080p (xhdpi). */
-        const val CELL = 8f
+        assertTrue(failures.distinct().joinToString("\n"), failures.isEmpty())
     }
 }
+
+internal class Fixture(val name: String, val pixels: IntArray?, val veil: Float)
+
+internal fun fixture(name: String, veil: Float = 0f): Fixture {
+    val image = ImageIO.read(checkNotNull(ContrastTest::class.java.getResourceAsStream("/contrast/$name.png")) { "missing fixture $name" })
+    check(image.width == W && image.height == H)
+    return Fixture(name, image.getRGB(0, 0, W, H, null, 0, W), veil)
+}
+
+private fun style(node: SemanticsNode): TextStyle? {
+    val results = mutableListOf<TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    return results.firstOrNull()?.layoutInput?.style
+}
+
+/** Null when the node is not checked (off screen, or in a focused control unless [focusFill] is what that is filled with); else "" or what failed. */
+internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = null, page: NovaLight? = null): String? {
+    val layers = mutableListOf<Color>()
+    var parent: SemanticsNode? = node
+    val chain = mutableListOf<SemanticsNode>()
+    while (parent != null) { chain += parent; parent = parent.parent }
+    for (each in chain.asReversed()) {
+        if (each.config.getOrNull(OverArt) == true) return null
+        if (each.config.getOrNull(FocusShown) == true) layers += focusFill ?: return null
+        else each.config.getOrNull(Underlay)?.let(layers::addAll)
+    }
+    val style = style(node) ?: return null
+    val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty()
+    if (text.isBlank()) return null
+    val bounds = node.boundsInRoot
+    val cell = chain.last().size.width / W.toFloat()
+    val x0 = max(0, (bounds.left / cell).toInt())
+    val y0 = max(0, (bounds.top / cell).toInt())
+    val x1 = min(W - 1, (((page?.right(node, text, style) ?: bounds.right) - 1) / cell).toInt())
+    val y1 = min(H - 1, ((bounds.bottom - 1) / cell).toInt())
+    if (x1 < x0 || y1 < y0) return null
+    val need = if (style.fontSize.value <= 20f) 7.0 else 4.5
+    var worst = Double.MAX_VALUE
+    for (y in y0..y1) for (x in x0..x1) {
+        var bg = backdrop.pixels?.get(y * W + x)?.let { rgb(it).map { c -> c * (1 - backdrop.veil) } } ?: listOf(0f, 0f, 0f)
+        if (page != null) for (layer in page.at((x + 0.5f) * cell, (y + 0.5f) * cell)) bg = over(bg, layer)
+        for (layer in layers) bg = over(bg, layer)
+        val fg = over(bg, style.color)
+        worst = min(worst, contrast(luminance(fg), luminance(bg)))
+    }
+    return if (worst >= need) "" else "\"$text\" ${"%.2f".format(worst)}:1 < $need:1 (${style.fontSize})"
+}
+
+private fun rgb(argb: Int) = listOf((argb shr 16 and 255).toFloat(), (argb shr 8 and 255).toFloat(), (argb and 255).toFloat())
+
+// Blending as the screen does it: in sRGB values, 0–255.
+private fun over(bg: List<Float>, color: Color) = listOf(color.red, color.green, color.blue).mapIndexed { i, c -> bg[i] * (1 - color.alpha) + c * 255 * color.alpha }
+
+private fun luminance(c: List<Float>): Double {
+    fun lin(v: Float) = (v / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+}
+
+private fun contrast(a: Double, b: Double) = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+/**
+ * What the NOVA page paints itself under its text, on the screen as it is now: its veil and the shade at the left, the
+ * dark under the cable's line, and the glow, at the console's end and all along.
+ */
+internal class NovaLight(rule: SemanticsNodeInteractionsProvider, context: Context, size: UiSize, state: NovaPanelState, private val real: Boolean) {
+    private val dp = context.resources.displayMetrics.density
+    private val scaled = dp * size.factor
+    private val sp = scaled * context.resources.configuration.fontScale
+    private val cable = rule.onNode(SemanticsMatcher.keyIsDefined(CableMoves)).fetchSemanticsNode()
+    private val width = cable.size.width.toFloat()
+    private val peak = cable.positionInRoot.y + HorizonPeak.value * scaled
+    private val arc = Arc(width, 28 * scaled)
+    private val from = rule.onNode(hasAnyAncestor(SemanticsMatcher.keyIsDefined(CableMoves)) and (hasText("PS4") or hasText("PS5")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.x + 19 * scaled
+    private val along = listOf(false, true).map { state.airAlong(from, width - from, width, scaled, moves = it) }
+    private val tint = state.tint(PremiereColors)
+
+    /** Without real fonts a text is a pixel a letter wide: about what it takes then, as far as the margin. */
+    fun right(node: SemanticsNode, text: String, style: TextStyle) =
+        if (real) node.boundsInRoot.right else min(node.boundsInRoot.left + text.length * style.fontSize.value * sp * 0.55f, width - 48 * dp)
+
+    fun at(x: Float, y: Float): List<Color> = listOf(
+        Color.Black.copy(alpha = VEIL),
+        Color.Black.copy(alpha = TextShadeStops.map { it.first to it.second.alpha }.between(x / width)),
+        if (y > peak + arc.drop(x)) lerp(GroundTop, GroundDeep, ((y - peak) / (GroundDepth.value * scaled)).coerceIn(0f, 1f)) else Color.Transparent,
+        tint.copy(alpha = AirStops.between((hypot(x - width / 2, y - peak - arc.radius) - arc.radius) / scaled) * along.maxOf { it.between(x) }),
+    )
+
+    private fun List<Pair<Float, Float>>.between(at: Float): Float {
+        val next = indexOfFirst { it.first >= at }
+        if (next <= 0) return if (next == 0) first().second else last().second
+        val (a, b) = this[next - 1] to this[next]
+        return a.second + (b.second - a.second) * (at - a.first) / (b.first - a.first)
+    }
+}
+
+/** Every text of the NOVA page now on the screen, over the brightest of each backdrop, its own light included. */
+internal fun SemanticsNodeInteractionsProvider.novaContrast(context: Context, size: UiSize, state: NovaPanelState, real: Boolean): List<String> {
+    val light = NovaLight(this, context, size, state, real)
+    val texts = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+    val results = novaBackdrops.flatMap { over -> texts.mapNotNull { node -> check(node, over, page = light)?.let { it to over.name } } }
+    check(results.size > 10) { "nothing was checked" }
+    return results.filter { it.first.isNotEmpty() }.map { (failed, name) -> "over $name: $failed" }
+}
+
+private val novaBackdrops by lazy {
+    listOf("graphite", "indigo").map { fixture(it, orbitVeil(Intensity.High, billboard = true)) } + fixture("aurora") + fixture("gradient")
+}
+
+private const val W = 240
+private const val H = 135

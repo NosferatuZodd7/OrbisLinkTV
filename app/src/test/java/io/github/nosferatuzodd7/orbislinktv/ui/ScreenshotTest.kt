@@ -42,6 +42,7 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Accent
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
@@ -65,6 +66,7 @@ import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
@@ -100,10 +102,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.LONG_NAME
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaExamples
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.assertNovaPage
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
@@ -179,16 +183,16 @@ class ScreenshotTest {
     @After fun tearDown() = RemotePlaySession.reset()
 
     private fun shootFocused(name: String, title: String, content: @Composable () -> Unit) {
-        shoot(name, title, content)
+        shoot(name, title, content = content)
         assertEquals("$name: control-sized near-white regions", 1, whiteControls(save(name, title)))
     }
 
-    private fun shoot(name: String, title: String, content: @Composable () -> Unit) {
+    private fun shoot(name: String, title: String, billboard: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent {
             OrbisLinkTvTheme {
                 Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
                     // The backdrop as the app draws it (Orbit's still: no video decoder on the JVM) under the screen.
-                    if (OrbisTheme.appearance.backdrop == Backdrop.Orbit) OrbitBackground(OrbisTheme.appearance, videoAllowed = false)
+                    if (OrbisTheme.appearance.backdrop == Backdrop.Orbit) OrbitBackground(OrbisTheme.appearance, videoAllowed = false, billboard = billboard)
                     Scrims()
                     Box(Modifier.padding(overscanPadding())) { content() }
                 }
@@ -924,7 +928,7 @@ class ScreenshotTest {
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             node.config[SemanticsProperties.Text].joinToString().takeIf { layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) } }
         }
-        val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, TrophyExamples.wordy.detail, TrophyExamples.exampleGame.trophies[8].detail, "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
+        val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, TrophyExamples.wordy.detail, TrophyExamples.exampleGame.trophies[8].detail, LONG_NAME, "NOVA · $LONG_NAME", "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
         assertEquals("$name: cut text", emptyList<String>(), cut - long)
     }
 
@@ -1004,11 +1008,22 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun novaPt() = nova("pt")
 
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun nova720pPt() = nova("pt-720p")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xxxhdpi")
+    fun nova4kPt() = nova("pt-4k", few = true)
+
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
     fun novaLargeTextPt() = nova("pt-130")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun novaSmallPt() = nova("pt-small", UiSize.Small)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun novaLargePt() = nova("pt-large", UiSize.Large)
+
+    @Test fun novaLargeEn() = nova("en-large", UiSize.Large)
 
     @Test @Config(fontScale = 1.3f)
     fun novaLargeTextEn() = nova("en-130")
@@ -1016,13 +1031,18 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
     fun novaLargestPt() = nova("pt-largest", UiSize.Large)
 
+    @Test @Config(fontScale = 1.3f)
+    fun novaLargestEn() = nova("en-largest", UiSize.Large)
+
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalTestApi::class)
-    private fun nova(language: String, size: UiSize = UiSize.Medium) {
+    private fun nova(language: String, size: UiSize = UiSize.Medium, few: Boolean = false) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         var state by mutableStateOf(NovaExamples.connected)
-        shoot("nova-connected-$language", "NOVA") {
-            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
-                Box(Modifier.padding(top = 72.dp)) { NovaScreen(NovaExamples.ps4, state, object : NovaEvents {}, onDone = {}) }
+        var console by mutableStateOf(NovaExamples.ps4)
+        shoot("nova-connected-$language", "NOVA", billboard = true) {
+            // The light at rest: a picture has no movement.
+            OrbisLinkTvTheme(size, Appearance(motion = Motion.Off)) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView, LocalTopInset provides 72.dp) {
+                NovaScreen(console, state, object : NovaEvents {}, onDone = {})
             } }
         }
         fun shot(name: String, next: NovaUiState = state) {
@@ -1034,25 +1054,41 @@ class ScreenshotTest {
             assertTextFits("nova-$name-$language")
             with(rule.onNode(androidx.compose.ui.test.isFocused()).fetchSemanticsNode()) { assertTrue("nova-$name-$language: the focused control is cut", boundsInRoot.height >= this.size.height) } // a focused key grows
         }
+        val fits = if (language in setOf("pt-130", "en-130", "pt-largest", "en-largest")) emptySet() else NovaExamples.pages.map { it.first }.toSet() - if (size == UiSize.Large) setOf("stillRunning") else emptySet()
         for ((name, each) in NovaExamples.pages) {
+            if (few && name !in setOf("connected", "waiting", "sending")) continue
             state = NovaExamples.code() // as if the page opened in each: nothing is held from the last one
+            console = if (name == "two") NovaExamples.ps5 else NovaExamples.ps4
             rule.waitForIdle()
             shot(name, each)
-            if (size == UiSize.Medium) with(rule.onNodeWithText(string(R.string.nova_title, NovaExamples.ps4.name)).fetchSemanticsNode()) {
-                assertEquals("nova-$name-$language: the title is cut", this.size.height.toFloat(), boundsInRoot.height, 1f)
-            }
+            // Real text, real heights: all of the page is on the screen, but where it is said to scroll.
+            val hidden = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+            if (hidden > 0) println("nova-$name-$language: $hidden px over")
+            if (name in fits) assertEquals("nova-$name-$language: px that do not fit", 0f, hidden)
+            rule.assertNovaPage("nova-$name-$language", RuntimeEnvironment.getApplication(), size, whole = hidden == 0f)
+            assertEquals("nova-$name-$language", emptyList<String>(), rule.novaContrast(RuntimeEnvironment.getApplication(), size, each.panel.state, real = true))
         }
+        if (few) return
+        console = NovaExamples.ps4.copy(name = LONG_NAME)
+        shot("long-name", NovaExamples.connected)
+        rule.assertNovaPage("nova-long-name-$language", RuntimeEnvironment.getApplication(), size, whole = size == UiSize.Medium)
+        console = NovaExamples.ps4
         shot("offer", NovaExamples.offer)
         shot("code", NovaExamples.code())
         shot("wrong-code", NovaExamples.wrongCode())
         shot("checking-code", NovaExamples.checkingCode())
         shot("connected", NovaExamples.connected)
-        repeat(3) { press(Key.DirectionDown) }
-        shot("connected-choices")
-        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionDown)
+        shot("connected-choice")
+        press(Key.DirectionDown)
         shot("connected-end")
-        rule.onNodeWithText(string(R.string.nova_details)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        repeat(2) { press(Key.DirectionUp) }
+        press(Key.DirectionCenter)
         shot("details")
+        press(Key.DirectionUp)
+        shot("details-forget")
+        press(Key.DirectionDown)
+        shot("details-end")
     }
 
     // Today's screens the Store is compared with, in English and pt-PT at 1080p: existing-<screen>-<language>.png.

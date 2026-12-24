@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import io.github.nosferatuzodd7.orbislinktv.ui.TopBarHidden
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -131,6 +133,15 @@ class NovaAppTest {
         rule.mainClock.advanceTimeBy(2_000) // it stays open: the focus did not fall to the Consoles tab
         rule.waitForIdle()
         assertEquals(rule.string(R.string.nova_pair), rule.focusedText())
+
+        // The page has the whole screen: the bar is there only with the focus on it, and Down leaves it for the row.
+        fun barHidden() = rule.onNode(SemanticsMatcher.keyIsDefined(TopBarHidden)).fetchSemanticsNode().config.getOrNull(TopBarHidden)
+        assertEquals(true, barHidden())
+        rule.press(Key.DirectionUp)
+        rule.waitUntil(5_000) { barHidden() == false }
+        rule.press(Key.DirectionDown)
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
+        rule.waitUntil(5_000) { barHidden() == true }
 
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }

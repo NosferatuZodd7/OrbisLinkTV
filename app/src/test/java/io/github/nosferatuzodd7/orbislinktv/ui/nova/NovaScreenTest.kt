@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -40,15 +41,18 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -107,12 +111,14 @@ class NovaScreenTest {
     }
 
     /** The page alone, in [state], which a test changes, with the room it has under the app's top bar. */
-    private fun page(first: NovaUiState, console: Console = NovaExamples.ps4, appearance: Appearance = Appearance()) {
+    private fun page(first: NovaUiState, console: Console = NovaExamples.ps4, appearance: Appearance = Appearance(), size: UiSize = UiSize.Medium) {
         state = first
         rule.setContent {
-            OrbisLinkTvTheme(appearance = appearance) {
+            OrbisLinkTvTheme(size, appearance) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
-                    Box(Modifier.padding(overscanPadding()).padding(top = 72.dp)) { NovaScreen(console, state, events, onDone = { asked += "done" }) }
+                    CompositionLocalProvider(LocalTopInset provides 72.dp) {
+                        Box(Modifier.padding(overscanPadding())) { NovaScreen(console, state, events, onDone = { asked += "done" }) }
+                    }
                 }
             }
         }
@@ -123,15 +129,24 @@ class NovaScreenTest {
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     private fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single()
     private fun focusedText() = focused().config[SemanticsProperties.Text].joinToString()
-    /** A second press at once is ignored on a button that has just become Cancel or Back. */
+    /** A second press at once is ignored on a first button that has just become another. */
     private fun passPressAgain() { rule.mainClock.advanceTimeBy(600); rule.waitForIdle() }
     private fun absent(@StringRes id: Int) = rule.onAllNodesWithText(string(id)).assertCountEquals(0)
 
-    /** Down to [id] from wherever the focus is. */
-    private fun downTo(@StringRes id: Int) {
-        repeat(6) { if (focusedText() != string(id)) press(Key.DirectionDown) }
+    /** From the row to its button [id]. */
+    private fun rightTo(@StringRes id: Int) {
+        repeat(3) { if (focusedText() != string(id)) press(Key.DirectionRight) }
         assertFocused(id)
     }
+
+    private fun openDetails() {
+        rightTo(R.string.nova_details)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertFocused(R.string.sheet_close)
+    }
+
+    private fun assertOnChoice(@StringRes id: Int) = assertTrue(focusedText(), focusedText().startsWith(string(id)))
 
     private fun typeCode(code: String) = code.forEach {
         press(listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)[it - '0'])
@@ -167,16 +182,16 @@ class NovaScreenTest {
             listOf("auth.pair.begin", "auth.pair.complete", "auth.login", "events.subscribe", "system.getInfo", "system.getStatus", "system.getHealth"),
             transport.methods,
         )
-        assertFocused(R.string.nova_check_again)
+        assertFocused(R.string.nova_details)
         shown(string(R.string.nova_state_on))
-        shown(string(R.string.nova_say_on, "1.2.3"))
+        shown(string(R.string.nova_connected))
+        shown("1.2.3")
 
         transport.deliver(event("game.started", "e-1", """{"title_id":"TEST00001"}"""))
         rule.waitForIdle()
-        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionCenter) // the keypad's OK pressed twice opens nothing
         assertFocused(R.string.nova_details)
-        press(Key.DirectionCenter)
-        assertFocused(R.string.sheet_close)
+        openDetails()
         for (text in listOf("READ_SYSTEM", "11.00", "ps4", "NOVA 0.1.1", string(R.string.nova_health_degraded), string(R.string.nova_uptime_value, 1, 30), "game.started · TEST00001")) {
             rule.onNodeWithText(text, substring = true).assertExists()
         }
@@ -222,7 +237,7 @@ class NovaScreenTest {
         store.credential = DeviceCredential("dev-1", TEST_SECRET, setOf(Scope.READ_SYSTEM))
         show()
         assertFalse("auth.pair.begin" in transport.methods)
-        assertFocused(R.string.nova_check_again)
+        openDetails()
         shown(string(R.string.nova_paired))
     }
 
@@ -244,6 +259,7 @@ class NovaScreenTest {
         rule.waitForIdle()
         shown(string(R.string.nova_state_silent))
         assertFocused(R.string.nova_connect)
+        passPressAgain()
 
         // The first time, what connecting does is asked, on the safe answer; Back is a no and gives the focus back.
         press(Key.DirectionCenter)
@@ -256,56 +272,95 @@ class NovaScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.nova_state_on)).fetchSemanticsNodes().isNotEmpty() }
-        assertFocused(R.string.nova_check_again)
+        assertFocused(R.string.nova_details)
     }
 
-    // Every state, on a PS4 and a PS5: its main button has the focus, no text is cut, and the remote goes down to the last control and back up to the first.
-    private fun everyState() {
-        page(NovaExamples.opening)
-        for ((name, next, label) in NovaExamples.pages) {
+    // Every state: its row in its order, the first with the focus, no text cut, and the remote's way through it.
+    private fun everyState(size: UiSize = UiSize.Medium, whole: Boolean = true) {
+        page(NovaExamples.opening, size = size)
+        for ((name, next, labels) in NovaExamples.pages) {
             // Opened in that state: another page meanwhile, so nothing is held from the last one.
             turnTo(NovaExamples.code())
             turnTo(next)
-            assertEquals(name, string(label), focusedText())
-            val cut = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { node ->
-                val layouts = mutableListOf<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-                layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) }
-            }.map { it.config[SemanticsProperties.Text].joinToString() }
-            assertEquals(name, emptyList<String>(), cut)
-            repeat(6) { press(Key.DirectionDown) }
-            assertEquals(name, string(R.string.nova_details), focusedText())
-            repeat(6) { press(Key.DirectionUp) }
-            assertTrue("$name: ${focusedText()}", focusedText() in listOf(string(label), string(R.string.nova_install_newest), string(R.string.nova_reconnect)))
+            rule.assertNovaPage(name, rule.activity, size, whole)
+            val row = labels.mapIndexed { i, label -> if (i == 3) "[${string(label)}]" else string(label) }
+            fun at() = focused().config.let { c -> c.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "[${c[SemanticsProperties.ContentDescription].joinToString()}]" }
+            for (label in row) {
+                assertEquals(name, label, at())
+                press(Key.DirectionRight)
+            }
+            assertEquals("$name: past its end", row.last(), at())
+            val choices = listOf(R.string.nova_choice_space, R.string.nova_choice_notices).map(::string).takeUnless { next === NovaExamples.older }.orEmpty()
+            for (choice in choices) {
+                press(Key.DirectionDown)
+                assertTrue("$name: ${at()}", at().startsWith(choice))
+                press(Key.DirectionLeft)
+                press(Key.DirectionRight)
+                assertTrue("$name: ${at()}", at().startsWith(choice))
+            }
+            press(Key.DirectionDown)
+            assertTrue("$name: ${at()}", at().startsWith(choices.lastOrNull() ?: row.last()))
+            repeat(choices.size) { press(Key.DirectionUp) }
+            assertEquals("$name: back where the row was left", row.last(), at())
+            repeat(row.size) { press(Key.DirectionLeft) }
+            assertEquals("$name: before its start", row.first(), at())
         }
         assertEquals("$asked", emptyList<String>(), asked)
     }
 
-    @Test fun everyStateHasItsMainButtonFocusedAndIsWalked() = everyState()
+    @Test fun everyStateHasItsRowInOrderAndIsWalked() = everyState()
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun everyStateHasItsMainButtonFocusedAndIsWalkedInPortuguese() = everyState()
+    fun everyStateHasItsRowInOrderAndIsWalkedInPortuguese() = everyState()
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun everyStateHasItsRowInOrderAndIsWalkedAtLarge() = everyState(UiSize.Large, whole = false)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun everyStateHasItsRowInOrderAndIsWalkedAtSmall() = everyState(UiSize.Small)
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
-    fun everyStateHasItsMainButtonFocusedAndIsWalkedWithLargeText() = everyState()
+    fun everyStateHasItsRowInOrderAndIsWalkedWithLargeText() = everyState(whole = false)
 
-    // The text over the button grows and shrinks while it has the focus: it stays whole, and the page goes back to its top.
+    // Text that does not fit scrolls: only as far as shows the focused button whole, and back to the top with less of it.
     // On a low screen, as text has no real size here; ScreenshotTest checks it with the real one, large, in every state.
-    @Test @Config(qualifiers = "w960dp-h360dp-land-television-xhdpi")
-    fun theMainButtonStaysWholeWhenTheTextOverItGrows() {
+    @Test @Config(qualifiers = "w960dp-h280dp-land-television-xhdpi")
+    fun theFirstButtonStaysWholeWhenTheTextOverItGrows() {
         page(NovaExamples.connected)
-        val title = { rule.onNodeWithText(string(R.string.nova_title, "Sala PS4")).fetchSemanticsNode().positionInRoot.y }
-        val top = title()
+        val scrolled = { rule.onNode(hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() }
+        assertEquals(0f, scrolled())
         turnTo(NovaExamples.stillRunning)
         assertFocused(R.string.nova_pair)
         with(focused()) { assertEquals(size.height, boundsInRoot.height.roundToInt()) }
-        assertTrue("${title()} $top", title() < top)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        with(focused()) { assertEquals(size.height, boundsInRoot.height.roundToInt()) }
+        assertTrue("${scrolled()}", scrolled() > 0)
+        repeat(2) { press(Key.DirectionUp) }
         turnTo(NovaExamples.connected)
-        assertEquals(top, title())
+        assertEquals(0f, scrolled())
+    }
+
+    // The word, the row and what is under it stay where they are from one state to the next.
+    @Test
+    fun nothingMovesBetweenStatesOfTwoLines() {
+        page(NovaExamples.connected)
+        val row = focused().boundsInRoot.top
+        val choice = { rule.onNode(hasText(string(R.string.nova_choice_space))).fetchSemanticsNode().boundsInRoot.top }
+        val word = { id: Int -> rule.onNode(hasText(string(id))).fetchSemanticsNode().boundsInRoot.top }
+        val under = choice()
+        val over = word(R.string.nova_state_on)
+        for ((state, id) in listOf(NovaExamples.silent to R.string.nova_state_silent, NovaExamples.failed to R.string.nova_state_failed, NovaExamples.notConnected to R.string.nova_state_off, NovaExamples.sending to R.string.nova_state_connecting)) {
+            turnTo(state)
+            assertEquals(listOf(row, under), listOf(focused().boundsInRoot.top, choice()))
+            assertEquals(over, word(id), 1f)
+        }
+        turnTo(NovaExamples.waiting) // its text grows upward
+        assertEquals(listOf(row, under), listOf(focused().boundsInRoot.top, choice()))
     }
 
     @Test
-    fun aSecondPressAtOnceNeitherCancelsNorLeaves() {
+    fun aSecondPressAtOnceNeitherCancelsNorLeavesNorDoesWhatTheNewLabelSays() {
         page(NovaExamples.silent)
         press(Key.DirectionCenter)
         turnTo(NovaExamples.silent.copy(note = null, stage = NovaStage.Checking, cancellable = true))
@@ -315,14 +370,30 @@ class NovaScreenTest {
         passPressAgain()
         press(Key.DirectionCenter)
         assertEquals(listOf("reconnect", "cancel"), asked)
-        turnTo(NovaExamples.code())
-        turnTo(NovaExamples.opening)
+        turnTo(NovaExamples.sending)
         assertFocused(R.string.payloads_back)
         press(Key.DirectionCenter)
         assertEquals(listOf("reconnect", "cancel"), asked)
         passPressAgain()
         press(Key.DirectionCenter)
         assertEquals("done", asked.last())
+        // Details becomes Reconnect under the focus.
+        turnTo(NovaExamples.connected)
+        assertFocused(R.string.nova_details)
+        turnTo(NovaExamples.silent)
+        asked.clear()
+        press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), asked)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reconnect"), asked)
+        // The keypad's OK pressed twice does not ask for another code.
+        turnTo(NovaExamples.code())
+        turnTo(NovaExamples.noScreen)
+        assertFocused(R.string.nova_pair)
+        asked.clear()
+        press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), asked)
     }
 
     @Test
@@ -330,6 +401,7 @@ class NovaScreenTest {
         page(NovaExamples.connected)
         fun asks(next: NovaUiState, what: String, press: () -> Unit = {}) {
             turnTo(next)
+            repeat(3) { press(Key.DirectionLeft) } // to the first, from where the last one left it
             passPressAgain()
             asked.clear()
             press()
@@ -337,12 +409,14 @@ class NovaScreenTest {
             rule.waitForIdle()
             assertEquals(listOf(what), asked)
         }
-        asks(NovaExamples.connected, "start")
+        asks(NovaExamples.connected, "start") { rightTo(R.string.nova_check_again) }
+        asks(NovaExamples.connected, string(R.string.nova_notice_test)) { rightTo(R.string.nova_send_test) }
         asks(NovaExamples.update, "start") // the update is for after the restart
         asks(NovaExamples.silent, "reconnect")
         asks(NovaExamples.silentNewer, "connect false")
-        asks(NovaExamples.silentNewer, "reconnect") { press(Key.DirectionRight) }
+        asks(NovaExamples.silentNewer, "reconnect") { rightTo(R.string.nova_reconnect) }
         asks(NovaExamples.unpaired, "pair")
+        asks(NovaExamples.permission, "pair")
         asks(NovaExamples.downloading, "cancel")
         asks(NovaExamples.sending, "done")
     }
@@ -356,12 +430,12 @@ class NovaScreenTest {
         turnTo(NovaExamples.silentNewer.copy(stage = NovaStage.Sending)) // pressed
         assertFocused(R.string.payloads_back)
         turnTo(NovaExamples.connected)
-        assertFocused(R.string.nova_check_again)
+        assertFocused(R.string.nova_details)
         turnTo(NovaExamples.asking)
-        assertFocused(R.string.nova_check_again)
+        assertFocused(R.string.nova_details)
         turnTo(NovaExamples.connected)
 
-        downTo(R.string.nova_send_test)
+        rightTo(R.string.nova_send_test)
         press(Key.DirectionCenter)
         assertEquals(string(R.string.nova_notice_test), asked.last())
         turnTo(NovaExamples.asking)
@@ -369,16 +443,27 @@ class NovaScreenTest {
         turnTo(NovaExamples.silent)
         assertFocused(R.string.nova_reconnect)
 
-        // One that stays keeps it, whatever happens above it.
-        downTo(R.string.nova_details)
+        // Details keeps it, also as it becomes the first; and so does a choice, whatever happens over it.
+        rightTo(R.string.nova_details)
         turnTo(NovaExamples.connected)
-        turnTo(NovaExamples.failed)
         assertFocused(R.string.nova_details)
+        press(Key.DirectionDown)
+        turnTo(NovaExamples.failed)
+        assertOnChoice(R.string.nova_choice_space)
+        // One this NOVA does not have gives it to the first place, and Up from the other goes to a button that is still there.
+        turnTo(NovaExamples.connected)
+        turnTo(NovaExamples.older)
+        assertFocused(R.string.nova_details)
+        turnTo(NovaExamples.connected)
+        rightTo(R.string.nova_check_again)
+        press(Key.DirectionDown)
+        turnTo(NovaExamples.silent)
+        press(Key.DirectionUp)
+        assertFocused(R.string.nova_reconnect)
 
         // The newest version is asked for: the button gives way to the steps.
         turnTo(NovaExamples.inexact)
-        repeat(6) { press(Key.DirectionUp) }
-        while (focusedText() != string(R.string.nova_install_newest)) press(Key.DirectionRight)
+        rightTo(R.string.nova_install_newest)
         press(Key.DirectionCenter)
         rule.waitForIdle()
         assertFocused(R.string.nova_check_again)
@@ -408,15 +493,26 @@ class NovaScreenTest {
     }
 
     @Test
-    fun forgettingAsksFirstAndIsOnlyThere() {
+    fun forgettingAsksFirstAndIsOnlyInTheDetails() {
         page(NovaExamples.connected)
-        downTo(R.string.nova_details)
-        press(Key.DirectionRight)
+        openDetails()
+        press(Key.DirectionUp)
         assertFocused(R.string.nova_forget)
+        press(Key.DirectionDown)
+        assertFocused(R.string.sheet_close) // the way there and back
+        press(Key.DirectionUp)
         press(Key.DirectionCenter)
         assertFocused(R.string.consoles_add_cancel)
         press(Key.DirectionCenter)
         assertFocused(R.string.nova_forget)
+        press(Key.DirectionCenter)
+        assertFocused(R.string.consoles_add_cancel)
+        back() // a no as well, to what asked it, and again to what opened that
+        assertFocused(R.string.nova_forget)
+        back()
+        assertFocused(R.string.nova_details)
+        openDetails()
+        press(Key.DirectionUp)
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
@@ -424,7 +520,45 @@ class NovaScreenTest {
         assertEquals(listOf("forget"), asked)
         turnTo(NovaExamples.unpaired)
         assertFocused(R.string.nova_pair)
+        openDetails()
         absent(R.string.nova_forget)
+    }
+
+    @Test
+    fun theDetailsSayWhetherThisTvIsPairedAndWhatTheAppCanDo() {
+        page(NovaExamples.opening)
+        openDetails()
+        absent(R.string.nova_not_paired) // not known yet
+        turnTo(NovaExamples.unpaired)
+        rule.onNode(hasText(string(R.string.nova_this_tv)) and hasText(string(R.string.nova_not_paired))).assertExists()
+        rule.onNodeWithText(string(R.string.nova_details_none)).assertExists()
+        turnTo(NovaExamples.connected)
+        rule.onNode(hasText(string(R.string.nova_this_tv)) and hasText(string(R.string.nova_paired))).assertExists()
+        for (id in listOf(R.string.nova_can_see, R.string.nova_can_notify, R.string.nova_cannot_files, R.string.nova_not_encrypted, R.string.nova_tried, R.string.nova_on_the_pc)) rule.onNodeWithText(string(id)).assertExists()
+        // A disk that is not there is said here, and has no place on the page.
+        rule.onNode(hasText(string(R.string.nova_disk_external)) and hasText(string(R.string.nova_disk_absent))).assertExists()
+        back()
+        absent(R.string.nova_disk_external)
+    }
+
+    // Before the first connection, what NOVA is and what to know before it, without a press.
+    @Test
+    fun beforeTheFirstConnectionThePageSaysWhatNovaIs() {
+        page(NovaExamples.notConnected)
+        for (id in listOf(R.string.nova_what, R.string.nova_cannot_files, R.string.nova_not_encrypted, R.string.nova_tried)) shown(string(id))
+        turnTo(NovaExamples.silent)
+        absent(R.string.nova_what)
+    }
+
+    @Test
+    fun talkBackHearsTheStateAsAHeadingAndWhatChangesAndNotTheCable() {
+        page(NovaExamples.inexact)
+        val heading = rule.onNode(hasText(string(R.string.nova_title, "Sala PS4")) and hasText(string(R.string.nova_state_on))).fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in heading && SemanticsProperties.LiveRegion in heading)
+        assertTrue(SemanticsProperties.LiveRegion in rule.onNodeWithText(string(R.string.nova_say_inexact)).fetchSemanticsNode().config)
+        for (id in listOf(R.string.nova_space, R.string.nova_choices)) assertTrue(SemanticsProperties.Heading in rule.onNodeWithContentDescription(string(id)).fetchSemanticsNode().config)
+        assertTrue(SemanticsProperties.HideFromAccessibility in rule.onNode(SemanticsMatcher.keyIsDefined(CableMoves)).fetchSemanticsNode().config)
+        rule.onNodeWithContentDescription(string(R.string.nova_check_again)).assertIsDisplayed() // an icon alone
     }
 
     @Test
@@ -449,6 +583,7 @@ class NovaScreenTest {
     fun theWaitingStateKeepsItsThreeStepsUntilNovaRunsWithThem() {
         page(NovaExamples.waiting)
         shown(string(R.string.nova_state_waiting))
+        shown(string(R.string.nova_say_waiting))
         shown(string(R.string.nova_step_action, string(R.string.nova_connect))) // the notices need their permission too
         absent(R.string.nova_send_test)
         turnTo(NovaExamples.waiting.copy(acting = true))
@@ -458,8 +593,8 @@ class NovaScreenTest {
             turnTo(silent)
             absent(R.string.nova_step_restart)
             absent(R.string.nova_space_waiting)
-            rule.onNodeWithText(string(R.string.nova_choice_goes_along)).assertExists()
-            rule.onNodeWithText(string(R.string.nova_space_not_yet)).assertExists()
+            shown(string(R.string.nova_disk_waiting))
+            shown(string(R.string.nova_space_not_yet))
             assertFocused(R.string.nova_reconnect)
         }
         turnTo(NovaExamples.connected)
@@ -467,10 +602,21 @@ class NovaScreenTest {
     }
 
     @Test
+    fun aChoiceThatNovaDidNotStartWithSaysThatItNeedsARestart() {
+        page(NovaExamples.bothOff)
+        shown(string(R.string.nova_choice_restart))
+        for (other in listOf(NovaExamples.connected, NovaExamples.turnedOff, NovaExamples.waiting, NovaExamples.silent)) { // its NOVA has it on, or it is said already
+            turnTo(other)
+            rule.onAllNodesWithText(string(R.string.nova_choice_restart), substring = true).assertCountEquals(0)
+        }
+    }
+
+    @Test
     fun theStepsAreIntroducedAlsoUnderAnError() {
         page(NovaExamples.waitingUnwritten)
         shown(string(R.string.nova_setup_files))
         shown(string(R.string.nova_say_to_work))
+        rule.onAllNodesWithText(string(R.string.nova_say_waiting), substring = true).assertCountEquals(0) // it was not saved
         turnTo(NovaExamples.update.copy(note = NovaExamples.waitingUnwritten.note))
         shown(string(R.string.nova_setup_files))
         shown(string(R.string.nova_say_to_update))
@@ -488,29 +634,51 @@ class NovaScreenTest {
     }
 
     @Test
-    fun theDisksAreASkeletonOnlyOnceAndTheirRowsStay() {
+    fun theDisksKeepTheirPlaces() {
         page(NovaExamples.reading)
-        val reading = rule.onNodeWithContentDescription(string(R.string.nova_space_reading))
-        val height = reading.fetchSemanticsNode().size.height
-        turnTo(NovaExamples.connected.copy(disks = NovaExamples.connected.disks.take(2)))
-        reading.assertDoesNotExist()
-        rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText("120.4\u00A0GB free of 395.2\u00A0GB")).assertIsDisplayed()
+        val internal = { rule.onNode(hasText(string(R.string.nova_disk_internal))).fetchSemanticsNode().boundsInRoot }
+        shown(string(R.string.nova_disk_reading))
+        val at = internal()
+        turnTo(NovaExamples.connected)
+        assertEquals(at, internal())
+        rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText("120.4\u00A0GB") and hasText("free of 395.2\u00A0GB")).assertIsDisplayed()
         shown(string(R.string.nova_disk_ps4))
-        val top = { rule.onNodeWithText(string(R.string.nova_disk_external)).fetchSemanticsNode().positionInRoot.y }
-        val at = top()
-        val internal = rule.onNodeWithText(string(R.string.nova_disk_internal)).fetchSemanticsNode().positionInRoot.y
-        assertTrue("$height ${at - internal}", at + rule.onNodeWithText(string(R.string.nova_disk_external)).fetchSemanticsNode().size.height - internal == height.toFloat())
-        // No answer for a while: the numbers go, the rows do not.
-        turnTo(NovaExamples.asking.copy(disks = NovaExamples.silent.disks))
-        reading.assertDoesNotExist()
-        assertEquals(at, top())
-        rule.onAllNodesWithText(string(R.string.nova_disk_unread)).assertCountEquals(3)
+        shown(string(R.string.nova_space_live))
+        // No answer for a while: the number goes, the disk does not.
+        turnTo(NovaExamples.silent)
+        assertEquals(at, internal())
+        rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText(string(R.string.nova_disk_unread)) and hasText(string(R.string.nova_space_back))).assertIsDisplayed()
+        turnTo(NovaExamples.oneLost)
+        rule.onNode(hasText(string(R.string.nova_disk_external)) and hasText(string(R.string.nova_disk_unread))).assertIsDisplayed()
+        rule.onNode(hasText(string(R.string.nova_disk_usb)) and hasText("41.7\u00A0GB free of 58.6\u00A0GB")).assertIsDisplayed()
+        turnTo(NovaExamples.turnedOff)
+        shown(string(R.string.nova_disk_off))
+        shown(string(R.string.nova_space_off))
+    }
+
+    // More disks than the page has room for: it scrolls, and nothing is lost from it.
+    @Test
+    fun aConsoleWithManyDisksScrollsToTheLast() {
+        page(NovaExamples.connected.copy(disks = NovaExamples.three.disks + (1..6).map { NovaDisk("usb$it", DiskSpace(41_700_000_000, 58_600_000_000)) }))
+        val last = rule.onNode(hasText(string(R.string.nova_disk_usb_n, 7)))
+        repeat(2) { press(Key.DirectionDown) }
+        last.assertIsDisplayed()
+        repeat(2) { press(Key.DirectionUp) }
+        shown(string(R.string.nova_state_on))
+        assertFocused(R.string.nova_details)
+    }
+
+    // A long name goes as far as its end of the cable lets it, on two lines, and both ends stay level.
+    @Test
+    fun aLongConsoleNameLeavesTheCableLevel() {
+        page(NovaExamples.connected, NovaExamples.ps4.copy(name = LONG_NAME))
+        rule.assertNovaPage("long name", rule.activity, UiSize.Medium, whole = true)
     }
 
     @Test
     fun aPs5HasNoSentenceAboutThePs4() {
         page(NovaExamples.connected, NovaExamples.ps5)
-        rule.onNodeWithText("PS5").assertIsDisplayed()
+        rule.onNodeWithText("PS5", useUnmergedTree = true).assertIsDisplayed()
         absent(R.string.nova_disk_ps4)
     }
 

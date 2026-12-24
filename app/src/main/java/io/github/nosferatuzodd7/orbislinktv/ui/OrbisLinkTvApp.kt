@@ -346,7 +346,7 @@ fun OrbisLinkTvApp(
         // behind the user), and stops once the session streams, before the stream's surface attaches. Over the launch's
         // cover it stays still, so the cover's edge never crosses a frozen frame; it is not drawn under the stream at all.
         val videoAllowed = !(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null
-        if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route)
+        if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route || route == NOVA_ROUTE)
         if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
@@ -627,7 +627,7 @@ private val TopBarHeight = 48.dp
 private val TopBarInset = TopBarHeight + Spacing.XLarge
 
 /** Screens that run the window's full height and scroll under the bar; only on these does the bar step aside. */
-private val fullHeightRoutes = setOf(TopLevel.Consoles.route, TopLevel.Settings.route, TopLevel.About.route)
+private val fullHeightRoutes = setOf(TopLevel.Consoles.route, TopLevel.Settings.route, TopLevel.About.route, NOVA_ROUTE)
 
 /**
  * Scrolls a focused control that would sit above the view or in its bottom fifth (the overscan) up to 30% from the

@@ -1,5 +1,18 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.nova
 
+import android.content.Context
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
@@ -9,10 +22,14 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaOffer
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelFacts
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
-import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 /** The NOVA page's states, all made up, as [NovaViewModel] would give them. */
 internal object NovaExamples {
@@ -22,8 +39,9 @@ internal object NovaExamples {
     private val disks = listOf(
         NovaDisk("internal", DiskSpace(120_400_000_000, 395_200_000_000)),
         NovaDisk("external", null),
-        NovaDisk("usb0", DiskSpace(41_700_000_000, 58_600_000_000)),
     )
+    private val external = NovaDisk("external", DiskSpace(3_904_100_000_000, 3_998_400_000_000))
+    private val usb = NovaDisk("usb0", DiskSpace(41_700_000_000, 58_600_000_000))
     private val paired = NovaPanelFacts(paired = true, kept = "v0.1.0-dev.5", newest = "v0.1.0-dev.5")
     private val session = paired.copy(answers = true, session = true, running = "0.1.0-dev.5", runningBase = "0.1.0")
     private val bothOn = NovaChoices(lanAccepted = true, diskSpace = true, notices = true)
@@ -40,6 +58,9 @@ internal object NovaExamples {
         notices = NovaFunction.Ready,
         disks = disks,
     )
+    val two = connected.copy(disks = disks + usb)
+    val three = connected.copy(disks = listOf(NovaDisk("internal", DiskSpace(1_120_400_000_000, 1_968_200_000_000)), external, usb))
+    val oneLost = connected.copy(disks = listOf(disks[0], external.copy(space = null, read = false), usb))
     val justConnected = connected.copy(note = NovaNote(R.string.nova_connected, error = false, stays = true))
     val reading = connected.copy(disks = emptyList())
     val bothOff = connected.copy(choices = NovaChoices(lanAccepted = true), space = NovaFunction.Off, notices = NovaFunction.Off, disks = emptyList())
@@ -56,7 +77,7 @@ internal object NovaExamples {
     val inexact = connected.copy(facts = session.copy(running = null, kept = null))
     val older = connected.copy(facts = session.copy(running = null, kept = null), space = NovaFunction.Missing, notices = NovaFunction.Missing, disks = emptyList(), choices = NovaChoices())
     val permission = connected.copy(granted = Scope.TV_DEFAULTS.toSet(), notices = NovaFunction.Refused)
-    val silent = connected.copy(step = NovaStep.Failed, note = silence, facts = paired, disks = disks.map { it.copy(space = null, read = false) })
+    val silent = connected.copy(step = NovaStep.Failed, note = silence, facts = paired, disks = listOf(disks[0].copy(space = null, read = false)))
     val silentWaiting = silent.copy(choices = waiting.choices, disks = emptyList())
     val silentNewer = silent.copy(facts = paired.copy(kept = "v0.1.0-dev.4"))
     val notConnected = NovaUiState(NovaStep.Failed, note = silence, facts = NovaPanelFacts(newest = "v0.1.0-dev.5"))
@@ -66,6 +87,10 @@ internal object NovaExamples {
     val failed = silent.copy(note = NovaNote(NovaSetupFailure.PortClosed.message), facts = paired.copy(failed = true))
     val asking = connected.copy(acting = true)
     val opening = NovaUiState(acting = true)
+    val writing = waiting.copy(note = null, stage = NovaStage.TurningOn)
+    val noticeSent = connected.copy(noticeNote = NovaNote(R.string.nova_notice_sent, error = false))
+    val noticeWaits = connected.copy(noticeNote = NovaNote(R.string.nova_notice_wait, 20L))
+    val turnedOff = connected.copy(choices = NovaChoices(lanAccepted = true, diskSpace = false, notices = true), disks = emptyList())
     val downloading = notConnected.copy(note = null, stage = NovaStage.Downloading, cancellable = true)
     val cancelling = downloading.copy(cancellable = false, cancelling = true)
     val cancelled = silent.copy(note = NovaNote(NovaSetupFailure.Cancelled.message, error = false))
@@ -75,32 +100,95 @@ internal object NovaExamples {
     fun wrongCode() = code().let { it.copy(note = NovaNote(R.string.nova_error_wrong_code), code = it.code.copy(triesLeft = 2)) }
     fun checkingCode() = code().copy(acting = true)
 
-    /** Every state the page itself shows, with the label its main button has. */
-    val pages = listOf(
-        "connected" to connected to R.string.nova_check_again,
-        "justConnected" to justConnected to R.string.nova_check_again,
-        "reading" to reading to R.string.nova_check_again,
-        "bothOff" to bothOff to R.string.nova_check_again,
-        "waiting" to waiting to R.string.nova_check_again,
-        "waitingUnwritten" to waitingUnwritten to R.string.nova_check_again,
-        "waitingRefused" to waitingRefused to R.string.nova_pair,
-        "stillRunning" to stillRunning to R.string.nova_pair,
-        "update" to update to R.string.nova_check_again,
-        "inexact" to inexact to R.string.nova_check_again,
-        "older" to older to R.string.nova_check_again,
-        "permission" to permission to R.string.nova_pair,
-        "silent" to silent to R.string.nova_reconnect,
-        "silentWaiting" to silentWaiting to R.string.nova_reconnect,
-        "silentNewer" to silentNewer to R.string.nova_update,
-        "notConnected" to notConnected to R.string.nova_connect,
-        "unpaired" to unpaired to R.string.nova_pair,
-        "noScreen" to noScreen to R.string.nova_pair,
-        "refused" to refused to R.string.nova_pair,
-        "failed" to failed to R.string.nova_reconnect,
-        "opening" to opening to R.string.payloads_back,
-        "downloading" to downloading to R.string.consoles_add_cancel,
-        "cancelling" to cancelling to R.string.payloads_back,
-        "cancelled" to cancelled to R.string.nova_reconnect,
-        "sending" to sending to R.string.payloads_back,
-    ).map { (named, label) -> Triple(named.first, named.second, label) }
+    /** Every state the page itself shows, with the labels of its row, the first one focused. */
+    val pages: List<Triple<String, NovaUiState, List<Int>>> = run {
+        val details = R.string.nova_details
+        val again = R.string.nova_check_again
+        val test = R.string.nova_send_test
+        val newest = R.string.nova_install_newest
+        val pair = R.string.nova_pair
+        val reconnect = R.string.nova_reconnect
+        listOf(
+            Triple("connected", connected, listOf(details, test, again)),
+            Triple("two", two, listOf(details, test, again)),
+            Triple("three", three, listOf(details, test, again)),
+            Triple("oneLost", oneLost, listOf(details, test, again)),
+            Triple("justConnected", justConnected, listOf(details, test, again)),
+            Triple("reading", reading, listOf(details, test, again)),
+            Triple("turnedOff", turnedOff, listOf(details, test, again)),
+            Triple("noticeSent", noticeSent, listOf(details, test, again)),
+            Triple("noticeWaits", noticeWaits, listOf(details, test, again)),
+            Triple("bothOff", bothOff, listOf(details, again)),
+            Triple("inexact", inexact, listOf(details, newest, test, again)),
+            Triple("older", older, listOf(details, newest, again)),
+            Triple("waiting", waiting, listOf(again, details)),
+            Triple("waitingUnwritten", waitingUnwritten, listOf(again, details)),
+            Triple("update", update, listOf(again, details, test)),
+            Triple("waitingRefused", waitingRefused, listOf(pair, details)),
+            Triple("stillRunning", stillRunning, listOf(pair, details)),
+            Triple("permission", permission, listOf(pair, details)),
+            Triple("unpaired", unpaired, listOf(pair, details)),
+            Triple("noScreen", noScreen, listOf(pair, details)),
+            Triple("refused", refused, listOf(pair, details)),
+            Triple("silent", silent, listOf(reconnect, details)),
+            Triple("silentWaiting", silentWaiting, listOf(reconnect, details)),
+            Triple("silentNewer", silentNewer, listOf(R.string.nova_update, reconnect, details)),
+            Triple("cancelled", cancelled, listOf(reconnect, details)),
+            Triple("failed", failed, listOf(reconnect, details)),
+            Triple("notConnected", notConnected, listOf(R.string.nova_connect, details)),
+            Triple("opening", opening, listOf(details)),
+            Triple("downloading", downloading, listOf(R.string.consoles_add_cancel, details)),
+            Triple("cancelling", cancelling, listOf(R.string.payloads_back, details)),
+            Triple("sending", sending, listOf(R.string.payloads_back, details)),
+            Triple("writing", writing, listOf(R.string.payloads_back, details)),
+        )
+    }
+}
+
+/** Longer than its end of the cable has room for. */
+internal const val LONG_NAME = "Consola da sala de estar ao pé da janela grande"
+
+/**
+ * What holds of the NOVA page in every state and size: the row's buttons are one size, one gap apart; the cable's two
+ * ends are level, each at its margin; no text is cut (a long name has its ellipsis), on another, or past the safe area,
+ * its lower edge too when the page is [whole] on the screen.
+ */
+internal fun SemanticsNodeInteractionsProvider.assertNovaPage(name: String, context: Context, size: UiSize, whole: Boolean) {
+    val screen = onAllNodes(isRoot()).fetchSemanticsNodes().first().size
+    val dp = context.resources.displayMetrics.density
+    fun string(id: Int) = context.getString(id)
+    val row = onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+    val buttons = onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.boundsInRoot.top == row.top }.sortedBy { it.boundsInRoot.left }
+    val tall = FocusTargetHeight.value * dp * size.factor
+    buttons.forEachIndexed { i, it ->
+        val box = it.boundsInRoot
+        assertEquals("$name: button $i's height", tall, box.height, 1.5f)
+        assertEquals("$name: button $i's width", if (i == 3) tall else row.width, box.width, 1.5f)
+        val before = if (i == 0) 48 * dp else buttons[i - 1].boundsInRoot.right + 16 * dp * size.factor
+        assertEquals("$name: button $i's place", before, box.left, 2f)
+        assertTrue("$name: button $i past the margin", box.right <= screen.width - 48 * dp + 1)
+    }
+    val cable = onNode(SemanticsMatcher.keyIsDefined(CableMoves)).fetchSemanticsNode()
+    val (console, tv) = onAllNodes(hasAnyAncestor(SemanticsMatcher.keyIsDefined(CableMoves)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().let { it.first() to it.last() }
+    assertEquals("$name: the console's name at its margin", 48 * dp, console.boundsInRoot.left, 1.5f)
+    assertEquals("$name: this TV's name at its margin", screen.width - 48 * dp, tv.boundsInRoot.right, 1.5f)
+    assertEquals("$name: the two ends level", console.positionInRoot.y + console.size.height / 2f, tv.positionInRoot.y + tv.size.height / 2f, 1.5f)
+    assertTrue("$name: the cable's ends under the row", console.positionInRoot.y >= row.bottom)
+    val texts = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced } // not the ones only measured
+    val shown = texts.map { node ->
+        val text = node.config[SemanticsProperties.Text].joinToString()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        if (LONG_NAME !in text) assertFalse("$name: cut: $text", layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) })
+        text to Rect(node.positionInRoot, node.size.toSize())
+    }
+    for ((text, box) in shown) {
+        assertTrue("$name: in the margins, $box: $text", box.left >= 48 * dp - 1 && box.right <= screen.width - 48 * dp + 1)
+        if (whole) assertTrue("$name: over or under the safe area, $box: $text", box.top >= 27 * dp - 1 && box.bottom <= screen.height - 27 * dp + 1)
+    }
+    for ((i, a) in shown.withIndex()) for (b in shown.drop(i + 1)) {
+        val over = a.second.intersect(b.second)
+        assertFalse("$name: \"${a.first}\" on \"${b.first}\"", over.width > 1 && over.height > 6 * dp) // two lines' leading may touch
+    }
+    assertTrue(cable.size.width == screen.width)
 }
