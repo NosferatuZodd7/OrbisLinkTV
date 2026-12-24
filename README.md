@@ -139,7 +139,7 @@ NDK 28.2.13676358 and CMake 3.22.1, and `protoc` with Python's `protobuf` module
 - [`docs/architecture.md`](docs/architecture.md), and the decision records in [`docs/decisions/`](docs/decisions/)
 - [`docs/release-process.md`](docs/release-process.md): channels, signing and the one-time setup
 - [`docs/testing.md`](docs/testing.md), [`docs/security-review.md`](docs/security-review.md), [`docs/audit.md`](docs/audit.md)
-- [`docs/agent-progress.md`](docs/agent-progress.md): the progress log and the backlog; start here
+- [`docs/agent-progress.md`](docs/agent-progress.md): where the app stands, the decisions that hold and what is open
 
 ## License
 
