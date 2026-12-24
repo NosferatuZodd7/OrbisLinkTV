@@ -76,19 +76,25 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
 (`:remoteplay`) and `NovaViewModel`. The rules are the PC app's (its `docs/NOVA_INTEGRATION.md`).
 - **What is sent**: only the file of NOVA-HEN's newest official release for that console, over HTTPS, with its manifest,
   size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The user accepts
-  each version once, before its first download; the same version with another hash is refused from then on.
+  each version once, before its first download; the same version with another hash is refused from that yes on.
 - **Reconnect** sends the last good file kept on the TV, with its hash checked again, and needs no internet. Connect
   falls back on it when GitHub does not answer, and says so.
 - **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;
-  one that does is used, never joined by a second. Pairing with it is by the code on the console's screen. An older NOVA
-  that cannot show one says to restart the console. Updating one that runs starts with that restart too.
+  one that does is used, never joined by a second. Only a port that takes no connection counts as no NOVA: whatever else
+  is there (full, slow, or not understood) gets nothing sent beside it. Pairing with it is by the code on the console's
+  screen. An older NOVA that cannot show one says to restart the console. Updating one that runs starts with that restart
+  too.
 - **When none runs**, the file goes to the loader (9021) and the code comes back on that same connection. The code goes
   to the pairing and nowhere else; the pairing goes to the store under the Keystore key.
 - **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
   reach NOVA), the free space and the notices, each only ever turned **on** (the other app may want it). `features.files`
   is never written. The file is never opened for writing: the new one goes beside it, is read back, the old one is read
   again and must not have changed, and only then it is renamed. A backup of the whole file is kept, and used if the file
-  is lost or half there. One that is not schema 2 is left alone.
+  is lost or half there. One that is not schema 2 is left alone, and so is one with a number that cannot be written back.
+  Two limits. With a server that refuses to rename over a file (none is known on these consoles), a change cut between
+  the two renames leaves no file; a NOVA started before the next change then writes its defaults, which become the file
+  and then the backup (as on the PC). And when the file is lost, the TV's own backup is used before the PC's, whichever
+  is newer: their dates are not compared.
 - **Cancel** works until the console is touched: its settings or its loader.
 - **Requests**: one login each time a NOVA answers, none after a refused one. Only the free space is on a timer: every
   5 s while the page is shown, 5, 10, 20, 40, 60 s while nobody answers, 60 s after a refusal; no number older than 15 s.
