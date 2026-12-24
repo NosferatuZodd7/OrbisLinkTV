@@ -6,6 +6,8 @@ import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaCrypto
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaErrorCode
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaException
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
+import io.github.nosferatuzodd7.orbislinktv.nova.OkHttpTransport
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novaEnabled
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure.*
@@ -105,8 +107,8 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk) = NovaSetup(
-        NovaReleases(dir, hen.web.downloader), store, scope, transport = { bridge }, files = { listOf(console) },
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, listens: (Console) -> Boolean = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+        NovaReleases(dir, hen.web.downloader), store, scope, transport = { transport() }, files = { listOf(console) }, listens = listens,
         io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs,
     )
 
@@ -226,6 +228,54 @@ class NovaSetupTest {
         nothingTouched()
         assertEquals(listOf(NovaReleases.API), hen.web.asked.filterNot { it.endsWith(NovaReleases.MANIFEST) }) // agree()'s own
         assertEquals("dev-0", store.credential!!.deviceId)
+    }
+
+    // Whatever takes the connection may be a NOVA in trouble: nothing is sent beside it.
+    @Test
+    fun aPortWhereSomethingListensIsNeverTakenForSilence() {
+        agree()
+        for (says in listOf("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n", "", null)) ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { port ->
+            val taken = CopyOnWriteArrayList<Socket>()
+            thread(isDaemon = true) {
+                while (true) {
+                    val socket = try { port.accept() } catch (_: IOException) { break }
+                    taken += socket
+                    if (says != null) runCatching { socket.use { it.getInputStream().read(); it.getOutputStream().write(says.toByteArray()) } } // null: it never says a word
+                }
+            }
+            val setup = setup(listens = { NovaSetup.listensAt(it.address, port.localPort) }) { OkHttpTransport("ws://127.0.0.1:${port.localPort}/nova/v1") }
+            assertEquals("$says", Occupied, setup.connects().failure!!.failure)
+            taken.forEach(Socket::close)
+            nothingTouched()
+        }
+        assertFalse(NovaSetup.listensAt("127.0.0.1", ServerSocket(0).use { it.localPort }))
+    }
+
+    // A fault nobody thought of, on what a console said, ends the job; the app goes on.
+    @Test
+    fun anUnexpectedFaultIsAFailureNotACrash() {
+        agree()
+        pairedBefore(Scope.READ_SYSTEM)
+        val thrown = CopyOnWriteArrayList<Throwable>()
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> thrown += e }
+        try {
+            disk.refuses = { throw IllegalStateException("a fault") }
+            assertEquals(Unexpected, setup().connects().failure!!.failure)
+            val settings = setup().ended { turnOn(ps5, setOf(NovaSetting.DiskSpace)) }
+            assertEquals(Unexpected, settings.failure!!.failure)
+            assertTrue(settings.settingsOnly)
+            disk.refuses = { false }
+            // The number that used to be one: refused, and left as it is.
+            val strange = """{"schema_version":2,"x":[1e999]}"""
+            disk.file(path, strange)
+            assertEquals(ConfigRefused, setup().connects().failure!!.failure)
+            assertEquals(strange, disk.files[path]!!.decodeToString())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(old)
+        }
+        assertEquals(emptyList<Throwable>(), thrown)
+        assertEquals(0, loader.received.size)
     }
 
     // Two apps, one console: the other one's NOVA comes up while this app downloads.

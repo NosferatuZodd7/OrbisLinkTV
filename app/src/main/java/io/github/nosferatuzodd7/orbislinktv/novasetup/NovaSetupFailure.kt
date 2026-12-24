@@ -7,6 +7,9 @@ import io.github.nosferatuzodd7.orbislinktv.R
 /** Why connecting NOVA ended without it, each with its one plain sentence (OrbisLink's `NovaSetupError`). */
 enum class NovaSetupFailure(@param:StringRes val message: Int) {
     Cancelled(R.string.nova_setup_cancelled),
+
+    /** A fault of this app's own, ended as a failure like the others: what a console says must never take the app down. */
+    Unexpected(R.string.nova_setup_unexpected),
     UnknownConsole(R.string.nova_setup_unknown_console),
     LanNotConfirmed(R.string.nova_setup_lan),
 

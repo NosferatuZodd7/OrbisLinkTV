@@ -121,7 +121,7 @@ class NovaViewModelTest {
     /** On the test's clock; nothing is sent from it. */
     private fun page(): NovaViewModel {
         Dispatchers.setMain(clock)
-        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, io = clock)
+        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, io = clock)
         return novaViewModel(context, bridge, store, clock, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
 
@@ -129,7 +129,7 @@ class NovaViewModelTest {
     private fun liveSetup(): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
         loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, loaderPort = loader.port, bridgeWaitMs = 5_000)
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, loaderPort = loader.port, bridgeWaitMs = 5_000)
     }
 
     private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }

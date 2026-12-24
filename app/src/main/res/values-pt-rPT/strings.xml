@@ -238,6 +238,7 @@
     <string name="nova_stage_starting">À espera de que a NOVA arranque…</string>
     <string name="nova_stage_pairing">A emparelhar esta TV com a NOVA…</string>
     <string name="nova_setup_cancelled">Cancelado. Nada foi mudado na consola.</string>
+    <string name="nova_setup_unexpected">Algo correu mal no OrbisLink TV, que parou por aí. Tenta de novo.</string>
     <string name="nova_setup_unknown_console">A consola ainda não disse se é uma PS4 ou uma PS5, por isso nada foi enviado. Liga-a, na mesma rede que esta TV, e espera até aparecer como ligada.</string>
     <string name="nova_setup_lan">Confirma primeiro que o tráfego da NOVA não é cifrado e que só a vais usar na tua rede de casa.</string>
     <string name="nova_setup_unreachable">Não foi possível chegar ao GitHub, e esta TV ainda não guarda nenhum ficheiro da NOVA para esta consola. Vê a ligação à internet desta TV.</string>

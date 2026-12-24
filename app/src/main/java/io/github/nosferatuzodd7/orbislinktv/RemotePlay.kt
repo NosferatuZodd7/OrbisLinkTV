@@ -84,11 +84,14 @@ internal var novaEnabled: Boolean = BuildConfig.NOVA_ENABLED
 
 fun novaOffered(): Boolean = novaEnabled
 
-/** The NOVA Bridge connection to a console (PROTOCOL.md §1: ws://, port 7710); swappable for tests. */
+/** Where a console's NOVA Bridge listens (PROTOCOL.md §1). */
+internal const val NOVA_PORT = 7710
+
+/** The NOVA Bridge connection to a console (PROTOCOL.md §1: ws://); swappable for tests. */
 @VisibleForTesting
 internal var novaTransportFactory: (Console) -> NovaTransport = { console ->
     val host = if (':' in console.address) "[${console.address}]" else console.address
-    OkHttpTransport("ws://$host:7710/nova/v1")
+    OkHttpTransport("ws://$host:$NOVA_PORT/nova/v1")
 }
 
 fun novaTransport(console: Console): NovaTransport = novaTransportFactory(console)

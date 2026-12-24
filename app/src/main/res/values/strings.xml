@@ -241,6 +241,7 @@
     <string name="nova_stage_starting">Waiting for NOVA to start…</string>
     <string name="nova_stage_pairing">Pairing this TV with NOVA…</string>
     <string name="nova_setup_cancelled">Cancelled. Nothing on the console was changed.</string>
+    <string name="nova_setup_unexpected">Something went wrong in OrbisLink TV, and it stopped there. Try again.</string>
     <string name="nova_setup_unknown_console">The console has not said yet whether it is a PS4 or a PS5, so nothing was sent. Turn it on, on the same network as this TV, and wait until it shows as on.</string>
     <string name="nova_setup_lan">First confirm that NOVA\'s traffic is not encrypted and that you will use it only on your home network.</string>
     <string name="nova_setup_unreachable">GitHub could not be reached, and this TV keeps no NOVA file for this console yet. Check this TV\'s internet connection.</string>

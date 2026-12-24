@@ -2,6 +2,7 @@
 package io.github.nosferatuzodd7.orbislinktv.novasetup
 
 import androidx.annotation.StringRes
+import io.github.nosferatuzodd7.orbislinktv.NOVA_PORT
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
@@ -22,6 +23,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailur
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +74,7 @@ class NovaSetup internal constructor(
     private val files: (Console) -> List<ConsoleFiles> = { console ->
         UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) }
     },
+    private val listens: (Console) -> Boolean = { listensAt(it.address, NOVA_PORT) },
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val loaderPort: Int = 9021,
     private val probeMs: Long = 1_500,
@@ -141,6 +146,10 @@ class NovaSetup internal constructor(
                 work()
             } catch (e: NovaSetupException) {
                 NovaJob.Ended(e, settingsOnly = stage == NovaStage.TurningOn)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                NovaJob.Ended(NovaSetupException(NovaSetupFailure.Unexpected), settingsOnly = stage == NovaStage.TurningOn)
             }
             // Cancelled is not a failure of what it was at.
             _job.value = if ((_job.value as? NovaJob.Running)?.cancelling == true) CANCELLED else ended
@@ -165,12 +174,12 @@ class NovaSetup internal constructor(
         val client = NovaClient(transport(console), store, NOVA_CLIENT_NAME, requestTimeoutMs = probeMs)
         try {
             val paired = store.load() != null
-            if (runs(client, paired, notices)) return NovaJob.Ended()
+            if (runs(console, client, paired, notices)) return NovaJob.Ended()
             val nova = elf()
             at(NovaStage.TurningOn) // from here on it is not cancelled
             val wrote = settings()
             // The download may have taken long, and another app may have sent one meanwhile.
-            if (runs(client, paired, notices)) return NovaJob.Ended(wrote = wrote)
+            if (runs(console, client, paired, notices)) return NovaJob.Ended(wrote = wrote)
             at(NovaStage.Sending)
             val codes = Channel<String>(Channel.CONFLATED)
             LoaderSession(console.address, loaderPort, nova.bytes) { line -> pairingCode(line)?.let(codes::trySend) }.use { loader ->
@@ -184,12 +193,12 @@ class NovaSetup internal constructor(
     }
 
     /** True: one answers that this TV is paired with, and nothing is to be sent. */
-    private suspend fun runs(client: NovaClient, paired: Boolean, notices: Boolean): Boolean {
+    private suspend fun runs(console: Console, client: NovaClient, paired: Boolean, notices: Boolean): Boolean {
         try {
             client.connect()
         } catch (e: NovaException) {
-            // Silence is no NOVA; anything else is one that is full, or that this app does not understand.
-            if (e.code == NovaErrorCode.TRANSPORT_ERROR && e.retryAfterMs == null) return false
+            // Only a port nobody listens on is no NOVA; anything else may be one that is full, slow, or not understood here.
+            if (e.code == NovaErrorCode.TRANSPORT_ERROR && e.retryAfterMs == null && !listens(console)) return false
             fail(NovaSetupFailure.Occupied)
         }
         if (!paired) fail(NovaSetupFailure.StartedElsewhere)
@@ -262,6 +271,14 @@ class NovaSetup internal constructor(
             console.systemVersion.isBlank() -> null
             console.isPs5 -> NovaConsole.Ps5
             else -> NovaConsole.Ps4
+        }
+
+        /** Whether anything takes a connection there, whatever it says next. */
+        internal fun listensAt(host: String, port: Int): Boolean = try {
+            Socket().use { it.connect(InetSocketAddress(host, port), 1_500) }
+            true
+        } catch (_: IOException) {
+            false
         }
 
         /** The code in a line of the loader's output, only one for this app's name. */
