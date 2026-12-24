@@ -128,9 +128,8 @@ class NovaClient(
 
     /**
      * Sends `auth.pair.begin`; the console then shows a 6-digit code. Moves to [NovaState.Pairing] (awaitingCode).
-     * @return `expires_in_ms` for the pairing.
      */
-    suspend fun beginPairing(requestedScopes: List<Scope> = emptyList()): Long {
+    suspend fun beginPairing(requestedScopes: List<Scope> = emptyList()): PairingBegun {
         requireNotLoggedIn()
         val nonce = NovaCrypto.randomNonce()
         val params = JSONObject()
@@ -143,7 +142,7 @@ class NovaClient(
         pairingId = parsed { result.getString("pairing_id") }
         pairingNonce = nonce
         _state.value = NovaState.Pairing(awaitingCode = true)
-        return result.optLong("expires_in_ms")
+        return PairingBegun(result.optLong("expires_in_ms"), codeOnScreen = result.optString("code_shown_on") == "screen")
     }
 
     /**
@@ -255,6 +254,21 @@ class NovaClient(
         val caps = parsed { NovaMessages.parseCapabilities(result.getJSONArray("capabilities")) }
         manifest = caps
         return caps
+    }
+
+    /** `storage.getSpace` (§10.6) of one of [DISKS]; null when the console says that disk is not there. */
+    suspend fun diskSpace(disk: String): DiskSpace? {
+        val result = call("storage.getSpace", JSONObject().put("disk", disk))
+        fun bytes(key: String) = (result.opt(key) as? Number)?.takeIf { it is Int || it is Long }?.toLong() ?: -1
+        val space = DiskSpace(bytes("free_bytes"), bytes("total_bytes"))
+        // Every console has its internal disk: absent is no answer for that one.
+        val sound = result.opt("disk") == disk && when (result.opt("available")) {
+            true -> space.freeBytes in 0..space.totalBytes
+            false -> disk != DISKS.first()
+            else -> false
+        }
+        if (!sound) throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "malformed storage.getSpace answer")
+        return space.takeIf { result.getBoolean("available") }
     }
 
     /** Adds event [patterns] to this connection's subscription set (§8); returns the full set after the call. */
@@ -465,15 +479,18 @@ class NovaClient(
         throw NovaException(NovaErrorCode.PROTOCOL_ERROR, "malformed response")
     }
 
-    private companion object {
-        const val MAX_FRAME_CHARS = 256 * 1024
-        const val MAX_JSON_DEPTH = 64
-        const val DEDUP_WINDOW = 1024
-        const val MAX_EVENT_ID_CHARS = 256
-        val CODE6 = Regex("^[0-9]{6}$")
+    companion object {
+        /** The disks [diskSpace] may be asked about (§10.6), the console's own first. */
+        val DISKS = listOf("internal", "external") + (0..7).map { "usb$it" }
+
+        private const val MAX_FRAME_CHARS = 256 * 1024
+        private const val MAX_JSON_DEPTH = 64
+        private const val DEDUP_WINDOW = 1024
+        private const val MAX_EVENT_ID_CHARS = 256
+        private val CODE6 = Regex("^[0-9]{6}$")
 
         /** True if the JSON object/array nesting in [text] exceeds [max], scanned without parsing (string-aware). */
-        fun jsonDepthExceeds(text: String, max: Int): Boolean {
+        private fun jsonDepthExceeds(text: String, max: Int): Boolean {
             var depth = 0
             var inStr = false
             var esc = false

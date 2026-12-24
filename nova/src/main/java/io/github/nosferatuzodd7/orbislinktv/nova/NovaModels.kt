@@ -2,7 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.nova
 
 import org.json.JSONObject
 
-/** The ten NOVA scopes (PROTOCOL.md §4.1). */
+/** The NOVA scopes this client knows (PROTOCOL.md §4.1): the ten of 1.0, and draft 1.2's for notices on the console's screen. */
 enum class Scope {
     READ_SYSTEM,
     READ_LIBRARY,
@@ -13,9 +13,15 @@ enum class Scope {
     MANAGE_PLUGINS,
     MANAGE_PROFILES,
     MANAGE_JOBS,
-    ADMIN_OPERATIONS;
+    ADMIN_OPERATIONS,
+
+    /** Opt-in (§10.3): granted only to a client that asks for it by name. */
+    NOTIFY_CONSOLE;
 
     companion object {
+        /** What a TV is granted when it asks for nothing (§4.1): asking for one more scope means naming these too. */
+        val TV_DEFAULTS = listOf(READ_SYSTEM, READ_LIBRARY, READ_TELEMETRY, READ_DIAGNOSTICS, MEDIA_STREAM)
+
         fun fromWire(name: String): Scope? = entries.firstOrNull { it.name == name }
     }
 }
@@ -56,7 +62,15 @@ data class ServerHello(
     val bridgeVersion: String,
     val protocolVersions: List<String>,
     val provider: String,
+    /** The build that runs ("0.1.0-dev.3", "0.1.0-local"); null when it does not say (dev.2 or earlier). It informs the user, nothing else. */
+    val bridgeRelease: String? = null,
 )
+
+/** A pairing begun (§4.2): the code is on the console's screen when [codeOnScreen], else in the output of what loaded NOVA. */
+data class PairingBegun(val expiresInMs: Long, val codeOnScreen: Boolean)
+
+/** The room on one of the console's disks (§10.6), in bytes. */
+data class DiskSpace(val freeBytes: Long, val totalBytes: Long)
 
 /** A server→client event (PROTOCOL.md §2, §8). De-duplicate on [eventId]; [seq] is per-Bridge, not per-connection. */
 data class NovaEvent(

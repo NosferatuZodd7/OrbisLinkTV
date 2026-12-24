@@ -56,6 +56,7 @@ object NovaMessages {
             bridgeVersion = p.getString("bridge_version"),
             protocolVersions = p.getJSONArray("protocol_versions").toStringList(),
             provider = p.getString("provider"),
+            bridgeRelease = (p.opt("bridge_release") as? String)?.takeIf(NovaVersion::isBridgeRelease),
         )
     }
 

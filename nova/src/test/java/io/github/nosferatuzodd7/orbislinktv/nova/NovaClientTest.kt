@@ -35,7 +35,7 @@ class NovaClientTest {
 
         assertEquals("1.2.3", client.connect().bridgeVersion)
 
-        assertEquals(120_000L, client.beginPairing(listOf(Scope.READ_SYSTEM)))
+        assertEquals(PairingBegun(120_000L, codeOnScreen = false), client.beginPairing(listOf(Scope.READ_SYSTEM)))
         assertEquals(NovaState.Pairing(awaitingCode = true), client.state.value)
         val beginParams = transport.request("auth.pair.begin").getJSONObject("params")
         val pairNonce = beginParams.getString("client_nonce")
@@ -457,5 +457,63 @@ class NovaClientTest {
 
         assertEquals(1026, received.size) // 1025 unique + the one re-emitted eviction
         assertEquals("e-0", received.last())
+    }
+
+    @Test
+    fun theConsoleSaysWhereItsCodeIsAndWhichBuildRuns() = runTest {
+        fun hello(release: String) = helloText().replace("\"bridge_version\"", "\"bridge_release\":$release,\"bridge_version\"")
+        for (release in listOf("0.1.0", "0.1.0-dev.3", "0.1.0-local"))
+            assertEquals(release, nova(FakeTransport(hello("\"$release\""))).connect().bridgeRelease)
+        // It only informs: absent (dev.2 or earlier) or of any other form, the connection is as good.
+        val odd = listOf("\"v0.1.0-dev.3\"", "\"0.1.0-dev.0\"", "\"0.1.0-dev.3-local\"", "\"0.01.0\"", "\"0.1\"", "\"0.1.0-rc.1\"", "\"\"", "3", "null", "{}")
+        for (release in odd) assertNull(release, nova(FakeTransport(hello(release))).connect().bridgeRelease)
+        assertNull(nova(FakeTransport()).connect().bridgeRelease)
+
+        for ((shown, onScreen) in listOf("\"screen\"" to true, "\"output\"" to false, "\"elsewhere\"" to false)) {
+            val transport = FakeTransport().apply {
+                responder = { successText(it.getString("id"), """{"pairing_id":"p-1","expires_in_ms":120000,"code_shown_on":$shown}""") }
+            }
+            val client = nova(transport).also { it.connect() }
+            assertEquals(onScreen, client.beginPairing(Scope.TV_DEFAULTS + Scope.NOTIFY_CONSOLE).codeOnScreen)
+            assertTrue("\"NOTIFY_CONSOLE\"" in transport.sent.last())
+        }
+    }
+
+    @Test
+    fun aDiskIsItsNumbersOrNotThereAndAnythingElseIsAnError() = runTest {
+        var answer = ""
+        val transport = FakeTransport().apply {
+            responder = { if (it.getString("method") == "storage.getSpace") successText(it.getString("id"), answer) else defaultRoute(it) }
+        }
+        val client = nova(transport, FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, emptySet())))
+        client.connect(); client.login()
+
+        answer = """{"disk":"usb0","available":true,"free_bytes":0,"total_bytes":9007199254740993,"later":[]}"""
+        assertEquals(DiskSpace(0, 9007199254740993), client.diskSpace("usb0"))
+        assertEquals("""{"disk":"usb0"}""", transport.request("storage.getSpace").getJSONObject("params").toString())
+        answer = """{"disk":"usb0","available":false}"""
+        assertNull(client.diskSpace("usb0"))
+        for (bad in listOf(
+            """{"disk":"usb1","available":true,"free_bytes":1,"total_bytes":2}""", // another disk's
+            """{"disk":"usb0","available":true,"free_bytes":3,"total_bytes":2}""",
+            """{"disk":"usb0","available":true,"free_bytes":-1,"total_bytes":2}""",
+            """{"disk":"usb0","available":true,"free_bytes":1.0,"total_bytes":2}""",
+            """{"disk":"usb0","available":true,"free_bytes":1}""",
+            """{"disk":"usb0","available":"false"}""",
+            """{"disk":"usb0"}""",
+        )) {
+            answer = bad
+            assertEquals(bad, NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.diskSpace("usb0") }.exceptionOrNull()).code)
+        }
+        answer = """{"disk":"internal","available":false}""" // no console is without it
+        assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.diskSpace("internal") }.exceptionOrNull()).code)
+        assertEquals(10, NovaClient.DISKS.size)
+    }
+
+    @Test
+    fun releasesAreInOrder() {
+        val inOrder = listOf("0.1.0-dev.2", "0.1.0-dev.10", "0.1.0", "0.1.1-dev.1", "0.2.0-dev.1", "1.0.0").map { NovaVersion.parse(it)!! }
+        assertEquals(inOrder, inOrder.shuffled().sorted())
+        for (odd in listOf("v0.1.0", "0.1.0-dev.0", "0.1.0-dev.01", " 0.1.0", "0.1.0-local", "0.1.0\n", "100000.0.0", "0.1.0-dev.1000000000")) assertNull(odd, NovaVersion.parse(odd))
     }
 }
