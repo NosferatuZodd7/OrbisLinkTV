@@ -154,6 +154,24 @@ class CredentialStoreTest {
     }
 
     @Test
+    fun registrationsSavedBeforeOpenSsl35AreReadUnchanged() {
+        // A file written by the last code that shipped OpenSSL 1.1.1w. The store never goes through OpenSSL; the native test
+        // openssl_test.c opens a session with these same keys.
+        val file = tmp.root.resolve("credentials.bin")
+        val saved = Base64.getDecoder().decode(SAVED_REGISTRATIONS_BLOB_B64)
+        file.writeBytes(saved)
+        val read = store(SecretKeySpec(Base64.getDecoder().decode(GOLDEN_KEY_B64), "AES")).all()
+        val registKey = "0a1b2c3d".toByteArray().copyOf(16)
+        val rpKey = ByteArray(16) { (it + 16).toByte() }
+        val expected = listOf(
+            RegisteredConsole("001122334455", "Sala PS4", "FYHpffQQIhE=", false, 1000, registKey, rpKey, 2),
+            RegisteredConsole("001122334466", "Quarto PS5", "FYHpffQQIhE=", true, 1000100, registKey, rpKey, 2, "0472"),
+        )
+        assertArrayEquals(CredentialStore.encode(expected), CredentialStore.encode(read)) // every field
+        assertArrayEquals(saved, file.readBytes())
+    }
+
+    @Test
     fun passcodeRoundTripsAndIsRejectedWhenNotFourDigits() {
         store().save(console().let { RegisteredConsole(it.hostId, it.nickname, it.accountId, it.isPs5, it.target, it.registKey, it.rpKey, it.rpKeyType, "0472") })
         assertEquals("0472", store().all().single().passcode)
@@ -218,3 +236,10 @@ class CredentialStoreTest {
 internal const val GOLDEN_KEY_B64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 internal const val GOLDEN_CREDENTIALS_BLOB_B64 =
     "AAECAwQFBgcICQoLRwLWGsXlwhqNTae7gNhKX7DlswDFTl96fwiJ4XgHAL5HSeaMyadDyT3MOtCJhyd6SllgjVrWotg8ky8fH+v85Pswy3TcwTdzD0C/ePiXF/IjltR8aRWfxAsUebG3EOiB/D8uxgc="
+
+// Two registrations in the v2 format, written by CredentialStore at 97521c8 (OpenSSL 1.1.1w) under the same key.
+// Invented values only.
+internal const val SAVED_REGISTRATIONS_BLOB_B64 =
+    "5Q8Cr64LFIsIvFUGrKw/EeIKYbipOrmwZa1fihyferES/TASmZwyUydXjrmajrDxqYHq0cQ430X2hYyzZmMlbU9CbhWVY6jRJ+6dGJUUcysbSOB6BwQj" +
+        "Yo9UD9vT1Iz8C2f/pZPrl0Y8V0g8RDt0rlITtguLHIyI1mj7GYJ3hYdyYqZpKwiUZTejxw7Xac/B8OQMLm1km8Z1z0ws7BvS90U2LuXITOD4Gjwm5wxr" +
+        "jcLU7HEHJshNXAwQVmLOkNcEIAXom3Rxr9iszKVV"

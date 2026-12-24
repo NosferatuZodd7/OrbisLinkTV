@@ -24,7 +24,7 @@ Built, each with its automated tests:
 - **Experimental**, off unless a build asks for them, never in a stable release: receiving a registration from the PC,
   and the NOVA page (`:nova`, checked in CI against NOVA-SDK's mock Bridge at a pinned commit).
 - **CI**: build, unit tests and lint, again as a `-dev.N` pre-release; chiaki-ng's own tests and our native ones on the
-  host; the NOVA interop; no attribution in commit messages. Read-only token.
+  host, with the APK's OpenSSL; the NOVA interop; no attribution in commit messages. Read-only token.
 
 ## Decisions that hold
 
@@ -51,7 +51,8 @@ The maintainer's, unless a document is named. A request beyond them goes to the 
   marks **por confirmar** what nobody has seen yet.
 - **Reference box** (Android TV 11): its ABI, codecs and how it sees a DualSense were never measured with adb (D11 in
   [audit.md](audit.md) §10).
-- **OpenSSL 1.1.1w** is out of support; moving to 3.x is still to be done (D6; [licenses.md](licenses.md) §3.3).
+- **OpenSSL 3.5** in place of 1.1.1w has only run in host tests: it goes out alone in a `-dev` test build, and no stable
+  release comes out before the owner has tried that build on the PS4 (D6 in [audit.md](audit.md) §10; testing.md §10).
 - **Store:** an app removed is kept on the console, in `/data/orbislink/removed`; whether to delete it is the
   maintainer's to decide.
 - **Remote Play:** one registration per console is assumed; Opus's pre-skip is not given to the decoder (at most 80 ms
