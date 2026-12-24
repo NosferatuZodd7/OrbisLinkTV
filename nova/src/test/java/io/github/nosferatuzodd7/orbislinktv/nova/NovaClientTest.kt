@@ -483,7 +483,7 @@ class NovaClientTest {
     fun aDiskIsItsNumbersOrNotThereAndAnythingElseIsAnError() = runTest {
         var answer = ""
         val transport = FakeTransport().apply {
-            responder = { if (it.getString("method") == "storage.getSpace") successText(it.getString("id"), answer) else defaultRoute(it) }
+            responder = { if (it.getString("method") in listOf("storage.getSpace", "console.notify")) successText(it.getString("id"), answer) else defaultRoute(it) }
         }
         val client = nova(transport, FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, emptySet())))
         client.connect(); client.login()
@@ -508,6 +508,10 @@ class NovaClientTest {
         answer = """{"disk":"internal","available":false}""" // no console is without it
         assertEquals(NovaErrorCode.PROTOCOL_ERROR, asNova(runCatching { client.diskSpace("internal") }.exceptionOrNull()).code)
         assertEquals(10, NovaClient.DISKS.size)
+
+        answer = "{}"
+        client.sendNotice("Install finished.")
+        assertEquals("""{"text":"Install finished."}""", transport.request("console.notify").getJSONObject("params").toString())
     }
 
     @Test

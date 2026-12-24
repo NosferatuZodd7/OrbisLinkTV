@@ -271,6 +271,11 @@ class NovaClient(
         return space.takeIf { result.getBoolean("available") }
     }
 
+    /** `console.notify` (§10.3): a short plain sentence on the console's screen; needs [Scope.NOTIFY_CONSOLE]. Never anything private. */
+    suspend fun sendNotice(text: String) {
+        call("console.notify", JSONObject().put("text", text))
+    }
+
     /** Adds event [patterns] to this connection's subscription set (§8); returns the full set after the call. */
     suspend fun subscribe(patterns: List<String>): Set<String> {
         require(patterns.size in 1..32) { "subscribe takes 1..32 patterns" }
