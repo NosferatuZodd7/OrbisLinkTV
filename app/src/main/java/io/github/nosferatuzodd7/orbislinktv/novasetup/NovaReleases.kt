@@ -36,8 +36,8 @@ class NovaElf(val tag: String, val bytes: ByteArray, val kept: Boolean)
  * NOVA-HEN's own releases, in test builds only, with OrbisLink's rules (`nova_release.cpp`): the newest pre-release that
  * has a manifest and this console's file, over HTTPS and only at that repository; the user agrees to each version before
  * it is downloaded; its size and SHA-256 must be the manifest's (and GitHub's digest, when it gives one); the hash of each
- * version is kept and the same version with another one is refused. The last good file stays on this TV, verified again
- * before every use. Blocking.
+ * version is kept from that yes on, and the same version with another one is refused. The last good file stays on this
+ * TV, verified again before every use. Blocking.
  */
 class NovaReleases(private val dir: File, private val web: Downloader = Downloader(), private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val looked = ConcurrentHashMap<NovaConsole, Pair<Long, String?>>()
@@ -97,10 +97,11 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
         return tag
     }
 
-    /** The user said yes to this very version, having seen where it comes from. */
+    /** The user said yes to this very version, having seen where it comes from: to this file of it, not to one put in its place later. */
     fun agree(offer: NovaOffer) = remember { all ->
         val agreed = all.optJSONArray("agreed") ?: JSONArray()
         if (offer.tag !in agreed.texts()) all.put("agreed", agreed.put(offer.tag))
+        if (all.of("pins").of(offer.console.key).text(offer.tag).isEmpty()) all.pin(offer)
     }
 
     /** The newest release's file, verified and kept. [check] throws to stop the download; nothing is kept then. */
@@ -119,7 +120,7 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
             false // no room: it is sent all the same, and the next Reconnect needs another download
         }
         remember { all ->
-            all.put("pins", all.of("pins").put(console.key, all.of("pins").of(console.key).put(offer.tag, offer.sha256)))
+            all.pin(offer)
             if (stays) all.put("kept", all.of("kept").put(console.key, offer.tag))
         }
         if (stays) dir.listFiles { one -> one.name.startsWith("nova-hen-${console.key}-") && one != file }?.forEach(File::delete)
@@ -225,6 +226,7 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
         }
 
         private fun JSONObject.of(key: String) = optJSONObject(key) ?: JSONObject()
+        private fun JSONObject.pin(offer: NovaOffer) = put("pins", of("pins").put(offer.console.key, of("pins").of(offer.console.key).put(offer.tag, offer.sha256)))
         private fun JSONArray?.texts(): List<String> = this?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         private fun isElf(bytes: ByteArray) = bytes.size >= 4 && bytes[0].toInt() == 0x7f && bytes.decodeToString(1, 4) == "ELF"
 

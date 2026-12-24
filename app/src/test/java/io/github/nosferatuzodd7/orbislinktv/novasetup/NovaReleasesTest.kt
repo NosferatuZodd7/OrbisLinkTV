@@ -37,14 +37,14 @@ class NovaReleasesTest {
     private fun releases(dir: File = temp.root) = NovaReleases(dir, hen.web.downloader)
     private fun NovaReleases.agreed(console: NovaConsole = Ps5) = apply { agree(find(console)) }
 
-    /** Everything agreed to, one thing wrong: what it says, and that nothing came of it. */
+    /** One thing wrong from the start, and agreed to if it is even asked about: what it says, and that nothing came of it. */
     private fun spoilt(console: NovaConsole = Ps5, spoil: FakeNovaHen.() -> Unit): NovaSetupFailure {
         val hen = FakeNovaHen().apply { publish("0.1.0", 1) }
         val dir = temp.newFolder()
-        val releases = NovaReleases(dir, hen.web.downloader).apply { agree(find(console)) }
+        val releases = NovaReleases(dir, hen.web.downloader)
         hen.spoil()
         hen.sync()
-        val failure = setupFailureOf { releases.newest(console) }
+        val failure = setupFailureOf { releases.agreed(console).newest(console) }
         assertNull(releases.keptTag(console))
         assertEquals(emptyList<String>(), dir.novaFiles())
         return failure
@@ -165,6 +165,22 @@ class NovaReleasesTest {
         releases().agreed()
         hen.releases.removeAt(0); hen.sync()
         assertEquals(tag, releases().newest(Ps5).tag)
+    }
+
+    // What was agreed to is that file: one put in its place before the first download is not sent on the same yes.
+    @Test
+    fun aFileChangedBetweenTheYesAndTheFirstDownloadIsRefused() {
+        val asked = releases().find(Ps5)
+        releases().agree(asked)
+        hen.releases.clear()
+        hen.publish("0.1.0", 1, ps5 = PS5_ELF + 1)
+        assertEquals(ReleaseChanged, setupFailureOf { releases().newest(Ps5) })
+        assertEquals(0, hen.elvesAsked)
+        // Nor does a yes to it move the hash that is kept.
+        releases().agree(asked.copy(sha256 = "e".repeat(64)))
+        hen.releases.clear()
+        hen.publish("0.1.0", 1)
+        assertArrayEquals(PS5_ELF, releases().newest(Ps5).bytes)
     }
 
     @Test

@@ -248,7 +248,7 @@
     <string name="nova_setup_app_too_old">A versão mais recente do NOVA-HEN precisa de um OrbisLink TV mais recente. Nada foi enviado: atualiza o OrbisLink TV e depois liga a NOVA outra vez.</string>
     <string name="nova_setup_nova_too_old">A versão mais recente do NOVA-HEN é demasiado antiga para este OrbisLink TV. Nada foi enviado: espera pela próxima versão dele.</string>
     <string name="nova_setup_hash">O ficheiro da NOVA que está no GitHub não é o que a versão publicada descreve (a soma de verificação ou o tamanho não coincide), por isso nada foi enviado.</string>
-    <string name="nova_setup_release_changed">O ficheiro publicado para esta versão da NOVA mudou desde que o descarregaste pela primeira vez, o que nunca devia acontecer. Nada foi enviado. Espera pela próxima versão.</string>
+    <string name="nova_setup_release_changed">O ficheiro publicado para esta versão da NOVA mudou desde que a aceitaste, o que nunca devia acontecer. Nada foi enviado. Espera pela próxima versão.</string>
     <string name="nova_setup_not_agreed">A NOVA só é descarregada depois de aceitares a versão.</string>
     <string name="nova_setup_not_kept">Esta TV não conseguiu ler ou guardar as suas notas sobre as versões da NOVA, por isso nada foi enviado. Liberta espaço na TV e tenta outra vez.</string>
     <string name="nova_setup_no_kept_file">Esta TV não guarda nenhum ficheiro bom da NOVA para esta consola (ainda não há, ou ficou danificado), por isso nada foi enviado. Liga a NOVA outra vez para o descarregar.</string>
