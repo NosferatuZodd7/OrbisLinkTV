@@ -595,10 +595,10 @@ Research: the owner's report (not in the repository), option A accepted.
   - A user with some games unread has Try again beside the page's title; it asks only for what was not read, of any user.
     The list stays, with a line on what is being read and the focus on the card it came from, also when games come in
     before it; what fails again is said as before, and nothing is asked again by itself. The console lost meanwhile, and
-    still unlocked, leaves the list as it was.
+    still unlocked, leaves the list as it was, also when a picture is what loses it, then or later.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
     /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
-    console lost, in the first read or for a picture (asked twice): a message, Try again and Back.
+    console lost, in the first read or for a picture (asked twice) before any Try again: a message, Try again and Back.
   - Not on the TV, unlike the PC: comparing two users, sorting and filtering, and how many players have a trophy (the PC
     shows it when the console's list keeps it).
   - To be confirmed on a console: how long a long list and its pictures take over its FTP, and how it looks on a real TV.

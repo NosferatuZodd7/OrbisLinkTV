@@ -11,6 +11,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyUser
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -190,6 +192,75 @@ class TrophiesViewModelTest {
         viewModel.refresh()
         idle()
         assertEquals(TrophiesState.Closed, viewModel.state.value)
+    }
+
+    /** A card on screen asks for its picture, and the console does not answer. */
+    private fun lose(viewModel: TrophiesViewModel) {
+        val art = TrophyArt("NPWR00000_00")
+        viewModel.viewModelScope.launch { viewModel.load(art) }
+        idle()
+        assertNull(viewModel.cached(art))
+    }
+
+    // A card's picture waits behind the read: whether it is lost before or after the read's own outcome, the list stays.
+    @Test
+    fun aPictureLostWithOrAfterTryAgainKeepsTheList() {
+        for (slow in listOf(0L, 1_000L)) {
+            var unlocked = true
+            val ftp = ps5()
+            val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true) { delay(slow); unlocked }
+            read(viewModel)
+            val kept = viewModel.state.value
+            val seen = mutableListOf<TrophiesState>()
+            viewModel.viewModelScope.launch { viewModel.state.collect { seen += it } }
+            ftp.lost = 3 // the read, then the picture, asked twice
+            viewModel.refresh()
+            lose(viewModel)
+            assertEquals(0, ftp.lost)
+            assertEquals(kept, viewModel.state.value)
+
+            ftp.lost = 2 // the next card's, once the list is back
+            lose(viewModel)
+            assertEquals(kept, viewModel.state.value)
+
+            (ftp.files as MutableMap)[unread] = title
+            viewModel.refresh()
+            idle()
+            ftp.lost = 2 // and once everything was read
+            lose(viewModel)
+            assertEquals(2 to 0, viewModel.games().let { (games, skipped) -> games.size to skipped })
+            assertFalse(seen.toString(), TrophiesState.Done(TrophyRead.ConsoleLost) in seen)
+
+            unlocked = false
+            ftp.lost = 2
+            lose(viewModel)
+            assertEquals(TrophiesState.Closed, viewModel.state.value)
+        }
+    }
+
+    // The console is still being asked about a lost picture when Try again is pressed: what is shown is the read's to say.
+    @Test
+    fun aPictureLostBeforeTryAgainDoesNotInterruptIt() {
+        for (answered in listOf(true, false)) {
+            val answer = CompletableDeferred<Boolean>()
+            val ftp = ps5()
+            val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true) { answer.await() }
+            read(viewModel)
+            val kept = viewModel.state.value
+            val seen = mutableListOf<TrophiesState>()
+            viewModel.viewModelScope.launch { viewModel.state.collect { seen += it } }
+            ftp.lost = 2
+            lose(viewModel)
+            assertEquals(0, ftp.lost)
+            if (!answered) ftp.lost = 1 // the read is lost too, and shares the answer
+            viewModel.refresh()
+            if (answered) answer.complete(true) // while it reads
+            idle()
+            answer.complete(true)
+            idle()
+            assertEquals(kept, viewModel.state.value)
+            assertFalse(seen.toString(), TrophiesState.Done(TrophyRead.ConsoleLost) in seen)
+        }
     }
 
     @Test
