@@ -70,13 +70,15 @@ private class FocusedTopNode(var reader: FocusedTop) : DelegatingNode() {
 /**
  * What a screen tells the top bar. [scrolled]: its page is scrolled (the bar steps aside, so nothing scrolls under
  * it). [hideBelow]: a line, in root pixels, below which a focused control sends the bar away (the billboard sets the
- * bottom of its hero); null for the default, 35% of the window's height. [covered]: a side sheet is over the screen, so
+ * bottom of its hero); null for the default, 35% of the window's height. [steps]: a page's own answer in place of both,
+ * whether the bar steps aside while the focus is on the page. [covered]: a side sheet is over the screen, so
  * the bar is not drawn over it. All are reset when the screen leaves.
  */
 @Stable
 internal class TopBarState {
     var scrolled by mutableStateOf(false)
     var hideBelow by mutableStateOf<Float?>(null)
+    var steps by mutableStateOf<Boolean?>(null)
     var covered by mutableStateOf(false)
 }
 

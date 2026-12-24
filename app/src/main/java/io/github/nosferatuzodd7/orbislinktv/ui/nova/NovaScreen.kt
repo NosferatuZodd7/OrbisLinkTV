@@ -189,8 +189,8 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
     // The page's own text is where the top bar would be: it is there only while it has the focus. The code's page keeps it.
     val bar = LocalTopBar.current
     DisposableEffect(bar, typing) {
-        bar.hideBelow = if (typing) Float.MAX_VALUE else -1f
-        onDispose { bar.hideBelow = null }
+        bar.steps = !typing
+        onDispose { bar.steps = null }
     }
     var onBar by remember { mutableStateOf(false) }
     val hadFocus = remember { booleanArrayOf(false) }

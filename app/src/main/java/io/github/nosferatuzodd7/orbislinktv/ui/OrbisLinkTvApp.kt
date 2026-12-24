@@ -228,7 +228,7 @@ fun OrbisLinkTvApp(
     val topBar = remember { TopBarState() }
     val windowHeight = LocalWindowInfo.current.containerSize.height
     val fullHeight = route in fullHeightRoutes
-    val barHidden = screenHasFocus && (topBar.covered || fullHeight && (topBar.scrolled || focusedTop > (topBar.hideBelow ?: (windowHeight * 0.35f))))
+    val barHidden = screenHasFocus && (topBar.covered || topBar.steps ?: (fullHeight && (topBar.scrolled || focusedTop > (topBar.hideBelow ?: (windowHeight * 0.35f)))))
     val focusedTopReader = remember { FocusedTop() }
     val frames = rememberCoroutineScope()
     // After the frame that placed it: a control focused by a request (a page opening, Back) may not be placed yet.

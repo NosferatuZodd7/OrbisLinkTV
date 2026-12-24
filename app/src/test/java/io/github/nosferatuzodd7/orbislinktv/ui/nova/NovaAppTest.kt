@@ -34,6 +34,8 @@ import io.github.nosferatuzodd7.orbislinktv.sayInstalled
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSizeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +121,34 @@ class NovaAppTest {
         decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
     }
 
+    private fun barHidden() = rule.onNode(SemanticsMatcher.keyIsDefined(TopBarHidden)).fetchSemanticsNode().config.getOrNull(TopBarHidden)
+
+    // At Large the row is where the bar's own rule would show it, over the page's text.
+    @Test
+    fun atLargeTheBarStaysAwayFromThePagesTextAndIsThereOverTheCode() {
+        rule.runOnUiThread { UiSizeStore.create(rule.activity).save(UiSize.Large); rule.activity.recreate() }
+        rule.openConsolePage()
+        rule.press(Key.DirectionRight)
+        rule.press(Key.DirectionRight)
+        ok()
+        fun settle() { rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle() }
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
+        settle()
+        assertEquals(true, barHidden())
+        for (key in listOf(Key.DirectionDown, Key.DirectionUp)) {
+            rule.press(key)
+            settle()
+            assertEquals("$key", true, barHidden())
+        }
+        assertEquals(rule.string(R.string.nova_pair), rule.focusedText())
+        // The code's page leaves the bar its room, wherever its focus is.
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == "1" }
+        repeat(3) { rule.press(Key.DirectionDown) }
+        settle()
+        assertEquals(false, barHidden())
+    }
+
     @Test
     fun novaOpensFromTheConsolePageAndBackReturnsToItsButton() {
         rule.openConsolePage()
@@ -135,7 +165,6 @@ class NovaAppTest {
         assertEquals(rule.string(R.string.nova_pair), rule.focusedText())
 
         // The page has the whole screen: the bar is there only with the focus on it, and Down leaves it for the row.
-        fun barHidden() = rule.onNode(SemanticsMatcher.keyIsDefined(TopBarHidden)).fetchSemanticsNode().config.getOrNull(TopBarHidden)
         assertEquals(true, barHidden())
         rule.press(Key.DirectionUp)
         rule.waitUntil(5_000) { barHidden() == false }
