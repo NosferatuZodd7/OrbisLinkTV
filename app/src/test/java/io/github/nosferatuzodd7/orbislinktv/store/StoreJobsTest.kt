@@ -112,6 +112,7 @@ class StoreJobsTest {
             Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
             packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to app[0].titleId, "package" to app[0].packageUrl)) },
             answering = { answering },
+            installed = { throw AssertionError("none of these installs") },
         )
         val contents = store.refresh()
         assertEquals(StoreFailure.CatalogueSilent, contents.catalogue.error?.failure) // one store down, the other shows
@@ -142,15 +143,18 @@ class StoreJobsTest {
         val base = Catalogue.BASES[0]
         val web = FakeStoreWeb().body(base + "manifest.json", manifest).body(base + "index.json", index).body(base + "apps/PPSA99999.json", detail).body("https://files.example.com/a.zip", zip)
             .body(base + "manifest.sig", Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
+        var told = 0
         val console = FakeConsole().file("/data/orbislink/staging/LAPY00000.pkg", "being read").file("/data/orbislink/staging/LAPY00001.pkg", "left over")
         val store = ConsoleStore(
             Ps5, Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
             catalogue = Catalogue(temp.root, web.downloader, listOf(pair.public.encoded.takeLast(32).toByteArray())),
+            installed = { told++ },
         )
         jobs.reading(Ps5.id) += "/data/orbislink/staging/LAPY00000.pkg"
         jobs.reading("another console") += "/data/orbislink/staging/LAPY00001.pkg"
         store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
         ended(StoreJob.Done::class.java)
         assertEquals(setOf("LAPY00000.pkg"), console.under("/data/orbislink/staging"))
+        assertEquals(1, told)
     }
 }

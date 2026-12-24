@@ -2,6 +2,7 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
@@ -35,12 +36,15 @@ class ConsoleStore internal constructor(
     private val packages: PackageStore = PackageStore(dir, packageWeb),
     private val counts: DownloadCounts = DownloadCounts(dir, packageWeb),
     private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
+    private val installed: () -> Unit = {},
 ) {
-    constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File) : this(
+    /** [installed]: told of each install that finished on the console. */
+    constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File, installed: () -> Unit = {}) : this(
         console, unlock, jobs, dir,
         files = { FtpClient(FtpClient.Config(host = console.address, port = it, readTimeoutMs = 30_000)) },
         folderWeb = catalogueWeb(BuildConfig.VERSION_NAME),
         packageWeb = packagesWeb(),
+        installed = installed,
     )
 
     /** What the console's last probe found; whoever probes it again while the Store is open says so here. */
@@ -86,7 +90,7 @@ class ConsoleStore internal constructor(
         return jobs.start(name) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
             val work = work(control)
-            if (source.folder != null) {
+            val outcome = if (source.folder != null) {
                 work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
             } else {
                 val address = try {
@@ -98,6 +102,8 @@ class ConsoleStore internal constructor(
                 val kind = answering() ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
                 work.installPackage(source.pkg!!, packageWeb, Installer.of(kind, ConsoleHttp(console.address, kind.port)), address, agreedToReplace)
             }
+            if (outcome.message != R.string.hbstore_install_followed) installed() // that one goes on there
+            outcome
         }
     }
 
