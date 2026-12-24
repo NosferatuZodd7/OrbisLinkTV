@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,6 +136,7 @@ class NovaViewModel(
     private val type = NovaSetup.typeOf(console)
     private var watching: Job? = null
     @Volatile private var codeTime: Job? = null
+    @Volatile private var action: Job? = null
     @Volatile private var loggedInAt = 0L
     @Volatile private var again = false
 
@@ -152,6 +154,7 @@ class NovaViewModel(
 
     /** Looks again: for a NOVA on the console, and for a newer one on GitHub. */
     override fun start() {
+        if (_state.value.busy) return // GitHub counts what it is asked
         open()
         lookForNewest(again = true)
     }
@@ -285,8 +288,13 @@ class NovaViewModel(
         login()
     }
 
-    /** Leaves the code untyped: the pairing there was goes on working. */
-    override fun cancelPairing() = open()
+    /** Leaves the code, also one the console has not answered yet: the pairing there was goes on working. */
+    override fun cancelPairing() {
+        viewModelScope.launch {
+            if (_state.value.step == NovaStep.EnterCode) action?.cancelAndJoin() // one it did take is kept by then, and used
+            open()
+        }
+    }
 
     /** No pairing came of it: back to the one there was, if the console still takes it. */
     private suspend fun giveUp(note: NovaNote) {
@@ -419,7 +427,8 @@ class NovaViewModel(
             val s = _state.value
             if (s.facts.session) had = s.space == NovaFunction.Ready && s.spaceOn
             if (!had || s.facts.failed || !s.spaceOn) next = 0
-            else if (!s.busy && time >= next && reading?.isActive != true) reading = launch(io) {
+            // The code's connection is the pairing's: a login on another would throw it away.
+            else if (!s.busy && s.step != NovaStep.EnterCode && time >= next && reading?.isActive != true) reading = launch(io) {
                 val failure = readDisks(readAt)
                 failures = if (failure == null) 0 else failures + 1
                 next = now() + when {
@@ -436,6 +445,7 @@ class NovaViewModel(
 
     /** Null when the console answered, whatever each disk came to. */
     private suspend fun readDisks(readAt: MutableMap<String, Long>): NovaException? = talking.withLock {
+        if (_state.value.step == NovaStep.EnterCode) return null // the pairing began while this waited for its turn
         try {
             if (!_state.value.facts.session) {
                 talk()
@@ -535,7 +545,7 @@ class NovaViewModel(
     private fun run(step: NovaStep? = null, block: suspend () -> Unit) {
         if (_state.value.busy) return
         _state.update { it.copy(acting = true, note = null, step = step ?: it.step) }
-        viewModelScope.launch(io) {
+        action = viewModelScope.launch(io) {
             try {
                 talking.withLock { block() }
             } catch (e: NovaException) {

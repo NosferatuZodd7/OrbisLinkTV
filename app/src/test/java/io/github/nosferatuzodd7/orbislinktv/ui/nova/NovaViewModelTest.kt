@@ -444,6 +444,44 @@ class NovaViewModelTest {
         page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
     }
 
+    // Its connection is the pairing's: the free space's own login would throw the code away.
+    @Test
+    fun theFreeSpaceLeavesTheCodeAlone() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        manifest[NovaFunction.NOTICES] = refused
+        val page = page()
+        page.shown(true); pass(100)
+        page.setNotices(true); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair)
+        page.pair(); pass(60_000)
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        assertEquals(1, logins())
+        val before = reads()
+        granted = notify
+        manifest[NovaFunction.NOTICES] = ready
+        page.submitCode("482913"); pass(600)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertEquals("dev-1", store.credential!!.deviceId)
+        assertEquals(before + 1, reads())
+    }
+
+    @Test
+    fun aCodeTheConsoleDoesNotAnswerCanBeLeftAtOnce() {
+        store.credential = pairing
+        val page = page()
+        page.pair(); pass(1)
+        bridge.route = { method, id -> if (method == "auth.pair.complete") null else answer(method, id) }
+        page.submitCode("482913"); pass(1)
+        assertTrue(page.state.value.busy)
+        page.cancelPairing(); page.cancelPairing(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertEquals(2, logins())
+        assertEquals("dev-0", store.credential!!.deviceId)
+        pass(60_000)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+    }
+
     private fun reads() = bridge.methods.count { it == "storage.getSpace" } / 10
     private fun NovaViewModel.space(name: String) = state.value.disks.firstOrNull { it.name == name }
 
@@ -584,8 +622,10 @@ class NovaViewModelTest {
         page.start(); pass(1)
         page.shows(NovaPanelState.Working, NovaPanelAction.None)
         val connections = bridge.connections
+        val asked = hen.web.asked.size
         page.connect(lanAccepted = true); page.reconnect(); page.pair(); page.start(); pass(1)
         assertEquals(connections, bridge.connections)
+        assertEquals(asked, hen.web.asked.size) // GitHub neither
         assertNull(page.state.value.stage)
         pass(11_000)
         page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, R.string.nova_error_unreachable)
