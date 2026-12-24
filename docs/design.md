@@ -169,7 +169,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
   not asked again, a PS5's two are asked together). No answer from either is "Remote Play only"; an installer that answers
   without the FTP server still names the jailbreak, keeps the Store, which says that FTP is off, and hides the trophies.
-  Nothing shows while it asks; the answer stays until the next one. Payloads asks again before each reading of its list.
+  Nothing shows while it asks; the answer stays until the next one. Payloads asks again before each reading of its list and before a run.
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
   (`UnlockDetect.detect`), the same rule as the PC app, in this order; an answer that is wrong, cut, over 1 MiB or slow is none:
   1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs.

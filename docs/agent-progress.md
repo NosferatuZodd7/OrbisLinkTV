@@ -81,7 +81,7 @@ Verification level of everything here: **Automated tests passed** (JVM, Robolect
 ### Autonomous pass (2026-12-13)
 Verification level of everything here: **build verified / host tests only**. Nothing ran on a TV or console.
 - [x] Payloads and nexHEN: `/data/nexHEN/payloads` is listed on both consoles beside the GoldHEN/etaHEN folders. The
-  activator is read off the folders that exist (nexHEN wins over a leftover GoldHEN/etaHEN folder) and sets each
+  activator is read off the folders that exist (nexHEN wins over a leftover GoldHEN/etaHEN folder; since 2026-12-23 the enabler that answers decides first) and sets each
   file's loader port: nexHEN sends `.elf` to 9021 and `.bin` to 9090 on a PS4 only (on a PS5, 9090 is its package
   server: never used); GoldHEN keeps 9090 for `.bin`/`.elf`; a PS4 with no known activator sends only ELF (9021). On a
   PS5 the FTP server is tried on 1337 (etaHEN), then 2121 (nexHEN). The menu shows which rules apply, why a file has

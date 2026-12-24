@@ -32,10 +32,10 @@ class UnlockTest {
 
     @Test
     fun withNothingAnsweringOneKnownFolderNamesTheEnablerWithoutCaseAnythingElseIsHen() {
-        assertEquals("GoldHEN", UnlockDetect.henFolder(dir("homebrew", "GOLDHEN", "pkg")))
-        assertEquals("etaHEN", UnlockDetect.henFolder(dir("etahen")))
-        assertEquals("nexHEN", UnlockDetect.henFolder(dir("nexHEN", "payloads")))
-        assertNull(UnlockDetect.henFolder(dir("GoldHEN2", "hen")))
+        assertEquals("GoldHEN", UnlockDetect.detect("220 ftp", dir("homebrew", "GOLDHEN", "pkg")).name)
+        assertEquals("etaHEN", UnlockDetect.detect("220 ftp", dir("etahen")).name)
+        assertEquals("nexHEN", UnlockDetect.detect("220 ftp", dir("nexHEN", "payloads")).name)
+        assertEquals("HEN", UnlockDetect.detect("220 ftp", dir("GoldHEN2", "hen")).name)
         assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), UnlockDetect.detect("220 ftpsrv.elf", dir("nexHEN")))
         assertEquals(Unlock.Hen("HEN", null), UnlockDetect.detect("220 ftp", dir("homebrew")))
         // Answers FTP but /data could not be listed: some enabler, unnamed.
@@ -134,7 +134,7 @@ class UnlockTest {
         s.dir("/data", listOf(MockFtp.Node("GoldHEN", isDir = true)))
         val client = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 4_000))
         assertNull(client.greeting)
-        assertEquals("GoldHEN", UnlockDetect.henFolder(client.list("/data/")))
+        assertEquals("GoldHEN", UnlockDetect.detect("220 ftp", client.list("/data/")).name)
         assertEquals("220 Mock FTP Server", client.greeting)
     }
 }

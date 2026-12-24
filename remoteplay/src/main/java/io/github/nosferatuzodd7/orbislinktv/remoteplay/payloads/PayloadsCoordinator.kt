@@ -55,7 +55,7 @@ class PayloadsCoordinator(
     private val engine: PayloadsEngine,
     /** For the blocking FTP/loader calls. */
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
-    /** Asks the console, before each reading, which enabler runs: it may have restarted under another ([PayloadsEngine.loadCatalog]). */
+    /** Asks the console, before each reading and each run, which enabler runs: it may have restarted under another ([PayloadsEngine.loadCatalog]). */
     private val hen: suspend () -> String? = { null },
 ) {
     private val _state = MutableStateFlow<PayloadsState>(PayloadsState.Loading)
@@ -64,11 +64,17 @@ class PayloadsCoordinator(
     private val _pending = MutableStateFlow<PendingAction?>(null)
     val pending: StateFlow<PendingAction?> = _pending.asStateFlow()
 
+    /** The enabler the list was last read under. */
+    private var readUnder: String? = null
+
     /** (Re)reads the payloads on the console. */
-    suspend fun refresh() {
+    suspend fun refresh() = read(hen)
+
+    private suspend fun read(ask: suspend () -> String?) {
         _state.value = PayloadsState.Loading
         _state.value = try {
-            val name = hen()
+            val name = ask()
+            readUnder = name
             val catalog = withContext(blocking) { engine.loadCatalog(name) }
             // No folder answered: the console's FTP server is off or out of reach, not "no payloads".
             if (catalog.searchedFolders.isNotEmpty() && catalog.unreachableFolders.size == catalog.searchedFolders.size) PayloadsState.Error
@@ -100,11 +106,18 @@ class PayloadsCoordinator(
         val action = _pending.value ?: return null
         _pending.value = null
         return when (action) {
-            is PendingAction.Execute -> when (val result = withContext(blocking) { engine.execute(action.item) }) {
-                is ExecuteResult.Sent -> PayloadOutcome.Executed(action.item.name)
-                is ExecuteResult.Failed -> when (result.why) {
-                    RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(action.item.name, action.item.port)
-                    RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(action.item.name)
+            is PendingAction.Execute -> {
+                // The console may have restarted under another enabler since the list was read, and the port is that one's.
+                val now = hen()
+                if (now != readUnder) read { now }
+                val item = (_state.value as? PayloadsState.Ready)?.items?.firstOrNull { it.path == action.item.path }
+                    ?: return PayloadOutcome.ExecuteFailed(action.item.name)
+                when (val result = withContext(blocking) { engine.execute(item) }) {
+                    is ExecuteResult.Sent -> PayloadOutcome.Executed(item.name)
+                    is ExecuteResult.Failed -> when (result.why) {
+                        RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(item.name, item.port)
+                        RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(item.name)
+                    }
                 }
             }
             is PendingAction.Boot -> {

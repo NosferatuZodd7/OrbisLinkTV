@@ -363,7 +363,7 @@ class ConsolesViewModel(
 
     /**
      * Which enabler each ready console runs, and whether it has trophies: after a discovery, when a tile takes the focus
-     * ([lookAgain]), before the Store or the trophies open ([openStore], [openTrophies]) and before Payloads reads its list ([answeringHen]). A console keeps what was found before while it is asked again, so its label never
+     * ([lookAgain]), before the Store or the trophies open ([openStore], [openTrophies]) and before Payloads reads its list or runs a file ([answeringHen]). A console keeps what was found before while it is asked again, so its label never
      * flickers; one in standby is not asked.
      */
     private fun probeUnlocks() {

@@ -46,9 +46,7 @@ object UnlockDetect {
     val HENS = listOf("GoldHEN", "etaHEN", "nexHEN")
     const val OTHER = "HEN"
 
-    /** The enabler whose folder is in a listing of /data, matched without case; null when none is. */
-    fun henFolder(entries: List<FtpEntry>): String? = henFolders(entries).firstOrNull()
-
+    /** The enablers whose folders are in a listing of /data, matched without case. */
     private fun henFolders(entries: List<FtpEntry>): List<String> =
         entries.filter { it.isDirectory || it.isSymlink }.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct()
 

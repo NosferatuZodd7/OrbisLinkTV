@@ -82,6 +82,42 @@ class PayloadsCoordinatorTest {
         assertEquals(1, loader.sends.size)
     }
 
+    // An open page kept GoldHEN's port for a console that restarted under nexHEN, and the other way round.
+    @Test
+    fun runAsksAgainWhichJailbreakAnswersAndUsesItsPort() = runTest {
+        for ((before, now, port) in listOf(Triple("GoldHEN", "nexHEN", 9021), Triple("nexHEN", "GoldHEN", 9090))) {
+            var answers: String? = before
+            val loader = FakeLoader(true)
+            val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, ps4WithBothFolders(), loader), UnconfinedTestDispatcher()) { answers }
+            c.refresh()
+            c.askExecute((c.state.value as PayloadsState.Ready).items.single())
+            answers = now
+            assertEquals(PayloadOutcome.Executed("x.elf"), c.confirm())
+            assertEquals(listOf(port), loader.sends.map { it.port })
+            assertEquals(port, (c.state.value as PayloadsState.Ready).items.single().port) // the page follows too
+        }
+    }
+
+    @Test
+    fun runSendsNothingWhenTheConsoleRestartedWithoutTheFile() = runTest {
+        var answers: String? = "GoldHEN"
+        val t = ps4WithBothFolders()
+        val loader = FakeLoader(true)
+        val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, t, loader), UnconfinedTestDispatcher()) { answers }
+        c.refresh()
+        c.askExecute((c.state.value as PayloadsState.Ready).items.single())
+        answers = "nexHEN"
+        t.dir("/data/payloads")
+        assertEquals(PayloadOutcome.ExecuteFailed("x.elf"), c.confirm())
+        assertTrue(loader.sends.isEmpty())
+    }
+
+    private fun ps4WithBothFolders() = FakeTransport().apply {
+        PayloadLayout.folders(Kind.PS4).forEach { dir(it.path) }
+        dir("/data/payloads", FtpEntry("x.elf", "/data/payloads/x.elf", 5))
+        files["/data/payloads/x.elf"] = ByteArray(5)
+    }
+
     @Test
     fun aLoaderThatDoesNotAnswerReportsNotSupported() = runTest {
         val t = transportWithOnePs5Payload()

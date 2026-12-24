@@ -34,7 +34,7 @@ class PayloadsViewModel(
         FtpClient(FtpClient.Config(host = console.address, port = 2121))
     },
     loader: LoaderSender = TcpLoaderSender(),
-    /** The enabler that answers now, asked before each reading of the list; null when none said its name. */
+    /** The enabler that answers now, asked before each reading of the list and each run; null when none said its name. */
     hen: suspend () -> String? = { null },
 ) : ViewModel() {
     private val coordinator = PayloadsCoordinator(
