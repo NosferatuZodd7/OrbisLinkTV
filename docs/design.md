@@ -46,7 +46,9 @@ gets no features outside this list:
   and approves the coherence before implementation; at the end, captures side by side with the existing screens, EN and
   pt-PT, at 1920×1080.
 - receiving a Remote Play registration from the PC (orbislink-transfer);
-- the NOVA support that already exists.
+- **NOVA** (experimental, test builds only): its status, events, free space, notices and permissions and, since the
+  scope change of 2026-12-24, connecting, reconnecting and updating it from the TV with the PC app's rules ("NOVA on
+  the console" below). Choosing a file and removing NOVA from the console stay on the PC; "Forget" is on this TV only.
 
 Out of scope for the TV, even read-only: the console environment (etaHEN/ShadowMountPlus settings, firmware advice),
 ShadowMountPlus pages, captures, saves, fPKG/keys, converters, file managers. Those live in the PC app only. A request
@@ -67,6 +69,35 @@ parts in `ui/consoles/Billboard.kt` draws it; a new screen uses them and draws n
 - **Facts** are a table (`DetailLine`): the label at the left, the value at the right, a hairline over each.
 - **What is asked for less often** (another store's Install, Remove, Forget) is a line under the table
   (`SheetButton`), red when it takes something away; never a third button at the foot, and never the first focus.
+
+## NOVA on the console (2026-12-24)
+
+The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaChoices`), `NovaConfig` and `LoaderSession`
+(`:remoteplay`) and `NovaViewModel`. The rules are the PC app's (its `docs/NOVA_INTEGRATION.md`).
+- **What is sent**: only the file of NOVA-HEN's newest official release for that console, over HTTPS, with its manifest,
+  size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The user accepts
+  each version once, before its first download; the same version with another hash is refused from then on.
+- **Reconnect** sends the last good file kept on the TV, with its hash checked again, and needs no internet. Connect
+  falls back on it when GitHub does not answer, and says so.
+- **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;
+  one that does is used, never joined by a second. Pairing with it is by the code on the console's screen. An older NOVA
+  that cannot show one says to restart the console. Updating one that runs starts with that restart too.
+- **When none runs**, the file goes to the loader (9021) and the code comes back on that same connection. The code goes
+  to the pairing and nowhere else; the pairing goes to the store under the Keystore key.
+- **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
+  reach NOVA), the free space and the notices, each only ever turned **on** (the other app may want it). `features.files`
+  is never written. The file is never opened for writing: the new one goes beside it, is read back, the old one is read
+  again and must not have changed, and only then it is renamed. A backup of the whole file is kept, and used if the file
+  is lost or half there. One that is not schema 2 is left alone.
+- **Cancel** works until the console is touched: its settings or its loader.
+- **Requests**: one login each time a NOVA answers, none after a refused one. Only the free space is on a timer: every
+  5 s while the page is shown, 5, 10, 20, 40, 60 s while nobody answers, 60 s after a refusal; no number older than 15 s.
+- **The page** reads one state object (`NovaUiState.panel`): five states (Connected, Not connected, No answer, Working,
+  Failed), one main action and "or reconnect". Two are questions: the first use of a version (`offer`) and the access
+  from the network, which is not encrypted.
+
+Different from the PC: the second look before sending; its own names for the temporary file and the backup (it reads the
+PC's backup if it has none); a job goes on when its page is left; no NOVA log and no automatic update.
 
 ## Premiere (2026-12-14)
 

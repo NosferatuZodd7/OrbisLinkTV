@@ -550,12 +550,22 @@ pre-release built with `-PtransferInPrerelease=true` (the Release workflow passe
 `ORBISLINKTV_TRANSFER_IN_DEV` is `true`); the build refuses that flag with a stable tag or none. It stays experimental until it has been tested on a real TV and console and an independent review has no open points.
 
 The NOVA page (a registered console's page > NOVA: pairing with the code the console shows, then the Bridge's info,
-status and health and the latest events, read-only) rides the same two switches (`BuildConfig.NOVA_ENABLED`). Only a
+status and health and the latest events; connecting NOVA from the TV has its logic, not its screens yet) rides the same two switches (`BuildConfig.NOVA_ENABLED`). Only a
 build that has it allows cleartext traffic (NOVA Bridge v1 is `ws://`, no TLS); its credential is kept per console in
 the Keystore-encrypted, never backed up `EncryptedCredentialStore`. Tests: `NovaScreenTest` (pairing, wrong and expired
 code, a dropped pairing, status and events, a lost connection, with the real client over an in-memory Bridge),
 `NovaAppTest` (opened from the console page, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
+
+Putting NOVA on the console (docs/design.md "NOVA on the console") is tested against a made-up GitHub, FTP server, loader
+and Bridge; nothing of it has run on a console:
+
+| What | Test | Proves |
+|---|---|---|
+| Release | `NovaReleasesTest` | manifest, size, hash, type, version or address wrong: nothing kept; each version accepted once; the same version with another hash refused; a kept file tampered with refused; a stable build cannot reach any of it |
+| Settings | `NovaConfigTest` | the connection cut at each FTP command leaves a whole file or a whole backup; another app writing in between; keys kept; what is not schema 2 left alone |
+| Sending | `NovaSetupTest`, `LoaderSessionTest` | every refusal sends nothing; two apps with one NOVA; cancel before and after the console is touched; the code and the secrets in no log |
+| Page | `NovaPanelTest`, `NovaViewModelTest` | the table of states and actions; one login each time, none after a refusal; the free space's timing; the switches; the notices' permission |
 
 The Store, to try on a console (nothing of it has run on one): the PS4 with the GoldHEN and nexHEN folders, under each of them and with the installer closed; what a PS5 with etaHEN's DPI v1 on shows when 9090 is asked; Remote Package Installer fetching the staged file from the
 TV (parallel ranges over the console's FTP server, speed, whether it accepts the address); DPI v2 and nexHEN installing

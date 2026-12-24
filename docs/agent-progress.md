@@ -188,14 +188,19 @@ Bring over what makes sense from OrbisLink, organised in tabs usable with a Dual
 Not wanted: game install, file manager. Not planned for the TV: PS1/PS2 converter, homebrew store, cheats, microphone.
 
 **Scope (owner rule, 2026-12-21; docs/design.md "Scope"):** the TV keeps Remote Play, the microphone, controllers, the
-Payloads page (run what is already on the console, QR of official pages), the registration transfer, the existing NOVA
-support, and gets the Store (what the PC's store lists, installed by the console, with the same checks) and the Trophy
+Payloads page (run what is already on the console, QR of official pages), the registration transfer, NOVA
+(since 2026-12-24 also connecting, reconnecting and updating it, below), and gets the Store (what the PC's store lists, installed by the console, with the same checks) and the Trophy
 Vault (read-only). Captures and the rest stay out. No signing, building
 or converting games on the TV, no keys.
 
 **2026-12-23:** the Store and the Trophy Vault are in one tree, both opened from an unlocked console's card. Verified in
 build only: nothing of either has run on a console (docs/testing.md has what to try, docs/design.md what is **por
 confirmar**). PS5 trophies are an experiment of the test builds that carry the owner's switch.
+
+**2026-12-24, scope change:** the TV may connect, reconnect and update NOVA on the console, in test builds, with the PC
+app's rules (docs/design.md "NOVA on the console"). It is the one file the TV ever sends to a loader, always NOVA-HEN's
+official release; everything else on the Payloads page still only runs what is on the console. The logic is done and
+tested against made-up servers; its screens are next, and nothing of it has run on a console.
 
 Open points:
 - Store: deleting a removed app instead of keeping it in `/data/orbislink/removed` (the owner's; one line).
