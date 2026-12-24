@@ -67,12 +67,17 @@ data class NovaNote(@param:StringRes val text: Int, val arg: Any = "", val error
 /** One of the console's disks. [space] null: absent when [read], else it could not be read. */
 data class NovaDisk(val name: String, val space: DiskSpace?, val read: Boolean = true)
 
+/** The code being asked for: whether the console shows it on its screen, when it stops being good (System.nanoTime's clock, in ms; null when the console did not say) and the tries left. */
+data class NovaCode(val onScreen: Boolean = true, val endsAt: Long? = null, val triesLeft: Int = 3)
+
 /** All the page shows. [panel] is its state, the one thing to do next and "or reconnect". */
 data class NovaUiState(
     val step: NovaStep = NovaStep.Connecting,
     val note: NovaNote? = null,
     val status: NovaStatus = NovaStatus(),
     val events: List<NovaEventLine> = emptyList(),
+    /** While [step] is EnterCode. */
+    val code: NovaCode = NovaCode(),
     internal val facts: NovaPanelFacts = NovaPanelFacts(),
     /** The page itself is asking the console something. */
     internal val acting: Boolean = false,
@@ -132,7 +137,7 @@ class NovaViewModel(
     private val talking = Mutex()
     private val type = NovaSetup.typeOf(console)
     private var watching: Job? = null
-    @Volatile private var tries = 0
+    @Volatile private var codeTime: Job? = null
     @Volatile private var loggedInAt = 0L
     @Volatile private var again = false
 
@@ -230,7 +235,7 @@ class NovaViewModel(
 
     /** Pairs with the NOVA that runs: it shows a code on the console's screen, or its loader did. */
     fun pair() = run {
-        tries = 0
+        codeTime?.cancel()
         // Logged in, or given up before: a pairing begins on a fresh connection.
         if (client.state.value != NovaState.Connected) {
             _state.update { it.copy(facts = it.facts.copy(session = false)) }
@@ -252,7 +257,14 @@ class NovaViewModel(
             )
         }
         val note = NovaNote(R.string.nova_pair_code_elsewhere, error = false).takeUnless { begun.codeOnScreen }
-        _state.update { it.copy(step = NovaStep.EnterCode, note = note) }
+        val time = begun.expiresInMs.coerceAtMost(3_600_000).takeIf { it > 0 }
+        _state.update { it.copy(step = NovaStep.EnterCode, note = note, code = NovaCode(begun.codeOnScreen, time?.let { ms -> now() + ms }, CODE_TRIES)) }
+        codeTime = time?.let { viewModelScope.launch { delay(it); late() } }
+    }
+
+    /** Nobody typed the code in its time. One sent at the last moment gets the console's own answer. */
+    private fun late() {
+        if (_state.value.step == NovaStep.EnterCode) run { giveUp(NovaNote(R.string.nova_error_expired, stays = true)) }
     }
 
     fun submitCode(code: String) = run {
@@ -260,7 +272,9 @@ class NovaViewModel(
             client.completePairing(code)
         } catch (e: NovaException) {
             // A wrong code (or not 6 digits), or one typed too soon: again. The third wrong one ends it on the console.
-            if (e.code == NovaErrorCode.UNAUTHENTICATED && ++tries == CODE_TRIES) return@run giveUp(NovaNote(R.string.nova_pair_three_wrong, stays = true))
+            val left = _state.value.code.triesLeft - if (e.code == NovaErrorCode.UNAUTHENTICATED) 1 else 0
+            if (left == 0) return@run giveUp(NovaNote(R.string.nova_pair_three_wrong, stays = true))
+            _state.update { it.copy(code = it.code.copy(triesLeft = left)) }
             return@run when (e.code) {
                 NovaErrorCode.UNAUTHENTICATED, NovaErrorCode.INVALID_REQUEST -> _state.update { it.copy(note = NovaNote(R.string.nova_error_wrong_code)) }
                 NovaErrorCode.RATE_LIMITED -> _state.update { it.copy(note = NovaNote(R.string.nova_pair_wait, e.seconds())) }

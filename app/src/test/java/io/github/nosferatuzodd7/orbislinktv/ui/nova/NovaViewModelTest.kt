@@ -259,6 +259,7 @@ class NovaViewModelTest {
         errors["auth.pair.complete"] = "UNAUTHENTICATED"
         page.pair(); pass(1)
         page.submitCode("12"); pass(1) // not a code: not a try either
+        assertEquals(3, page.state.value.code.triesLeft)
         repeat(2) {
             page.submitCode("000000"); pass(1)
             assertEquals(NovaStep.EnterCode to R.string.nova_error_wrong_code, page.state.value.step to page.state.value.note?.text)
@@ -278,6 +279,24 @@ class NovaViewModelTest {
         page.submitCode("482913"); pass(1)
         assertEquals(NovaSetupFailure.NotStored.message, page.state.value.note?.text)
         assertFalse(page.state.value.busy)
+    }
+
+    @Test
+    fun aCodeNobodyTypesInItsTimeIsGivenUpAndANewOneHasAllOfIts() {
+        val page = page()
+        page.pair(); pass(1)
+        assertEquals(NovaCode(onScreen = true, endsAt = clock.scheduler.currentTime - 1 + 120_000, triesLeft = 3), page.state.value.code)
+        errors["auth.pair.complete"] = "UNAUTHENTICATED"
+        page.submitCode("000000"); pass(1)
+        assertEquals(2, page.state.value.code.triesLeft)
+        pass(100_000)
+        page.cancelPairing(); pass(1)
+        page.pair(); pass(1)
+        assertEquals(3, page.state.value.code.triesLeft)
+        pass(119_000) // the first one's time was up long ago
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        pass(1_000)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_error_expired)
     }
 
     @Test
