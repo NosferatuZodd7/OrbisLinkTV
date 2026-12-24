@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.novasetup
+
+import androidx.annotation.StringRes
+import io.github.nosferatuzodd7.orbislinktv.R
+
+/** Why connecting NOVA ended without it, each with its one plain sentence (OrbisLink's `NovaSetupError`). */
+enum class NovaSetupFailure(@param:StringRes val message: Int) {
+    Cancelled(R.string.nova_setup_cancelled),
+    UnknownConsole(R.string.nova_setup_unknown_console),
+    LanNotConfirmed(R.string.nova_setup_lan),
+
+    // NOVA-HEN's releases.
+    Unreachable(R.string.nova_setup_unreachable),
+    RateLimited(R.string.nova_setup_rate_limited),
+    NotPublished(R.string.nova_setup_not_published),
+    Download(R.string.nova_setup_download),
+    BadRelease(R.string.nova_setup_bad_release),
+    AppTooOld(R.string.nova_setup_app_too_old),
+    NovaTooOld(R.string.nova_setup_nova_too_old),
+    HashMismatch(R.string.nova_setup_hash),
+    ReleaseChanged(R.string.nova_setup_release_changed),
+    NotAgreed(R.string.nova_setup_not_agreed),
+    NotKept(R.string.nova_setup_not_kept),
+    NoKeptFile(R.string.nova_setup_no_kept_file),
+
+    // The console.
+    JailbreakInactive(R.string.nova_setup_jailbreak_inactive),
+    ConfigRefused(R.string.nova_setup_config_refused),
+    Files(R.string.nova_setup_files),
+    PortClosed(R.string.nova_setup_port_closed),
+    WrongLoader(R.string.nova_setup_wrong_loader),
+    StartedElsewhere(R.string.nova_setup_started_elsewhere),
+    StillRunning(R.string.nova_setup_still_running),
+    Occupied(R.string.nova_setup_occupied),
+    OldElf(R.string.nova_setup_old_elf),
+    NoCode(R.string.nova_setup_no_code),
+    Pairing(R.string.nova_setup_pairing),
+    NotStored(R.string.nova_setup_not_stored),
+}
+
+/** Never carries the pairing code, a secret or what a server said. [offer]: what to ask the user about, for [NovaSetupFailure.NotAgreed]. */
+class NovaSetupException(val failure: NovaSetupFailure, val offer: NovaOffer? = null) : Exception(failure.name)

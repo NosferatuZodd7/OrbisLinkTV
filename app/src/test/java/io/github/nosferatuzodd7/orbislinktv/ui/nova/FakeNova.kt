@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.nova
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import org.json.JSONObject
 
 /** A made-up test secret (64 lowercase hex), never a real one. */
@@ -14,18 +16,31 @@ val TEST_SECRET = "0123456789abcdef".repeat(4)
  */
 class FakeNovaTransport(var route: (method: String, id: String) -> String? = ::happyPath) : NovaTransport {
     private var listener: NovaTransport.Listener? = null
-    val methods = mutableListOf<String>()
+    val methods: MutableList<String> = CopyOnWriteArrayList()
+
+    /** The requests' parameters, in the same order as [methods]. */
+    val params: MutableList<JSONObject> = CopyOnWriteArrayList()
+
+    /** Why nobody answers there; null while a Bridge runs. */
+    @Volatile var down: Throwable? = null
+    @Volatile var version = "1.2.3"
+    @Volatile var release: String? = null
+    @Volatile var connections = 0
 
     override fun connect(listener: NovaTransport.Listener) {
         this.listener = listener
+        connections++
+        down?.let { return listener.onFailure(it) }
         listener.onOpen()
-        listener.onMessage(event("hello", "e-hello", """{"server_nonce":"0f0e0d0c0b0a09080706050403020100","bridge_version":"1.2.3","protocol_versions":["1.0"],"provider":"nova"}"""))
+        val says = release?.let { ""","bridge_release":"$it"""" }.orEmpty()
+        listener.onMessage(event("hello", "e-hello", """{"server_nonce":"0f0e0d0c0b0a09080706050403020100","bridge_version":"$version","protocol_versions":["1.0"],"provider":"nova"$says}"""))
     }
 
     override fun send(text: String): Boolean {
         val req = JSONObject(text)
         val method = req.getString("method")
         methods += method
+        params += req.optJSONObject("params") ?: JSONObject()
         route(method, req.getString("id"))?.let { listener!!.onMessage(it) }
         return true
     }
@@ -38,7 +53,10 @@ class FakeNovaTransport(var route: (method: String, id: String) -> String? = ::h
 
 class FakeNovaStore(var credential: DeviceCredential? = null) : NovaCredentialStore {
     override fun load() = credential
-    override fun save(credential: DeviceCredential) { this.credential = credential }
+
+    /** The TV has no room left. */
+    var full = false
+    override fun save(credential: DeviceCredential) { if (full) throw IOException("no room") else this.credential = credential }
     override fun clear() { credential = null }
 }
 

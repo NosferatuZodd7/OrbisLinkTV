@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.novasetup
+
+import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaCrypto
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaErrorCode
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaException
+import io.github.nosferatuzodd7.orbislinktv.nova.Scope
+import io.github.nosferatuzodd7.orbislinktv.novaEnabled
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure.*
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.FakeNovaStore
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.FakeNovaTransport
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.TEST_SECRET
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.error
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.happyPath
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.success
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
+
+/** A jailbreak's ELF loader on a real port: takes a payload whole, and [onPayload] is what running it does. */
+class FakeLoaderPort(private val size: Int, private val onPayload: (print: (String) -> Unit) -> Unit) : AutoCloseable {
+    private val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+    private val open = CopyOnWriteArrayList<Socket>()
+    val port get() = server.localPort
+    val received = CopyOnWriteArrayList<ByteArray>()
+
+    init {
+        thread(isDaemon = true) {
+            while (true) {
+                val socket = try { server.accept() } catch (_: IOException) { break }
+                open += socket
+                received += socket.getInputStream().readNBytes(size)
+                onPayload { line -> socket.getOutputStream().write("$line\n".toByteArray()) }
+            }
+        }
+    }
+
+    override fun close() { server.close(); open.forEach(Socket::close) }
+}
+
+/** Connect, Reconnect and turning functions on, against a made-up GitHub, FTP server, loader port and Bridge. */
+@RunWith(RobolectricTestRunner::class) // org.json
+class NovaSetupTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val ps5 = Console("A1B2C3D4E5F6", "Quarto PS5", "127.0.0.1", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
+    private val path = NovaConfig.PATH
+    private val before = """{"schema_version":2,"bridge":{"lan_enabled":false,"port":7710},"mine":1}"""
+    private val code = "482913"
+
+    private val hen = FakeNovaHen().apply { publish("0.1.0", 1) }
+    private val disk = FakeConsole().file(path, before)
+    private val store = FakeNovaStore()
+    private val silence = IOException("connection refused")
+
+    /** One console has one NOVA, whoever asks: every app's connection goes to this one. */
+    private val bridge = FakeNovaTransport().apply { down = silence; version = "0.1.0" }
+    private var print: (String) -> Unit = {}
+
+    /** What the payload does once it runs; a NOVA answers, unless a test says otherwise. */
+    private var runs: () -> Unit = { bridge.down = null }
+    private val loader = FakeLoaderPort(PS5_ELF.size) { print = it; runs() }
+    private val scope = CoroutineScope(SupervisorJob())
+
+    @Before fun setUp() {
+        withNova()
+        bridge.route = { method, id ->
+            if (method == "auth.pair.begin") print("NOVA pairing code for '$NOVA_CLIENT_NAME': $code")
+            happyPath(method, id)
+        }
+    }
+
+    @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
+
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk) = NovaSetup(
+        NovaReleases(dir, hen.web.downloader), store, scope, transport = { bridge }, files = { listOf(console) },
+        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs,
+    )
+
+    private fun NovaSetup.ended(start: NovaSetup.() -> Boolean): NovaJob.Ended = runBlocking {
+        assertTrue(start())
+        withTimeout(20_000) { job.first { it is NovaJob.Ended } as NovaJob.Ended }
+    }
+
+    private fun NovaSetup.connects(turnOn: Set<NovaSetting> = emptySet(), notices: Boolean = false, console: Console = ps5) = ended { connect(console, lanAccepted = true, turnOn, notices) }
+    private fun NovaSetup.reconnects(turnOn: Set<NovaSetting> = emptySet()) = ended { reconnect(ps5, turnOn) }
+    private fun agree(dir: File = temp.root) = NovaReleases(dir, hen.web.downloader).run { agree(find(NovaConsole.Ps5)) }
+    private fun pairedBefore(vararg scopes: Scope) { store.credential = DeviceCredential("dev-0", "f".repeat(64), scopes.toSet()) }
+    private fun config() = JSONObject(disk.files[path]!!.decodeToString())
+    private fun nothingTouched() { assertEquals(0, loader.received.size); assertEquals(before, disk.files[path]?.decodeToString()); assertEquals(emptyList<String>(), disk.log) }
+
+    @Test
+    fun connectAsksOnceThenSendsPairsThroughTheLoaderAndKeepsTheFile() {
+        val setup = setup()
+        val asked = setup.connects().failure!!
+        assertEquals(NotAgreed, asked.failure)
+        nothingTouched()
+
+        setup.releases.agree(asked.offer!!)
+        val done = setup.connects()
+        assertEquals(NovaJob.Ended(wrote = true), done)
+        assertArrayEquals(PS5_ELF, loader.received.single())
+        assertTrue(config().getJSONObject("bridge").getBoolean("lan_enabled"))
+        assertEquals(before, disk.files["$path.orbislink-tv-backup"]!!.decodeToString())
+        // The code the loader printed is the one that paired, and only the LAN access was asked for.
+        assertEquals(listOf("auth.pair.begin", "auth.pair.complete"), bridge.methods)
+        assertEquals(NovaCrypto.pairingProof(code, "p-1", bridge.params[0].getString("client_nonce")), bridge.params[1].getString("proof"))
+        assertFalse(bridge.params[0].has("requested_scopes"))
+        assertEquals("dev-1", store.credential!!.deviceId)
+        assertEquals(1, temp.root.novaFiles().size)
+    }
+
+    @Test
+    fun theCodeAndTheSecretAreInNoLogStateNorNote() {
+        ShadowLog.clear()
+        agree()
+        val setup = setup()
+        val states = CopyOnWriteArrayList<String>()
+        scope.launchCollect(setup, states)
+        assertNull(setup.connects().failure)
+        bridge.down = silence
+        store.credential = null
+        bridge.route = { method, id -> if (method == "auth.pair.begin") print("NOVA pairing code for '$NOVA_CLIENT_NAME': $code"); if (method == "auth.pair.complete") error(id, "UNAUTHENTICATED") else happyPath(method, id) }
+        val failed = setup.connects()
+        assertEquals(Pairing, failed.failure!!.failure)
+        assertNull(failed.failure.cause)
+        val said = ShadowLog.getLogs().map { "${it.msg}${it.throwable?.stackTraceToString()}" } + states + failed.failure.stackTraceToString() + File(temp.root, "nova-releases.json").readText()
+        for (secret in listOf(code, TEST_SECRET)) assertTrue(said.none { secret in it })
+        // Nor could it be: nothing of this writes to a log.
+        val sources = listOf("src/main/java/io/github/nosferatuzodd7/orbislinktv/novasetup", "src/main/java/io/github/nosferatuzodd7/orbislinktv/ui/nova", "../nova/src/main/java")
+            .flatMap { File(it).walk().filter { file -> file.extension == "kt" } }
+        assertTrue(sources.size > 10)
+        for (file in sources) assertFalse(file.name, Regex("""\bLog\.[dveiw]|\bprintln\(|\bprint\(|printStackTrace""").containsMatchIn(file.readText()))
+    }
+
+    private fun CoroutineScope.launchCollect(setup: NovaSetup, into: MutableList<String>) {
+        val job = setup.job
+        thread(isDaemon = true) { runBlocking { try { job.collect { into += it.toString() } } catch (_: Exception) {} } }
+    }
+
+    @Test
+    fun aCheckThatFailsSendsNothingAndTouchesNothing() {
+        fun refused(because: NovaSetupFailure, console: Console = ps5, spoil: () -> Unit = {}) {
+            spoil()
+            assertEquals(because, setup().connects(console = console).failure!!.failure)
+            nothingTouched()
+        }
+        // No type known: nothing is even asked of GitHub.
+        refused(UnknownConsole, ps5.copy(isPs5 = false, systemVersion = ""))
+        refused(UnknownConsole, ps5.copy(systemVersion = " "))
+        assertEquals(LanNotConfirmed, setup().ended { connect(ps5, lanAccepted = false) }.failure!!.failure)
+        nothingTouched()
+        assertEquals(emptyList<String>(), hen.web.asked)
+        agree()
+        refused(HashMismatch) { hen.web.body(hen.at("v0.1.0-dev.1", "nova-hen-ps5.elf"), PS4_ELF) }
+        refused(BadRelease) { hen.manifest("v0.1.0-dev.1").put("name", "another"); hen.sync() }
+        refused(AppTooOld) { hen.manifest("v0.1.0-dev.1").put("schema", 2); hen.sync() }
+        refused(RateLimited) { hen.web.statuses[NovaReleases.API] = 403 }
+        refused(Unreachable) { hen.web.down = true }
+        assertNull(store.credential)
+    }
+
+    // With no internet, and only then, Connect goes on with the kept file, and says so; never past a file that fails its check.
+    @Test
+    fun theKeptFileStandsInOnlyWhenGithubCannotBeReached() {
+        agree()
+        setup().connects()
+        bridge.down = silence
+        hen.publish("0.1.0", 2)
+        assertEquals(NotAgreed, setup().connects().failure!!.failure)
+        agree()
+        hen.web.body(hen.at("v0.1.0-dev.2", "nova-hen-ps5.elf"), PS4_ELF)
+        assertEquals(HashMismatch, setup().connects().failure!!.failure)
+        assertEquals(1, loader.received.size)
+        hen.web.down = true
+        assertEquals("v0.1.0-dev.1", setup().connects().kept)
+        assertEquals(2, loader.received.size)
+    }
+
+    @Test
+    fun aNovaThatAnswersIsUsedAndNeverSentASecondOne() {
+        agree()
+        bridge.down = null
+        assertEquals(StartedElsewhere, setup().connects().failure!!.failure)
+        pairedBefore(Scope.READ_SYSTEM)
+        assertNull(setup().connects().failure) // the page logs in
+        assertEquals(StillRunning, setup().connects(notices = true).failure!!.failure)
+        assertNull(setup().reconnects().failure)
+        // One that is full, or that this app does not understand, is there all the same.
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 1_000)
+        assertEquals(Occupied, setup().connects().failure!!.failure)
+        assertEquals(Occupied, setup().reconnects().failure!!.failure)
+        nothingTouched()
+        assertEquals(listOf(NovaReleases.API), hen.web.asked.filterNot { it.endsWith(NovaReleases.MANIFEST) }) // agree()'s own
+        assertEquals("dev-0", store.credential!!.deviceId)
+    }
+
+    // Two apps, one console: the other one's NOVA comes up while this app downloads.
+    @Test
+    fun oneThatComesUpWhileThisAppDownloadsIsNotDoubled() {
+        agree()
+        disk.refuses = { bridge.down = null; false } // as this app reads the settings
+        assertEquals(StartedElsewhere, setup().connects().failure!!.failure)
+        assertEquals(0, loader.received.size)
+
+        // And two at once in this app: one job.
+        disk.refuses = { false }
+        bridge.down = silence
+        val setup = setup()
+        assertTrue(setup.connect(ps5, lanAccepted = true))
+        assertFalse(setup.connect(ps5, lanAccepted = true))
+        assertFalse(setup.reconnect(ps5))
+        runBlocking { withTimeout(20_000) { setup.job.first { it is NovaJob.Ended } } }
+        assertEquals(1, loader.received.size)
+
+        // The second app, on another TV, finds it and pairs by the code on the screen, sending nothing.
+        val dir = temp.newFolder()
+        agree(dir)
+        assertEquals(StartedElsewhere, setup(FakeNovaStore(), dir).connects().failure!!.failure)
+        assertEquals(1, loader.received.size)
+    }
+
+    @Test
+    fun cancelStopsItOnlyUntilTheConsoleIsTouched() {
+        assertEquals(listOf(NovaStage.Checking, NovaStage.Downloading), NovaStage.entries.filter { NovaJob.Running(it).cancellable })
+        agree()
+        // In time, while it checks: nothing is downloaded, sent nor changed.
+        val asks = AskedStore()
+        val setup = setup(asks)
+        asks.onLoad = setup::cancel
+        val asked = hen.web.asked.size
+        assertEquals(Cancelled, setup.connects().failure!!.failure)
+        assertEquals(asked, hen.web.asked.size)
+        nothingTouched()
+
+        // Too late, once the settings are being read: it goes on to its end.
+        val late = setup()
+        disk.refuses = { late.cancel(); false }
+        assertNull(late.connects().failure)
+        assertEquals(1, loader.received.size)
+        assertEquals("dev-1", store.credential!!.deviceId)
+    }
+
+    /** A pairing store with nothing in it, that keeps nothing. */
+    private class AskedStore : NovaCredentialStore {
+        var onLoad: () -> Unit = {}
+        override fun load(): DeviceCredential? = null.also { onLoad() }
+        override fun save(credential: DeviceCredential) = throw IOException("no room")
+        override fun clear() = Unit
+    }
+
+    @Test
+    fun theConsolesOwnFailuresAreToldApart() {
+        agree()
+        disk.gone = true
+        assertEquals(JailbreakInactive, setup().connects().failure!!.failure)
+        disk.gone = false
+        disk.file(path, """{"schema_version":1}""")
+        assertEquals(ConfigRefused, setup().connects().failure!!.failure)
+        disk.file(path, before)
+        disk.keeps = 20 // a full disk
+        assertEquals(Files, setup().connects().failure!!.failure)
+        assertEquals(before, disk.files[path]!!.decodeToString())
+        disk.keeps = Int.MAX_VALUE
+        assertEquals(0, loader.received.size)
+
+        val closed = ServerSocket(0).use { it.localPort }
+        assertEquals(PortClosed, setup(port = closed).connects().failure!!.failure)
+        runs = {}
+        assertEquals(WrongLoader, setup().connects().failure!!.failure)
+        assertNull(store.credential)
+        runs = { bridge.down = null }
+        bridge.version = "0.0.9"
+        assertEquals(OldElf, setup().connects().failure!!.failure)
+        bridge.version = "0.1.0"
+        bridge.down = silence
+        assertEquals(NotStored, setup(AskedStore()).connects().failure!!.failure)
+    }
+
+    @Test
+    fun aCodeThatOnlyAPersonCanReadIsLeftToThem() {
+        agree()
+        // On the console's screen: not waited for on the loader's connection.
+        bridge.route = { method, id -> if (method == "auth.pair.begin") success(id, """{"pairing_id":"p-1","expires_in_ms":120000,"code_shown_on":"screen"}""") else happyPath(method, id) }
+        assertEquals(NoCode, setup(codeWaitMs = 60_000).connects().failure!!.failure)
+        // Given for another app's name, or in another shape: not ours.
+        bridge.down = silence
+        bridge.route = { method, id -> if (method == "auth.pair.begin") print("NOVA pairing code for 'OrbisLink': 111111"); happyPath(method, id) }
+        assertEquals(NoCode, setup(codeWaitMs = 300).connects().failure!!.failure)
+        assertNull(store.credential)
+        assertEquals("123456", NovaSetup.pairingCode("[nova] NOVA pairing code for 'OrbisLink TV': 123456  "))
+        for (line in listOf("NOVA pairing code for 'OrbisLink TV': 12345", "NOVA pairing code for 'OrbisLink TV': 1234567", "NOVA pairing code for 'orbislink tv': 123456", "123456", "")) assertNull(line, NovaSetup.pairingCode(line))
+    }
+
+    @Test
+    fun afterARestartTheKeptFileGoesAgainWithNoCodeNorInternet() {
+        agree()
+        assertNull(setup().connects().failure)
+        val pairing = store.credential
+        bridge.down = silence
+        bridge.methods.clear()
+        hen.web.down = true
+        hen.web.asked.clear()
+        val writes = disk.log.size
+        assertEquals(NovaJob.Ended(), setup().reconnects())
+        assertEquals(2, loader.received.size)
+        assertArrayEquals(PS5_ELF, loader.received[1])
+        assertEquals(pairing, store.credential)
+        assertEquals(emptyList<String>(), bridge.methods) // logging in is the page's
+        assertEquals(emptyList<String>(), hen.web.asked)
+        assertEquals(writes, disk.log.size)
+
+        // Functions that wait are turned on with it; with no FTP they go on waiting and NOVA is sent all the same.
+        bridge.down = silence
+        assertTrue(setup().reconnects(setOf(NovaSetting.DiskSpace)).wrote)
+        assertTrue(config().getJSONObject("features").getBoolean("disk_space"))
+        bridge.down = silence
+        disk.gone = true
+        assertFalse(setup().reconnects(setOf(NovaSetting.Notices)).wrote)
+        assertEquals(4, loader.received.size)
+
+        // Tampered with since: nothing is sent.
+        disk.gone = false
+        bridge.down = silence
+        File(temp.root, temp.root.novaFiles().single()).writeBytes(PS5_ELF.copyOf().also { it[9] = 0 })
+        assertEquals(NoKeptFile, setup().reconnects().failure!!.failure)
+        assertEquals(4, loader.received.size)
+        store.credential = null
+        assertEquals(Pairing, setup().reconnects().failure!!.failure)
+    }
+
+    // What the notices need is asked for only when they are on, and the pairing there is stays until the new one is complete.
+    @Test
+    fun pairingAgainForTheNoticesNeverDropsTheOldPairingFirst() {
+        agree()
+        pairedBefore(Scope.READ_SYSTEM)
+        bridge.route = { method, id -> if (method == "auth.pair.begin") error(id, "INTERNAL_ERROR") else happyPath(method, id) }
+        assertEquals(Pairing, setup().connects(setOf(NovaSetting.Notices), notices = true).failure!!.failure)
+        assertEquals("dev-0", store.credential!!.deviceId)
+        assertTrue(config().getJSONObject("features").getBoolean("notify"))
+
+        bridge.down = silence
+        bridge.methods.clear(); bridge.params.clear()
+        bridge.route = { method, id -> if (method == "auth.pair.begin") print("NOVA pairing code for '$NOVA_CLIENT_NAME': $code"); happyPath(method, id) }
+        assertNull(setup().connects(setOf(NovaSetting.Notices), notices = true).failure)
+        assertEquals("dev-1", store.credential!!.deviceId)
+        val scopes = bridge.params[0].getJSONArray("requested_scopes").let { a -> (0 until a.length()).map(a::getString) }
+        assertEquals(listOf("READ_SYSTEM", "READ_LIBRARY", "READ_TELEMETRY", "READ_DIAGNOSTICS", "MEDIA_STREAM", "NOTIFY_CONSOLE"), scopes)
+    }
+
+    @Test
+    fun turningFunctionsOnSaysWhetherItWroteAndSendsNothing() {
+        val all = setOf(NovaSetting.DiskSpace, NovaSetting.Notices)
+        assertEquals(NovaJob.Ended(settingsOnly = true, wrote = true), setup().ended { turnOn(ps5, all) })
+        assertEquals(NovaJob.Ended(settingsOnly = true, wrote = false), setup().ended { turnOn(ps5, all) })
+        assertFalse(config().getJSONObject("bridge").getBoolean("lan_enabled"))
+        assertFalse(config().getJSONObject("features").has("files"))
+        disk.gone = true
+        val failed = setup().ended { turnOn(ps5, all) }
+        assertEquals(JailbreakInactive, failed.failure!!.failure)
+        assertTrue(failed.settingsOnly)
+        assertEquals(0, loader.received.size)
+    }
+
+    @Test
+    fun nothingOfItRunsWithTheSwitchOff() {
+        novaEnabled = false
+        val setup = setup()
+        for (call in listOf<() -> Boolean>({ setup.connect(ps5, true) }, { setup.reconnect(ps5) }, { setup.turnOn(ps5, setOf(NovaSetting.DiskSpace)) }))
+            assertThrows(IllegalStateException::class.java) { call() }
+        assertNull(setup.job.value)
+        assertEquals(0, bridge.connections)
+        nothingTouched()
+    }
+}

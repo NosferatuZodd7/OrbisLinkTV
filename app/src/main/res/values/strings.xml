@@ -197,7 +197,7 @@
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
 
-    <!-- NOVA (experimental, -dev.N builds only): the console's status and events through the NOVA Bridge, read-only -->
+    <!-- NOVA (experimental, -dev.N builds only): the console's NOVA, connected from here, its status, functions and events -->
     <string name="console_nova">NOVA</string>
     <string name="nova_title">NOVA · %1$s</string>
     <string name="nova_experimental">Experimental</string>
@@ -234,6 +234,57 @@
     <string name="nova_error_version">This NOVA version is not supported by this app.</string>
     <string name="nova_error_unreachable">NOVA on the console did not answer. Make sure it is running with LAN access on, on the same network.</string>
     <string name="nova_error_other">NOVA answered with an error. Try again.</string>
+    <string name="nova_stage_checking">Checking what runs on the console…</string>
+    <string name="nova_stage_downloading">Downloading NOVA and checking it…</string>
+    <string name="nova_stage_turning_on">Changing NOVA\'s settings on the console…</string>
+    <string name="nova_stage_sending">Sending NOVA to the console\'s ELF loader…</string>
+    <string name="nova_stage_starting">Waiting for NOVA to start…</string>
+    <string name="nova_stage_pairing">Pairing this TV with NOVA…</string>
+    <string name="nova_setup_cancelled">Cancelled. Nothing on the console was changed.</string>
+    <string name="nova_setup_unknown_console">The console has not said yet whether it is a PS4 or a PS5, so nothing was sent. Turn it on, on the same network as this TV, and wait until it shows as on.</string>
+    <string name="nova_setup_lan">First confirm that NOVA\'s traffic is not encrypted and that you will use it only on your home network.</string>
+    <string name="nova_setup_unreachable">GitHub could not be reached, and this TV keeps no NOVA file for this console yet. Check this TV\'s internet connection.</string>
+    <string name="nova_setup_rate_limited">GitHub asked to wait before the next download (its rate limit). Nothing was sent. Try again later.</string>
+    <string name="nova_setup_not_published">NOVA-HEN has not published a test version for this console yet. Try again later.</string>
+    <string name="nova_setup_download">GitHub answered, but NOVA could not be downloaded from NOVA-HEN\'s releases. Nothing was sent. Try again.</string>
+    <string name="nova_setup_bad_release">NOVA-HEN\'s newest release is not as it should be (its files and its manifest do not agree), so nothing was sent. Wait for the next one.</string>
+    <string name="nova_setup_app_too_old">NOVA-HEN\'s newest release needs a newer OrbisLink TV. Nothing was sent: update OrbisLink TV, then connect NOVA again.</string>
+    <string name="nova_setup_nova_too_old">NOVA-HEN\'s newest release is too old for this OrbisLink TV. Nothing was sent: wait for its next release.</string>
+    <string name="nova_setup_hash">The NOVA file on GitHub is not the one its release describes (its checksum or its size differs), so nothing was sent.</string>
+    <string name="nova_setup_release_changed">The file published for this version of NOVA changed since you first downloaded it, which a release should never do. Nothing was sent. Wait for the next version.</string>
+    <string name="nova_setup_not_agreed">NOVA is downloaded only once you agree to its version.</string>
+    <string name="nova_setup_not_kept">This TV could not read or save its own notes on NOVA\'s versions, so nothing was sent. Free some space on the TV and try again.</string>
+    <string name="nova_setup_no_kept_file">This TV keeps no good NOVA file for this console (none yet, or it was damaged), so nothing was sent. Connect NOVA again to download it.</string>
+    <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again.</string>
+    <string name="nova_setup_config_refused">NOVA\'s settings file on the console could not be changed safely, so it was left as it is. If NOVA does not start with it, the last good copy this app made, if any, is beside it.</string>
+    <string name="nova_setup_files">NOVA\'s files on the console could not be changed over FTP. Try again.</string>
+    <string name="nova_setup_port_closed">Port 9021 is closed or the console is not answering. Check that the jailbreak\'s ELF loader is running.</string>
+    <string name="nova_setup_wrong_loader">The console took the file but NOVA did not start. What listens on port 9021 may not be an ELF loader: turn on your jailbreak\'s.</string>
+    <string name="nova_setup_started_elsewhere">NOVA is already running on the console, so nothing was sent. Pair with it: the code appears on the console\'s screen.</string>
+    <string name="nova_setup_still_running">NOVA is running on the console, so nothing was sent. Pair again to give it the permission: the code appears on the console\'s screen. The pairing this TV has goes on working.</string>
+    <string name="nova_setup_occupied">Something already answers on NOVA\'s port and did not let this TV in, so nothing was sent. Close another app that uses NOVA, or restart the console, and try again.</string>
+    <string name="nova_setup_old_elf">The NOVA running on the console is older than this app\'s. Restart the console, run the jailbreak again and connect NOVA.</string>
+    <string name="nova_setup_no_code">NOVA started but did not hand this app a pairing code. Pair with it: the code appears on the console\'s screen.</string>
+    <string name="nova_setup_pairing">NOVA started but did not accept this TV. Pair with it: the code appears on the console\'s screen.</string>
+    <string name="nova_setup_not_stored">Paired, but this TV could not keep the pairing. Pair again.</string>
+    <string name="nova_connected">NOVA is connected. After the console restarts, run the jailbreak again and reconnect NOVA here.</string>
+    <string name="nova_connected_kept">GitHub could not be reached, so NOVA was connected with the version kept on this TV: %1$s.</string>
+    <string name="nova_settings_saved">Saved on the console, and a copy of the old settings was kept. NOVA reads them only as it starts: restart the console, run the jailbreak again and connect NOVA.</string>
+    <string name="nova_settings_already">NOVA\'s settings on the console had it on already. If it does not work here yet, restart the console, run the jailbreak again and connect NOVA.</string>
+    <string name="nova_forgotten">This TV no longer uses its pairing with NOVA. Remove the device on the console too.</string>
+    <string name="nova_pair_code_elsewhere">The code is in the output of what loaded NOVA on the console.</string>
+    <string name="nova_pair_no_screen">NOVA could not show a code on the console\'s screen. Ask for a new one. If it never does, that NOVA is an older version, which gives a code only as it is loaded: restart the console, run the jailbreak again and connect NOVA from this TV.</string>
+    <string name="nova_pair_too_many_codes">The console showed too many codes in the last minute. Wait %1$d s, then ask for a new one.</string>
+    <string name="nova_pair_conflict">Another app is pairing with this console now. Let it finish, or wait %1$d s, then ask for a new code.</string>
+    <string name="nova_pair_wait">Too many wrong tries: the console asks to wait %1$d s before the next.</string>
+    <string name="nova_pair_three_wrong">The console cancelled the pairing after three wrong codes. Ask for a new code.</string>
+    <string name="nova_pair_no_permission">Paired, but the console did not give the permission for the notices.</string>
+    <string name="nova_notice_sent">Sent. Look at the console\'s screen: NOVA does not say whether it showed.</string>
+    <string name="nova_notice_wait">NOVA shows only a few notices a minute, and there were enough of them. Try again in %1$d s.</string>
+    <string name="nova_notice_failed">The notice was not sent. Check again, then try once more.</string>
+    <!-- On the console's own screen -->
+    <string name="nova_notice_test">Test notice.</string>
+    <string name="nova_notice_installed">Install finished.</string>
     <string name="payloads_boot_not_supported">This folder cannot start a payload at boot.</string>
     <string name="payloads_boot_failed">Could not change the boot setting for %1$s.</string>
     <string name="payloads_view_on_phone">View on phone</string>
