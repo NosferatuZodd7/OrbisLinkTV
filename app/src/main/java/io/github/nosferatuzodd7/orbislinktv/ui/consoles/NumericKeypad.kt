@@ -75,7 +75,7 @@ internal fun NumericKeypad(
             // A remote's OK can arrive as Enter: act on the focused key, like Center does. Consume both the down
             // and the up so the focused Button does not also fire its own Enter-click (which would act twice).
             if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
-                if (event.type == KeyEventType.KeyDown) (focusedAction ?: confirm)()
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) (focusedAction ?: confirm)() // held down it is still one press
                 return@onPreviewKeyEvent true
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

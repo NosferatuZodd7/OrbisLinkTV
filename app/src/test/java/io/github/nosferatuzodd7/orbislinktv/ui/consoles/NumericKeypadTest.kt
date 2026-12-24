@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.LaunchedEffect
@@ -121,6 +122,19 @@ class NumericKeypadTest {
         assertEquals(emptyList<String>(), confirmed) // not confirmed
         confirm()
         assertEquals(listOf("1"), confirmed) // the digit was entered instead
+    }
+
+    @Test
+    fun aHeldEnterIsOnePress() {
+        show() // focus starts on "1"
+        fun enter(action: Int, repeat: Int) {
+            rule.runOnUiThread { rule.activity.dispatchKeyEvent(KeyEvent(0, repeat * 50L, action, KeyEvent.KEYCODE_ENTER, repeat)) }
+            rule.waitForIdle()
+        }
+        repeat(6) { enter(KeyEvent.ACTION_DOWN, it) } // held: the system repeats it, and the page follows
+        enter(KeyEvent.ACTION_UP, 0)
+        confirm()
+        assertEquals(listOf("1"), confirmed)
     }
 
     @Test
