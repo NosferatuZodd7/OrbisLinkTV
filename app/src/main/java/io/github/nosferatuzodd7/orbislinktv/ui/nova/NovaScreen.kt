@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -631,8 +632,8 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
     val ps4 = R.string.nova_disk_ps4.takeUnless { console.isPs5 || opening }
     when (rows.size) {
         1 -> BigDisk(rows[0].first, rows[0].second, none, note?.let { stringResource(it) })
-        2 -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) { rows.forEach { (name, space) -> HalfDisk(name, space, none, Modifier.weight(1f)) } }
-        else -> Column(Modifier.padding(bottom = 4.dp)) { rows.forEach { (name, space) -> DiskLine(name, space, none, low) } }
+        2 -> HalfDisks(rows, none)
+        else -> DiskLines(rows, none, low)
     }
     val unavailable = R.string.nova_space_unavailable.takeIf { state.facts.session && !reads && !waiting && !live }
     (unavailable ?: if (rows.size == 1) ps4 else if (live) ps4 ?: note else note)?.let { Small(it, low = low) }
@@ -666,31 +667,63 @@ private fun BigDisk(name: String, space: DiskSpace?, none: String, aside: String
     if (bar) UsedBar(space, 6.dp, Modifier.padding(top = 7.dp, bottom = 9.dp))
 }
 
-/** One of two disks, side by side. */
+/** Two disks, side by side, both at the largest size at which neither's numbers break. */
 @Composable
-private fun HalfDisk(name: String, space: DiskSpace?, none: String, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}) {
-    Text(name, style = MaterialTheme.typography.bodySmall.open())
-    if (space == null) NoNumber(none, 57)
-    else {
-        Text(gigabytes(space.freeBytes), style = numberStyle(30, 36), maxLines = 1)
-        Text(stringResource(R.string.nova_disk_of, gigabytes(space.totalBytes)), style = MaterialTheme.typography.bodySmall.open(), color = OrbisTheme.colors.textMuted)
+private fun HalfDisks(disks: List<Pair<String, DiskSpace?>>, none: String) = BoxWithConstraints {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall.open()
+    val number = numberStyle(30, 36)
+    val texts = disks.map { (_, space) -> space?.let { gigabytes(it.freeBytes) to stringResource(R.string.nova_disk_of, gigabytes(it.totalBytes)) } }
+    val density = LocalDensity.current
+    val size = remember(texts, style, number, density, constraints.maxWidth) {
+        val room = (constraints.maxWidth - with(density) { Spacing.XLarge.roundToPx() }) / 2
+        fun fits(text: String, style: TextStyle, size: Int) = measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false).size.width <= room
+        (15 downTo 8).firstOrNull { size -> texts.filterNotNull().all { (free, total) -> fits(free, number, size * 2) && fits(total, style, size) } } ?: 8
     }
-    UsedBar(space, 6.dp, Modifier.padding(top = 9.dp, bottom = 11.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
+        disks.forEachIndexed { i, (name, space) ->
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(name, style = style)
+                texts[i]?.let { (free, total) ->
+                    Text(free, style = number.copy(fontSize = (size * 2).sp), maxLines = 1)
+                    Text(total, style = style.copy(fontSize = size.sp), color = OrbisTheme.colors.textMuted, maxLines = 1)
+                } ?: NoNumber(none, 57)
+                UsedBar(space, 6.dp, Modifier.padding(top = 9.dp, bottom = 11.dp))
+            }
+        }
+    }
 }
 
-/** One of three disks or more, a line each. */
+/** Three disks or more, a line each, all at the largest size at which every one fits on its line. */
 @Composable
-private fun DiskLine(name: String, space: DiskSpace?, none: String, low: Boolean) = Column(Modifier.semantics(mergeDescendants = true) {}) {
-    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp, fontFeatureSettings = "tnum")
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(name, Modifier.padding(end = Spacing.Medium).alignByBaseline(), style = style)
-        val number = if (space == null) none else buildAnnotatedString {
-            withStyle(SpanStyle(OrbisTheme.colors.text, 17.sp, FontWeight.SemiBold)) { append(gigabytes(space.freeBytes)) }
-            append(" " + stringResource(R.string.nova_disk_of, gigabytes(space.totalBytes)))
-        }
-        if (number is AnnotatedString) Text(number, Modifier.alignByBaseline(), style = style, color = OrbisTheme.colors.textMuted) else Text(none, Modifier.alignByBaseline(), style = style, color = OrbisTheme.colors.textMuted)
+private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: Boolean) = BoxWithConstraints(Modifier.padding(bottom = 4.dp)) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp, fontFeatureSettings = "tnum").open()
+    val ink = OrbisTheme.colors.text
+    val muted = OrbisTheme.colors.textMuted
+    val texts = disks.map { (name, space) -> Triple(name, space?.let { gigabytes(it.freeBytes) }, space?.let { " " + stringResource(R.string.nova_disk_of, gigabytes(it.totalBytes)) }.orEmpty()) }
+    // The word in a number's place is as large as one, or its line would be lower than the others.
+    fun number(free: String?, total: String, size: Int) = buildAnnotatedString {
+        withStyle(if (free == null) SpanStyle(muted, (size + 2).sp) else SpanStyle(ink, (size + 2).sp, FontWeight.SemiBold)) { append(free ?: none) }
+        append(total)
     }
-    UsedBar(space, 4.dp, Modifier.padding(bottom = if (low) 4.dp else 6.dp))
+    val density = LocalDensity.current
+    val size = remember(texts, none, style, density, constraints.maxWidth) {
+        fun width(text: AnnotatedString, size: Int) = measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false).size.width
+        val gap = with(density) { Spacing.Medium.roundToPx() }
+        (15 downTo 8).firstOrNull { size -> texts.all { (name, free, total) -> width(AnnotatedString(name), size) + gap + width(number(free, total, size), size) <= constraints.maxWidth } } ?: 8
+    }
+    Column {
+        texts.forEachIndexed { i, (name, free, total) ->
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(name, Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), maxLines = 1)
+                    Text(number(free, total, size), Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), color = muted, maxLines = 1)
+                }
+                UsedBar(disks[i].second, 4.dp, Modifier.padding(bottom = if (low) 4.dp else 6.dp))
+            }
+        }
+    }
 }
 
 @Composable
