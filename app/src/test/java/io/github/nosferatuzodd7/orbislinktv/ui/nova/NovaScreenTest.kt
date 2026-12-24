@@ -524,6 +524,21 @@ class NovaScreenTest {
         absent(R.string.nova_forget)
     }
 
+    // While the page asks the console something its row is the one from before: Details is still what opened them.
+    @Test
+    fun theDetailsGiveTheFocusBackAlsoWhileThePageIsAsking() {
+        page(NovaExamples.unpaired)
+        turnTo(NovaExamples.unpaired.copy(acting = true))
+        openDetails()
+        back()
+        assertFocused(R.string.nova_details)
+        turnTo(NovaExamples.unpaired)
+        openDetails()
+        turnTo(NovaExamples.unpaired.copy(acting = true)) // under the sheet
+        back()
+        assertFocused(R.string.nova_details)
+    }
+
     @Test
     fun theDetailsSayWhetherThisTvIsPairedAndWhatTheAppCanDo() {
         page(NovaExamples.opening)

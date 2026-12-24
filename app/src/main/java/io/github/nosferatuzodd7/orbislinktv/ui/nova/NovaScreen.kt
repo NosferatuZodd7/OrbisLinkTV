@@ -352,7 +352,7 @@ private fun Page(
             ) {
                 Actions(
                     buttons, wide, armed,
-                    { i -> (if (i == 0) Modifier.focusRequester(main) else Modifier.focusRequester(row[i - 1])).then(if (buttons[i] === info) Modifier.focusRequester(details) else Modifier).onFocusChanged { if (it.isFocused) left[0] = i } },
+                    { i -> (if (i == 0) Modifier.focusRequester(main) else Modifier.focusRequester(row[i - 1])).then(if (buttons[i].label == info.label) Modifier.focusRequester(details) else Modifier).onFocusChanged { if (it.isFocused) left[0] = i } },
                     Modifier.onFocusChanged { if (it.hasFocus) onChoices = false }.showsPageTop(scroll) { rest },
                 )
                 Spacer(Modifier.height(HorizonRoom))
