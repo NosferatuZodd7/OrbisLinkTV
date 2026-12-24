@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
 // ps4Style: like the PS4 servers, LIST of a folder that does not exist lists the current folder ("/") instead of failing.
 // abortRetr: RETR sends half of the file, then 426, as a server whose transfer broke off.
 // refuseRetr: the reply to every RETR, though SIZE knows the file. noSize: a server without SIZE.
+// live: a folder lists the files and folders that are in it now, not what [dir] said.
 // refuseList: a folder that opens (CWD) but may not be listed. dropOnSize: the connection is cut when SIZE is asked.
 class MockFtp(
     private val mlsd: Boolean,
@@ -27,6 +28,7 @@ class MockFtp(
     private val dropOnSize: Boolean = false,
     private val refuseRetr: String? = null,
     private val noSize: Boolean = false,
+    private val live: Boolean = false,
     private val pasvReply: String? = null, // sent instead of the real address
     private val pasvHost: String = "127.0.0.1", // named in the 227 instead; something else listens there, on the same port
 ) {
@@ -67,6 +69,18 @@ class MockFtp(
 
     /** Room for so many bytes a file: a longer upload is cut there and answered 552. */
     @Volatile var room = Int.MAX_VALUE
+
+    /** What a server with no more room says; one that did not notice says 226. */
+    @Volatile var fullReply = "552 No space left"
+
+    /** Left out of every [live] listing. */
+    @Volatile var hidden = ""
+
+    /** RETR of this file ends at once, with nothing sent and a 226. */
+    @Volatile var readsEmpty = ""
+
+    /** Of the commands with no data connection, those that are done and never answered: the connection ends instead. */
+    @Volatile var mutes: (String) -> Boolean = { false }
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val port: Int get() = listener.localPort
@@ -94,7 +108,8 @@ class MockFtp(
     private fun serve(conn: Socket) {
         val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
         val out = conn.getOutputStream()
-        fun send(line: String) { out.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8)); out.flush() }
+        var muted = false
+        fun send(line: String) { if (!muted) out.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8)); out.flush() }
         send("220 Mock FTP Server")
         if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
         var dataListener: ServerSocket? = null
@@ -111,6 +126,7 @@ class MockFtp(
                 out.write(answer.toByteArray(StandardCharsets.UTF_8))
                 if (hangsUp) break else continue
             }
+            muted = mutes(line)
             when (cmd) {
                 "USER" -> send("331 Need password")
                 "PASS" -> send("230 Logged in")
@@ -130,9 +146,9 @@ class MockFtp(
                     }
                     send(pasvReply ?: "227 Entering Passive Mode (${pasvHost.replace('.', ',')},${p shr 8},${p and 0xFF})")
                 }
-                "CWD" -> if (listings.containsKey(norm(arg)) || norm(arg) in folders) send("250 OK") else send("550 Invalid directory")
+                "CWD" -> if (listings.containsKey(norm(arg)) || norm(arg) in folders || (live && nodesIn(norm(arg)).isNotEmpty())) send("250 OK") else send("550 Invalid directory")
                 "LIST", "MLSD" -> {
-                    val nodes = listings[norm(arg)] ?: if (ps4Style) listings["/"] else null
+                    val nodes = if (live) nodesIn(norm(arg)) else listings[norm(arg)] ?: if (ps4Style) listings["/"] else null
                     if (nodes == null || refuseList) { send("550 No such folder"); dataListener?.close(); dataListener = null }
                     else {
                         send("150 Here it comes")
@@ -153,7 +169,7 @@ class MockFtp(
                         val data = dataListener!!.accept()
                         // A reader that stops early closes its end: the rest is not written, as on a real server.
                         val from = minOf(restAt, bytes.size)
-                        val count = if (abortRetr) (bytes.size - from) / 2 else bytes.size - from
+                        val count = if (norm(arg) == readsEmpty) 0 else if (abortRetr) (bytes.size - from) / 2 else bytes.size - from
                         runCatching { data.getOutputStream().write(bytes, from, count) }
                         restAt = 0
                         data.close(); dataListener.close(); dataListener = null
@@ -167,7 +183,7 @@ class MockFtp(
                     val sent = data.getInputStream().readBytes()
                     files[norm(arg)] = sent.copyOf(minOf(sent.size, room))
                     data.close(); dataListener.close(); dataListener = null
-                    send(if (sent.size > room) "552 No space left" else storReply)
+                    send(if (sent.size > room) fullReply else storReply)
                 }
                 "DELE" -> if (files.remove(norm(arg)) != null) send(done) else send("550 No such file")
                 // Like the PS5's ftpsrv: MKD of a folder that is there already is refused.
@@ -179,9 +195,13 @@ class MockFtp(
                 "QUIT" -> { send("221 Bye"); break }
                 else -> send("502 Not supported")
             }
+            if (muted) break
         }
         runCatching { conn.close() }
     }
+
+    private fun nodesIn(dir: String): List<Node> = (files.keys + folders).filter { it.substringBeforeLast('/') == dir.trimEnd('/') && it != hidden }
+        .map { Node(it.substringAfterLast('/'), isDir = it in folders, size = files[it]?.size?.toLong() ?: 0) }
 
     private fun unixLine(n: Node): String {
         val perms = when { n.isSymlink -> "lrwxrwxrwx"; n.isDir -> "drwxr-xr-x"; else -> "-rw-r--r--" }

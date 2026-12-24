@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
+import java.io.Closeable
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlin.concurrent.thread
 
 data class LoaderResult(val sent: Boolean, val error: String? = null)
 
@@ -15,7 +17,7 @@ interface LoaderSender {
  * Sends a payload whole to a console's loader port over TCP (GoldHEN's BinLoader 9090, the PS5's ELF loader 9021, …).
  * A subset ported from OrbisLink's `PayloadSender`: connect, write the file, close. A port that does not answer is a
  * clear failure (the menu turns it into "not supported on this console"), never a silent one.
- * shortcut: does not read back what the payload prints; add the listen loop if the UI later shows a payload's output.
+ * It does not read back what the payload prints: [LoaderSession] does.
  */
 class TcpLoaderSender(
     private val connectTimeoutMs: Int = 3_000,
@@ -33,5 +35,60 @@ class TcpLoaderSender(
         } finally {
             runCatching { socket.close() }
         }
+    }
+}
+
+/**
+ * A payload on its way to a loader port, on a thread of its own, and that connection held open until [close]: what the
+ * payload prints comes back on it, each line to [onLine] on that thread. Nothing of it is kept nor logged here.
+ */
+class LoaderSession(
+    host: String,
+    port: Int,
+    bytes: ByteArray,
+    connectTimeoutMs: Int = 3_000,
+    private val onLine: (String) -> Unit,
+) : Closeable {
+    private val socket = Socket()
+
+    /** Why the payload did not go out whole; null while it is on its way and once it went. */
+    @Volatile var error: String? = null
+        private set
+
+    init {
+        thread(isDaemon = true, name = "loader-session") {
+            try {
+                socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+                socket.getOutputStream().apply { write(bytes); flush() }
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+                return@thread
+            }
+            runCatching { listen() } // ended by the console or by [close]
+        }
+    }
+
+    private fun listen() {
+        val input = socket.getInputStream().bufferedReader()
+        val line = StringBuilder()
+        while (true) {
+            val c = input.read()
+            if (c < 0 || c == '\n'.code) {
+                if (line.isNotEmpty()) onLine(line.trimEnd('\r', '\u0000').toString())
+                line.clear()
+                if (c < 0) return
+            } else if (line.length < MAX_LINE) {
+                line.append(c.toChar())
+            }
+        }
+    }
+
+    /** Also ends a send or a connect under way. */
+    override fun close() {
+        runCatching { socket.close() }
+    }
+
+    private companion object {
+        const val MAX_LINE = 4096
     }
 }
