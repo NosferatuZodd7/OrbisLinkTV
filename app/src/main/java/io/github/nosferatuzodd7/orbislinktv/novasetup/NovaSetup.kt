@@ -17,6 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSession
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure
@@ -25,6 +26,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +76,7 @@ class NovaSetup internal constructor(
     private val files: (Console) -> List<ConsoleFiles> = { console ->
         UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) }
     },
-    private val listens: (Console) -> Boolean = { listensAt(it.address, NOVA_PORT) },
+    private val listens: (Console) -> Boolean? = { listensAt(it.address, NOVA_PORT) },
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val loaderPort: Int = 9021,
     private val probeMs: Long = 1_500,
@@ -198,12 +200,22 @@ class NovaSetup internal constructor(
             client.connect()
         } catch (e: NovaException) {
             // Only a port nobody listens on is no NOVA; anything else may be one that is full, slow, or not understood here.
-            if (e.code == NovaErrorCode.TRANSPORT_ERROR && e.retryAfterMs == null && !listens(console)) return false
-            fail(NovaSetupFailure.Occupied)
+            val there = if (e.code == NovaErrorCode.TRANSPORT_ERROR && e.retryAfterMs == null) listens(console) else true
+            if (there == false) return false
+            fail(if (there == null && !answersFtp(console)) NovaSetupFailure.JailbreakInactive else NovaSetupFailure.Occupied)
         }
         if (!paired) fail(NovaSetupFailure.StartedElsewhere)
         if (notices) fail(NovaSetupFailure.StillRunning)
         return true
+    }
+
+    private fun answersFtp(console: Console) = files(console).any {
+        try {
+            it.list("/")
+            true
+        } catch (e: FtpException) {
+            e.final
+        }
     }
 
     private suspend fun awaitBridge(client: NovaClient, loader: LoaderSession, nova: NovaElf) {
@@ -273,10 +285,12 @@ class NovaSetup internal constructor(
             else -> NovaConsole.Ps4
         }
 
-        /** Whether anything takes a connection there, whatever it says next. */
-        internal fun listensAt(host: String, port: Int): Boolean = try {
+        /** Whether anything takes a connection there, whatever it says next; null when nobody even refused it: it is off, or too busy. */
+        internal fun listensAt(host: String, port: Int): Boolean? = try {
             Socket().use { it.connect(InetSocketAddress(host, port), 1_500) }
             true
+        } catch (_: SocketTimeoutException) {
+            null
         } catch (_: IOException) {
             false
         }

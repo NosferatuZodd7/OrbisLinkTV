@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,6 +31,10 @@ interface NovaTransport {
     }
 }
 
+/** The pings notice a console that is gone without closing the connection: its plug pulled, the network lost. */
+internal fun novaHttp(pingMs: Long = 15_000): OkHttpClient =
+    OkHttpClient.Builder().addInterceptor(::proceedWhateverRetryAfterSays).pingInterval(pingMs, TimeUnit.MILLISECONDS).build()
+
 /**
  * [NovaTransport] over an OkHttp WebSocket. v1 has no TLS (PROTOCOL.md §1), so [url] is normally
  * `ws://<console>:7710/nova/v1`; the host app must permit cleartext to the console (network-security config). This
@@ -43,7 +48,7 @@ class OkHttpTransport internal constructor(
     private val url: String,
     private val client: OkHttpClient,
 ) : NovaTransport {
-    constructor(url: String) : this(url, OkHttpClient.Builder().addInterceptor(::proceedWhateverRetryAfterSays).build())
+    constructor(url: String) : this(url, novaHttp())
 
     @Volatile private var socket: WebSocket? = null
 

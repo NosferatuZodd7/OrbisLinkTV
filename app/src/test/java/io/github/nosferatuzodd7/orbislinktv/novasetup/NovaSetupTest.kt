@@ -107,7 +107,7 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, listens: (Console) -> Boolean = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
         NovaReleases(dir, hen.web.downloader), store, scope, transport = { transport() }, files = { listOf(console) }, listens = listens,
         io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs,
     )
@@ -248,7 +248,23 @@ class NovaSetupTest {
             taken.forEach(Socket::close)
             nothingTouched()
         }
-        assertFalse(NovaSetup.listensAt("127.0.0.1", ServerSocket(0).use { it.localPort }))
+        assertEquals(false, NovaSetup.listensAt("127.0.0.1", ServerSocket(0).use { it.localPort }))
+    }
+
+    // Regression: a port too busy to take a connection was taken for one where nobody listens.
+    @Test
+    fun aPortThatSaysNothingIsANovaInTroubleOrAConsoleThatIsOff() {
+        agree()
+        assertEquals(Occupied, setup(listens = { null }).connects().failure!!.failure)
+        nothingTouched()
+        disk.gone = true
+        assertEquals(JailbreakInactive, setup(listens = { null }).connects().failure!!.failure)
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { port ->
+            val waiting = List(8) { Socket() }
+            for (socket in waiting) runCatching { socket.connect(port.localSocketAddress, 200) }
+            assertNull(NovaSetup.listensAt("127.0.0.1", port.localPort))
+            waiting.forEach(Socket::close)
+        }
     }
 
     // A fault nobody thought of, on what a console said, ends the job; the app goes on.
