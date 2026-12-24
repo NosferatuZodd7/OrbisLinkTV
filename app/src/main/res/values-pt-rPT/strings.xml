@@ -220,6 +220,7 @@
     <string name="nova_say_check">A NOVA responde, mas esta TV não tem sessão iniciada. Verifica de novo.</string>
     <string name="nova_say_talking">A perguntar à NOVA na consola…</string>
     <string name="nova_say_untouched">Ainda nada foi mudado na consola. Se saíres, isto continua; para parar, usa «Cancelar».</string>
+    <string name="nova_say_cancelling">A cancelar… Nada foi mudado na consola.</string>
     <string name="nova_say_goes_on">Podes sair desta página: isto continua até ao fim.</string>
     <string name="nova_connect">Ligar a NOVA</string>
     <string name="nova_reconnect">Voltar a ligar</string>

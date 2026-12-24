@@ -467,6 +467,27 @@ class NovaScreenTest {
     }
 
     @Test
+    fun theStepsAreIntroducedAlsoUnderAnError() {
+        page(NovaExamples.waitingUnwritten)
+        shown(string(R.string.nova_setup_files))
+        shown(string(R.string.nova_say_waiting))
+        turnTo(NovaExamples.update.copy(note = NovaExamples.waitingUnwritten.note))
+        shown(string(R.string.nova_setup_files))
+        shown(string(R.string.nova_say_newer, "0.1.0-dev.4", "0.1.0-dev.5"))
+    }
+
+    @Test
+    fun aCancelledJobSaysThatItIsStopping() {
+        page(NovaExamples.downloading)
+        shown(string(R.string.nova_say_untouched))
+        turnTo(NovaExamples.cancelling)
+        shown(string(R.string.nova_say_cancelling))
+        rule.onAllNodesWithText(string(R.string.nova_say_goes_on), substring = true).assertCountEquals(0)
+        turnTo(NovaExamples.sending)
+        shown(string(R.string.nova_say_goes_on))
+    }
+
+    @Test
     fun theDisksAreASkeletonOnlyOnceAndTheirRowsStay() {
         page(NovaExamples.reading)
         val reading = rule.onNodeWithContentDescription(string(R.string.nova_space_reading))

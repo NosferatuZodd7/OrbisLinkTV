@@ -48,6 +48,7 @@ internal object NovaExamples {
         granted = Scope.TV_DEFAULTS.toSet(),
         choices = bothOn.copy(waiting = setOf(NovaSetting.DiskSpace, NovaSetting.Notices)),
     )
+    val waitingUnwritten = waiting.copy(note = NovaNote(NovaSetupFailure.Files.message, stays = true), choices = bothOn.copy(waiting = setOf(NovaSetting.DiskSpace), notices = false))
     // The free space waits for the restart, and the notices for their permission.
     val waitingRefused = waiting.copy(choices = bothOn.copy(waiting = setOf(NovaSetting.DiskSpace)), notices = NovaFunction.Refused)
     val stillRunning = waitingRefused.copy(note = NovaNote(NovaSetupFailure.StillRunning.message, stays = true))
@@ -66,6 +67,8 @@ internal object NovaExamples {
     val asking = connected.copy(acting = true)
     val opening = NovaUiState(acting = true)
     val downloading = notConnected.copy(note = null, stage = NovaStage.Downloading, cancellable = true)
+    val cancelling = downloading.copy(cancellable = false, cancelling = true)
+    val cancelled = silent.copy(note = NovaNote(NovaSetupFailure.Cancelled.message, error = false))
     val sending = notConnected.copy(note = null, stage = NovaStage.Sending)
     val offer = notConnected.copy(note = null, offer = NovaOffer(NovaConsole.Ps4, "v0.1.0-dev.5", "a".repeat(64), 1_840_000, "https://example.invalid/"))
     fun code(endsInMs: Long = 107_000) = unpaired.copy(step = NovaStep.EnterCode, code = NovaCode(endsAt = System.nanoTime() / 1_000_000 + endsInMs))
@@ -79,6 +82,7 @@ internal object NovaExamples {
         "reading" to reading to R.string.nova_check_again,
         "bothOff" to bothOff to R.string.nova_check_again,
         "waiting" to waiting to R.string.nova_check_again,
+        "waitingUnwritten" to waitingUnwritten to R.string.nova_check_again,
         "waitingRefused" to waitingRefused to R.string.nova_pair,
         "stillRunning" to stillRunning to R.string.nova_pair,
         "update" to update to R.string.nova_check_again,
@@ -95,6 +99,8 @@ internal object NovaExamples {
         "failed" to failed to R.string.nova_reconnect,
         "opening" to opening to R.string.payloads_back,
         "downloading" to downloading to R.string.consoles_add_cancel,
+        "cancelling" to cancelling to R.string.payloads_back,
+        "cancelled" to cancelled to R.string.nova_reconnect,
         "sending" to sending to R.string.payloads_back,
     ).map { (named, label) -> Triple(named.first, named.second, label) }
 }

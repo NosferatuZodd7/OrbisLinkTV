@@ -223,6 +223,7 @@
     <string name="nova_say_check">NOVA answers, but this TV is not logged in to it. Check again.</string>
     <string name="nova_say_talking">Asking NOVA on the console…</string>
     <string name="nova_say_untouched">Nothing on the console was changed yet. If you leave, it goes on; to stop it, use “Cancel”.</string>
+    <string name="nova_say_cancelling">Cancelling… Nothing on the console was changed.</string>
     <string name="nova_say_goes_on">You can leave this page: it goes on until it ends.</string>
     <string name="nova_connect">Connect NOVA</string>
     <string name="nova_reconnect">Reconnect</string>

@@ -435,8 +435,8 @@ private fun StateLines(live: NovaUiState, settled: NovaUiState, steps: Boolean, 
             // Silence is what this state says already.
             val said = note?.takeUnless { it.text == R.string.nova_error_unreachable && state != NovaPanelState.Failed }
             if (steps) said?.let { NoteText(it, align = TextAlign.Center) } // the sentence ends in the steps under it
-            // What went wrong says what to do: both would be too much to read, and to fit.
-            if (said?.error != true || wantsNewest) Text(sentence(live, settled, steps, wantsNewest), textAlign = TextAlign.Center)
+            // What went wrong says what to do: both would be too much to read, and to fit. Of the state only what the steps are for stays.
+            if (said?.error != true || steps) Text(sentence(live, settled, steps, wantsNewest), textAlign = TextAlign.Center)
             if (!steps) said?.let { NoteText(it, align = TextAlign.Center) }
         }
     }
@@ -445,12 +445,18 @@ private fun StateLines(live: NovaUiState, settled: NovaUiState, steps: Boolean, 
 @Composable
 private fun sentence(live: NovaUiState, settled: NovaUiState, steps: Boolean, wantsNewest: Boolean): String {
     val stage = live.stage
+    if (live.cancelling) return stringResource(R.string.nova_say_cancelling)
     if (stage != null) return stringResource(stage.message) + " " + stringResource(if (live.cancellable) R.string.nova_say_untouched else R.string.nova_say_goes_on)
     if (live.busy) return stringResource(R.string.nova_say_talking)
     val panel = settled.panel
     val running = settled.running.orEmpty().let { if (panel.upToDev2) stringResource(R.string.nova_version_up_to_dev2, it) else it }
     val newest = settled.newest.orEmpty().removePrefix("v")
     val action = panel.action
+    if (steps && live.note?.error == true) return when {
+        wantsNewest -> stringResource(R.string.nova_say_install_newest, running, newest)
+        action == NovaPanelAction.Update -> stringResource(R.string.nova_say_newer, running, newest)
+        else -> stringResource(R.string.nova_say_waiting)
+    }
     return when {
         panel.state == NovaPanelState.Connected -> when {
             action == NovaPanelAction.Update -> stringResource(R.string.nova_say_newer, running, newest)
