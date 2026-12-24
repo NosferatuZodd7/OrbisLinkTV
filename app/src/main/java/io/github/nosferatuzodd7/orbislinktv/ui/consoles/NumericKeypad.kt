@@ -42,7 +42,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
  * keyboard's digits and backspace work too; a gamepad's A/Center presses the focused key and its B/Back is left to
  * the screen. A remote whose OK sends Enter presses the focused key as well: Enter on a digit or backspace key acts
  * on that key, and only confirms when the focus is on OK (or off the grid). [firstKeyFocus] lands on "1" when the
- * step opens; [mask] shows the value as dots, for a PIN; [slots] shows one box per digit of [maxLength].
+ * step opens; [mask] shows the value as dots, for a PIN; [slots] shows one box per digit of [maxLength]; [large] makes
+ * the keys and those boxes larger, for a page with nothing else to do.
  */
 @Composable
 internal fun NumericKeypad(
@@ -55,6 +56,7 @@ internal fun NumericKeypad(
     enabled: Boolean = true,
     mask: Boolean = false,
     slots: Boolean = false,
+    large: Boolean = false,
     topRow: Modifier = Modifier,
 ) {
     val append = { c: Char -> if (value.length < maxLength) onValueChange(value + c) }
@@ -85,30 +87,30 @@ internal fun NumericKeypad(
             mask -> "•".repeat(value.length)
             else -> value
         }
-        if (slots) Slots(value.length, maxLength, mask, value) else Text(shown, style = MaterialTheme.typography.headlineSmall)
+        if (slots) Slots(value.length, maxLength, mask, value, large) else Text(shown, style = MaterialTheme.typography.headlineSmall)
         val rows = listOf("123", "456", "789")
         rows.forEachIndexed { r, row ->
             Row(if (r == 0) topRow else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 row.forEach { d ->
                     val act = { append(d) }
-                    Key(d.toString(), enabled, onClick = act, onFocusGained = { focusedAction = act },
+                    Key(d.toString(), enabled, large, onClick = act, onFocusGained = { focusedAction = act },
                         modifier = if (r == 0 && d == '1') Modifier.focusRequester(firstKeyFocus) else Modifier)
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Key("⌫", enabled, onClick = backspace, onFocusGained = { focusedAction = backspace },
+            Key("⌫", enabled, large, onClick = backspace, onFocusGained = { focusedAction = backspace },
                 contentDescription = stringResource(R.string.keypad_backspace))
             val zero = { append('0') }
-            Key("0", enabled, onClick = zero, onFocusGained = { focusedAction = zero })
-            Key(stringResource(R.string.keypad_ok), enabled, onClick = onConfirm, onFocusGained = { focusedAction = onConfirm })
+            Key("0", enabled, large, onClick = zero, onFocusGained = { focusedAction = zero })
+            Key(stringResource(R.string.keypad_ok), enabled, large, onClick = onConfirm, onFocusGained = { focusedAction = onConfirm })
         }
     }
 }
 
 /** One box per digit: filled boxes show a dot (or the digit), so how many are left is plain. Read out as the masked value. */
 @Composable
-private fun Slots(filled: Int, count: Int, mask: Boolean, value: String) {
+private fun Slots(filled: Int, count: Int, mask: Boolean, value: String, large: Boolean) {
     val colors = OrbisTheme.colors
     val spoken = if (mask) "•".repeat(filled) else value
     Row(
@@ -117,10 +119,10 @@ private fun Slots(filled: Int, count: Int, mask: Boolean, value: String) {
     ) {
         repeat(count) { i ->
             Box(
-                Modifier.size(28.dp, 40.dp).background(if (i < filled) colors.glassRaised else colors.glass, MaterialTheme.shapes.extraSmall),
+                (if (large) Modifier.size(40.dp, 52.dp) else Modifier.size(28.dp, 40.dp)).background(if (i < filled) colors.glassRaised else colors.glass, MaterialTheme.shapes.extraSmall),
                 contentAlignment = Alignment.Center,
             ) {
-                if (i < filled) Text(if (mask) "•" else value[i].toString(), style = MaterialTheme.typography.titleMedium)
+                if (i < filled) Text(if (mask) "•" else value[i].toString(), style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -130,6 +132,7 @@ private fun Slots(filled: Int, count: Int, mask: Boolean, value: String) {
 private fun Key(
     label: String,
     enabled: Boolean,
+    large: Boolean,
     onClick: () -> Unit,
     onFocusGained: () -> Unit,
     modifier: Modifier = Modifier,
@@ -139,9 +142,9 @@ private fun Key(
         onClick = onClick,
         enabled = enabled,
         // Compact: at the full size's side padding a narrow key left "OK" 28 dp, and it broke into a column of letters.
-        compact = true,
+        compact = !large,
         modifier = modifier
-            .width(KeyWidth)
+            .width(if (large) LargeKeyWidth else KeyWidth)
             .onFocusChanged { if (it.isFocused) onFocusGained() }
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
     ) {
@@ -150,6 +153,7 @@ private fun Key(
 }
 
 private val KeyWidth = 60.dp
+private val LargeKeyWidth = 84.dp // three with their gaps are as wide as the six large boxes
 
 private val DigitKeys = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
 private val NumPadKeys =

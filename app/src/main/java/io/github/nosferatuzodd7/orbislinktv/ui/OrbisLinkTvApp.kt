@@ -447,7 +447,7 @@ fun OrbisLinkTvApp(
                                     val store = novaStore(context, console)
                                     NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context))
                                 },
-                                consoleName = console.name,
+                                console,
                                 onDone = { navController.popBackStack() },
                             )
                         }

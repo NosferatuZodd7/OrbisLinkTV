@@ -11,12 +11,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
-import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
-import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
@@ -56,10 +56,9 @@ class FocusShownTest {
     }
 
     @Test
-    fun novaOpensOnAVisibleRefresh() {
-        val status = NovaStatus("11.00", "ps4", "1.2.3", "NOVA 0.1.1", "ok", 5_400_000, 2)
-        open { NovaScreen("Living room PS4", NovaUiState(NovaStep.Ready, status = status), NovaState.Ready(emptySet(), emptyList()), {}, {}, {}, {}, {}) }
-        assertFocusShownOn("Refresh")
+    fun novaOpensOnItsVisibleMainButton() {
+        open { NovaScreen(Ps5, NovaUiState(NovaStep.Unpaired), object : NovaEvents {}, onDone = {}) }
+        assertFocusShownOn("Connect NOVA")
     }
 
     @Test

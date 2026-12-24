@@ -100,11 +100,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
-import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
-import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEventLine
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaExamples
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
-import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStatus
-import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaStep
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1000,22 +998,50 @@ class ScreenshotTest {
         PsnAccountsScreen(PsnAccountsUiState(accounts = accounts, passcodes = listOf(SavedPasscode("aabbccddeeff", "FYHpffQQIhE=", "PS5 da sala"))))
     }
 
-    // NOVA (experimental, -dev.N only), logged in: what the Bridge reports and the latest events, focus on Refresh.
-    @Test
-    fun novaStatus() = shootFocused("nova-status", "system.health_changed") {
-        val status = NovaStatus("11.00", "ps4", "1.2.3", "NOVA 0.1.1", "ok", 5_400_000, 2)
-        val events = listOf(
-            NovaEventLine("10:16:05", "system.health_changed", ""),
-            NovaEventLine("10:15:42", "game.started", "TEST00001"),
-            NovaEventLine("10:12:10", "device.connected", ""),
-        )
-        NovaScreen("Living room PS4", NovaUiState(NovaStep.Ready, status = status, events = events), NovaState.Ready(emptySet(), emptyList()), {}, {}, {}, {}, {})
-    }
+    // The NOVA page (test builds only) in its main states, with the room the app's top bar takes: nova-<state>-<language>.png.
+    @Test fun novaEn() = nova("en")
 
-    // NOVA pairing: the 6-digit code the console shows, typed on the keypad.
-    @Test
-    fun novaPairCode() = shoot("nova-pair-code", string(R.string.nova_title, "Living room PS4")) {
-        NovaScreen("Living room PS4", NovaUiState(NovaStep.EnterCode), NovaState.Pairing(awaitingCode = true), {}, {}, {}, {}, {})
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun novaPt() = nova("pt")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun novaLargeTextPt() = nova("pt-130")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun novaLargePt() = nova("pt-large", UiSize.Large)
+
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalTestApi::class)
+    private fun nova(language: String, size: UiSize = UiSize.Medium) {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        var state by mutableStateOf(NovaExamples.connected)
+        shoot("nova-connected-$language", "NOVA") {
+            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+                Box(Modifier.padding(top = 72.dp)) { NovaScreen(NovaExamples.ps4, state, object : NovaEvents {}, onDone = {}) }
+            } }
+        }
+        fun shot(name: String, next: NovaUiState = state) {
+            state = next
+            rule.mainClock.advanceTimeBy(400)
+            save("nova-$name-$language", "")
+            val focused = androidx.compose.ui.test.SemanticsMatcher.expectValue(io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown, true)
+            assertEquals("nova-$name-$language: controls drawn focused", 1, rule.onAllNodes(focused).fetchSemanticsNodes().size)
+            assertTextFits("nova-$name-$language")
+        }
+        for ((name, each) in NovaExamples.pages) {
+            state = NovaExamples.code() // as if the page opened in each: nothing is held from the last one
+            rule.waitForIdle()
+            shot(name, each)
+        }
+        shot("offer", NovaExamples.offer)
+        shot("code", NovaExamples.code())
+        shot("wrong-code", NovaExamples.wrongCode())
+        shot("connected", NovaExamples.connected)
+        repeat(3) { press(Key.DirectionDown) }
+        shot("connected-choices")
+        repeat(3) { press(Key.DirectionDown) }
+        shot("connected-end")
+        rule.onNodeWithText(string(R.string.nova_details)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        shot("details")
     }
 
     // Today's screens the Store is compared with, in English and pt-PT at 1080p: existing-<screen>-<language>.png.

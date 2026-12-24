@@ -126,12 +126,9 @@ class NovaViewModel(
     // The credential store reads a file and the Keystore: off the main thread.
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
-) : ViewModel() {
+) : ViewModel(), NovaEvents {
     private val _state = MutableStateFlow(NovaUiState(choices = choiceStore.load(console.id)))
     val state: StateFlow<NovaUiState> = _state.asStateFlow()
-
-    /** The client's own connection state, for the page's state line. */
-    val connection: StateFlow<NovaState> = client.state
 
     // One conversation with the console at a time: an action waits for the free space's own login to end.
     private val talking = Mutex()
@@ -154,7 +151,7 @@ class NovaViewModel(
     }
 
     /** Looks again: for a NOVA on the console, and for a newer one on GitHub. */
-    fun start() {
+    override fun start() {
         open()
         lookForNewest(again = true)
     }
@@ -170,15 +167,15 @@ class NovaViewModel(
     // --- Putting NOVA on the console ---
 
     /** Connect, Update and Install: the newest NOVA. [lanAccepted]: the user was told, now, that its traffic is not encrypted. */
-    fun connect(lanAccepted: Boolean = false) {
+    override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
         with(_state.value) { if (!busy) setup.connect(console, choices.lanAccepted, choices.waiting, notices = choices.notices && Scope.NOTIFY_CONSOLE !in granted) }
     }
 
-    fun reconnect() = with(_state.value) { if (!busy) setup.reconnect(console, choices.waiting) }
+    override fun reconnect() = with(_state.value) { if (!busy) setup.reconnect(console, choices.waiting) }
 
     /** Yes to the version asked about, on with it. */
-    fun agree() {
+    override fun agree() {
         val offer = _state.value.offer ?: return
         viewModelScope.launch(io) {
             try {
@@ -191,9 +188,9 @@ class NovaViewModel(
         }
     }
 
-    fun decline() = _state.update { it.copy(offer = null) }
+    override fun decline() = _state.update { it.copy(offer = null) }
 
-    fun cancel() = setup.cancel()
+    override fun cancel() = setup.cancel()
 
     private fun follow(job: NovaJob?) {
         when (job) {
@@ -234,7 +231,7 @@ class NovaViewModel(
     // --- Pairing and logging in ---
 
     /** Pairs with the NOVA that runs: it shows a code on the console's screen, or its loader did. */
-    fun pair() = run {
+    override fun pair() = run {
         codeTime?.cancel()
         // Logged in, or given up before: a pairing begins on a fresh connection.
         if (client.state.value != NovaState.Connected) {
@@ -267,7 +264,7 @@ class NovaViewModel(
         if (_state.value.step == NovaStep.EnterCode) run { giveUp(NovaNote(R.string.nova_error_expired, stays = true)) }
     }
 
-    fun submitCode(code: String) = run {
+    override fun submitCode(code: String) = run {
         try {
             client.completePairing(code)
         } catch (e: NovaException) {
@@ -289,7 +286,7 @@ class NovaViewModel(
     }
 
     /** Leaves the code untyped: the pairing there was goes on working. */
-    fun cancelPairing() = open()
+    override fun cancelPairing() = open()
 
     /** No pairing came of it: back to the one there was, if the console still takes it. */
     private suspend fun giveUp(note: NovaNote) {
@@ -298,7 +295,7 @@ class NovaViewModel(
     }
 
     /** Forgets NOVA on this TV only; nothing on the console changes. */
-    fun forget() = run {
+    override fun forget() = run {
         _state.update { it.copy(facts = it.facts.copy(session = false)) }
         client.disconnect()
         store.clear()
@@ -307,9 +304,6 @@ class NovaViewModel(
             NovaUiState(if (it.facts.answers) NovaStep.Unpaired else NovaStep.Failed, NovaNote(R.string.nova_forgotten, error = false), acting = true, facts = NovaPanelFacts(answers = it.facts.answers, running = it.facts.running, runningBase = it.facts.runningBase, kept = it.facts.kept, newest = it.facts.newest))
         }
     }
-
-    /** Reads info, status and health again. */
-    fun refresh() = run { readStatus() }
 
     /** Looks for a NOVA on the console, and logs in when this TV is paired with it. [note] and [failed] are what came before. */
     private fun open(note: NovaNote? = null, failed: Boolean = false) = run(NovaStep.Connecting) {
@@ -371,10 +365,10 @@ class NovaViewModel(
 
     // --- NOVA's functions ---
 
-    fun setDiskSpace(on: Boolean) = turn(NovaSetting.DiskSpace, on)
+    override fun setDiskSpace(on: Boolean) = turn(NovaSetting.DiskSpace, on)
 
     /** The console's own notices from this app; on, this TV's pairing needs their permission too ([NovaUiState.panel] says so). */
-    fun setNotices(on: Boolean) = turn(NovaSetting.Notices, on)
+    override fun setNotices(on: Boolean) = turn(NovaSetting.Notices, on)
 
     private fun turn(setting: NovaSetting, on: Boolean) {
         written -= setting
@@ -398,7 +392,7 @@ class NovaViewModel(
     }
 
     /** [text]: the fixed sentence of a test, in the app's language. */
-    fun sendTestNotice(text: String) = run {
+    override fun sendTestNotice(text: String) = run {
         _state.update { it.copy(noticeNote = null) }
         val note = try {
             client.sendNotice(text)

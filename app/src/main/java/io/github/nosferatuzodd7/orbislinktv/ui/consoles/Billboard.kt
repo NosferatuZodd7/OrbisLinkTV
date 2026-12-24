@@ -1760,7 +1760,10 @@ internal fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier,
 
 /** A detail as a table's line: its label at the left, its value at the right, a hairline over them. */
 @Composable
-internal fun DetailLine(label: Int, value: String, mono: Boolean = false) {
+internal fun DetailLine(label: Int, value: String, mono: Boolean = false) = DetailLine(stringResource(label), value, mono)
+
+@Composable
+internal fun DetailLine(label: String, value: String, mono: Boolean = false) {
     val type = MaterialTheme.typography
     Row(
         Modifier
@@ -1772,7 +1775,7 @@ internal fun DetailLine(label: Int, value: String, mono: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
+        Text(label, style = type.bodySmall, color = OrbisTheme.colors.textMuted)
         Text(value, Modifier.weight(1f), style = type.titleSmall.copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.End).let { if (mono) it.copy(fontFamily = MonoFamily) else it })
     }
 }
@@ -1796,7 +1799,7 @@ internal val SheetDim = Color.Black.copy(alpha = 0.6f)
  * goes to [fallback]: left alone it is lost, and a TV's window gives it to the top bar.
  */
 @Composable
-private fun Modifier.keepFocusIn(key: Any?, fallback: FocusRequester): Modifier {
+internal fun Modifier.keepFocusIn(key: Any?, fallback: FocusRequester): Modifier {
     var focused by remember { mutableStateOf(false) }
     val hadFocus = focused // read while composing the change, before it removes anything
     LaunchedEffect(key) { if (hadFocus && !focused) fallback.requestFocus() }
