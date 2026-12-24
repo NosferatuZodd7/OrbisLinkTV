@@ -470,10 +470,10 @@ class NovaScreenTest {
     fun theStepsAreIntroducedAlsoUnderAnError() {
         page(NovaExamples.waitingUnwritten)
         shown(string(R.string.nova_setup_files))
-        shown(string(R.string.nova_say_waiting))
+        shown(string(R.string.nova_say_to_work))
         turnTo(NovaExamples.update.copy(note = NovaExamples.waitingUnwritten.note))
         shown(string(R.string.nova_setup_files))
-        shown(string(R.string.nova_say_newer, "0.1.0-dev.4", "0.1.0-dev.5"))
+        shown(string(R.string.nova_say_to_update))
     }
 
     @Test

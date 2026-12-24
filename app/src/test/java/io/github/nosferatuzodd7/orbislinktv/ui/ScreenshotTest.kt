@@ -1038,6 +1038,9 @@ class ScreenshotTest {
             state = NovaExamples.code() // as if the page opened in each: nothing is held from the last one
             rule.waitForIdle()
             shot(name, each)
+            if (size == UiSize.Medium) with(rule.onNodeWithText(string(R.string.nova_title, NovaExamples.ps4.name)).fetchSemanticsNode()) {
+                assertEquals("nova-$name-$language: the title is cut", this.size.height.toFloat(), boundsInRoot.height, 1f)
+            }
         }
         shot("offer", NovaExamples.offer)
         shot("code", NovaExamples.code())

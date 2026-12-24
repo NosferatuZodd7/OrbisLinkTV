@@ -398,7 +398,7 @@ contrast, the D-pad order unchanged.
     once the console was touched, and the sentence says that it goes on, also when the page is left. Cancelled, it says that
     it is stopping until the step under way ends, and then that nothing on the console was changed. A button that has
     just become Cancel or Back ignores OK for half a second. A control that goes away leaves the focus to it.
-  - What went wrong takes the place of the state's sentence, but not of the one that says what the three steps are for; good
+  - What went wrong takes the place of the state's sentence, and one short line says what the three steps are for; good
     news goes with it. After settings that could not be written, "Check again" also tries them again. With more text than
     fits, the page scrolls as far as shows the focused main button whole, also when the text grows over it.
   - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back

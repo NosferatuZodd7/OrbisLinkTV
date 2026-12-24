@@ -217,6 +217,8 @@
     <string name="nova_say_waiting">What you chose starts to work after these three steps:</string>
     <string name="nova_say_permission">For the notices this TV needs one more permission: pair again to give it.</string>
     <string name="nova_say_silent">This TV is paired, but NOVA does not answer. If you restarted the console, run the jailbreak first.</string>
+    <string name="nova_say_to_update">To update it:</string>
+    <string name="nova_say_to_work">For it to start working:</string>
     <string name="nova_say_newer_there">There is a newer version: %1$s.</string>
     <string name="nova_say_off">With the jailbreak running on the console, this TV sends it NOVA and pairs with it. The first time, it asks you to confirm.</string>
     <string name="nova_say_pair">NOVA is running on the console, and this TV is not paired with it yet. Pair, and the console shows a code on its screen.</string>

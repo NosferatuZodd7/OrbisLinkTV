@@ -214,6 +214,8 @@
     <string name="nova_say_waiting">O que escolheste começa a funcionar depois destes três passos:</string>
     <string name="nova_say_permission">Para os avisos, esta TV precisa de mais uma permissão: emparelha de novo para a dares.</string>
     <string name="nova_say_silent">Esta TV está emparelhada, mas a NOVA não responde. Se reiniciaste a consola, corre primeiro o jailbreak.</string>
+    <string name="nova_say_to_update">Para a atualizar:</string>
+    <string name="nova_say_to_work">Para começar a funcionar:</string>
     <string name="nova_say_newer_there">Há uma versão mais recente: %1$s.</string>
     <string name="nova_say_off">Com o jailbreak a correr na consola, esta TV envia-lhe a NOVA e emparelha-se com ela. Da primeira vez, pede-te que confirmes.</string>
     <string name="nova_say_pair">A NOVA está a correr na consola, mas esta TV ainda não está emparelhada com ela. Emparelha, e a consola mostra um código no ecrã.</string>
