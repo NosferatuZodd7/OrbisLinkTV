@@ -1532,8 +1532,11 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
     }
 }
 
-/** One of the actions at a side sheet's foot; [danger] is one that cannot be undone. */
-internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val onClick: () -> Unit)
+/**
+ * One of the actions at a side sheet's foot; [danger] is one that cannot be undone. [up] is a line at the end of the text,
+ * for Up: with more text than fits it is below the foot, where Up would not look for it.
+ */
+internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val up: FocusRequester? = null, val onClick: () -> Unit)
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
@@ -1568,7 +1571,7 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
             key(it.label) {
                 SheetButton(
                     it.label, it.onClick,
-                    Modifier.weight(1f).then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)),
+                    Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)),
                     if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
                 )
             }
@@ -1825,7 +1828,7 @@ internal fun Modifier.bleed(side: Dp, bottom: Dp, top: Dp = 0.dp) = layout { mea
 }
 
 /** Lays this out over the whole [window], whatever margins it sits in: a page under the top bar has more than [bleed] undoes. */
-private fun Modifier.fillWindow(window: IntSize) = layout { measurable, constraints ->
+internal fun Modifier.fillWindow(window: IntSize) = layout { measurable, constraints ->
     val placeable = measurable.measure(Constraints.fixed(window.width, window.height))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-(coordinates?.positionInRoot() ?: Offset.Zero).round()) }
 }

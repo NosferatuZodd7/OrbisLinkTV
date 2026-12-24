@@ -120,6 +120,7 @@ fun OrbisButton(
     danger: Boolean = false,
     resting: Color = OrbisTheme.colors.glass,
     grow: Float = 1.05f, // 1 for a full row of a sheet: it keeps the sheet's edges
+    side: Dp = if (compact) 14.dp else 20.dp,
     onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -150,7 +151,7 @@ fun OrbisButton(
             disabledContentColor = c.textMuted,
         ),
         border = ButtonDefaults.border(border = Border.None, focusedBorder = Border.None, pressedBorder = Border.None),
-        contentPadding = PaddingValues(horizontal = if (compact) 14.dp else 20.dp),
+        contentPadding = PaddingValues(horizontal = side),
     ) {
         // The height goes on the content: on the button itself the label would sit at its top.
         val row = @Composable {
