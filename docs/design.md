@@ -598,7 +598,8 @@ Research: the owner's report (not in the repository), option A accepted.
     still unlocked, leaves the list as it was, also when a picture is what loses it, then or later.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
     /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
-    console lost, in the first read or for a picture (asked twice) before any Try again: a message, Try again and Back.
+    console lost, in a read with no games to keep, or for a picture (asked twice) of a list that Try again has not left
+    on screen: a message, Try again (which reads everything afresh) and Back.
   - Not on the TV, unlike the PC: comparing two users, sorting and filtering, and how many players have a trophy (the PC
     shows it when the console's list keeps it).
   - To be confirmed on a console: how long a long list and its pictures take over its FTP, and how it looks on a real TV.
