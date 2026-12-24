@@ -6,6 +6,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.concurrent.CountDownLatch
@@ -149,6 +150,7 @@ class StoreJobsTest {
         )
         jobs.reading(Ps5.id) += "/data/orbislink/staging/LAPY00000.pkg"
         jobs.reading("another console") += "/data/orbislink/staging/LAPY00001.pkg"
+        StagedPackages(File(temp.root, "staged-${Ps5.id}")).let { it += "/data/orbislink/staging/LAPY00000.pkg"; it += "/data/orbislink/staging/LAPY00001.pkg" }
         store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
         ended(StoreJob.Done::class.java)
         assertEquals(setOf("LAPY00000.pkg"), console.under("/data/orbislink/staging"))

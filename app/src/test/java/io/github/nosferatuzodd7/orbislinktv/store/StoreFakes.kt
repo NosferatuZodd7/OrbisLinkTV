@@ -20,6 +20,9 @@ class FakeConsole : ConsoleFiles {
     val files: MutableMap<String, ByteArray> = ConcurrentHashMap()
     val folders: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { addAll(listOf("/", "/data", "/user", "/user/app")) }
     val opened = CopyOnWriteArrayList<String>()
+
+    /** What a listing says of when a file was written. */
+    val dates: MutableMap<String, String> = ConcurrentHashMap()
     val log = CopyOnWriteArrayList<String>()
     @Volatile var gone = false
 
@@ -72,7 +75,7 @@ class FakeConsole : ConsoleFiles {
             when {
                 shown in folders -> FtpEntry(name, "$dir/$name", isDirectory = true)
                 statsLinks && shown in links -> null
-                else -> files[shown]?.let { FtpEntry(name, "$dir/$name", it.size.toLong(), isSymlink = shown in links) }
+                else -> files[shown]?.let { FtpEntry(name, "$dir/$name", it.size.toLong(), isSymlink = shown in links, modified = dates[shown].orEmpty()) }
             }
         }
     }
@@ -92,7 +95,7 @@ class FakeConsole : ConsoleFiles {
 
     private fun minOf(a: Int, b: Long, c: Long) = kotlin.comparisons.minOf(a.toLong(), b, c)
 
-    override fun upload(path: String, write: (OutputStream) -> Unit) = live {
+    override fun upload(path: String, write: (OutputStream) -> Unit) = live("upload $path") {
         @Suppress("NAME_SHADOWING") val path = real(path, last = true)
         if (path.substringBeforeLast('/') !in folders) throw FtpException("no such folder", final = true)
         log += "upload $path"

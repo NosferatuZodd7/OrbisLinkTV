@@ -38,6 +38,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     DeleteUnsure(R.string.hbstore_error_delete_unsure),
     DeleteRefused(R.string.hbstore_error_delete_refused),
     UpdateCut(R.string.hbstore_error_update_cut),
+    AppChanged(R.string.hbstore_error_app_changed),
     RemovalCut(R.string.hbstore_error_removal_cut),
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),

@@ -465,33 +465,43 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
   console is still installing. The file then stays for as long as the app runs, and takes its space: no other install
   deletes it or writes over it (the same app again uses `<ID>-2.pkg`); the first install of the next run clears it.
+  Only what this TV put there is ever deleted (its names are kept in the app's storage): another TV's package may be on
+  its way to an installer. One left there by a version up to 0.1.2-dev.27 stays until the user deletes it.
 - **A lost answer** during an install is not a lost console: that takes three polls in a row, over 30 s, with neither
   the installer nor the FTP server answering. The installer is told to stop then too. A reply shorter than it says is no
   reply (the PC's client reads it so too), and to the install request only a refusal means that nothing began.
 - **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
   title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
   is set aside in `/data/orbislink/previous`, and what that copy has and the new version's archive lacks goes on into the
-  new folder. A file both have is the new version's, as on the PC; the old one stays in the copy until the next update.
+  new folder. A file both have is the new version's, as on the PC; the old one stays in the copy.
+- **Open on the console**, an app may write while it is updated. The question before an update asks to close it, and its
+  folder is listed down to the bottom (names, sizes, dates) before the upload and again before the first rename: when
+  anything in it changed, or could not be listed, nothing is replaced, and the error says so.
 - **What the user added is never deleted or left unsaid** by an update. The names in `previous/` say how far each copy got.
   They and the rules are the PC Store's, so either app goes on with what the other left:
 
   | Name | State | The next update |
   |---|---|---|
   | `<ID>-moving-<n>` | files still going on, or an update that was cut | goes on with it, the app's folder there or not |
-  | `<ID>-replaced` | nothing of the user's is only there | deletes it |
-  | `<ID>-<n>` | something could not go on, and the user was told its path | does not touch it |
+  | `<ID>-<n>` | gone through; what could not go on was told with its path | does not touch it |
   | `<ID>` | an older OrbisLink's | goes through it like a moving one, as the oldest |
+  | `<ID>-replaced` | the TV's up to 0.1.2-dev.27 | does not touch it |
+
+  - **No update deletes a copy**: a file that came with the app and that the user changed is only there. The message at
+    the end names every one, for the user to delete over FTP.
 
   - What the new version ships is read from its archive, never from the live folder, where the app may have made files.
     A name the live folder has and the archive lacks is not replaced: the copy's file stays and is said.
-  - The newest copy goes first. A name it could not move, and all of a folder it could not list, stays free: an older
-    copy's file never takes that place. A file where the new version has a folder, or the reverse, stays and is said.
-  - The number is given last, after every copy was gone through. A copy still "moving" is said again by the next update.
+  - The newest copy goes first. A name it had, moved or not, and all of a folder it could not list, is taken: an older
+    copy's file never goes to that place. A file where the new version has a folder, or the reverse, stays and is said.
+  - The new folder is listed right before each move, and nothing moves onto a name that is there: some servers rename
+    over a file without a word.
+  - The number is given last, after every copy was gone through, and to none when a newer "moving" copy is there by then:
+    another device is updating and takes from the same copies. One still "moving" is said again by the next update.
   - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
     is there and the old one is seen gone.
   - An update that fails with the app or the user's files not back in place says which copy they are in, and that
     installing again brings them back.
-  - A replaced copy that the server will not delete gets a number and is said: it may hold something no listing shows.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So whatever is listed as a folder, the top one
@@ -500,14 +510,13 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     in it or with the very one asked for, and never when that path has the words itself. Anything else stops with an
     error that says it was for safety and, once inside, whether anything was already deleted. To move or go through a
     folder that is not to be deleted RMD is asked alone, as DELE would take the user's link, and not about one listed as
-    empty, which it would delete: that one has nothing to go on, and an app's own goes with the replaced copy.
+    empty, which it would delete: that one has nothing to go on, and an app's own stays in the copy.
     A link where the new version has a folder stays and is said.
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
-    Either stays in the replaced copy, and the link, never what it leads to, can go with it at the next update. A
-    relative link out of the app's folder leads nowhere once that folder is set aside, so it is one of the first kind.
-    A name with a backslash or a control character in the app's own folder refuses its whole listing: the copy then
-    keeps everything the user added, and its path is said.
+    Either stays in the copy. A relative link out of the app's folder leads nowhere once that folder is set aside, so
+    it is one of the first kind. A name with a backslash or a control character in the app's own folder refuses its
+    whole listing, and the update with it.
   - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
     the user's files go on by themselves, they stay in the copy, and a leftover in `staging/<ID>` stops the next install), and that
     each server takes names with `..` inside.

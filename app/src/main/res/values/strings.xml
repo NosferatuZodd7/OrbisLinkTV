@@ -78,6 +78,7 @@
     <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. Install the app again.</string>
+    <string name="hbstore_error_app_changed">%1$s changed on the console meanwhile. Nothing was replaced. Close the app there and try again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
     <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
@@ -114,10 +115,12 @@
     <string name="hbstore_note_ps5_build">Its PS5 build (%1$s) is not the package the store hands out</string>
     <string name="hbstore_note_ps5">For the PS5</string>
     <string name="hbstore_confirm_replace_explain">The installed version is removed only once the new one is whole and checked on the console. Its saved data stays.</string>
+    <string name="hbstore_confirm_close_first">Close it on the console first: open, it may still be writing its files.</string>
     <string name="hbstore_confirm_shared_id">Two apps use the ID %1$s, and the console keeps only one of them. If the one installed is the other app, this one takes its place and uses the same saved data.</string>
     <string name="hbstore_installed_app">Installed on the console. It can take a minute to appear on the home screen (ShadowMountPlus puts it there).</string>
     <string name="hbstore_installed_app_closed">%1$s is on the console, but its files could not be opened to everyone. If it does not start (CE-107750-0), allow permission changes (CHMOD) in the console\'s FTP server and install it again.</string>
     <string name="hbstore_files_left">Some of your files may not be in the new version. They are kept on the console, in:\n%1$s</string>
+    <string name="hbstore_copies_kept">Its earlier copies are kept on the console, in %1$s (%2$s). When you are sure that nothing is missing in the app, you can delete them over FTP, with OrbisLink on the PC for example.</string>
     <string name="hbstore_install_followed">The console is installing %1$s. Follow it in its notifications.</string>
     <string name="hbstore_tool_put">%1$s is on the console, in %2$s. It was not run: do that from Payloads.</string>
     <string name="hbstore_removed_app">%1$s was removed from the home screen\'s folder. Its files are still on the console, in:\n%2$s</string>
