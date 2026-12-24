@@ -554,9 +554,11 @@ space, the notices and the details) rides the same two switches (`BuildConfig.NO
 build that has it allows cleartext traffic (NOVA Bridge v1 is `ws://`, no TLS); its credential is kept per console in
 the Keystore-encrypted, never backed up `EncryptedCredentialStore`. Tests: `NovaScreenTest` (pairing, wrong and expired
 code, a dropped pairing, status and events, a lost connection, with the real client over an in-memory Bridge; and every
-state of the page on its own, in both languages and with large text: its main button focused, no text cut, walked by the
-remote; the sheets, the switches, the disks and when the cable moves),
-`NovaAppTest` (opened from the console page, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
+state of the page on its own, in both languages, at each size and with large text: its row in order and equal in width,
+the cable's ends level, nothing cut, covered or past the safe area, walked by the remote; the second press ignored after a
+label changes; the sheets, the switches, the disks and when the cable moves), `ContrastTest` (its text over the brightest
+frames, with the cable's glow; `ScreenshotTest` checks both again with the real fonts),
+`NovaAppTest` (opened from the console page, the top bar only with the focus on it, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 
 Putting NOVA on the console (docs/design.md "NOVA on the console") is tested against a made-up GitHub, FTP server, loader

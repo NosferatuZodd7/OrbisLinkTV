@@ -132,8 +132,8 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   from its left edge, the cluster at about 62% of the width). Black scrims baked as dithered tiles
   (`scripts/make-scrims.py`): from the left (92% to 40% of the width, nothing at 75%), from the bottom (over 45%), and
   under the top bar (70% over 120 dp), over every backdrop. The veil over the video is 0.40–0.55 on Consoles (Low
-  0.55 / Medium 0.45 / High 0.40), where the text stays on the scrims; elsewhere it stays 0.70–0.78 for now.
-  `ContrastTest` checks every text of Consoles' states, its sheet and the registration page over the brightest pixel of
+  0.55 / Medium 0.45 / High 0.40), where the text stays on the scrims, and on NOVA, which adds its own; elsewhere it stays 0.70–0.78 for now.
+  `ContrastTest` checks every text of Consoles' states, its sheet, the registration page and NOVA's (with its glow) over the brightest pixel of
   each backdrop (`scripts/make-contrast-fixtures.py`, fixtures in `app/src/test/resources/contrast/`): 4.5:1, 7:1 up
   to 20 sp. The red of what cannot be undone is checked in every place it is drawn, at rest and focused; it needs an
   opaque panel under it (7.5:1), or the scrim: on 26% white it is 4.5:1 even over black.
@@ -388,29 +388,42 @@ contrast, the D-pad order unchanged.
   A boot list the console did not take whole is a failure and goes back as it was.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after
-  Payloads), in the app's own theme after the drawing chosen for the PC. "NOVA · <console>" with "Test version" in warn,
-  then the **cable** between the console and this TV, with the state in a word over it and what it means under it. The
-  cable says it by shape too: whole (connected), broken on the console's side (no answer), crossed out there (failed),
-  dashed (not connected). A light crosses it only while something is done, on a page in front, with the system's
-  animations on and the app's motion not off. Under it the one main action and at most a second, equal in width.
-  - The main button is always there, whatever its label, and has the first focus. While the page asks the console
-    something the buttons stay as they were and do nothing; while NOVA is being put on the console it is Cancel, then Back
-    once the console was touched, and the sentence says that it goes on, also when the page is left. Cancelled, it says that
-    it is stopping until the step under way ends, and then that nothing on the console was changed. A button that has
-    just become Cancel or Back ignores OK for half a second. A control that goes away leaves the focus to it.
-  - What went wrong takes the place of the state's sentence, and one short line says what the three steps are for; good
-    news goes with it. After settings that could not be written, "Check again" also tries them again. With more text than
-    fits, the page scrolls as far as shows the focused main button whole, also when the text grows over it.
+  Payloads). A full-height page like Consoles, on the scene: the top bar shows only while it has the focus (the page's text
+  fades from under it). It is laid out from the bottom up, so the row, the cable and what is under them stay where they are
+  from one state to the next, and longer text grows upward.
+  - A small line ("NOVA · <console>", the version that answers, "Test version" in warn), the state in one word (56 sp), and
+    under it what it means, in one or two lines. What went wrong takes the place of the state's sentence, and one short line
+    says what the three steps are for; good news goes after the state.
+  - One row of buttons, all as wide as the widest label asks (at least 184 dp), 16 dp apart; a fourth is its icon alone,
+    named for TalkBack. The first is always there, whatever its label, and has the first focus: what to do (Connect NOVA,
+    Reconnect, Pair, Update, Check again), or Details when nothing is to be done. While the page asks the console something
+    the row stays as it was and does nothing; while NOVA is being put on the console the first is Cancel, then Back once the
+    console was touched, and the text says that it goes on, also when the page is left. Cancelled, it says that it is
+    stopping until the step under way ends, and then that nothing on the console was changed. The first button ignores OK
+    for half a second after its label changes. A control that goes away leaves the focus to it.
+  - The **cable** is a horizon of light: one arc of a very large circle between the console, named at the left margin, and
+    this TV at the right one, both ends level. It says the state by its shape too: whole (connected), broken on the
+    console's side (no answer), crossed out there (failed), dashed (not connected). The glow has no blur (a gradient by the
+    distance to the arc) and, with the dark under the line, is one layer drawn once; only while something is done does a
+    light go along it, from the TV to the console, on a page in front, with the system's animations on and the app's motion
+    not off. Otherwise it rests near the middle. TalkBack does not hear it.
+  - Below, on the dark: at the left the free space (one disk large, two side by side, three or more a line each; without a
+    number a word says why, and a disk that is not there is only in Details), or, before the first pairing, what NOVA is and
+    what to know before it. At the right the two choices as switches, where the knob's side says which way each is. One this
+    NOVA does not have is text, not a switch.
   - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back
-    and press the button by its name) are in the card. With no NOVA answering there is nothing to restart: the choice goes
+    and press the button by its name) are over the row. With no NOVA answering there is nothing to restart: the choice goes
     along with the one that is sent, and the page says so.
-  - Below: free space (what is free of what, and a bar of what is used; a skeleton only before the first answer, and rows
-    never leave) and the two choices as switches, where the knob's side says which way each is. One this NOVA does not
-    have is a sentence, not a switch. The test notice is there only when it can be sent.
-  - Last, what the app can do through NOVA in plain words, Details (the permissions by name, the Bridge's facts and the
-    latest events) and Forget on this TV. Down always reaches Details, never Forget.
+  - Left and Right stay in the row. Down goes to the choices, Up from them to the button that was left, Up from the row to
+    the top bar. With more text than fits the word is smaller, then the small line goes, then the page scrolls: as far as
+    shows the focused button whole, and to its end on the choices. At Medium and at Small everything fits in both languages;
+    at Large all but the longest error with the steps.
+  - Over the backdrop's own veil, Consoles' (0.40–0.55), the page puts 0.52 and a shade at the left. Its text is not only on
+    the left and the glow is under some of it: with less, white falls under 7:1 over the brightest frames at High.
+  - Details (a side sheet): whether this TV is paired, the permissions by name, the Bridge's facts and the latest events,
+    what the app can do through NOVA in plain words and, last, Forget on this TV. Close has the focus; Up reaches Forget.
   - Questions are side sheets with the focus on the safe answer: the version (version, size, source, licence), the
-    unencrypted network, Forget. Closed, they give the focus back to what opened them.
+    unencrypted network, Forget (it goes back to Details). Closed, they give the focus back to what opened them.
   - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Nothing else opens
     a connection while it is there. An unfinished code is kept and not sent; one sent says that it is being checked. Back
     cancels the pairing at once, answered or not, and stays in the page. A connection refused or closed while pairing means
