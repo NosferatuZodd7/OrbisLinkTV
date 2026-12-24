@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +60,13 @@ internal fun NumericKeypad(
     large: Boolean = false,
     topRow: Modifier = Modifier,
 ) {
-    val append = { c: Char -> if (value.length < maxLength) onValueChange(value + c) }
-    val backspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) }
+    // The focused key's action is kept from when it got the focus: it reads what there is when it is pressed.
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onValueChange)
+    val confirmed by rememberUpdatedState(onConfirm)
+    val append = { c: Char -> if (current.length < maxLength) change(current + c) }
+    val backspace = { if (current.isNotEmpty()) change(current.dropLast(1)) }
+    val confirm = { confirmed() }
     // What the focused key does, so a remote's OK (Enter) presses that key instead of always confirming.
     var focusedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     Column(
@@ -69,7 +75,7 @@ internal fun NumericKeypad(
             // A remote's OK can arrive as Enter: act on the focused key, like Center does. Consume both the down
             // and the up so the focused Button does not also fire its own Enter-click (which would act twice).
             if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
-                if (event.type == KeyEventType.KeyDown) (focusedAction ?: onConfirm)()
+                if (event.type == KeyEventType.KeyDown) (focusedAction ?: confirm)()
                 return@onPreviewKeyEvent true
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -103,7 +109,7 @@ internal fun NumericKeypad(
                 contentDescription = stringResource(R.string.keypad_backspace))
             val zero = { append('0') }
             Key("0", enabled, large, onClick = zero, onFocusGained = { focusedAction = zero })
-            Key(stringResource(R.string.keypad_ok), enabled, large, onClick = onConfirm, onFocusGained = { focusedAction = onConfirm })
+            Key(stringResource(R.string.keypad_ok), enabled, large, onClick = confirm, onFocusGained = { focusedAction = confirm })
         }
     }
 }

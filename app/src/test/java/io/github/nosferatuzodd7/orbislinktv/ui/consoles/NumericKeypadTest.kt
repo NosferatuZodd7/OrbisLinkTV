@@ -122,4 +122,16 @@ class NumericKeypadTest {
         confirm()
         assertEquals(listOf("1"), confirmed) // the digit was entered instead
     }
+
+    @Test
+    fun enterActsOnWhatIsTypedNow() {
+        show() // focus starts on "1"
+        repeat(3) { press(Key.Enter) } // with the focus still there
+        repeat(3) { press(Key.DirectionDown) } // to "⌫"
+        press(Key.Enter); press(Key.Enter)
+        repeat(2) { press(Key.DirectionRight) }
+        press(Key.Seven) // typed with the focus on OK
+        press(Key.Enter)
+        assertEquals(listOf("17"), confirmed)
+    }
 }
