@@ -20,6 +20,8 @@ data class FtpEntry(
     val size: Long = 0,
     val isDirectory: Boolean = false,
     val isSymlink: Boolean = false,
+    /** Its date as the server writes it: only good to tell whether it is still the same one. */
+    val modified: String = "",
 )
 
 /**
@@ -484,6 +486,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 var type = ""
                 var typed = false
                 var size = 0L
+                var modified = ""
                 for (fact in line.substring(0, space).split(';')) {
                     val eq = fact.indexOf('='); if (eq == -1) continue
                     val key = fact.substring(0, eq).lowercase()
@@ -491,6 +494,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                     when (key) {
                         "type" -> { type = value.lowercase(); typed = true }
                         "size", "sizd" -> size = value.toLongOrNull() ?: 0
+                        "modify" -> modified = value
                     }
                 }
                 if (!typed || type == "cdir" || type == "pdir") continue
@@ -502,6 +506,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                         size = if (isDir) 0 else size,
                         isDirectory = isDir,
                         isSymlink = type.contains("slink") || type.contains("symlink"),
+                        modified = modified,
                     ),
                 )
             }
@@ -525,7 +530,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 val arrow = name.indexOf(" -> ")
                 if (arrow != -1) name = name.substring(0, arrow)
             }
-            return FtpEntry(name = name, path = "", size = fields[4].toLongOrNull() ?: 0, isDirectory = first == 'd', isSymlink = symlink)
+            return FtpEntry(name = name, path = "", size = fields[4].toLongOrNull() ?: 0, isDirectory = first == 'd', isSymlink = symlink, modified = fields.subList(5, 8).joinToString(" "))
         }
 
         // MS-DOS format, in case some server uses it: 01-01-70  00:00AM       <DIR>          name
@@ -536,8 +541,9 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             if (date.length < 6 || !date.contains('-')) return null
             val name = fields[3]
             if (name.isEmpty()) return null
-            return if (fields[2] == "<DIR>") FtpEntry(name = name, path = "", isDirectory = true)
-            else fields[2].toLongOrNull()?.let { FtpEntry(name = name, path = "", size = it) }
+            val modified = "$date ${fields[1]}"
+            return if (fields[2] == "<DIR>") FtpEntry(name = name, path = "", isDirectory = true, modified = modified)
+            else fields[2].toLongOrNull()?.let { FtpEntry(name = name, path = "", size = it, modified = modified) }
         }
 
         private fun sortEntries(entries: List<FtpEntry>): List<FtpEntry> =
