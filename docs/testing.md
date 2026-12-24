@@ -583,7 +583,9 @@ list with Android's own SQLite (the unit tests have no native SQLite; they start
 | PS5 gate | `Ps5TrophiesGateTest` (`:app`), `Ps5TrophiesTest` | `BuildConfig.PS5_TROPHIES_ENABLED` is false by default and rides the two switches above; without it a PS5 is asked nothing. By hand: `ORBISLINKTV_KEYSTORE_FILE=/dev/null ./gradlew -PreleaseTag=v1.2.3 -PtransferInPrerelease=true help` must fail |
 
 `:trophies` is the only module whose tests have Robolectric's native runtime (`nativeruntime-dist-compat`, 165 MB, needed
-by the real SQLite; the owner's decision); the others exclude it.
+by the real SQLite; the owner's decision); the others exclude it. The CI keeps that one file in its cache,
+under a key made from `gradle/libs.versions.toml`; it is checked against its SHA-1, which Gradle
+compares with Maven Central's, and downloaded when it is not there or differs.
 
 Its screens (`:app`, example data only):
 
