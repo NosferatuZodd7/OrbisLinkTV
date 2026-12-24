@@ -388,11 +388,26 @@ contrast, the D-pad order unchanged.
   A boot list the console did not take whole is a failure and goes back as it was.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after
-  Payloads): the title with "Experimental" in warn, the connection as a dot and a muted line, then one step with one
-  focused control: Pair (primary), the code on the keypad, or two panels side by side, Status (label muted, value;
-  versions in mono, health in ok/warn/error) with Refresh under it and Latest events (time in mono, name, a muted
-  detail; not focusable). No control is ever disabled. Back returns to the NOVA button. Screenshots:
-  `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
+  Payloads), in the app's own theme after the drawing chosen for the PC. "NOVA · <console>" with "Test version" in warn,
+  then the **cable** between the console and this TV, with the state in a word over it and what it means under it. The
+  cable says it by shape too: whole (connected), broken on the console's side (no answer), crossed out there (failed),
+  dashed (not connected). A light crosses it only while something is done, on a page in front, with the system's
+  animations on and the app's motion not off. Under it the one main action and at most a second, equal in width.
+  - The main button is always there, whatever its label, and has the first focus. While the page asks the console
+    something the buttons stay as they were and do nothing; while NOVA is being put on the console it is Cancel, then Back
+    once the console was touched, and the sentence says that it goes on. A control that goes away leaves the focus to it.
+  - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back
+    and press the button by its name) stay in the card until NOVA runs with it.
+  - Below: free space (what is free of what, and a bar of what is used; a skeleton only before the first answer, and rows
+    never leave) and the two choices as switches, where the knob's side says which way each is. One this NOVA does not
+    have is a sentence, not a switch. The test notice is there only when it can be sent.
+  - Last, what the app can do through NOVA in plain words, Details (the permissions by name, the Bridge's facts and the
+    latest events) and Forget on this TV. Down always reaches Details, never Forget.
+  - Questions are side sheets with the focus on the safe answer: the version (version, size, source, licence), the
+    unencrypted network, Forget. Closed, they give the focus back to what opened them.
+  - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Back cancels the
+    pairing and stays in the page.
+  Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
   the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,

@@ -129,7 +129,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           ORBISLINKTV_KEYSTORE_BASE64: ${{ secrets.ORBISLINKTV_KEYSTORE_BASE64 }}
           ORBISLINKTV_KEYSTORE_PASSWORD: ${{ secrets.ORBISLINKTV_KEYSTORE_PASSWORD }}
-          # The receiver of a registration from the PC and the NOVA status page, in a -dev.N pre-release only, once the
+          # The receiver of a registration from the PC and the NOVA page, in a -dev.N pre-release only, once the
           # owner sets this variable.
           TRANSFER_IN_DEV: ${{ vars.ORBISLINKTV_TRANSFER_IN_DEV == 'true' }}
         run: |
@@ -204,7 +204,7 @@ jobs:
             # What changed since the last test release, by hand: change it with the next one.
             notes="$notes"$'\n\n'"**Novidades:** no cartão de uma consola desbloqueada há agora a Loja (as mesmas apps que a loja do OrbisLink para PC, instaladas na própria consola) e os Troféus de uma PS4 (só leitura), onde «Tentar de novo» lê só o que falhou e guarda a lista no ecrã. As folhas laterais e as perguntas têm os dois botões iguais, lado a lado, e o texto vermelho lê-se melhor nas contas PSN. Nos Payloads, a lista de arranque da consola nunca é trocada se não puder ser lida, uma alteração só conta depois de a consola a ter inteira, um arranque desligado só aparece desligado quando o está mesmo, e a página oficial de um payload abre no telemóvel com um código QR. Nada disto correu ainda numa consola real."$'\n\n'"**What is new:** an unlocked console's card now has the Store (the same apps as the store in OrbisLink for PC, installed on the console itself) and a PS4's Trophies (read-only), where Try again reads only what failed and keeps the list on the screen. Side sheets and questions have two equal buttons side by side, and red text is easier to read in the PSN accounts. In Payloads, the console's start-at-boot list is never replaced when it cannot be read, a change counts only once the console has all of it, a start at boot shows as off only when it really is, and a payload's official page opens on the phone with a QR code. None of this has run on a real console yet."
             if [ "$TRANSFER" = true ]; then
-              notes="$notes"$'\n\n'"**Experimental:** inclui o recetor \"Receber registo do PC\", a página NOVA de uma consola (estado e eventos, só leitura) e os troféus dos jogos de PS5 (só leitura), ainda não testados com uma TV e uma consola reais. Includes the \"Receive registration from PC\" receiver, a console's NOVA page (status and events, read-only) and the trophies of PS5 games (read-only), experimental and not yet tested with a real TV and console."
+              notes="$notes"$'\n\n'"**Experimental:** inclui o recetor \"Receber registo do PC\", a página NOVA de uma consola (liga, volta a ligar e atualiza a NOVA, só com a versão oficial) e os troféus dos jogos de PS5 (só leitura), ainda não testados com uma TV e uma consola reais. Includes the \"Receive registration from PC\" receiver, a console's NOVA page (connects, reconnects and updates NOVA, with its official release only) and the trophies of PS5 games (read-only), experimental and not yet tested with a real TV and console."
             fi ;;
           esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $prerelease \

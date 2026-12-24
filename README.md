@@ -47,7 +47,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | Store: the apps of OrbisLink's own store (prosperostore.net and PKG-Zone), checked and installed on an unlocked console, each after a confirmation | 🧪 | 🧪 |
 | Trophy Vault: an unlocked console's trophies, read-only; PS5 games in some test builds only, as an experiment | 🧪 | 🚧 |
 | Updates from this repository's Releases, Stable or Beta channel | 🧪 | 🧪 |
-| NOVA client (`:nova`): pairing and a console's NOVA page; beta builds with the experimental switch only | 🧪 | 🧪 |
+| NOVA (`:nova`): a console's NOVA page, which connects, reconnects, updates and pairs it and shows its free space; beta builds with the experimental switch only | 🧪 | 🧪 |
 
 ## Features
 

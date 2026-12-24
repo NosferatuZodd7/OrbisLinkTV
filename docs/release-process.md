@@ -32,7 +32,7 @@ Exact names used below (spelling and case matter):
 | Environments | `beta` and `stable` |
 | Secrets (in **each** of the two Environments) | `ORBISLINKTV_KEYSTORE_BASE64` and `ORBISLINKTV_KEYSTORE_PASSWORD` |
 | Repository variable (step 7 only, not before) | `ORBISLINKTV_PUBLISH_RELEASES` |
-| Repository variable (optional) | `ORBISLINKTV_TRANSFER_IN_DEV`: `true` puts the experimental "Receive registration from PC" receiver and the NOVA page (a console's status and events through the NOVA Bridge, read-only) in the `-dev.N` pre-releases (never in a stable one) |
+| Repository variable (optional) | `ORBISLINKTV_TRANSFER_IN_DEV`: `true` puts the experimental "Receive registration from PC" receiver and the NOVA page (a console's state through the NOVA Bridge; connects, reconnects and updates NOVA with NOVA-HEN's official release) in the `-dev.N` pre-releases (never in a stable one) |
 
 ### 1. Check the release key (on your own computer)
 

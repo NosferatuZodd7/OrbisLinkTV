@@ -22,9 +22,9 @@ Built, each with its automated tests:
   PS5 games in test builds only).
 - **Updates** from this repository's Releases (`:updater`, ADR-0003); only a signed release build updates itself.
 - **Experimental**, off unless a build asks for them, never in a stable release: receiving a registration from the PC,
-  and the NOVA page (`:nova`, checked in CI against NOVA-SDK's mock Bridge at a pinned commit). Connecting,
-  reconnecting and updating NOVA from the TV is written and tested against made-up servers; its screens are next, and
-  nothing of it has run on a console.
+  and the NOVA page (`:nova`, checked in CI against NOVA-SDK's mock Bridge at a pinned commit). The page
+  connects, reconnects, updates and pairs NOVA, and shows its free space, choices and permissions; all of it is tested
+  against made-up servers, and nothing of it has run on a console (what to try there: testing.md §10).
 - **CI**: build, unit tests and lint, again as a `-dev.N` pre-release; chiaki-ng's own tests and our native ones on the
   host; the NOVA interop; no attribution in commit messages. Read-only token.
 
