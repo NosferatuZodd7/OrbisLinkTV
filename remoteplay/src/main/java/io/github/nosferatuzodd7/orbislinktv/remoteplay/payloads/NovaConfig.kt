@@ -34,6 +34,11 @@ class NovaConfigException(val failure: NovaConfigFailure, message: String) : Exc
  * new one is uploaded beside it, read back, and renamed over it only while it still holds what was merged into; a backup
  * is made first, only from a whole file, so at every moment one of the two is whole. What another app writes meanwhile
  * is merged into, not undone (FTP has no lock: a write between the last look and the rename is still lost). Blocking.
+ *
+ * shortcut: on a server that refuses to rename over a file (none is known on these consoles), a change cut between the
+ * two renames and a NOVA started before the next one make its defaults the file and then the backup; look at the file
+ * set aside first if such a server turns up. A lost file is made from this app's own backup before OrbisLink's, whichever
+ * is newer; read their dates if both apps are ever seen to leave one.
  */
 class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> Unit = Thread::sleep) {
 
@@ -198,8 +203,8 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
                         JsonToken.END_OBJECT -> { reader.endObject(); depth-- }
                         JsonToken.END_ARRAY -> { reader.endArray(); depth-- }
                         JsonToken.NAME -> reader.nextName()
-                        // A whole number that a Long cannot hold would come back as another one.
-                        JsonToken.NUMBER -> reader.nextString().let { n -> if (n.none { it in ".eE" } && n.toLongOrNull() == null) return false }
+                        // One that no Double holds (1e999) cannot be written back; a whole one that no Long holds would come back as another.
+                        JsonToken.NUMBER -> reader.nextString().let { n -> if (!n.toDouble().isFinite() || n.none { it in ".eE" } && n.toLongOrNull() == null) return false }
                         JsonToken.END_DOCUMENT -> return true
                         else -> reader.skipValue()
                     }

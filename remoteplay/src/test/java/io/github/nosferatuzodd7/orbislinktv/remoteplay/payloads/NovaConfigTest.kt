@@ -101,6 +101,7 @@ class NovaConfigTest {
             """{"schema_version":2,"features":[]}""", """{"schema_version":2,"features":null}""", """{"features":{}}""", """{"schema_version":3}""",
             """{"schema_version":"2"}""", """{"schema_version":2""", "{not json", "[2]", "2", """{"schema_version":2} more""",
             """{"schema_version":2,"error_code":0x10}""", """{"schema_version":2,/* mine */"a":1}""", """{'schema_version':2}""", """{"schema_version":2;"a":1}""",
+            """{"schema_version":2,"x":[1e999]}""", """{"schema_version":2,"x":[-1e999]}""", """{"schema_version":2,"x":1e999}""",
             """{"schema_version":2,"big":18446744073709551616}""", """{"schema_version":2,"deep":${"[".repeat(5000)}${"]".repeat(5000)}}""",
         )) {
             val ftp = console(strange).apply { file(backup, mine.toByteArray()) }
