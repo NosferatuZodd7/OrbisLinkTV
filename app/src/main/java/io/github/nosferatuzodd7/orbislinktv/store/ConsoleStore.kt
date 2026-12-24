@@ -21,14 +21,14 @@ data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<Cata
 
 /**
  * The Store of one unlocked console ([storeOffered] said so): what the screen asks. [dir] is app-private storage for
- * the two lists; nothing else of the Store stays on the TV. [refresh] blocks; the rest starts a job in [jobs] and
+ * the two lists and the names of what is in staging; nothing else of the Store stays on the TV. [refresh] blocks; the rest starts a job in [jobs] and
  * returns false while another runs.
  */
 class ConsoleStore internal constructor(
     private val console: Console,
     unlock: Unlock.Hen,
     private val jobs: StoreJobs,
-    dir: File,
+    private val dir: File,
     private val files: (port: Int) -> ConsoleFiles,
     private val folderWeb: Downloader,
     private val packageWeb: Downloader,
@@ -64,7 +64,7 @@ class ConsoleStore internal constructor(
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, jobs.reading(console.id))
+    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, jobs.reading(console.id), StagedPackages(File(dir, "staged-${console.id}")))
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents {

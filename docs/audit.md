@@ -120,7 +120,7 @@ Details in `docs/baseline.md`.
 | Critical | Crash with protected content if the display sink is not set (bug inheritable from the old JNI) | The new JNI always sets it, with a test |
 | Critical | ✔ SEC-01: registration writes the decrypted payload (`RP-RegistKey`/`RP-Key`) in a VERBOSE hexdump (`regist.c:808-809`). The old app logs at ALL level and lets the log be shared | Port OrbisLink's filter (`chiaki_log_bridge.cpp:81-112`); no VERBOSE and no native logcat in release |
 | Critical | Fail-open updater without authenticity (desktop) | TV: fail-closed + package, certificate and versionCode verification (ADR-0003) |
-| Major | OpenSSL 1.1.1w (EOL) in the Android chiaki-lib | Decision D6 |
+| Major | OpenSSL 1.1.1w (EOL) in the Android chiaki-lib | Decision D6: replaced by 3.5 (LTS until 2030-04-08) |
 | Major | Decoder latency on Amlogic SoCs | Measure on the box; H.264 by default; asynchronous MediaCodec with low-latency keys |
 | Major | Hardware variety ("any Android TV" requirement): 32-bit userspace, different decoders per SoC, no HEVC or no low-latency mode | `armeabi-v7a` mandatory; H.264 by default; runtime detection; TV emulators of several APIs in the CI |
 | Major | Native dependencies downloaded without a hash (json-c, miniupnpc) | Submodules or `URL_HASH` |
@@ -138,7 +138,7 @@ Details in `docs/baseline.md`.
 | D3 | ✅ **Decided (2026-12-06):** option B (new app + untouched chiaki-lib + own JNI), ADR-0001 accepted | — | — |
 | D4 | ✅ **Decided (2026-12-06):** AGPL-3.0-or-later with the OpenSSL permission; `LICENSE` added; ADR-0002 accepted | — | — |
 | D5 | ✅ **Decided (2026-12-06):** `applicationId` = `io.github.nosferatuzodd7.orbislinktv` | — | — |
-| D6 | ✅ **Decided by the user (2026-12-06):** MVP with OpenSSL 1.1.1w; migrating to OpenSSL 3 is a mandatory task before the public beta | — | — |
+| D6 | ✅ **Decided by the user (2026-12-06):** MVP with OpenSSL 1.1.1w; migrating to OpenSSL 3 is a mandatory task before the public beta.<br>**Still holds, with exceptions:** the versions already published and the test build from `97521c8` carry 1.1.1w. The move to 3.5 comes out alone, in a `-dev` test build, after review. No stable release comes out before the owner has tried that build on the PS4 with the registration already saved | The owner's test: update the TV, open Remote Play with the saved registration, play a few minutes, rest mode and wake; only then forget the console and register it again | before the next stable |
 | D7 | ✅ **User requirement:** any reasonably recent Android TV, of any brand. Proposal: minSdk 28, ABIs `armeabi-v7a`+`arm64-v8a`+`x86_64`, universal APK, runtime codec and input detection (ADR-0004) | Accept | Sprint 1 |
 | D8 | ✅ **Decided by the user (2026-12-06):** ADR-0003 accepted: `stable`/`beta` channels with `-dev.N`, `versionCode` formula, fail-closed, manifest, repo fixed in `BuildConfig`; the app updates itself from the channel chosen in Settings, like OrbisLink | — | — |
 | D9 | ✅ **Decided by the user (2026-12-06):** credentials encrypted with AES-GCM under an Android Keystore key (no new dependency); `allowBackup=false`; no credential export | — | — |

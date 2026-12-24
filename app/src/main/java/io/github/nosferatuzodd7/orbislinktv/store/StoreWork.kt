@@ -10,6 +10,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
@@ -17,17 +18,16 @@ import java.security.MessageDigest
 
 /**
  * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
- * user's stayed that an update could not take into the new version. [stops]: why an earlier copy was not deleted whole.
+ * user's stayed that an update could not take into the new version. [copies]: every earlier copy of the app that is kept
+ * there, by its name in [StoreWork.PREVIOUS].
  */
-data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList(), val stops: List<StoreException> = emptyList()) {
-    fun text(context: Context, app: String): String = (listOf(done(context, app)) + stops.map { it.text(context, app) }).joinToString("\n")
+data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList(), val copies: List<String> = emptyList()) {
+    fun text(context: Context, app: String): String = listOfNotNull(
+        context.getString(message, app, detail) + if (left.isEmpty()) "" else " " + context.getString(R.string.hbstore_files_left, shown(left, "\n")),
+        if (copies.isEmpty()) null else context.getString(R.string.hbstore_copies_kept, StoreWork.PREVIOUS, shown(copies, ", ")),
+    ).joinToString("\n")
 
-    private fun done(context: Context, app: String): String {
-        val message = context.getString(message, app, detail)
-        if (left.isEmpty()) return message
-        val more = if (left.size > SHOWN) " (+${left.size - SHOWN})" else ""
-        return message + " " + context.getString(R.string.hbstore_files_left, left.take(SHOWN).joinToString("\n") + more)
-    }
+    private fun shown(names: List<String>, between: String) = names.take(SHOWN).joinToString(between) + if (names.size > SHOWN) " (+${names.size - SHOWN})" else ""
 
     private companion object {
         const val SHOWN = 5
@@ -36,6 +36,18 @@ data class StoreOutcome(@param:StringRes val message: Int, val detail: String = 
 
 /** The user stopped the job. */
 internal class StoreCancelled : Exception()
+
+/** The packages this TV put in one console's staging folder, one path a line in [file]: a later run may delete these. */
+internal class StagedPackages(private val file: File) {
+    fun all(): Set<String> = runCatching { file.readLines().toSet() }.getOrDefault(emptySet())
+
+    operator fun plusAssign(path: String) = write(all() + path)
+    operator fun minusAssign(path: String) = write(all() - path)
+
+    private fun write(paths: Set<String>) {
+        runCatching { file.replaceWith(paths.joinToString("\n").toByteArray()) } // lost, that package stays on the console
+    }
+}
 
 /** What a running job tells and is told. */
 internal interface JobControl {
@@ -55,11 +67,16 @@ internal class StoreWork(
     private val control: JobControl,
     /** Staged packages an installer may still be reading ([StoreJobs.reading]): nothing here deletes or writes over them. */
     private val reading: MutableSet<String>,
+    /** The packages this TV put in staging, also in an earlier run: no other device's is deleted. */
+    private val ours: StagedPackages,
     private val sleep: (Long) -> Unit = Thread::sleep,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** The staged package was handed over by its path, and nothing says the console is done with it: it must stay. */
     private var inUse = false
+
+    /** Whether the staged package may be this TV's: before that, a file of its name is another's. */
+    private var uploading = false
 
     /**
      * A package, OrbisLink's way (`StoreController::installPackage`): whole and verified first, and only then is the
@@ -74,8 +91,10 @@ internal class StoreWork(
         if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
 
         makeStaging()
-        val staged = freeName(app.titleId) { "$STAGING/$it.pkg" in reading }.let { "$STAGING/$it.pkg" }
+        val there = onConsole { files.listAll(STAGING) }.mapTo(HashSet()) { it.path }
+        val staged = freeName(app.titleId) { "$STAGING/$it.pkg" in reading || "$STAGING/$it.pkg" in there }.let { "$STAGING/$it.pkg" }
         inUse = false
+        uploading = false
         try {
             val size = send(app, web, staged)
             control.check()
@@ -91,9 +110,19 @@ internal class StoreWork(
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
             // One kept goes before the first install of another run of the app.
-            if (inUse) reading += staged else runCatching { files.delete(staged) }
+            if (inUse) reading += staged else if (uploading && cleared(staged)) ours -= staged
         }
     }
+
+    /** Deletes [staged]. False when it may still be there: a refusal can also mean that nothing of it ever was. */
+    private fun cleared(staged: String) = runCatching {
+        try {
+            files.delete(staged)
+            true
+        } catch (e: FtpException) {
+            e.final && files.listAll(STAGING).none { it.path == staged }
+        }
+    }.getOrDefault(false)
 
     /** A stalled download is cancelled between its tries. */
     private fun waitToRetry(ms: Long) {
@@ -118,6 +147,8 @@ internal class StoreWork(
             while (filled < MAGIC.size) filled += input.read(buffer, filled, MAGIC.size - filled).also { if (it < 0) throw StoreException(StoreFailure.NotAPackage) }
             // Nothing of it reaches the console when it is something else (a web page, a PS5 image).
             if (!buffer.copyOf(filled).contentEquals(MAGIC)) throw StoreException(StoreFailure.NotAPackage)
+            ours += staged
+            uploading = true
             onConsole {
                 files.upload(staged) { out ->
                     while (filled >= 0) {
@@ -254,6 +285,8 @@ internal class StoreWork(
                 web.body(detail.artifactUrl, "$offset-${offset + length - 1}").use { it.input.readUpTo(length) }
             }
         }
+        // As it is now: open on the console, the app may write while this goes on.
+        val before = onConsole { contents(id) }
         makeStaging()
         val staging = "$STAGING/$id"
         removeTree(staging)
@@ -277,9 +310,9 @@ internal class StoreWork(
             control.at(Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
             val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
-            val (left, stops) = onConsole { goLive(id, staging, version) }
+            val (left, copies) = onConsole { goLive(id, staging, version, before) }
             live = true
-            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, stops = stops)
+            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, copies = copies)
         } finally {
             if (!live) runCatching { removeTree(staging) }
         }
@@ -303,85 +336,89 @@ internal class StoreWork(
      * made files there since. Every name is a path from [path], "/data/save.dat"; [path] itself is "".
      */
     private class NewVersion(val path: String, val folders: Set<String>, val files: Set<String>) {
-        /** What stayed in a newer copy, folders that could not be read included: an older copy never fills its place. */
+        /** What a newer copy had, gone on or not, folders that could not be read included: an older copy never fills its place. */
         val taken = HashSet<String>()
 
         fun isTaken(name: String) = generateSequence(name) { if (it.isEmpty()) null else it.substringBeforeLast('/') }.any { it in taken }
     }
 
     /**
-     * The app in [staging] takes its place, and what the user added to the copy it replaces goes on into it. The names in
-     * [PREVIOUS] are the PC Store's (`StoreInstaller::install`), so each app goes on with what the other left:
-     * - `<ID>-moving-<n>`: files still going on, perhaps of an update that was cut. The next one goes on with it.
-     * - `<ID>-replaced`: nothing of the user's is only there. The next update deletes it.
-     * - `<ID>-<n>`: something could not go on, and the user was told. No update touches it again.
-     * - `<ID>`: an older OrbisLink's, which may be any of these: gone through like the first, as the oldest.
-     *
-     * Returns what stayed behind, and what stopped the deletion of a copy.
+     * Everything in the installed app's folder, down to the bottom: its path, and a file's size and date. Empty when it
+     * is not installed. A link is not gone through.
+     * shortcut: 12 folders deep, as a link back to its own folder has no end on a server that lists links as folders;
+     * more when an app has real ones deeper.
      */
-    private fun goLive(id: String, staging: String, version: NewVersion): Pair<List<String>, List<StoreException>> {
+    private fun contents(id: String): Set<String> {
+        val seen = HashSet<String>()
+        fun into(folder: FtpEntry, depth: Int) {
+            seen += folder.path + "/"
+            if (folder.isSymlink || depth > 12) return
+            for (entry in files.listAll(folder.path)) if (entry.isDirectory) into(entry, depth + 1) else seen += "${entry.path} ${entry.size} ${entry.modified}"
+        }
+        if (files.listOrNull(HOMEBREW) != null) listed("$HOMEBREW/$id")?.let { into(it, 0) }
+        return seen
+    }
+
+    /**
+     * The app in [staging] takes its place, and what the user added to the copy it replaces goes on into it; nothing is
+     * replaced when the installed app is no longer as it was [before]. The names in [PREVIOUS] are the PC Store's
+     * (`StoreInstaller::install`), so each app goes on with what the other left:
+     * - `<ID>-moving-<n>`: files still going on, perhaps of an update that was cut. The next one goes on with it.
+     * - `<ID>-<n>`: gone through. No update touches it again or deletes it: a file of the app that the user changed is only there.
+     * - `<ID>`: an older OrbisLink's: gone through like the first, as the oldest.
+     * - `<ID>-replaced`: an older OrbisLink TV's, left as it is.
+     *
+     * Returns what stayed behind, and every copy that is there now, by name.
+     */
+    private fun goLive(id: String, staging: String, version: NewVersion, before: Set<String>): Pair<List<String>, List<String>> {
         val kept = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
         files.makeDir(PREVIOUS)
-        val earlier = files.listAll(PREVIOUS)
-        fun numbered(prefix: String) = earlier
+        fun numbered(entries: List<FtpEntry>, prefix: String) = entries
             .mapNotNull { entry -> Regex("$prefix([1-9][0-9]{0,5})").matchEntire(entry.name)?.let { it.groupValues[1].toInt() to entry } }
             .sortedByDescending { it.first }
-        val moving = numbered("$id-moving-")
+        // The app before the copies: what left its folder by now is then among them.
+        if (contents(id) != before) throw StoreException(StoreFailure.AppChanged)
         val app = listed(version.path) // none: an update was cut between the two renames below, or the app was removed
-        val aside = "$kept-moving-${(moving.firstOrNull()?.first ?: 0) + 1}"
+        val earlier = files.listAll(PREVIOUS)
+        val moving = numbered(earlier, "$id-moving-")
+        val newest = (moving.firstOrNull()?.first ?: 0) + if (app != null) 1 else 0
+        val aside = "$kept-moving-$newest"
         // The newest first: of two files with one name, that is the one in use.
         val copies = listOfNotNull(app?.copy(path = aside)) + moving.map { it.second } + earlier.filter { it.name == id }
         try {
             if (app != null) move(version.path, aside)
             move(staging, version.path)
         } catch (e: FtpException) {
-            val newest = copies.firstOrNull()?.path ?: throw e
+            val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
-            if (runCatching { listed(newest) == null }.getOrDefault(false)) throw e // back in place
-            throw StoreException(StoreFailure.UpdateCut, newest)
+            if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
+            throw StoreException(StoreFailure.UpdateCut, last)
         }
 
-        val staying = ArrayList<Pair<String, List<String>>>()
-        val stops = HashMap<String, StoreException>() // by the copy's path
         var gone = false
-        var replaced = false
-        fun clear(path: String): Boolean = try {
-            removeTree(path)
-            true
-        } catch (e: StoreException) {
-            if (e.failure == StoreFailure.ConsoleLost) gone = isGone() else {
-                // Something no listing shows may be in it.
-                staying += path to listOf("")
-                stops[path] = e
-            }
-            false
-        }
-        for (copy in copies) {
+        val left = copies.map { copy ->
             // Each request to a console that is gone is a wait of many seconds.
-            val left = if (gone) listOf("") else try {
+            if (gone) listOf("") else try {
                 carryOver(copy, version)
             } catch (_: StoreException) {
                 gone = true
                 listOf("")
             }
-            when {
-                left.isNotEmpty() -> staying += copy.path to left
-                replaced -> clear(copy.path)
-                else -> {
-                    replaced = true
-                    if (clear("$kept-replaced")) runCatching { files.rename(copy.path, "$kept-replaced") }
-                }
-            }
         }
-        // Last of all, as the number says that the user was told; the oldest first, so that none is found without the newer one.
-        var number = numbered("$id-").firstOrNull()?.first ?: 0
-        val told = ArrayList<StoreException>()
-        return staying.asReversed().flatMap { (copy, left) ->
-            val now = if (gone) copy else numberedOrNot(copy, "$kept-${++number}")
-            stops[copy]?.let { told += StoreException(it.failure, now + it.detail.removePrefix(copy), deleted = it.deleted) }
-            left.map { now + it }
-        } to told
+        // Last of all their numbers, the oldest first, so that no update finds one without the newer ones. With a newer
+        // copy there by now, another device is updating and takes from these too: they keep the names it knows.
+        val now = if (gone) null else runCatching { files.listAll(PREVIOUS) }.getOrNull()
+        val ours = now != null && (numbered(now, "$id-moving-").firstOrNull()?.first ?: 0) <= newest
+        var number = now?.let { numbered(it, "$id-").firstOrNull()?.first } ?: 0
+        val there = (now ?: copies).mapTo(LinkedHashSet()) { it.path }
+        val stayed = copies.zip(left).asReversed().flatMap { (copy, names) ->
+            val path = if (ours) numberedOrNot(copy.path, "$kept-${++number}") else copy.path
+            there -= copy.path
+            there += path
+            names.map { path + it }
+        }
+        return stayed to there.map { it.substringAfterLast('/') }.filter { it == id || it.startsWith("$id-") }
     }
 
     /** Where [copy] is after the try to name it [own]. In doubt [own]: a copy that kept its name is told again next time. */
@@ -419,14 +456,17 @@ internal class StoreWork(
             val entries = files.listAll(from.path + folder)
             if (entries.isEmpty()) return // not asked about, as on the PC: the question would delete it
             if (!isFull(from.path + folder)) return stays(folder)
-            val there = files.listAll(version.path + folder).mapTo(HashSet()) { it.name }
             for (entry in entries) {
                 val name = "$folder/${entry.name}"
                 when {
                     entry.isDirectory && name in version.folders -> carry(name) { into(name) }
                     !entry.isDirectory && !entry.isSymlink && name in version.files -> {} // the new version's own
-                    entry.name in there || version.isTaken(name) -> stays(name)
-                    else -> carry(name) { move(from.path + name, version.path + name) }
+                    version.isTaken(name) -> stays(name)
+                    else -> {
+                        version.taken += name
+                        // Looked for right before each move: some servers rename over a file without a word.
+                        carry(name) { if (listed(version.path + name) != null) stays(name) else move(from.path + name, version.path + name) }
+                    }
                 }
             }
         }
@@ -517,8 +557,12 @@ internal class StoreWork(
     private fun makeStaging() = onConsole {
         files.makeDir(ROOT)
         files.makeDir(STAGING)
-        // Packages of an earlier run: only the TV puts files here (the PC's Store has folders).
-        files.listAll(STAGING).filter { !it.isDirectory && it.path !in reading }.forEach { files.delete(it.path) }
+        // This TV's packages of an earlier run. Another TV's may be on its way to its console's installer.
+        val there = files.listAll(STAGING).filter { !it.isDirectory }.mapTo(HashSet()) { it.path }
+        for (path in ours.all() - reading) {
+            if (path in there) files.delete(path)
+            ours -= path
+        }
     }
 
     /**

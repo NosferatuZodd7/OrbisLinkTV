@@ -458,6 +458,7 @@ class FtpClientTest {
     fun keepsTheSpacesAroundAName() {
         val listing = "-rw-r--r-- 1 root root 1 Mar 15  2024  a \r\n01-15-24  10:22AM       <DIR>          b \r\nc \r\n"
         assertEquals(listOf("/data/b ", "/data/ a ", "/data/c "), FtpClient.parseListing(listing, "/data").map { it.path })
+        assertEquals(listOf("01-15-24 10:22AM", "Mar 15 2024", ""), FtpClient.parseListing(listing, "/data").map { it.modified })
     }
 
     @Test
@@ -469,6 +470,7 @@ class FtpClientTest {
         val entries = FtpClient.parseMachineListing(listing, "/data/etaHEN/payloads")
         assertEquals(listOf("plugins", "etahen.elf", "link.elf"), entries.map { it.name })
         assertEquals(99L, entries.first { it.name == "etahen.elf" }.size)
+        assertEquals("20260101000000", entries.first { it.name == "etahen.elf" }.modified)
         assertTrue(entries.first { it.name == "link.elf" }.isSymlink)
         assertFalse(entries.any { it.name == "." })
     }

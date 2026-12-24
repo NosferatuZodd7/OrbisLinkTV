@@ -26,7 +26,7 @@ abstract class CopyLicenseAsset : DefaultTask() {
 }
 
 // What the APK carries, besides its own AGPL code (docs/licenses.md): chiaki-ng and the libraries it is built with,
-// the AndroidX and Kotlin libraries (Apache-2.0), the fonts and the icons.
+// OpenSSL and the AndroidX and Kotlin libraries (Apache-2.0), the fonts and the icons.
 val bundledNotices = mapOf(
     "chiaki-ng.txt" to "third-party/chiaki-ng/LICENSES/AGPL-3.0-only-OpenSSL.txt",
     "curl.txt" to "third-party/chiaki-ng/third-party/curl/COPYING",
@@ -35,8 +35,6 @@ val bundledNotices = mapOf(
     "gf-complete.txt" to "third-party/chiaki-ng/third-party/gf-complete/License.txt",
     "json-c.txt" to "third-party/json-c/COPYING",
     "miniupnpc.txt" to "third-party/miniupnp/LICENSE",
-    // From the OpenSSL 1.1.1w release tarball remoteplay's CMake checks against its SHA-256.
-    "openssl.txt" to "third-party/notices/OpenSSL-1.1.1w-LICENSE.txt",
     // From the Opus 1.5.2 release tarball, likewise checked (the microphone's encoder).
     "opus.txt" to "third-party/notices/Opus-1.5.2-COPYING.txt",
     "apache-2.0.txt" to "third-party/notices/Apache-2.0.txt",

@@ -24,10 +24,8 @@ Paths below are relative to the OrbisLink repository root unless stated otherwis
    - SPDX tag in 131 files of `lib/` and `android/`, for example `chiaki-ng/lib/src/session.c:1` and `chiaki-ng/android/app/src/main/java/com/metallic/chiaki/common/RegisteredHost.kt:1`.
 2. **The OrbisLink desktop is AGPL-3.0-or-later**: `LICENSE:1-2` (AGPL v3 text) and `README.md:553-555` ("AGPL-3.0-or-later"). The copyright is "the OrbisLink authors" (`README.md:557`). The sources have `SPDX-License-Identifier: AGPL-3.0-or-later` (for example `src/orbislink/stream/credentials.h:1`).
 3. **OrbisLink TV must be distributed under the AGPL-3.0.** It links `chiaki-lib` in a JNI `.so` inside the same APK and the same process, which makes the APK a combined work with AGPL code. A closed-source APK is **not possible** as long as chiaki-lib is in the APK. Recommended license for our own code: **AGPL-3.0-or-later**, the same as OrbisLink (see §3).
-4. **OpenSSL 1.1.1w** is what the chiaki-ng Android build downloads (`chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`).
-   - It has a license that is incompatible with the GPL. It is only allowed in the combination thanks to chiaki-ng's exception, and that exception **does not cover OrbisLink TV's own code**.
-   - It is also end-of-life (see `security-review.md` SEC-07).
-   - Recommendation: move to **OpenSSL 3.x (Apache-2.0, compatible with (A)GPLv3)**. This solves both the license problem and the security one.
+4. **OpenSSL 3.5** (Apache-2.0, compatible with (A)GPLv3) is what the APK links, chosen by our own CMake (`remoteplay/src/main/cpp/openssl.cmake`); chiaki-ng is unchanged.
+   - Builds up to the one from `97521c8` carry **1.1.1w**, as chiaki-ng's own Android build does (`chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`): end-of-life (`security-review.md` SEC-07), under a license incompatible with the GPL and allowed only by the OpenSSL permission of chiaki-ng and of our `LICENSE` (§3.3).
 5. **Distribution blocker:** the OrbisLink TV repository is private (`docs/baseline.md:22`). Before the first APK is distributed to third parties, the complete corresponding source code must be accessible to whoever receives the APK. That implies a public repository, or a source archive published alongside each release.
    - The OrbisLink updater also presupposes a public repository ("It needs no credentials: it assumes a public repository", `src/orbislink/update/update_checker.h:52-54`).
 
@@ -49,7 +47,7 @@ Legend:
 | jerasure | `505ccb4` (commit of 2019-08-19) | `BSD-3-Clause` | `chiaki-ng/third-party/jerasure/COPYING` | Yes (`chiaki-ng/lib/CMakeLists.txt:209`) | Reproduce the copyright and the disclaimer in the binary's documentation | Yes | Yes |
 | gf-complete | `fa54a46` (commit of 2019-08-19) | `BSD-3-Clause` | `chiaki-ng/third-party/gf-complete/COPYING` | Yes (via jerasure, `chiaki-ng/third-party/CMakeLists.txt:17-51`) | Same as jerasure | Yes | Yes |
 | libcurl | `b1ef0e1` (`include/curl/curlver.h:35` → **8.11.0-DEV**, commit of 2024-11-06) | `curl` (parts: `ISC` in `lib/inet_ntop.c` and `lib/inet_pton.c`, `BSD-3-Clause` in `lib/krb5.c`) | `chiaki-ng/third-party/curl/COPYING`; `curl/LICENSES/` | Yes (`chiaki-ng/lib/CMakeLists.txt:188`; used in `lib/src/remote/holepunch.c` and `lib/src/aia*.c`) | Copyright notice and permission. `BSD-4-Clause-UC` (incompatible with GPL) only appears in `tests/server/tftpd.c`, which is not part of the lib | Yes | Yes |
-| OpenSSL (libcrypto, static) | **1.1.1w** | `OpenSSL` (dual OpenSSL/SSLeay license) — **not verified locally**, the tarball was not downloaded | `chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`; enabled by `-DCHIAKI_LIB_OPENSSL_EXTERNAL_PROJECT=ON` in `chiaki-ng/android/app/build.gradle:43` | Yes (`chiaki-ng/lib/CMakeLists.txt:200-201`) | Advertising clauses and notice. The corresponding source must include the source of the OpenSSL used (`chiaki-ng/COPYING:670-672`) | Yes | **Only with the exception** (see §3.3) |
+| OpenSSL (libcrypto and libssl, static) | **3.5.10** (release tarball, SHA-256 pinned in `remoteplay/src/main/cpp/openssl.cmake`) | `Apache-2.0` — verified in the tarball's `LICENSE.txt`; it has no `NOTICE` file | OrbisLink TV: `remoteplay/src/main/cpp/openssl.cmake`; libssl comes in with curl | Yes (`chiaki-ng/lib/CMakeLists.txt:200-201`) | Licence text in the app (`third-party/notices/Apache-2.0.txt`) | Yes | Yes |
 | json-c | 0.17-20230812 | `MIT` — verified in `third-party/json-c/COPYING` (OrbisLink TV submodule `b4c371f`) | OrbisLink TV: submodule `third-party/json-c`; chiaki-ng: `cmake/JsoncExternalProject.cmake:10-12` | Yes (`chiaki-ng/lib/CMakeLists.txt:150-153`) | Copyright notice and permission | Yes | Yes |
 | miniupnpc | 2.2.8 | `BSD-3-Clause` — verified in `third-party/miniupnp/miniupnpc/LICENSE` (OrbisLink TV submodule `b55145e`) | OrbisLink TV: submodule `third-party/miniupnp`; chiaki-ng: `cmake/MiniupnpcExternalProject.cmake:10-13` | Yes (`chiaki-ng/lib/CMakeLists.txt:165-167`) | Notice and disclaimer | Yes | Yes |
 | Opus | **1.5.2** (release tarball, SHA-256 pinned in `remoteplay/src/main/cpp/CMakeLists.txt`) | `BSD-3-Clause` — verified in the tarball's `COPYING` (copied to `third-party/notices/Opus-1.5.2-COPYING.txt`), plus royalty-free patent licences it points to | OrbisLink TV: `remoteplay/src/main/cpp/CMakeLists.txt` (`CHIAKI_LIB_ENABLE_OPUS ON`); only used if `CHIAKI_LIB_ENABLE_OPUS` (`chiaki-ng/lib/CMakeLists.txt:115-117,220`) | **Yes** (static, for the microphone's encoder, `chiaki-ng/lib/src/opusencoder.c`; the console's audio is still decoded by MediaCodec) | Copyright notice, conditions and disclaimer in the documentation (the notices screen) | Yes | Yes |
@@ -110,6 +108,8 @@ All of them result in an APK distributed under the AGPL-3.0.
 
 ### 3.3 OpenSSL exception
 
+> **Solution 1 is what the app does since it moved to OpenSSL 3.5**, without a patch to the submodule: nothing in the APK needs the exception any more. It stays in our `LICENSE`, for the releases that carry 1.1.1w. The analysis below is the one that led there.
+
 - The chiaki-ng Android build links **OpenSSL 1.1.1w** (`chiaki-ng/cmake/OpenSSLExternalProject.cmake:36`). The OpenSSL/SSLeay license has advertising clauses that are incompatible with the GPL.
 - chiaki-ng resolves this with the §7 additional permission (`chiaki-ng/COPYING:663-672`). That permission only applies to the code whose authors grant it.
 - If OrbisLink TV's own code (or code copied from OrbisLink) ends up in the same binary as OpenSSL 1.1.1 **without** the same exception, the combination stops being distributable under that code's license.
@@ -128,7 +128,7 @@ All of them result in an APK distributed under the AGPL-3.0.
 - [ ] Each release (Stable and Beta) has a tag on the exact commit of the build. The APK and the source are in the **same place** (§6(d)), with a clear indication of where the source is.
 - [ ] **Complete source archive attached to each GitHub Release.** GitHub's automatic "Source code (zip)" **does not include submodules**, so chiaki-ng and the nested submodules would be left out. It must also include:
   - chiaki-ng itself and the nested submodules (nanopb, jerasure, gf-complete, curl);
-  - the json-c and miniupnpc submodules, and the OpenSSL 1.1.1w and Opus 1.5.2 tarballs that `remoteplay/src/main/cpp/CMakeLists.txt` downloads (pinned by SHA-256);
+  - the json-c and miniupnpc submodules, and the OpenSSL 3.5 and Opus 1.5.2 tarballs that `remoteplay/src/main/cpp/` (`openssl.cmake`, `CMakeLists.txt`) downloads (pinned by SHA-256);
   - the build scripts: Gradle, CMake and the CI workflow.
 
   AGPL §1 defines "Corresponding Source" as including the compilation scripts.
@@ -144,7 +144,7 @@ The AGPL requires an interactive UI to show the legal notices in a visible and c
 - [ ] OrbisLink TV copyright and "based on chiaki-ng, © the chiaki-ng authors".
 - [ ] A statement that the program has **no warranty** and is distributed under the **GNU AGPL v3**. The full license text must be **inside the app** (asset), readable without network.
 - [ ] **Link to the corresponding source** of the running version: the URL of the tag or the release.
-- [ ] List of third-party components with license and notices: §2 of this document, filtered by what is actually in the APK. It includes the BSD/MIT/Zlib/ISC/curl texts, the OpenSSL notice (while it is 1.1.1) and Apache-2.0 + `NOTICE` of the AndroidX/Oboe/Kotlin artifacts.
+- [ ] List of third-party components with license and notices: §2 of this document, filtered by what is actually in the APK. It includes the BSD/MIT/Zlib/ISC/curl texts, and Apache-2.0 for OpenSSL 3.5 and, with their `NOTICE`, for the AndroidX/Oboe/Kotlin artifacts.
   - Recommendation: generate the list automatically at build time, for example with a licenses plugin, and add the native part by hand, which Gradle does not see.
 - [ ] Trademark notice (see §5).
 - Status (2026-12-13): About shows the name, version, channel, copyright, no warranty, the AGPL statement, the source
@@ -170,7 +170,7 @@ The AGPL requires an interactive UI to show the legal notices in a visible and c
 
 ### 4.5 Headers and files in the repository
 
-- [ ] `LICENSE` (AGPL-3.0 text) at the root of OrbisLink TV. If OpenSSL 1.1.1 is kept, add the exception text.
+- [ ] `LICENSE` (AGPL-3.0 text) at the root of OrbisLink TV. The OpenSSL exception text was added while the app had 1.1.1w (§3.3).
 - [ ] `SPDX-License-Identifier` in every own file, as in OrbisLink.
 - [ ] `NOTICE` / `THIRD_PARTY_NOTICES` with the table from §2.
 - [ ] Do not change the chiaki-ng or OrbisLink copyright headers when copying code (practice already followed in `README.md:563-564`).
@@ -213,7 +213,7 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 |---|---|---|
 | L1 | License of our own code (ADR-0002) | **AGPL-3.0-or-later** |
 | L2 | Make the OrbisLink TV repository public before the first distributed APK (or create a public releases + source repo) | **Yes**, mandatory to comply with §6 and for the updater to work without credentials |
-| L3 | OpenSSL: migrate to 3.x (patch to chiaki-ng / own toolchain) or keep 1.1.1w with the exception added to our own code | **Migrate to 3.x** (license + security) |
+| L3 | OpenSSL: migrate to 3.x (patch to chiaki-ng / own toolchain) or keep 1.1.1w with the exception added to our own code | **Migrate to 3.x** (license + security). Done: 3.5, by our own CMake |
 | L4 | Corresponding source: attach a complete archive (submodules + external tarballs) to each release | **Yes**, automated in the workflow |
 | L5 | Name, icon and `applicationId` without Sony trademarks; trademark notice in the UI and the README | **Yes** |
 | L6 | PSN login / holepunch (Sony client secret) out of v1 | **Out** |
@@ -222,11 +222,11 @@ I did not verify specific registrations. This is the usual list of Sony and Goog
 
 ## 7. Not yet verified
 
-- ~~Actual licenses of OpenSSL 1.1.1w, json-c and miniupnpc~~: verified in Sprint 1 from the sources the build uses. OpenSSL 1.1.1w: dual OpenSSL + SSLeay license (`LICENSE` of the tarball pinned by SHA-256); json-c: MIT; miniupnpc: BSD-3-Clause.
+- ~~Actual licenses of OpenSSL 1.1.1w, json-c and miniupnpc~~: verified in Sprint 1 from the sources the build uses. OpenSSL 1.1.1w: dual OpenSSL + SSLeay license (`LICENSE` of the tarball pinned by SHA-256), and 3.5, which replaced it: Apache-2.0 (`LICENSE.txt` of the pinned tarball); json-c: MIT; miniupnpc: BSD-3-Clause.
 - Licenses and `NOTICE` of the **Maven artifacts** (AndroidX, Material, Kotlin, Moshi/Okio, Oboe 1.10.0): there is no Gradle cache and no POMs were inspected.
 - **Compose / Compose for TV** dependencies of OrbisLink TV: the Gradle project does not exist yet.
 - Whether the **Oboe submodule** (`0ab5b12`) actually goes into the build. From reading the CMake it does not (the Maven prefab is used), but it was not confirmed by a build.
-- **curl's TLS backend on Android** and which OpenSSL is linked (only `OpenSSL_Crypto` appears in `chiaki-ng/lib/CMakeLists.txt:200-201`). It affects the inventory if curl brings in `libssl`.
+- ~~curl's TLS backend on Android and which OpenSSL is linked~~: OpenSSL, the same static 3.5 (`remoteplay/src/main/cpp/CMakeLists.txt`); curl does bring in `libssl`.
 - Whether the license of chiaki-ng's **assets** (`chiaki-ng/assets/`, `android/app/src/main/res/`) is the repository's AGPL or another one.
 - Trademark status of "Orbis" and "OrbisLink".
 - Legal risk of the keys and constants of the Remote Play protocol in `chiaki-lib` (for example `lib/src/rpcrypt.c`): not assessed, because it is outside software licenses.

@@ -137,10 +137,10 @@ class OfficialToolsTest {
             assertTrue(folder in known)
             val console = FakeConsole().folder(folder.substringBeforeLast('/')).file("/data/ps5_autoloader/autoload.txt", "own.elf\n")
             val before = console.files.keys.toSet()
-            StoreWork(console, FakeControl(), mutableSetOf()).putTool(folder, "titan.elf") { bytes }
+            StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool(folder, "titan.elf") { bytes }
             assertEquals(setOf("$folder/titan.elf"), console.files.keys - before)
             assertEquals("own.elf\n", console.files["/data/ps5_autoloader/autoload.txt"]!!.decodeToString())
-            StoreWork(console, FakeControl(), mutableSetOf()).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
+            StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
             assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
         }
     }
@@ -162,7 +162,7 @@ class OfficialToolsTest {
     fun aNewerFileThatDoesNotGetItsNameLeavesTheOneThatWasThere() {
         val console = FakeConsole().folder("/data/etaHEN")
         val target = "/data/etaHEN/payloads/titan.elf"
-        fun put(what: ByteArray) = StoreWork(console, FakeControl(), mutableSetOf()).putTool("/data/etaHEN/payloads", "titan.elf") { what }
+        fun put(what: ByteArray) = StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool("/data/etaHEN/payloads", "titan.elf") { what }
         put(bytes)
         console.refuses = { it == "rename $target.part $target" }
         failureOf { put(bytes + 1) }
@@ -186,7 +186,7 @@ class OfficialToolsTest {
             val console = FakeConsole().file("$target.old", "mine")
             if (earlier) console.file(target, bytes)
             console.refuses = { refused != null && it.startsWith(refused) }
-            val put = runCatching { StoreWork(console, FakeControl(), mutableSetOf()).putTool("/data/etaHEN/payloads", "titan.elf") { bytes + 1 } }.isSuccess
+            val put = runCatching { StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool("/data/etaHEN/payloads", "titan.elf") { bytes + 1 } }.isSuccess
             assertEquals("$earlier $refused", refused == null || !earlier && refused == "rename $target ", put)
             assertEquals("$earlier $refused", listOfNotNull("titan.elf".takeIf { put || earlier }, "titan.elf.old").toSet(), console.under("/data/etaHEN/payloads"))
             assertEquals("mine", console.files["$target.old"]!!.decodeToString())

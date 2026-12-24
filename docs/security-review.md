@@ -65,7 +65,7 @@ There are no security **Blocker** findings: there is no code. The *licensing* bl
 | SEC-04 | **Major** | Verbose session logs with `RP-Registkey`; all native logs go to logcat | chiaki-lib + chiaki-ng Android |
 | SEC-05 | **Major** | The reference updater's chain of trust is *fail-open*; the hash is in the same trust domain | OrbisLink updater |
 | SEC-06 | **Major** | Signing key management: debug signed with the release key; CI with broad permissions; Beta published automatically | chiaki-ng Gradle + OrbisLink CI |
-| SEC-07 | **Major** | OpenSSL 1.1.1w (end of life) statically linked | chiaki-ng CMake |
+| SEC-07 | **Major** | OpenSSL 1.1.1w (end of life) statically linked. **Fixed in the app:** 3.5 | chiaki-ng CMake |
 | SEC-08 | **Major** | json-c and miniupnpc downloaded in the build without a hash | chiaki-ng CMake |
 | SEC-09 | Minor | Gradle without `verification-metadata.xml`; wrapper without checksum | chiaki-ng Gradle |
 | SEC-10 | Minor | libcurl on an `8.11.0-DEV` snapshot (becomes Major if PSN/holepunch is enabled) | chiaki-ng submodule |
@@ -234,6 +234,8 @@ There are no security **Blocker** findings: there is no code. The *licensing* bl
 7. Plan the rotation with *signing certificate lineage* (APK Signature Scheme v3).
 
 ### SEC-07 — Major — OpenSSL 1.1.1w at end of life
+
+> **Fixed in the app:** it links OpenSSL 3.5 (3.5 is the LTS branch, supported until 2030-04-08), from the release tarball pinned by SHA-256 in `remoteplay/src/main/cpp/openssl.cmake`; chiaki-ng is unchanged. The versions published before, and the test build from `97521c8`, carry 1.1.1w (D6 in `audit.md`). **To keep up:** each fixed 3.5.x is a new version and SHA-256 in that file, and the version in `Credits.kt` and `licenses.md` §2.
 
 **Evidence:**
 - `chiaki-ng/cmake/OpenSSLExternalProject.cmake:35-37`: `openssl-1.1.1w.tar.gz` with `URL_HASH SHA256` (good), enabled in `chiaki-ng/android/app/build.gradle:43`, statically linked (`chiaki-ng/lib/CMakeLists.txt:200-201`).

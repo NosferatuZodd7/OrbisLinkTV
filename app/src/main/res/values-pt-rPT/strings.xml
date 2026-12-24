@@ -75,6 +75,7 @@
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Instala a app de novo.</string>
+    <string name="hbstore_error_app_changed">%1$s mudou na consola entretanto. Não foi substituído nada. Fecha a app na consola e tenta de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
     <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>
     <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 no etaHEN (DPI_v2=1 no config.ini) e tenta de novo.</string>
@@ -111,10 +112,12 @@
     <string name="hbstore_note_ps5_build">A versão para PS5 (%1$s) não é o pacote que a loja entrega</string>
     <string name="hbstore_note_ps5">Para a PS5</string>
     <string name="hbstore_confirm_replace_explain">A versão instalada só é removida quando a nova estiver completa e verificada na consola. Os dados guardados ficam.</string>
+    <string name="hbstore_confirm_close_first">Fecha-a primeiro na consola: aberta, pode ainda estar a gravar ficheiros.</string>
     <string name="hbstore_confirm_shared_id">Há duas apps com o ID %1$s, e a consola só fica com uma delas. Se a que está instalada é a outra, esta ocupa o lugar dela e usa os mesmos dados guardados.</string>
     <string name="hbstore_installed_app">Instalada na consola. Pode demorar um minuto a aparecer no ecrã inicial (é o ShadowMountPlus que a põe lá).</string>
     <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola e instala-a de novo.</string>
     <string name="hbstore_files_left">Alguns dos teus ficheiros podem não estar na versão nova. Continuam guardados na consola, em:\n%1$s</string>
+    <string name="hbstore_copies_kept">As cópias anteriores ficam na consola, em %1$s (%2$s). Quando tiveres a certeza de que não falta nada na app, podes apagá-las por FTP, por exemplo com o OrbisLink no PC.</string>
     <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha nas notificações dela.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
     <string name="hbstore_removed_app">%1$s foi removida da pasta do ecrã inicial. Os ficheiros continuam na consola, em:\n%2$s</string>

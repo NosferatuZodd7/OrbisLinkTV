@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Host tests of :remoteplay's native code (docs/testing.md). The log filter, the
-# video header store and the microphone's frame need nothing; discovery needs a
+# video header store and the microphone's frame need nothing; the others need a
 # host build of chiaki-lib, given as -DCHIAKI_BUILD_DIR=<chiaki-ng build tree>
-# (CI's chiaki-unit job has one).
+# (CI's chiaki-unit job has one), linked to the OpenSSL that openssl/ builds.
 cmake_minimum_required(VERSION 3.22)
 project(orbislinktv-remoteplay-hosttests LANGUAGES C)
 enable_testing()
@@ -29,10 +29,14 @@ add_test(NAME mic_test COMMAND mic_test)
 
 if(CHIAKI_BUILD_DIR)
 	set(CHIAKI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third-party/chiaki-ng")
-	find_package(OpenSSL REQUIRED)
+	include("${CPP_DIR}/openssl.cmake")
+	# The very OpenSSL chiaki-lib was built with, whatever it is: openssl_test fails when it is not the pinned one.
+	load_cache("${CHIAKI_BUILD_DIR}" READ_WITH_PREFIX CHIAKI_ OPENSSL_INCLUDE_DIR OPENSSL_CRYPTO_LIBRARY OPENSSL_SSL_LIBRARY)
 	find_package(ZLIB REQUIRED)
-	foreach(test discovery registration)
-		add_executable(${test}_test ${test}_test.c "${CPP_DIR}/${test}.c" "${CPP_DIR}/log-filter.c")
+	add_executable(discovery_test discovery_test.c "${CPP_DIR}/discovery.c" "${CPP_DIR}/log-filter.c")
+	add_executable(registration_test registration_test.c "${CPP_DIR}/registration.c" "${CPP_DIR}/log-filter.c")
+	add_executable(openssl_test openssl_test.c)
+	foreach(test discovery registration openssl)
 		# chiaki-lib from the host build links system json-c, miniupnpc and libevent (CI installs them).
 		# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
 		target_include_directories(${test}_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
@@ -42,9 +46,18 @@ if(CHIAKI_BUILD_DIR)
 			"${CHIAKI_BUILD_DIR}/third-party/libjerasure.a"
 			"${CHIAKI_BUILD_DIR}/third-party/libgf_complete.a"
 			"${CHIAKI_BUILD_DIR}/third-party/curl/lib/libcurl.a"
-			OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB json-c miniupnpc event Threads::Threads m)
+			"${CHIAKI_OPENSSL_SSL_LIBRARY}" "${CHIAKI_OPENSSL_CRYPTO_LIBRARY}" ZLIB::ZLIB json-c miniupnpc event Threads::Threads m ${CMAKE_DL_LIBS})
 		add_test(NAME ${test}_test COMMAND ${test}_test)
 	endforeach()
-	# Both bind UDP 9295/9302 or 9303+: never at the same time.
-	set_tests_properties(registration_test PROPERTIES RUN_SERIAL TRUE)
+	# They bind chiaki's fixed ports: never at the same time.
+	set_tests_properties(registration_test openssl_test PROPERTIES RUN_SERIAL TRUE)
+
+	target_include_directories(openssl_test PRIVATE "${CHIAKI_OPENSSL_INCLUDE_DIR}")
+	# What chiaki-lib says to the console in the stream, to answer it (its own headers: not checked with our warnings).
+	target_include_directories(openssl_test SYSTEM PRIVATE "${CHIAKI_BUILD_DIR}/lib/protobuf" "${CHIAKI_DIR}/lib/src"
+		"${CHIAKI_DIR}/third-party/nanopb")
+	target_compile_definitions(openssl_test PRIVATE OPENSSL_SUPPRESS_DEPRECATED PB_C99_STATIC_ASSERT
+		OLTV_OPENSSL_VERSION="${OLTV_OPENSSL_VERSION}" OLTV_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/openssl-1.1.1w.txt")
+	target_link_options(openssl_test PRIVATE -Wl,--wrap=chiaki_random_bytes_crypt,--wrap=chiaki_random_32
+		-Wl,--wrap=EC_KEY_generate_key,--wrap=chiaki_senkusha_run)
 endif()

@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
@@ -30,7 +31,8 @@ class StoreWorkTest {
     private var clock = 0L
     private val reading = mutableSetOf<String>()
     private var onSleep = {}
-    private val work = StoreWork(console, control, reading, sleep = { clock += it; onSleep() }, now = { clock })
+    private val ours = StagedPackages(File.createTempFile("staged", null).apply { deleteOnExit() })
+    private val work = StoreWork(console, control, reading, ours, sleep = { clock += it; onSleep() }, now = { clock })
     private val loopback = InetAddress.getByName("127.0.0.1")
 
     /** Does what a console's installer does with the target it is given, as the test says. */
@@ -66,6 +68,7 @@ class StoreWorkTest {
     fun aPackageIsWholeOnTheConsoleBeforeTheInstallerHearsOfItAndGoesOnceInstalled() {
         web.body(url, pkg)
         console.file("$STAGING_DIR/OLD000000.pkg", "left over").folder("$STAGING_DIR/PPSA99998") // the folder is another app's
+        ours += "$STAGING_DIR/OLD000000.pkg"
         var handed: ByteArray? = null
         val installer = TestInstaller(onInstall = { handed = console.files[it] })
         assertEquals(R.string.hbstore_installed, install(installer = installer).message)
@@ -424,6 +427,33 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
+    // Regression: every loose file there that this TV was not reading went, also what another TV's installer was reading.
+    @Test
+    fun anotherTvsPackageIsNeitherDeletedNorWrittenOver() {
+        web.body(url, pkg)
+        console.file(STAGED, "another TV's").file("$STAGING_DIR/LAPY00001.pkg", "another TV's too")
+        var given = ""
+        repeat(2) { assertEquals(R.string.hbstore_installed, install(installer = TestInstaller(onInstall = { given = it })).message) }
+        assertEquals("$STAGING_DIR/LAPY00000-2.pkg", given)
+        installFolder()
+        assertEquals("another TV's", console.files[STAGED]!!.decodeToString())
+        assertEquals(setOf("LAPY00000.pkg", "LAPY00001.pkg"), console.under(STAGING_DIR))
+    }
+
+    @Test
+    fun aPackageThatNeverReachedTheConsoleIsNotTakenForThisTvs() {
+        for (refused in listOf(false, true)) {
+            web.body(url, if (refused) pkg else "<html>not found</html>".toByteArray())
+            console.refuses = { it.startsWith("upload") }
+            failureOf { install() }
+            console.refuses = { false }
+            console.file(STAGED, "another TV's")
+            web.body(url, pkg)
+            install()
+            assertEquals("$refused", "another TV's", console.files.remove(STAGED)?.decodeToString())
+        }
+    }
+
     @Test
     fun followingAnInstallNobodyCanStopEndsWithTheApp() {
         web.body(url, pkg)
@@ -515,13 +545,86 @@ class StoreWorkTest {
     fun aNewVersionKeepsTheOldCopyAndTheUsersFiles() {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "old").file("/data/homebrew/PPSA99999/data/save.dat", "mine").file("/data/homebrew/PPSA99999/roms/a.rom", "mine too")
             .file("$OLD/eboot.bin", "older").file("$OLD/levels/1.dat", "older").file("$STAGING_DIR/OLD000000.pkg", "left over")
+        ours += "$STAGING_DIR/OLD000000.pkg"
         assertEquals(emptyList<String>(), installFolder().left)
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "data/save.dat", "roms/a.rom"), console.under("/data/homebrew/PPSA99999"))
-        assertEquals(setOf("PPSA99999-replaced"), copies())
-        assertEquals(setOf("eboot.bin"), console.under(OLD))
-        assertEquals("old", console.files["$OLD/eboot.bin"]!!.decodeToString())
+        assertEquals(setOf("PPSA99999-replaced", "PPSA99999-1"), copies())
+        assertEquals(setOf("eboot.bin", "levels/1.dat"), console.under(OLD))
+        assertEquals("old", console.files["$KEPT-1/eboot.bin"]!!.decodeToString())
         assertEquals("mine", console.files["/data/homebrew/PPSA99999/data/save.dat"]!!.decodeToString())
+    }
+
+    // Regression: a file that came with the app and that the user changed went, without a word, with the update after the next.
+    @Test
+    fun noUpdateDeletesAnEarlierCopy() {
+        for (times in 1..4) {
+            console.file("$APP/eboot.bin", "version $times").file("$APP/sce_sys/param.json", "settings $times")
+            val outcome = installFolder()
+            assertEquals((1..times).map { "PPSA99999-$it" }, outcome.copies)
+            for (kept in 1..times) assertEquals("settings $kept", console.files["$KEPT-$kept/sce_sys/param.json"]!!.decodeToString())
+            for (said in words { outcome.text(it, "Jogo de Exemplo") }) assertTrue(said, "/data/orbislink/previous (PPSA99999-1" in said && '%' !in said)
+        }
+    }
+
+    // Open on the console, the app writes a file of its own while the new version goes up, folders down.
+    @Test
+    fun anAppThatChangedMeanwhileIsNotReplaced() {
+        val deep = "$APP/data/a/b/old.sav"
+        val changes = listOf<() -> Unit>(
+            { console.file("$APP/data/a/b/new.sav", "new") }, { console.file(deep, "longer than it was") }, { console.dates[deep] = "later" },
+            { console.files -= deep }, { console.folder("$APP/data/a/b/c") },
+        )
+        for ((n, change) in changes.withIndex()) {
+            clean()
+            console.file("$APP/eboot.bin", "old").file(deep, "old save")
+            var changed = false
+            control.cancelAt = { stage, _ -> if (stage == Stage.Sending && !changed) { changed = true; change() }; false }
+            assertEquals("$n", StoreFailure.AppChanged, failureOf { installFolder() })
+            assertEquals("old", console.files["$APP/eboot.bin"]!!.decodeToString())
+            assertEquals(emptySet<String>(), copies() + console.under(STAGING_DIR))
+            installFolder() // closed by now
+            assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+        }
+        // Another device put it there, or took it away.
+        for (there in listOf(true, false)) {
+            clean()
+            if (there) console.file("$APP/eboot.bin", "old")
+            control.cancelAt = { stage, _ -> if (stage == Stage.Sending) { if (there) console.files -= "$APP/eboot.bin" else console.file("$APP/eboot.bin", "another's") }; false }
+            assertEquals(StoreFailure.AppChanged, failureOf { installFolder() })
+        }
+    }
+
+    // The new version is open already and writes its own save between two of the moves: some servers rename over it.
+    @Test
+    fun nothingMovesOntoAFileThatGotThereMeanwhile() {
+        console.file("$APP/eboot.bin", "old").file("$APP/a.dat", "mine").file(SAVE, "100 hours")
+        console.loses = { call -> if (call.startsWith("rename $MOVING/a.dat ")) console.file(SAVE, "a new game"); false }
+        assertEquals(listOf("$KEPT-1/save.dat"), installFolder().left)
+        assertEquals("a new game", saves())
+        assertEquals("100 hours", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+    }
+
+    // The newer copy's save went on, and the app has already put it elsewhere: its place is not the older one's.
+    @Test
+    fun aNameANewerCopyHadIsNeverFilledByAnOlderOne() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "100 hours").file("$KEPT/save.dat", "first save")
+        console.loses = { call -> if (call == "list $KEPT") console.file("$APP/profile/save.dat", console.files.remove(SAVE)!!); false }
+        assertEquals(listOf("$KEPT-1/save.dat"), installFolder().left)
+        assertNull(saves())
+        assertEquals("first save", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+    }
+
+    // Another device began an update meanwhile and takes from the same copies: they keep the names it knows.
+    @Test
+    fun copiesALaterUpdateIsTakingFromKeepTheirNames() {
+        console.file("$APP/eboot.bin", "old").file("$APP/data", "a file")
+        console.loses = { call -> if (call == "list $MOVING") console.folder("$KEPT-moving-2"); false }
+        assertEquals(listOf("$MOVING/data"), installFolder().left)
+        assertEquals(setOf("PPSA99999-moving-1", "PPSA99999-moving-2"), copies())
+        console.loses = { false }
+        assertEquals(listOf("$KEPT-1/data"), installFolder().left) // it never ended: the next one goes on with them
+        assertEquals(setOf("PPSA99999-1", "PPSA99999-2", "PPSA99999-3"), copies())
     }
 
     private fun saves() = console.files[SAVE]?.decodeToString()
@@ -546,11 +649,11 @@ class StoreWorkTest {
             console.loses = { false }
             console.refuses = { false }
             console.file(SAVE, "a new game")
-            repeat(3) {
+            repeat(3) { times ->
                 assertEquals(emptyList<String>(), installFolder().left) // said once
                 assertEquals("a new game", saves())
                 assertEquals("100 hours", console.files["$KEPT-1/save.dat"]!!.decodeToString())
-                assertEquals(setOf("PPSA99999-1", "PPSA99999-replaced"), copies())
+                assertEquals((1..times + 2).map { "PPSA99999-$it" }.toSet(), copies())
             }
         }
     }
@@ -605,7 +708,7 @@ class StoreWorkTest {
     fun aConsoleGoneBeforeTheCopyGetsItsNumberIsSaidByTheNameItHas() {
         console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
         var over = false
-        console.loses = { call -> over.also { if (call == "list $APP") over = true } }
+        console.loses = { call -> over.also { if (call == "list $APP" && MOVING in console.folders) over = true } }
         assertEquals(listOf("$MOVING/data"), installFolder().left)
         assertEquals("mine", console.files["$MOVING/data"]!!.decodeToString())
     }
@@ -614,7 +717,7 @@ class StoreWorkTest {
     @Test
     fun anInstallGoesOnWithWhateverThePcLeft() {
         for (app in listOf(false, true)) {
-            // Files on their way, or an older version's copy: brought in, and then nothing of the user's is only there.
+            // Files on their way, or an older version's copy: brought in, and the copy gets its number.
             for (name in listOf(MOVING, "$KEPT-moving-12", KEPT)) {
                 clean()
                 console.file("$name/eboot.bin", "old").file("$name/data/save.dat", "mine").file("$name/roms/a.rom", "mine too")
@@ -623,7 +726,7 @@ class StoreWorkTest {
                 assertEquals("mine", console.files["$APP/data/save.dat"]!!.decodeToString())
                 assertEquals("mine too", console.files["$APP/roms/a.rom"]!!.decodeToString())
                 assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
-                assertEquals(name, setOf("PPSA99999-replaced"), copies())
+                assertEquals(name, (1..if (app) 2 else 1).map { "PPSA99999-$it" }.toSet(), copies())
             }
             // Told before, or not one of ours: no update touches it, whatever is in it.
             for (name in listOf("$KEPT-1", "$KEPT-12", "$KEPT-moving-01", "$KEPT-2 backup", "$KEPT-moving-", "${KEPT}0")) {
@@ -634,12 +737,12 @@ class StoreWorkTest {
                 assertEquals("mine", console.files["$name/data/save.dat"]!!.decodeToString())
                 assertFalse("$APP/data/save.dat" in console.files)
             }
-            // The one the next update deletes.
+            // The TV's own of before, which its next update deleted.
             clean()
             console.file("$OLD/eboot.bin", "older").file("$OLD/data/save.dat", "not the user's")
             if (app) console.file("$APP/eboot.bin", "old")
             assertEquals(emptyList<String>(), installFolder().left)
-            assertEquals(if (app) setOf("eboot.bin") else setOf("eboot.bin", "data/save.dat"), console.under(OLD))
+            assertEquals(setOf("eboot.bin", "data/save.dat"), console.under(OLD))
         }
         // The number goes after the highest one there.
         clean()
@@ -666,9 +769,9 @@ class StoreWorkTest {
     // Nothing moves when what is there could not be read.
     @Test
     fun aListingRefusedBeforeTheAppMovesStopsTheUpdate() {
-        for (folder in listOf(STAGING_DIR, "/data/homebrew", "/data/orbislink/previous")) {
+        for (folder in listOf(STAGING_DIR, "/data/homebrew", "/data/orbislink/previous", APP, "$APP/data/a")) {
             clean()
-            console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+            console.file("$APP/eboot.bin", "old").file(SAVE, "mine").folder("$APP/data/a")
             val asked = mutableListOf<String>()
             console.refuses = { asked += it; it == "list $folder" }
             assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
@@ -723,13 +826,17 @@ class StoreWorkTest {
             // An app or a file no longer in its place is said with where it is.
             if (how != "killed" && at0 == APP && "$APP/$save" !in console.files) assertTrue("$run: $e", e.failure == StoreFailure.UpdateCut && user().single().startsWith("${e.detail}/"))
         }
-        if (how == "killed") told.clear() // nobody saw it
+        if (how == "killed") told.clear() // nobody saw it; between the numbers of two copies, the next update names the copy and not the file
         console.loses = { false }
         console.refuses = { false }
         console.mutes = { false }
         if (asked <= at) return false
         if (plays && APP in console.folders && "$APP/$save" !in console.files) console.file("$APP/$save", "a new game")
-        repeat(2) { told += installFolder(small).left }
+        repeat(2) {
+            val again = installFolder(small)
+            told += again.left
+            if (how == "killed") told += again.copies.map { "${StoreWork.PREVIOUS}/$it" }
+        }
         assertTrue("$run: in ${user()}, said $told", known())
         assertFalse(run, console.files["$APP/$save"]?.decodeToString() == "first save")
         if (start in listOf(3, 6, 7, 8)) assertTrue(run, console.files.values.any { it.decodeToString() == "first save" })
@@ -822,6 +929,7 @@ class StoreWorkTest {
         console.links.clear()
         console.folders.removeAll { it.startsWith("/data/") }
         console.opened.clear()
+        console.dates.clear()
         console.log.clear()
         web.asked.clear()
         web.ranges.clear()
@@ -832,18 +940,6 @@ class StoreWorkTest {
 
     /** The copies kept of earlier versions, by name. */
     private fun copies() = console.folders.filter { it.substringBeforeLast('/') == "/data/orbislink/previous" }.map { it.substringAfterLast('/') }.toSet()
-
-    // Something in it that no listing shows may be the user's.
-    @Test
-    fun aCopyThatCannotBeEmptiedIsSetAsideAndDoesNotHoldTheUpdate() {
-        console.file("$APP/eboot.bin", "old").file("$OLD/eboot.bin", "older")
-        console.refuses = failing("rmdir $OLD")
-        assertEquals(listOf("$KEPT-1"), installFolder().left)
-        assertEquals("old", console.files["$MOVING/eboot.bin"]!!.decodeToString())
-        console.refuses = { false }
-        assertEquals(emptyList<String>(), installFolder().left)
-        assertEquals(setOf("PPSA99999-1", "PPSA99999-replaced"), copies())
-    }
 
     @Test
     fun anUpdateCutBetweenItsTwoRenamesIsPickedUpByTheNextInstall() {
@@ -860,7 +956,7 @@ class StoreWorkTest {
         assertEquals(emptyList<String>(), installFolder().left)
         assertEquals("mine", saves())
         assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
-        assertEquals("old", console.files["$OLD/eboot.bin"]!!.decodeToString())
+        assertEquals("old", console.files["$KEPT-1/eboot.bin"]!!.decodeToString())
     }
 
     @Test
@@ -882,7 +978,7 @@ class StoreWorkTest {
     fun aRenameDoneWhoseAnswerIsLostIsNotAFailure() {
         console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
         console.mutes = failing("rename ")
-        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
         assertEquals("mine", saves())
     }
 
@@ -943,10 +1039,6 @@ class StoreWorkTest {
             assertEquals("mine", console.files["$APP/a..b/x"]!!.decodeToString())
             assertTrue("$APP/data/roms" in console.links)
         }
-        // One in the old copy goes as itself.
-        console.link("$OLD/data/roms")
-        assertEquals(emptyList<String>(), installFolder().left)
-        assertTrue("delete $OLD/data/roms" in console.log)
     }
 
     // The app's folder itself may be a link (its files on a USB disk): it moves as a link and nobody goes through it.
@@ -957,9 +1049,9 @@ class StoreWorkTest {
         console.loses = { asked += it; false }
         assertEquals(listOf("$KEPT-1", "$KEPT-2"), installFolder().left)
         assertEquals(setOf("$KEPT-1", "$KEPT-2", OLD), console.links)
-        assertTrue("list $KEPT" !in asked && "list $MOVING" !in asked)
+        assertTrue(listOf(APP, KEPT, MOVING, OLD).none { "list $it" in asked.takeWhile { call -> !call.startsWith("rename $STAGING_DIR") } } && "list $MOVING" !in asked)
         installFolder()
-        assertTrue("delete $OLD" in console.log && "list $OLD" !in asked)
+        assertTrue(OLD in console.links && "list $OLD" !in asked)
     }
 
     // Regression: on a server that lists a link as what it leads to, the next update deleted every file of the folder there.
@@ -969,18 +1061,12 @@ class StoreWorkTest {
         console.file("$APP/eboot.bin", "old").file("$USB/a.rom", "mine").link("$APP/roms", to = USB)
         console.folders -= USB // unplugged: the link is not listed
         assertEquals(emptyList<String>(), installFolder().left)
-        assertTrue("$OLD/roms" in console.links)
+        assertTrue("$KEPT-1/roms" in console.links)
         console.folder(USB)
         console.link("$APP/more", to = USB).link("$STAGING_DIR/PPSA99999", to = USB)
         assertEquals(emptyList<String>(), installFolder().left)
-        assertTrue("delete $OLD/roms" in console.log && "delete $STAGING_DIR/PPSA99999" in console.log)
-        assertEquals(setOf("$APP/more"), console.links) // it goes on as itself
-        assertEquals(setOf("a.rom"), console.under(USB))
-
-        // One the server will not delete is not gone through either.
-        console.link("$OLD/roms", to = USB)
-        console.refuses = { it == "delete $OLD/roms" }
-        assertEquals(listOf("$KEPT-1"), installFolder().left)
+        assertTrue("delete $STAGING_DIR/PPSA99999" in console.log)
+        assertEquals(setOf("$APP/more", "$KEPT-1/roms"), console.links) // it goes on as itself
         assertEquals(setOf("a.rom"), console.under(USB))
     }
 
@@ -989,13 +1075,13 @@ class StoreWorkTest {
     fun aLinkGoesAsItselfWhereRmdFollowsLinks() {
         console.statsLinks = true
         console.rmdFollowsLinks = true
-        console.file("$APP/eboot.bin", "old").file("$OLD/a/b.bin", "older").file("$USB/a.rom", "mine").folder("$USB/empty")
-            .link("$OLD/roms", to = USB).link("$OLD/a/empty", to = "$USB/empty").link("$STAGING_DIR/PPSA99999", to = USB)
-        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        console.file("$APP/eboot.bin", "old").file("$STAGING_DIR/PPSA99999/a/b.bin", "cut").file("$USB/a.rom", "mine").folder("$USB/empty")
+            .link("$STAGING_DIR/PPSA99999/roms", to = USB).link("$STAGING_DIR/PPSA99999/a/empty", to = "$USB/empty")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
         assertEquals(setOf("a.rom"), console.under(USB))
         assertTrue("$USB/empty" in console.folders)
         assertEquals(emptySet<String>(), console.links)
-        assertEquals(setOf("eboot.bin"), console.under(OLD))
+        assertEquals(setOf("eboot.bin"), console.under("$KEPT-1"))
     }
 
     // Such a server's RMD says yes for an empty folder: asked before DELE, the user's folder goes and the link stays.
@@ -1007,18 +1093,19 @@ class StoreWorkTest {
             console.statsLinks = statsLinks
             for (whole in listOf(true, false)) {
                 clean()
-                console.folder(empty).file("$APP/eboot.bin", "old").link("$STAGING_DIR/PPSA99999", to = empty)
-                if (whole) console.link(OLD, to = empty) else console.file("$OLD/a/b.bin", "older").link("$OLD/a/empty", to = empty)
-                assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+                val cut = "$STAGING_DIR/PPSA99999"
+                console.folder(empty).file("$APP/eboot.bin", "old")
+                if (whole) console.link(cut, to = empty) else console.file("$cut/a/b.bin", "cut").link("$cut/a/empty", to = empty)
+                assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
                 assertEquals(emptySet<String>(), console.links)
                 assertTrue("$statsLinks $whole", empty in console.folders)
             }
-            // The app's own folder: seen as a link it is the user's and is said, as a folder it goes with the replaced copy.
+            // The app's own folder: it stays in the copy, and is said when it is seen as a link.
             clean()
             console.folder(empty).link(APP, to = empty)
             assertEquals(if (statsLinks) emptyList() else listOf("$KEPT-1"), installFolder().left)
             installFolder()
-            assertEquals(if (statsLinks) emptySet() else setOf("$KEPT-1"), console.links)
+            assertEquals(setOf("$KEPT-1"), console.links)
             assertTrue("$statsLinks", empty in console.folders)
         }
     }
@@ -1029,9 +1116,9 @@ class StoreWorkTest {
         console.statsLinks = true
         console.rmdFollowsLinks = true
         console.file("$APP/eboot.bin", "old").folder("$USB/empty").link("$APP/data", to = "$USB/empty")
-        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder())
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
         assertTrue("$USB/empty" in console.folders)
-        assertEquals(setOf("$OLD/data"), console.links)
+        assertEquals(setOf("$KEPT-1/data"), console.links)
 
         // One listed with something in it that RMD takes all the same: what was in it is not known, and it is said.
         clean()
@@ -1044,10 +1131,10 @@ class StoreWorkTest {
     fun aNameWithSpacesAroundItIsNotTheOneWithoutThem() {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "roms/1.rom" to byteArrayOf(1))
         console.file("$APP/eboot.bin", "old").file("$APP/save.dat ", "after").file("$APP/ save.dat", "before").file("$APP/roms /a.rom", "mine")
-            .file("$OLD/roms /b.rom", "older").file("$OLD/ x", "older").file("$STAGING_DIR/PPSA99999 /keep", "not the app's")
-        assertEquals(StoreOutcome(R.string.hbstore_installed_app), installFolder(zip))
+            .file("$STAGING_DIR/PPSA99999/roms /b.rom", "cut").file("$STAGING_DIR/PPSA99999/ x", "cut").file("$STAGING_DIR/PPSA99999 /keep", "not the app's")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder(zip))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "roms/1.rom", "save.dat ", " save.dat", "roms /a.rom"), console.under(APP))
-        assertEquals(setOf("eboot.bin"), console.under(OLD))
+        assertEquals(setOf("eboot.bin"), console.under("$KEPT-1"))
         assertEquals(setOf("PPSA99999 /keep"), console.under(STAGING_DIR))
     }
 
@@ -1100,21 +1187,6 @@ class StoreWorkTest {
         stopped().let { assertEquals(listOf(StoreFailure.ConsoleLost, null), listOf(it.failure, it.deleted)) }
     }
 
-    // The new version is in by then: said with the end of the install, by the name the copy got.
-    @Test
-    fun aReplacedCopyWhoseDeletionStopsIsSaidWithTheInstall() {
-        console.file("$APP/eboot.bin", "old").file("$OLD/a/1.bin", "1").file("$OLD/b/2.bin", "2")
-        console.refuses = { it == "rmdir $OLD/b" }
-        val outcome = installFolder()
-        assertEquals(listOf("$KEPT-1"), outcome.left)
-        assertEquals(setOf("b/2.bin"), console.under("$KEPT-1"))
-        assertEquals(listOf(listOf(StoreFailure.DeleteUnsure, "$KEPT-1/b", true)), outcome.stops.map { listOf(it.failure, it.detail, it.deleted) })
-        assertEquals(
-            listOf("Part of an earlier copy of X was already deleted. Stopped for safety: ", "Uma parte de uma cópia anterior de X já tinha sido apagada. Parou por segurança: "),
-            words { outcome.text(it, "X").lines().last().substringBefore(": ") + ": " },
-        )
-    }
-
     // Regression: the first update emptied the folder the link leads to into the app, the second deleted what came there since.
     @Test
     fun aLinkListedAsAFolderStaysWhereTheNewVersionHasOne() {
@@ -1141,8 +1213,9 @@ class StoreWorkTest {
         assertEquals(StoreFailure.ArchiveHash, failureOf { installFolder(zip, sha256 = "0".repeat(64)) })
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         console.file("$STAGING_DIR/PPSA99999/x...y", "cut").link("$STAGING_DIR/PPSA99999/l").link("$STAGING_DIR/l").file("$STAGING_DIR/a..b.pkg", "left over")
+        ours += "$STAGING_DIR/a..b.pkg"
         installFolder(zip)
-        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        assertEquals(setOf("l"), console.under(STAGING_DIR)) // not this TV's
         assertTrue("$APP/a..b/c...d" in console.files)
     }
 
@@ -1160,7 +1233,7 @@ class StoreWorkTest {
         assertThrows(StoreCancelled::class.java) { installFolder() }
         assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
 
-        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), reading)
+        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), reading, ours)
         web.body(zipUrl, good)
         assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader) })
         console.gone = false

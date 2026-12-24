@@ -13,7 +13,7 @@
 
 ## Decision (proposal)
 
-1. OrbisLink TV's own code is under **AGPL-3.0-or-later**, the same as OrbisLink. It includes the same additional permission to link against OpenSSL, as long as OpenSSL 1.1.1 is used.
+1. OrbisLink TV's own code is under **AGPL-3.0-or-later**, the same as OrbisLink. It includes the same additional permission to link against OpenSSL, which the versions with OpenSSL 1.1.1w need.
 2. Each release publishes the complete corresponding source code: an archive with the submodules and the native sources that CMake would use. GitHub's automatic zip is not enough.
 3. The app has an "About/Licenses" screen navigable by D-pad, with:
    - copyright;
@@ -28,6 +28,6 @@
 
 - (+) The license is compatible with chiaki-ng and OrbisLink. Code can be shared with the desktop.
 - (−) There is no closed-source distribution. The repository (or a source mirror) must be public before the first APK.
-- (−) Migrating to OpenSSL 3.x (Apache-2.0) removes the need for the exception. With ADR-0001 there is no need to patch the submodule, because it is our CMake that chooses the OpenSSL.
+- (+) OpenSSL 3.5 (Apache-2.0), which replaced 1.1.1w, does not need the exception. The submodule was not patched: our CMake chooses the OpenSSL (ADR-0001). The permission stays in `LICENSE`, for the versions published with 1.1.1w.
 
 > Note: this is an engineering analysis and not legal advice.

@@ -36,4 +36,4 @@ Facts confirmed in the code:
 
 - (+) Own architecture and UI from the start. The known bugs are not inherited. Updating chiaki-ng is just changing the submodule commit.
 - (−) There is more initial work on the JNI and media. Agent B's rough estimate: 4 to 7 weeks per dev until LAN parity.
-- (−) The native dependencies (OpenSSL 1.1.1w, which is EOL, json-c and miniupnpc) are downloaded during the configure phase. This requires network access in the CI, or sources stored in the repo. See ADR-0004.
+- (−) The native dependencies (OpenSSL, json-c and miniupnpc) are downloaded during the configure phase. This requires network access in the CI, or sources stored in the repo. See ADR-0004.

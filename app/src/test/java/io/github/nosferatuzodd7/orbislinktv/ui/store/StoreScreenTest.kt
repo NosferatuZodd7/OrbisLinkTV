@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -509,6 +510,7 @@ class StoreScreenTest {
             assertEquals(string(R.string.consoles_add_cancel), focused())
             assertEquals(warned, shown(string(R.string.hbstore_confirm_shared_id, "PPSA99999")))
             assertEquals(warned || row.installedAs == null, shown(string(R.string.hbstore_confirm_install, row.name)))
+            assertEquals(row.installedAs == InstalledAs.Folder, shown(string(R.string.hbstore_confirm_close_first)))
         }
     }
 
@@ -518,19 +520,24 @@ class StoreScreenTest {
     /** Why a deletion stopped, before and after the new version went in, at the largest interface size and system text. */
     private fun deletionStopped() {
         RuntimeEnvironment.setFontScale(1.3f)
-        val stops = (1..2).map { StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/previous/PPSA99999-$it/savedata/profile$it", deleted = true) }
+        val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/staging/PPSA99999/savedata/profile1", deleted = true)
         state = StoreUiState(ps5Contents())
         rule.setContent { OrbisLinkTvTheme(UiSize.Large) { StoreScreen("Sala PS5", state, events, onDone = {}) } }
-        val done = StoreOutcome(R.string.hbstore_installed_app_closed, left = (1..5).map { "/data/orbislink/previous/PPSA99999-$it" }, stops = stops)
-        for ((step, button) in listOf(StoreStep.Failed("Loja de Exemplo", stops[0], canRetry = true) to R.string.payloads_retry, StoreStep.Done("Loja de Exemplo", done) to R.string.sheet_close)) {
+        val done = StoreOutcome(R.string.hbstore_installed_app_closed, left = (1..5).map { "/data/orbislink/previous/PPSA99999-$it" }, copies = (1..7).map { "PPSA99999-$it" })
+        val refused = string(R.string.hbstore_part_deleted, "Loja de Exemplo") + " " + string(R.string.hbstore_error_delete_unsure, "", "staging/PPSA99999/savedata/profile1")
+        val copies = string(R.string.hbstore_copies_kept, "/data/orbislink/previous", (1..5).joinToString(", ") { "PPSA99999-$it" } + " (+2)")
+        for ((step, button, end) in listOf(
+            Triple(StoreStep.Failed("Loja de Exemplo", stop, canRetry = true), R.string.payloads_retry, refused),
+            Triple(StoreStep.Done("Loja de Exemplo", done), R.string.sheet_close, copies),
+        )) {
             step(step)
             assertEquals(string(button), focused())
             rule.onNode(isFocused()).assertIsDisplayed()
-            val text = rule.onAllNodesWithText(string(R.string.hbstore_part_deleted, "Loja de Exemplo"), substring = true, useUnmergedTree = true)[0]
+            val text = rule.onAllNodesWithText(end, substring = true, useUnmergedTree = true)[0]
             val layouts = mutableListOf<TextLayoutResult>()
             text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
-            assertTrue(layouts.single().layoutInput.text.endsWith(string(R.string.hbstore_error_delete_unsure, "", if (step is StoreStep.Done) "previous/PPSA99999-2/savedata/profile2" else "previous/PPSA99999-1/savedata/profile1")))
+            assertTrue(layouts.single().layoutInput.text.endsWith(end))
             assertTrue("it opens at its top", titleTop("Loja de Exemplo") > 0)
             repeat(2) { press(Key.DirectionDown) }
             if (step is StoreStep.Done) assertTrue("longer than the sheet", titleTop("Loja de Exemplo") < 0)

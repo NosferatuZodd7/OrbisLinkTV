@@ -8,6 +8,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -148,8 +150,15 @@ class InstallersTest {
 
     /** Who answers on [console], and the ports asked. */
     private fun answering(console: Console, readMs: Int = 5_000): Pair<PackageInstaller?, List<Int>> {
-        val ports = CopyOnWriteArrayList<Int>() // a PS5's two are asked at the same time
-        return answeringInstaller(console) { ports += it.port; ConsoleHttp("127.0.0.1", port.port, 2_000, readMs) } to ports.distinct().sorted()
+        // A PS5's two are asked at the same time, and the first answer ends it: neither goes out before both are under way.
+        val ports = CopyOnWriteArrayList<Int>()
+        val underWay = CountDownLatch(if (console.isPs5) 2 else 1)
+        return answeringInstaller(console) {
+            ports += it.port
+            underWay.countDown()
+            underWay.await(5, TimeUnit.SECONDS)
+            ConsoleHttp("127.0.0.1", port.port, 2_000, readMs)
+        } to ports.distinct().sorted()
     }
 
     @Test

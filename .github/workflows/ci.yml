@@ -85,6 +85,19 @@ jobs:
       - name: Build, test, lint
         run: ./gradlew --console=plain assembleDebug testDebugUnitTest lintDebug
 
+      # What each ABI really carries, against the version openssl.cmake pins; the chiaki-unit job tests with that one.
+      - name: Check the APK's OpenSSL
+        run: |
+          want="OpenSSL $(sed -n 's/^set(OLTV_OPENSSL_VERSION "\(.*\)")$/\1/p' remoteplay/src/main/cpp/openssl.cmake) "
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            unzip -p app/build/outputs/apk/debug/app-debug.apk "lib/$abi/libchiakijni.so" > "$RUNNER_TEMP/lib.so"
+            got=$(LC_ALL=C grep -aoE 'OpenSSL [0-9]+\.[0-9]+\.[0-9]+[a-z]* ' "$RUNNER_TEMP/lib.so" | sort -u)
+            if [ "$got" != "$want" ]; then
+              echo "::error::$abi carries '$got', not '$want'"
+              exit 1
+            fi
+          done
+
       - name: Check the test APK's signer
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
@@ -144,8 +157,24 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libssl-dev libjson-c-dev libminiupnpc-dev \
+          sudo apt-get install -y cmake ninja-build libjson-c-dev libminiupnpc-dev \
             libevent-dev libopus-dev protobuf-compiler python3-protobuf zlib1g-dev
+
+      # The APK's OpenSSL (openssl.cmake: tarball, SHA-256 and options), built for this machine. The runner has its own:
+      # linked by mistake, it fails openssl_test below, which reads the version of the one chiaki-lib was linked to.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build-openssl/openssl
+          key: host-openssl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('remoteplay/src/main/cpp/openssl.cmake', 'remoteplay/src/test/native/openssl/CMakeLists.txt') }}
+      # A damaged copy goes and is built again: a cache entry is never replaced, so failing here would fail every run.
+      - name: Build the APK's OpenSSL for the host, unless the cached one is whole
+        run: |
+          (cd build-openssl/openssl 2>/dev/null && sha256sum --check --strict --quiet SHA256SUMS) && exit 0
+          [ ! -d build-openssl ] || echo "::warning::The cached OpenSSL is damaged: building it again"
+          rm -rf build-openssl
+          cmake -S remoteplay/src/test/native/openssl -B build-openssl -G Ninja
+          cmake --build build-openssl
+          cd build-openssl/openssl && find include lib -type f -exec sha256sum {} + > SHA256SUMS
 
       - name: Configure
         run: >
@@ -154,6 +183,7 @@ jobs:
           -DCHIAKI_ENABLE_SETSU=OFF -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF
           -DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF -DCHIAKI_ENABLE_FFMPEG_DECODER=OFF
           -DCHIAKI_ENABLE_PI_DECODER=OFF
+          -DOPENSSL_ROOT_DIR="$PWD/build-openssl/openssl" -DOPENSSL_USE_STATIC_LIBS=TRUE
 
       - name: Build
         run: cmake --build build-chiaki
@@ -161,8 +191,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build-chiaki --output-on-failure
 
-      # :remoteplay's own native code on the host: the log filter (SEC-01), discovery and
-      # registration/wake-up against a fake console, linked to the chiaki-lib just built.
+      # :remoteplay's own native code on the host: the log filter (SEC-01), discovery, registration/wake-up and a session
+      # against a fake console, linked to the chiaki-lib just built and its OpenSSL.
       - name: remoteplay host tests
         run: |
           cmake -S remoteplay/src/test/native -B build-remoteplay -G Ninja -DCHIAKI_BUILD_DIR="$PWD/build-chiaki"

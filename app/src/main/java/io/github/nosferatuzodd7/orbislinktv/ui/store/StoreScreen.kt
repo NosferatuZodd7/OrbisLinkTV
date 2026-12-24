@@ -533,6 +533,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     listOfNotNull(
                         explain,
                         if (source.pkg != null && row?.installedAs == InstalledAs.Package) stringResource(R.string.hbstore_confirm_replace_explain) else null,
+                        if (source.folder != null && row?.installedAs == InstalledAs.Folder) stringResource(R.string.hbstore_confirm_close_first) else null,
                         if (another) stringResource(R.string.hbstore_confirm_shared_id, row.titleId) else null,
                     ).joinToString("\n"),
                     stringResource(if (update) R.string.hbstore_update else R.string.hbstore_install),
