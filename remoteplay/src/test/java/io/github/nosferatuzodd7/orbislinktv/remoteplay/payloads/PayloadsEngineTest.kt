@@ -141,6 +141,17 @@ class PayloadsEngineTest {
         assertTrue(assertThrows(FtpException::class.java) { first.list("/data/nexHEN/payloads") }.missing)
     }
 
+    @Test
+    fun aWriteIsNeverSentToAnotherServer() {
+        val kept = FakeTransport().apply { dir("/data") }
+        val other = FakeTransport()
+        val both = FirstAnsweringTransport(listOf(kept, other))
+        both.list("/data")
+        kept.gone = true
+        assertThrows(FtpException::class.java) { both.store("/data/a", ByteArray(1)) }
+        assertTrue(other.stored.isEmpty())
+    }
+
     private fun engine(t: FakeTransport, loaderOk: Boolean) =
         PayloadsEngine(Kind.PS5, host, t, FakeLoader(loaderOk))
 

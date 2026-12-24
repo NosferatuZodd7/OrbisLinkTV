@@ -10,6 +10,9 @@ class FakeTransport : PayloadTransport {
 
     /** Dir paths whose listing fails as if the folder/server did not answer (not final). */
     val unreachable = HashSet<String>()
+
+    /** The server is gone: nothing is answered. */
+    var gone = false
     val stored = LinkedHashMap<String, ByteArray>()
     val deleted = mutableListOf<String>()
     val fetched = mutableListOf<String>()
@@ -18,11 +21,12 @@ class FakeTransport : PayloadTransport {
     fun text(path: String, body: String) { files[path] = body.toByteArray(StandardCharsets.UTF_8) }
 
     override fun list(dir: String): List<FtpEntry> {
-        if (dir in unreachable) throw FtpException("not answering", final = false)
+        if (gone || dir in unreachable) throw FtpException("not answering", final = false)
         return dirs[dir] ?: throw FtpException("no such folder", final = true, missing = true)
     }
 
     override fun fetch(path: String, maxBytes: Int): ByteArray {
+        if (gone) throw FtpException("not answering")
         fetched.add(path)
         val bytes = files[path] ?: throw FtpException("no such file", final = true, missing = true)
         if (bytes.size > maxBytes) throw FtpException("too large", final = true)
@@ -33,6 +37,7 @@ class FakeTransport : PayloadTransport {
     var mutesStore = false
 
     override fun store(path: String, bytes: ByteArray) {
+        if (gone) throw FtpException("not answering")
         stored[path] = bytes
         files[path] = bytes
         val parent = path.substringBeforeLast('/')

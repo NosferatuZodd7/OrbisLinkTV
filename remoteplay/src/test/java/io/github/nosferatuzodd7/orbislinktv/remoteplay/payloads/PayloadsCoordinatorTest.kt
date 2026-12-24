@@ -98,6 +98,25 @@ class PayloadsCoordinatorTest {
         }
     }
 
+    // etaHEN serves FTP on 1337 and nexHEN on 2121: an open page kept the port of the one that ran before.
+    @Test
+    fun runFollowsAPs5ThatRestartedUnderTheOtherJailbreak() = runTest {
+        for ((before, now) in listOf("etaHEN" to "nexHEN", "nexHEN" to "etaHEN")) {
+            var answers: String? = before
+            val servers = listOf("etaHEN", "nexHEN").associateWith { withEveryFolder(Kind.PS5, "/data/ps5_autoloader").apply { gone = it != before } }
+            val loader = FakeLoader(true)
+            val engine = PayloadsEngine(Kind.PS5, host, FirstAnsweringTransport(servers.values.toList()), loader)
+            val c = PayloadsCoordinator(engine, UnconfinedTestDispatcher()) { answers }
+            c.refresh()
+            c.askExecute((c.state.value as PayloadsState.Ready).items.single())
+            answers = now
+            servers.forEach { (name, server) -> server.gone = name != now }
+            assertEquals(PayloadOutcome.Executed("x.elf"), c.confirm())
+            assertEquals(listOf(9021), loader.sends.map { it.port })
+            assertTrue(c.state.value is PayloadsState.Ready)
+        }
+    }
+
     @Test
     fun runSendsNothingWhenTheConsoleRestartedWithoutTheFile() = runTest {
         var answers: String? = "GoldHEN"
@@ -112,10 +131,12 @@ class PayloadsCoordinatorTest {
         assertTrue(loader.sends.isEmpty())
     }
 
-    private fun ps4WithBothFolders() = FakeTransport().apply {
-        PayloadLayout.folders(Kind.PS4).forEach { dir(it.path) }
-        dir("/data/payloads", FtpEntry("x.elf", "/data/payloads/x.elf", 5))
-        files["/data/payloads/x.elf"] = ByteArray(5)
+    private fun ps4WithBothFolders() = withEveryFolder(Kind.PS4)
+
+    private fun withEveryFolder(kind: Kind, home: String = "/data/payloads") = FakeTransport().apply {
+        PayloadLayout.folders(kind).forEach { dir(it.path) }
+        dir(home, FtpEntry("x.elf", "$home/x.elf", 5))
+        files["$home/x.elf"] = ByteArray(5)
     }
 
     @Test

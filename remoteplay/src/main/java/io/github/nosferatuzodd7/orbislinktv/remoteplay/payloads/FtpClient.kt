@@ -119,9 +119,21 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
         throw last ?: FtpException("no FTP server")
     }
 
-    override fun list(dir: String) = run { it.list(dir) }
+    /** Only for readings: a console that restarted under another enabler answers on another port. A write is never repeated. */
+    private fun <T> read(op: (PayloadTransport) -> T): T {
+        val kept = chosen ?: return run(op)
+        return try {
+            op(kept)
+        } catch (e: FtpException) {
+            if (e.final) throw e
+            chosen = null
+            run(op)
+        }
+    }
 
-    override fun fetch(path: String, maxBytes: Int) = run { it.fetch(path, maxBytes) }
+    override fun list(dir: String) = read { it.list(dir) }
+
+    override fun fetch(path: String, maxBytes: Int) = read { it.fetch(path, maxBytes) }
 
     override fun store(path: String, bytes: ByteArray) = run { it.store(path, bytes) }
 
