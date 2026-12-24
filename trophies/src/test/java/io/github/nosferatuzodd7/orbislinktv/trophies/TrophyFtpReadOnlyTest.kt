@@ -87,8 +87,12 @@ class TrophyFtpReadOnlyTest {
         FakeFtpServer(Fixtures.ps5Tree()).use { server ->
             val ftp = ftp(server)
             assertEquals(true, TrophyVault.trophiesReadable(ftp, isPs5 = true, ps5Enabled = true, payloadsFtpAnswers = true))
-            val read = TrophyVault(ftp, tmp.root, isPs5 = true, ps5Enabled = true).read() as TrophyRead.Users
+            val vault = TrophyVault(ftp, tmp.root, isPs5 = true, ps5Enabled = true)
+            val read = vault.read() as TrophyRead.Users
             assertEquals(1, read.users.single().games.size)
+            val asked = server.commands.size
+            vault.readAgain(read) // the other set is damaged
+            assertTrue(server.commands.size > asked)
             val images = TrophyImages(ftp, isPs5 = true, ps5Enabled = true)
             images.gameIcon(Fixtures.SET)
             images.trophyImage(Fixtures.SET, 1)

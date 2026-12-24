@@ -19,13 +19,23 @@ import java.time.ZoneOffset
  */
 internal class Ps4Trophies(private val ftp: TrophyFtp, private val cacheDir: File) {
     fun read(onStep: (TrophyStep) -> Unit): List<UserTrophies> {
-        // A copy a killed app left behind is account data too: it goes at the next read.
-        cacheDir.listFiles { file -> file.name.startsWith(COPY) }?.forEach { it.delete() }
+        cleanUp()
         val users = TrophyVault.users(ftp)
         return users.mapIndexedNotNull { i, folder ->
             onStep(TrophyStep(i + 1, users.size))
             user(folder)
         }
+    }
+
+    /** [user], whose list was not read, asked for it again; a list no longer there is one with no games. */
+    fun readAgain(user: UserTrophies): UserTrophies {
+        cleanUp()
+        return user(user.user.folder) ?: user.copy(skipped = 0)
+    }
+
+    /** A copy a killed app left behind is account data too: it goes at the next read. */
+    private fun cleanUp() {
+        cacheDir.listFiles { file -> file.name.startsWith(COPY) }?.forEach { it.delete() }
     }
 
     private fun user(folder: String): UserTrophies? {

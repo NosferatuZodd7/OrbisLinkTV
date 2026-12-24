@@ -17,8 +17,10 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyVault
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,10 +31,14 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** What the vault's screens show: the console being read ([step]: what is read now, once known), or what came of it. */
+/**
+ * What the vault's screens show: the console being read ([Reading.step]: what is read now, once known), or what came of
+ * it. While only what was not read is asked for again, [Reading.kept] is what was; [Done.first] is the read it goes back
+ * to, so the screens know the lists for the same ones and keep the viewer's place in them.
+ */
 sealed interface TrophiesState {
-    data class Reading(val step: TrophyStep? = null) : TrophiesState
-    data class Done(val read: TrophyRead) : TrophiesState
+    data class Reading(val step: TrophyStep? = null, val kept: Done? = null) : TrophiesState
+    data class Done(val read: TrophyRead, val first: TrophyRead = read) : TrophiesState
 
     /** The console is no longer unlocked: the vault closes, and its card says why. */
     data object Closed : TrophiesState
@@ -75,34 +81,57 @@ class TrophiesViewModel(
     private val pictures = LruCache<TrophyArt, ImageBitmap>(48) // a few screens' worth
     private val none = ConcurrentHashMap.newKeySet<TrophyArt>()
 
-    private var asking: Job? = null
+    private var reading: Job? = null
+    private var asking: Deferred<Boolean>? = null
+    private var retried: TrophiesState? = null // what the last Try again over a list came to
 
     init {
         refresh()
     }
 
-    /** Reads the console (again). Leaving the vault stops the read at its next step. */
+    /**
+     * Reads the console (again): only what was not read, when some of it was, and what was stays shown whatever comes of
+     * it. Leaving the vault stops the read at its next step.
+     */
     fun refresh() {
-        _state.value = TrophiesState.Reading()
-        viewModelScope.launch {
+        val now = _state.value
+        val kept = (now as? TrophiesState.Reading)?.kept ?: (now as? TrophiesState.Done)?.takeIf { (it.read as? TrophyRead.Users)?.users.orEmpty().any { user -> user.skipped > 0 } }
+        _state.value = TrophiesState.Reading(kept = kept)
+        reading?.cancel()
+        reading = viewModelScope.launch {
             val read = withContext(io) {
-                vault.read { step ->
+                val onStep = { step: TrophyStep ->
                     ensureActive()
-                    _state.value = TrophiesState.Reading(step)
+                    _state.value = TrophiesState.Reading(step, kept)
                 }
+                if (kept == null) vault.read(onStep) else vault.readAgain(kept.read as TrophyRead.Users, onStep)
             }
-            if (read == TrophyRead.ConsoleLost) lost() else _state.value = TrophiesState.Done(read)
+            val shown = when {
+                read != TrophyRead.ConsoleLost -> kept?.copy(read = read) ?: TrophiesState.Done(read)
+                !unlocked() -> TrophiesState.Closed
+                else -> kept?.takeIf { (it.read as TrophyRead.Users).users.any { user -> user.games.isNotEmpty() } } ?: TrophiesState.Done(TrophyRead.ConsoleLost)
+            }
+            if (kept != null) retried = shown
+            _state.value = shown
         }
     }
 
-    /** Whoever asks may leave (a card off the screen); the answer still comes, once. */
-    private suspend fun lost() {
-        if (asking?.isActive != true) {
-            asking = viewModelScope.launch {
-                _state.value = if (stillUnlocked()) TrophiesState.Done(TrophyRead.ConsoleLost) else TrophiesState.Closed
-            }
-        }
-        asking?.join()
+    /** One question at a time, whoever asks: the read and the pictures may lose the console together. */
+    private suspend fun unlocked(): Boolean {
+        val answer = asking?.takeIf { it.isActive } ?: viewModelScope.async { stillUnlocked() }.also { asking = it }
+        return answer.await()
+    }
+
+    /**
+     * The console lost for a picture, whose card may leave before the answer. A read under way, or begun since, says what
+     * is shown; the list Try again left stays, and any other gives way to the lost console's page.
+     */
+    private suspend fun pictureLost() {
+        val shown = _state.value as? TrophiesState.Done ?: return
+        viewModelScope.launch {
+            val next = if (!unlocked()) TrophiesState.Closed else if (shown == retried) shown else TrophiesState.Done(TrophyRead.ConsoleLost)
+            _state.compareAndSet(shown, next)
+        }.join()
     }
 
     override fun cached(art: TrophyArt): ImageBitmap? = pictures[art]
@@ -119,7 +148,7 @@ class TrophiesViewModel(
             if (image != null) pictures.put(art, image) else if (picture != TrophyPicture.ConsoleLost) none += art
             picture
         }
-        if (answer == TrophyPicture.ConsoleLost) lost()
+        if (answer == TrophyPicture.ConsoleLost) pictureLost()
         return cached(art)
     }
 

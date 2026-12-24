@@ -170,7 +170,9 @@ class InstallersTest {
     fun aPs5sInstallerIsTheOneThatAnswersInItsOwnForm() {
         val ps5 = ps4.copy(isPs5 = true)
         replies = mapOf("GET /state" to (200 to queue))
-        assertEquals(PackageInstaller.NexhenPs5 to listOf(9090, 12800), answering(ps5))
+        val (nexhen, asked) = answering(ps5) // it answered: the other port, asked at the same time, is not waited for
+        assertEquals(PackageInstaller.NexhenPs5, nexhen)
+        assertTrue("$asked", 9090 in asked && (asked - listOf(9090, 12800)).isEmpty())
         replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
         assertEquals(PackageInstaller.EtahenDpi2 to listOf(9090, 12800), answering(ps5))
         replies = mapOf("GET /" to (500 to "etaHEN DPIv2"))

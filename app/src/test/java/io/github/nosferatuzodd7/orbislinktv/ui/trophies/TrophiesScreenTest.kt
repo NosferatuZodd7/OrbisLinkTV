@@ -30,6 +30,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.trophies.UserTrophies
 import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetDim
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -319,6 +320,95 @@ class TrophiesScreenTest {
         state = done(TrophyExamples.playerOne)
         rule.waitForIdle()
         assertFalse(shown(string(R.string.payloads_retry)))
+    }
+
+    /** What Try again shows of [kept] while it reads, and [users] as what came of it. */
+    private fun again(kept: TrophiesState.Done, step: TrophyStep? = null) = TrophiesState.Reading(step, kept)
+    private fun came(kept: TrophiesState.Done, vararg users: UserTrophies) = kept.copy(read = TrophyRead.Users(users.toList()))
+
+    // The list stays, with the focus on the card it came from, and on the same game when more come before it.
+    @Test
+    fun tryAgainKeepsTheListAndTheFocusOnItsGame() {
+        val kept = done(TrophyExamples.ps5User)
+        show(kept, isPs5 = true)
+        press(Key.DirectionRight)
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.payloads_retry), focused())
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+        state = again(kept, TrophyStep(1, 1, 1, 2))
+        assertFocused("Corrida de Exemplo")
+        assertFalse(shown(string(R.string.payloads_retry)))
+        assertFalse(shown("2 games could not be read"))
+        assertTrue(shown(string(R.string.trophies_reading)) && shown("game 1 of 2"))
+
+        // It failed again: the same list, its message and its button, and nothing pressed by itself.
+        state = kept
+        assertFocused("Corrida de Exemplo")
+        assertTrue(shown(string(R.string.payloads_retry)) && shown("2 games could not be read"))
+        assertEquals(1, retries)
+
+        state = again(kept)
+        rule.waitForIdle()
+        val more = (1..12).map { TrophyExamples.game("NPWR0010${it}_00", "Aaa $it", emptyList()) }
+        state = came(kept, TrophyExamples.ps5User.copy(games = more + TrophyExamples.ps5User.games, skipped = 0))
+        assertFocused("Corrida de Exemplo")
+        assertFalse(shown(string(R.string.payloads_retry)))
+        press(Key.DirectionLeft)
+        assertFocused("Aventura de Exemplo")
+    }
+
+    @Test
+    fun aGameOpenedDuringTryAgainStaysOpenAndBackLandsOnIt() {
+        val kept = done(TrophyExamples.playerThree, TrophyExamples.ps5User)
+        show(kept, isPs5 = true)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        state = again(kept)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        assertFocused("Primeiros Passos")
+        state = came(kept, TrophyExamples.playerThree, TrophyExamples.ps5User.copy(games = listOf(TrophyExamples.many(3)) + TrophyExamples.ps5User.games, skipped = 1))
+        assertFocused("Primeiros Passos")
+        back()
+        assertFocused("Corrida de Exemplo")
+        back()
+        assertFocused("PlayerOne")
+    }
+
+    @Test
+    fun aUserWithNothingReadIsReadAgainInPlace() {
+        val kept = done(TrophyExamples.playerOne, TrophyExamples.playerTwo)
+        show(kept)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        assertEquals(1, retries)
+        state = again(kept, TrophyStep(2, 2))
+        assertEquals(string(R.string.payloads_back), focused())
+        assertTrue(shown("User 2 of 2") && !shown(string(R.string.trophies_user_unread, "PlayerTwo")))
+        state = kept
+        assertEquals(string(R.string.payloads_retry), focused())
+        state = again(kept)
+        rule.waitForIdle()
+        state = came(kept, TrophyExamples.playerOne, TrophyExamples.playerTwo.copy(games = listOf(TrophyExamples.exampleGame), skipped = 0))
+        assertFocused("Jogo de Exemplo")
+        back()
+        assertFocused("PlayerTwo")
+    }
+
+    @Test
+    fun leavingTheUserDuringTryAgainDoesNotPullTheFocusBack() {
+        val kept = done(TrophyExamples.ps5User, TrophyExamples.playerThree)
+        show(kept, isPs5 = true)
+        press(Key.DirectionCenter)
+        state = again(kept)
+        back()
+        assertFocused("PlayerOne")
+        press(Key.DirectionRight)
+        state = came(kept, TrophyExamples.ps5User.copy(skipped = 0), TrophyExamples.playerThree)
+        assertFocused("PlayerThree")
     }
 
     @Test

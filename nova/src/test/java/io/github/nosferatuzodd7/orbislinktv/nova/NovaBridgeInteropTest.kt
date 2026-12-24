@@ -47,8 +47,8 @@ class NovaBridgeInteropTest {
 
     private fun bridge(vararg extraArgs: String) = MockBridgeProcess(binary, extraArgs.toList()).also { bridges += it }
 
-    private suspend fun NovaClient.awaitFailure(): NovaException =
-        withTimeout(10_000) { (state.first { it is NovaState.Failed } as NovaState.Failed).error }
+    private suspend fun NovaClient.awaitFailure(timeoutMs: Long = 10_000): NovaException =
+        withTimeout(timeoutMs) { (state.first { it is NovaState.Failed } as NovaState.Failed).error }
 
     @Test
     fun fullClientFlowAgainstRealBridge() = runBlocking {
@@ -122,20 +122,21 @@ class NovaBridgeInteropTest {
 
     @Test
     fun sessionExpiryEndsTheSessionKeepsTheCredentialAndLoginWorksAgain() = runBlocking {
-        val b = bridge("--session-ttl-ms", "1500")
+        // Long enough for a busy runner to log in within it (1.5 s was not, in CI); the end is waited for, not slept to.
+        val b = bridge("--session-ttl-ms", "10000")
         val (deviceId, deviceSecret) = b.provisionedCredential
         val store = FakeCredentialStore(DeviceCredential(deviceId, deviceSecret, setOf(Scope.READ_SYSTEM)))
         val client = NovaClient(OkHttpTransport(b.url), store, "OrbisLinkTV-interop")
         client.connect()
         client.login()
+        assertTrue("logged in before it expires", client.state.value is NovaState.Ready)
 
         // The Bridge sends {"id":null, SESSION_EXPIRED} and closes; the client must not need a request to notice.
-        assertEquals(NovaErrorCode.SESSION_EXPIRED, client.awaitFailure().code)
+        assertEquals(NovaErrorCode.SESSION_EXPIRED, client.awaitFailure(60_000).code)
         assertEquals(ProviderError.Unreachable, ProviderError.from(NovaException(NovaErrorCode.SESSION_EXPIRED, "x")))
         assertEquals(deviceId, store.credential?.deviceId) // L2: kept
 
-        // Logging in again on a new connection works. No call after it: the new session also lasts only 1.5 s, and a
-        // slow runner can lose that race (seen in CI), which would test the runner, not the client.
+        // Logging in again on a new connection works.
         client.connect()
         assertTrue(client.login().grantedScopes.isNotEmpty())
         client.disconnect()

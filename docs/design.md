@@ -14,7 +14,8 @@ gets no features outside this list:
 - controllers and the remote;
 - the Payloads page: run or start at boot what is already on the console, with the QR of an entry's official page;
   start at boot only orders files already there (an empty marker, or the activator's own list/ini naming that file):
-  it never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`);
+  the page never sends or downloads a payload (test `PayloadsEngineTest.setBootOnlyOrdersFilesAlreadyOnTheConsole`),
+  and the only one the app ever sends is NOVA, below;
 - the **Store**: shows what the PC app's store shows and installs it on the console (owner rule, 2026-12-23; it replaces
   the earlier "homebrew only" one).
   - Same logic, sources and checks as the PC app's store: the prosperostore.net catalogue's signature; PKG-Zone's list by
@@ -134,7 +135,8 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   0.55 / Medium 0.45 / High 0.40), where the text stays on the scrims; elsewhere it stays 0.70–0.78 for now.
   `ContrastTest` checks every text of Consoles' states, its sheet and the registration page over the brightest pixel of
   each backdrop (`scripts/make-contrast-fixtures.py`, fixtures in `app/src/test/resources/contrast/`): 4.5:1, 7:1 up
-  to 20 sp.
+  to 20 sp. The red of what cannot be undone is checked in every place it is drawn, at rest and focused; it needs an
+  opaque panel under it (7.5:1), or the scrim: on 26% white it is 4.5:1 even over black.
 - Billboard (Consoles): the hero console bottom-weighted on the left, at most 46% of the width (a meta line, 24 dp
   gaps and no dots: state, "Not registered", the unlock, the kind and the IP address in tabular figures at 72%; on
   overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
@@ -344,7 +346,7 @@ contrast, the D-pad order unchanged.
   Interface size, and Appearance (Colour, Background, with Orbit its
   palette and Animated background, Background intensity). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
-  Settings > PSN accounts: Add account first, then one raised row (26%) per account, its name over "ID ending in
+  Settings > PSN accounts: Add account first, then one opaque panel row per account, its name over "ID ending in
   NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused (Cancel returns to that row's Delete). Screenshot:
   `docs/screenshots/settings-psn-accounts-medium-1080p.png`. Connected controllers: one card per controller
   (name and kind, the USB ids, how it reaches the console, buttons, vibration, analog L2/R2, what is unavailable).
@@ -628,10 +630,14 @@ Research: the owner's report (not in the repository), option A accepted.
     so a whole trophy card fits under it; the game's own card then gives the name three, and a trophy's sheet has it whole.
   - Grades are our own four cup shapes with the grade in words (the game page's line, each trophy; spoken on game cards).
   - Pictures come one at a time, only for the cards on screen, and are kept in memory only.
-  - A user with some games unread has Try again beside the page's title; it reads the whole vault again.
+  - A user with some games unread has Try again beside the page's title; it asks only for what was not read, of any user.
+    The list stays, with a line on what is being read and the focus on the card it came from, also when games come in
+    before it; what fails again is said as before, and nothing is asked again by itself. The console lost meanwhile, and
+    still unlocked, leaves the list as it was, also when a picture is what loses it, then or later.
   - A list that could not be read is named and marked "Not read"; the console's users not listed (refused, or no
     /user/home) is said too. PS4 games on a PS5 are never counted as unread: their folder is only noticed. The
-    console lost, in the first read or for a picture (asked twice): a message, Try again and Back.
+    console lost, in a read with no games to keep, or for a picture (asked twice) of a list that Try again has not left
+    on screen: a message, Try again (which reads everything afresh) and Back.
   - Not on the TV, unlike the PC: comparing two users, sorting and filtering, and how many players have a trophy (the PC
     shows it when the console's list keeps it).
   - To be confirmed on a console: how long a long list and its pictures take over its FTP, and how it looks on a real TV.

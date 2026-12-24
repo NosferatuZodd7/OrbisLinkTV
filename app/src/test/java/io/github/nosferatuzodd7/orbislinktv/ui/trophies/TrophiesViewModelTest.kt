@@ -11,6 +11,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyUser
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -40,6 +42,8 @@ import org.robolectric.shadows.ShadowLog
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import javax.imageio.ImageIO
 
@@ -98,10 +102,10 @@ class TrophiesViewModelTest {
         ),
     )
 
-    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false, io: CoroutineDispatcher = this.io, stillUnlocked: suspend () -> Boolean = { true }) =
+    private fun viewModel(ftp: TrophyFtp, isPs5: Boolean = false, ps5Enabled: Boolean = false, io: CoroutineDispatcher = this.io, stillUnlocked: suspend () -> Boolean = { true }) =
         TrophiesViewModel(
             Console("A1B2C3D4E5F6", "Sala PS4", "192.0.2.10", ConsoleState.Ready, isPs5 = isPs5, systemVersion = ""),
-            tmp.root, ftp, ps5Enabled = false, language = "en-US", io = io, stillUnlocked = stillUnlocked,
+            tmp.root, ftp, ps5Enabled = ps5Enabled, language = "en-US", io = io, stillUnlocked = stillUnlocked,
         )
 
     /** What the read under way comes to. */
@@ -117,6 +121,158 @@ class TrophiesViewModelTest {
         assertEquals(TrophyRead.ConsoleLost, read(viewModel))
         viewModel.refresh()
         assertTrue(read(viewModel) is TrophyRead.Users)
+    }
+
+    /** A PS5 with PlayerOne's two games, one of them damaged: no trophies in either, as made up as the rest. */
+    private fun ps5(): FakeFtp {
+        val conf = """{"trophies":[]}""".toByteArray()
+        val ucp = ByteBuffer.allocate(0xA0 + conf.size).putInt(0, 0xB228C60A.toInt()).putInt(0x10, 1).putInt(0x14, 0x40)
+            .putLong(0x80, 0xA0).putLong(0x88, conf.size.toLong()).put(0x60, "tropconf.json".toByteArray()).put(0xA0, conf).array()
+        val block = ByteBuffer.allocate(0x400).put(0, "T2TD".toByteArray()).putInt(4, 0x10000).putInt(8, 1)
+            .putInt(0x30, 0x800).putInt(0x34, 0x30).putLong(0x40, 0x100).array()
+        title = ByteBuffer.allocate(0x40).put(0, "T2PD".toByteArray()).putInt(4, 0x10000).putLong(8, 0x420).putLong(0x20, 1).array() +
+            block + MessageDigest.getInstance("SHA-256").digest(block)
+        val data = "/user/home/10000001/trophy2/nobackup/data"
+        return FakeFtp(
+            mutableMapOf(
+                "/user/home/10000001/username.dat" to "PlayerOne".toByteArray(),
+                "$data/NPWR00000_00/TRPTITLE.DAT" to title,
+                unread to ByteArray(64),
+                "/user/trophy2/nobackup/conf/NPWR00000_00/TROPHY.UCP" to ucp,
+                "/user/trophy2/nobackup/conf/NPWR00001_00/TROPHY.UCP" to ucp,
+            ),
+        )
+    }
+
+    private var title = ByteArray(0)
+    private val unread = "/user/home/10000001/trophy2/nobackup/data/NPWR00001_00/TRPTITLE.DAT"
+
+    private fun TrophiesViewModel.games() = ((state.value as TrophiesState.Done).read as TrophyRead.Users).users.single().let { user -> user.games.map { it.npCommId } to user.skipped }
+
+    // What was read stays on screen while the rest is read, and the lists are still the first read's.
+    @Test
+    fun tryAgainKeepsWhatWasReadAndAsksOnlyForTheRest() {
+        val ftp = ps5()
+        val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true)
+        val first = read(viewModel)
+        val kept = viewModel.state.value as TrophiesState.Done
+        assertEquals(listOf("NPWR00000_00") to 1, viewModel.games())
+        ftp.requests.clear()
+        val seen = mutableListOf<TrophiesState>()
+        ftp.onRequest = { seen += viewModel.state.value }
+        viewModel.refresh()
+        assertEquals(TrophiesState.Reading(kept = kept), viewModel.state.value)
+        viewModel.refresh() // pressed twice: one read
+        idle()
+        assertTrue(seen.isNotEmpty() && seen.all { (it as TrophiesState.Reading).kept == kept })
+        assertEquals("damaged still: as before", kept, viewModel.state.value)
+        assertEquals("asked once, and never by itself", 1, ftp.requests.count { it == unread })
+        assertFalse(ftp.requests.toString(), ftp.requests.any { it == "/user/home" || "NPWR00000_00" in it })
+
+        (ftp.files as MutableMap)[unread] = title
+        viewModel.refresh()
+        idle()
+        assertEquals(listOf("NPWR00000_00", "NPWR00001_00") to 0, viewModel.games())
+        assertEquals(first, (viewModel.state.value as TrophiesState.Done).first)
+    }
+
+    @Test
+    fun aConsoleLostDuringTryAgainKeepsWhatWasReadWhileItIsUnlocked() {
+        var unlocked = true
+        val ftp = ps5()
+        val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true) { unlocked }
+        read(viewModel)
+        val kept = viewModel.state.value
+        ftp.lost = 1
+        viewModel.refresh()
+        idle()
+        assertEquals(kept, viewModel.state.value)
+        unlocked = false
+        ftp.lost = 1
+        viewModel.refresh()
+        idle()
+        assertEquals(TrophiesState.Closed, viewModel.state.value)
+    }
+
+    /** A card on screen asks for its picture, and the console does not answer. */
+    private fun lose(viewModel: TrophiesViewModel) {
+        val art = TrophyArt("NPWR00000_00")
+        viewModel.viewModelScope.launch { viewModel.load(art) }
+        idle()
+        assertNull(viewModel.cached(art))
+    }
+
+    // A card's picture waits behind the read: whether it is lost before or after the read's own outcome, the list stays.
+    @Test
+    fun aPictureLostWithOrAfterTryAgainKeepsTheList() {
+        for (slow in listOf(0L, 1_000L)) {
+            var unlocked = true
+            val ftp = ps5()
+            val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true) { delay(slow); unlocked }
+            read(viewModel)
+            val kept = viewModel.state.value
+            val seen = mutableListOf<TrophiesState>()
+            viewModel.viewModelScope.launch { viewModel.state.collect { seen += it } }
+            ftp.lost = 3 // the read, then the picture, asked twice
+            viewModel.refresh()
+            lose(viewModel)
+            assertEquals(0, ftp.lost)
+            assertEquals(kept, viewModel.state.value)
+
+            ftp.lost = 2 // the next card's, once the list is back
+            lose(viewModel)
+            assertEquals(kept, viewModel.state.value)
+
+            (ftp.files as MutableMap)[unread] = title
+            viewModel.refresh()
+            idle()
+            ftp.lost = 2 // and once everything was read
+            lose(viewModel)
+            assertEquals(2 to 0, viewModel.games().let { (games, skipped) -> games.size to skipped })
+            assertFalse(seen.toString(), TrophiesState.Done(TrophyRead.ConsoleLost) in seen)
+
+            unlocked = false
+            ftp.lost = 2
+            lose(viewModel)
+            assertEquals(TrophiesState.Closed, viewModel.state.value)
+        }
+    }
+
+    // The console is still being asked about a lost picture when Try again is pressed: what is shown is the read's to say.
+    @Test
+    fun aPictureLostBeforeTryAgainDoesNotInterruptIt() {
+        for (answered in listOf(true, false)) {
+            val answer = CompletableDeferred<Boolean>()
+            val ftp = ps5()
+            val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true) { answer.await() }
+            read(viewModel)
+            val kept = viewModel.state.value
+            val seen = mutableListOf<TrophiesState>()
+            viewModel.viewModelScope.launch { viewModel.state.collect { seen += it } }
+            ftp.lost = 2
+            lose(viewModel)
+            assertEquals(0, ftp.lost)
+            if (!answered) ftp.lost = 1 // the read is lost too, and shares the answer
+            viewModel.refresh()
+            if (answered) answer.complete(true) // while it reads
+            idle()
+            answer.complete(true)
+            idle()
+            assertEquals(kept, viewModel.state.value)
+            assertFalse(seen.toString(), TrophiesState.Done(TrophyRead.ConsoleLost) in seen)
+        }
+    }
+
+    @Test
+    fun leavingDuringTryAgainStopsIt() {
+        val ftp = ps5()
+        val viewModel = viewModel(ftp, isPs5 = true, ps5Enabled = true)
+        read(viewModel)
+        ftp.requests.clear()
+        ftp.onRequest = { viewModel.viewModelScope.cancel() } // the list of sets
+        viewModel.refresh()
+        idle()
+        assertEquals(listOf("/user/home/10000001/trophy2/nobackup/data"), ftp.requests)
     }
 
     // Asked only when the console stops answering; no longer unlocked, the vault closes without saying anything itself.

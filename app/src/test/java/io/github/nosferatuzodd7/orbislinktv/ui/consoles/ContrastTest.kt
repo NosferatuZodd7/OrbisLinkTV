@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
@@ -33,16 +35,34 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreList
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsError
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.examplePackage
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DangerText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PremiereColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.orbitVeil
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +80,8 @@ import kotlin.math.pow
  * the Aurora and Gradient formulas at High over every accent, with the baked scrims composited. The Orbit veil is the
  * app's own, at its thinnest (High). A resting control's fill and a panel are composited under their text
  * ([Underlay]); a focused control is black on white, and a tile's text is over its own art ([OverArt]): neither is
- * checked here. At least 4.5:1, and 7:1 up to 20 sp.
+ * checked there. The red actions are, on every page that has one, at rest and focused. At least 4.5:1, and 7:1 up to
+ * 20 sp.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -132,6 +153,68 @@ class ContrastTest {
         return Fixture(name, image.getRGB(0, 0, W, H, null, 0, W), veil)
     }
 
+    private val folderApp = ps5Contents(StoreList(listOf(examplePackage("PPSA99999", "Loja de Exemplo", firmware = "ps5_supported")))).let { contents ->
+        fun(step: StoreStep) = StoreUiState(contents, sheet = StoreSheet(contents.rows.single { it.titleId == "PPSA99999" }, step, description = ""))
+    }
+    private val account = PsnAccount("AQIDBAUGBwg=", "PlayerOne")
+    private val passcode = SavedPasscode(Ps5.id, account.accountId, "Quarto PS5")
+    private val saved = PsnAccountsUiState(listOf(account), passcodes = listOf(passcode))
+
+    @Composable
+    private fun Store(step: StoreStep) = StoreScreen("Quarto PS5", folderApp(step), object : StoreEvents {}, onDone = {})
+
+    /** Everywhere a red "Delete", "Forget", "Remove" or "Stop" is drawn: on a sheet as a line and at its foot, and on the PSN accounts page. */
+    private val redActions = listOf<Triple<String, Int, @Composable () -> Unit>>(
+        Triple("console sheet", 1) { Sheet(SelectedConsole(Ps4.id)) },
+        Triple("console forget", 1) { Sheet(SelectedConsole(Ps4.id, confirmingForget = true)) },
+        Triple("store details", 1) { Store(StoreStep.Details) },
+        Triple("store remove", 1) { Store(StoreStep.ConfirmRemove) },
+        Triple("store stop", 1) { Store(StoreStep.ConfirmStop(StoreJob.Running("Loja de Exemplo", StoreStep.Stage.Installing))) },
+        Triple("accounts", 2) { PsnAccountsScreen(saved) },
+        Triple("account delete", 1) { PsnAccountsScreen(saved.copy(confirmingDelete = account.accountId)) },
+        Triple("accounts reset", 1) { PsnAccountsScreen(PsnAccountsUiState(error = PsnAccountsError.Unreadable, confirmingReset = true)) },
+        Triple("passcode forget", 1) { PsnAccountsScreen(saved.copy(confirmingForgetPasscode = passcode)) },
+    )
+
+    // At rest over every backdrop, and focused on the white fill: 7:1, at each interface size (it moves them).
+    @Test
+    fun everyRedActionHoldsItsContrastAtRestAndFocused() {
+        var shown by mutableStateOf(redActions.first())
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size = size) {
+                Surface(colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    Box(Modifier.fillMaxSize().padding(overscanPadding()).padding(top = 72.dp)) { key(shown, size) { shown.third() } }
+                }
+            }
+        }
+        // The pages' veil; the billboard's is thinner, and nothing of a sheet lets it through but its dim.
+        val backdrops = listOf(true, false).flatMap { billboard -> listOf("graphite", "indigo").map { fixture(it, orbitVeil(Intensity.High, billboard)) } } +
+            listOf(fixture("aurora"), fixture("gradient"), Fixture("solid", null, 0f))
+        val failures = mutableListOf<String>()
+        for (scene in redActions) for (each in UiSize.entries) {
+            shown = scene
+            size = each
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            val billboard = scene.first.startsWith("console")
+            val over = backdrops.filterIndexed { i, _ -> i > 3 || (i < 2) == billboard }
+            val red = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { style(it)?.color == DangerText }
+            assertEquals("${scene.first} at $each: red texts", scene.second, red.size)
+            for (id in red.map { it.id }) {
+                val node = { rule.onNode(SemanticsMatcher("node $id") { it.id == id }, useUnmergedTree = true).fetchSemanticsNode() }
+                over.forEach { check(node(), it)?.takeIf(String::isNotEmpty)?.let { f -> failures += "${scene.first} at $each over ${it.name}: $f" } }
+                var control: SemanticsNode = node()
+                while (SemanticsActions.RequestFocus !in control.config) control = control.parent!!
+                rule.runOnUiThread { control.config[SemanticsActions.RequestFocus].action!!() }
+                rule.waitForIdle()
+                assertNull("focused, it is not checked as at rest", check(node(), over[0]))
+                check(node(), over[0], focusFill = PremiereColors.focus)!!.takeIf(String::isNotEmpty)?.let { failures += "${scene.first} at $each focused: $it" }
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
     @Test
     fun everyTextOnTheConsolesScreenHoldsItsContrastOverEachBackdrop() {
         val billboardVeil = orbitVeil(Intensity.High, billboard = true)
@@ -170,20 +253,24 @@ class ContrastTest {
         assertTrue(failures.distinct().joinToString("\n"), failures.isEmpty())
     }
 
-    /** Null when the node is not checked (off screen, or in a focused control); else "" or what failed. */
-    private fun check(node: SemanticsNode, backdrop: Fixture): String? {
+    private fun style(node: SemanticsNode): TextStyle? {
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.firstOrNull()?.layoutInput?.style
+    }
+
+    /** Null when the node is not checked (off screen, or in a focused control unless [focusFill] is what that is filled with); else "" or what failed. */
+    private fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = null): String? {
         val layers = mutableListOf<Color>()
         var parent: SemanticsNode? = node
         val chain = mutableListOf<SemanticsNode>()
         while (parent != null) { chain += parent; parent = parent.parent }
         for (each in chain.asReversed()) {
             if (each.config.getOrNull(OverArt) == true) return null
-            if (each.config.getOrNull(FocusShown) == true) return null
-            each.config.getOrNull(Underlay)?.let(layers::addAll)
+            if (each.config.getOrNull(FocusShown) == true) layers += focusFill ?: return null
+            else each.config.getOrNull(Underlay)?.let(layers::addAll)
         }
-        val results = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-        val style = results.firstOrNull()?.layoutInput?.style ?: return null
+        val style = style(node) ?: return null
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty()
         if (text.isBlank()) return null
         val bounds = node.boundsInRoot
