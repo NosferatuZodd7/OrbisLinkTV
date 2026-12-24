@@ -15,13 +15,16 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
-import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
+import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
+import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import kotlinx.coroutines.Dispatchers
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,13 +41,16 @@ class NovaScreenTest {
     private val transport = FakeNovaTransport()
     private val store = FakeNovaStore()
 
+    @Before fun setUp() = withNova()
+    @After fun tearDown() = withoutNova()
+
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
     private fun press(key: Key) = rule.onNode(isFocused()).performKeyInput { pressKey(key) }
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
     private fun shown(text: String) = rule.onNodeWithText(text, substring = true).assertIsDisplayed()
 
     private fun show(): NovaViewModel {
-        val viewModel = NovaViewModel(NovaClient(transport, store, "test"), store, Dispatchers.Main.immediate)
+        val viewModel = novaViewModel(rule.activity, transport, store, Dispatchers.Main.immediate)
         rule.setContent { OrbisLinkTvTheme { NovaRoute(viewModel, "Living room PS4") {} } }
         rule.waitForIdle()
         return viewModel

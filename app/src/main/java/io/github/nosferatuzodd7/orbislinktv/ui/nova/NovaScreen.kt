@@ -28,10 +28,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
-import io.github.nosferatuzodd7.orbislinktv.nova.NovaErrorCode
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
@@ -46,6 +46,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 fun NovaRoute(viewModel: NovaViewModel, consoleName: String, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val connection by viewModel.connection.collectAsState()
+    LifecycleStartEffect(viewModel) {
+        viewModel.shown(true)
+        onStopOrDispose { viewModel.shown(false) }
+    }
     NovaScreen(consoleName, state, connection, viewModel::pair, viewModel::submitCode, viewModel::refresh, viewModel::start, onDone)
 }
 
@@ -75,7 +79,10 @@ fun NovaScreen(
             Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = colors.warn)
         }
         ConnectionLine(connection, colors)
-        state.error?.let { ErrorText(stringResource(it.messageRes(state.step))) }
+        state.note?.let { note ->
+            val text = stringResource(note.text, note.arg)
+            if (note.error) ErrorText(text) else Text(text)
+        }
         when (state.step) {
             NovaStep.Connecting -> {
                 Text(stringResource(R.string.nova_connecting))
@@ -187,15 +194,4 @@ private fun healthColor(health: String?, c: OrbisColors) = when (health) {
     "degraded" -> c.warn
     "failing" -> c.error
     else -> Color.Unspecified
-}
-
-/** What an error means where it happened: a wrong code, an expired pairing, a pairing the console dropped, no answer. */
-internal fun NovaErrorCode.messageRes(step: NovaStep) = when {
-    step == NovaStep.EnterCode -> R.string.nova_error_wrong_code
-    step == NovaStep.Unpaired && this == NovaErrorCode.NOT_FOUND -> R.string.nova_error_expired
-    step == NovaStep.Unpaired -> R.string.nova_error_unpaired
-    this == NovaErrorCode.UNSUPPORTED_VERSION -> R.string.nova_error_version
-    this == NovaErrorCode.TRANSPORT_ERROR || this == NovaErrorCode.DEADLINE_EXCEEDED || this == NovaErrorCode.SESSION_EXPIRED ->
-        R.string.nova_error_unreachable
-    else -> R.string.nova_error_other
 }

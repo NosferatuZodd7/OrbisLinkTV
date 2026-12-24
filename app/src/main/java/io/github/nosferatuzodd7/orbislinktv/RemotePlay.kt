@@ -5,9 +5,15 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.VisibleForTesting
 import io.github.nosferatuzodd7.orbislinktv.nova.EncryptedCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaException
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
 import io.github.nosferatuzodd7.orbislinktv.nova.OkHttpTransport
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NOVA_CLIENT_NAME
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoiceStore
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetup
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository
@@ -32,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
 @VisibleForTesting
@@ -68,7 +75,7 @@ internal var transferEnabled: Boolean = BuildConfig.TRANSFER_ENABLED
 fun transferOffered(): Boolean = transferEnabled
 
 /**
- * Whether the experimental NOVA page (the console's status and events through the NOVA Bridge, read-only) is offered:
+ * Whether the experimental NOVA page (connecting NOVA on the console, its status, functions and events) is offered:
  * BuildConfig.NOVA_ENABLED, set by the same two properties as [transferEnabled], so only a debug build or a
  * vX.Y.Z-dev.N pre-release can carry it, never a stable release. JVM tests turn it on. The app never changes it.
  */
@@ -94,10 +101,32 @@ internal var novaStoreFactory: (Context, Console) -> NovaCredentialStore = { con
 
 fun novaStore(context: Context, console: Console): NovaCredentialStore = novaStoreFactory(context, console)
 
+/** NOVA-HEN's releases, with the last good files, in app-private storage; swappable for tests. */
+@VisibleForTesting
+internal var novaReleasesFactory: (Context) -> NovaReleases = { NovaReleases(File(it.filesDir, "nova")) }
+
+fun novaChoices(context: Context): NovaChoiceStore = NovaChoiceStore.create(context)
+
+/** "Install finished." on the console's screen, if its notices are on here. It never holds up nor fails the install. */
+internal fun sayInstalled(context: Context, console: Console) {
+    if (!novaOffered() || !novaChoices(context).load(console.id).notices) return
+    RemotePlaySession.jobScope().launch(Dispatchers.IO) {
+        val client = NovaClient(novaTransport(console), novaStore(context, console), NOVA_CLIENT_NAME)
+        try {
+            client.connect()
+            client.login()
+            client.sendNotice(context.getString(R.string.nova_notice_installed))
+        } catch (_: NovaException) {
+        } finally {
+            client.disconnect()
+        }
+    }
+}
+
 /** The Store of an unlocked console; swappable for tests. Its lists stay in app-private storage, never backed up. */
 @VisibleForTesting
 internal var consoleStoreFactory: (Context, Console, Unlock.Hen, StoreJobs) -> ConsoleStore = { context, console, unlock, jobs ->
-    ConsoleStore(console, unlock, jobs, storeDir(context))
+    ConsoleStore(console, unlock, jobs, storeDir(context), installed = { sayInstalled(context, console) })
 }
 
 fun consoleStore(context: Context, console: Console, unlock: Unlock.Hen): ConsoleStore =
@@ -130,8 +159,10 @@ internal object RemotePlaySession {
     private var controllers: ControllerManager? = null
     private var padLayouts: PadLayouts? = null
 
-    private var storeScope: CoroutineScope? = null
+    private var jobScope: CoroutineScope? = null
     private var storeJobs: StoreJobs? = null
+    private var novaReleases: NovaReleases? = null
+    private val novaSetups = HashMap<String, NovaSetup>()
 
     /** The console Payloads, NOVA, the Store and the Trophy Vault are for. */
     var target: Console? = null
@@ -156,15 +187,23 @@ internal object RemotePlaySession {
     fun padLayouts(context: Context): PadLayouts = padLayouts ?: PadLayouts.create(context.applicationContext).also { padLayouts = it }
 
     /** The Store's one job at a time, for the whole app: an install goes on when its page is left. */
-    fun storeJobs(): StoreJobs = storeJobs ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).let { scope ->
-        storeScope = scope
-        StoreJobs(scope).also { storeJobs = it }
+    fun storeJobs(): StoreJobs = storeJobs ?: StoreJobs(jobScope()).also { storeJobs = it }
+
+    /** For what goes on when its page is left. */
+    fun jobScope(): CoroutineScope = jobScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).also { jobScope = it }
+
+    /** One for each console, for the whole app: a NOVA on its way is not left halfway when its page is. */
+    fun novaSetup(context: Context, console: Console): NovaSetup = novaSetups.getOrPut(console.id) {
+        val releases = novaReleases ?: novaReleasesFactory(context).also { novaReleases = it }
+        NovaSetup(releases, novaStore(context, console), jobScope(), ::novaTransport)
     }
 
     @VisibleForTesting
     fun reset() {
-        storeScope?.cancel()
-        storeScope = null
+        jobScope?.cancel()
+        jobScope = null
+        novaReleases = null
+        novaSetups.clear()
         storeJobs = null
         coordinator?.stop()
         controllers?.stop()

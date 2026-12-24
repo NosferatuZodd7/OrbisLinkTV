@@ -1,0 +1,556 @@
+package io.github.nosferatuzodd7.orbislinktv.ui.nova
+
+import android.content.Context
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
+import io.github.nosferatuzodd7.orbislinktv.nova.Scope
+import io.github.nosferatuzodd7.orbislinktv.novasetup.FakeLoaderPort
+import io.github.nosferatuzodd7.orbislinktv.novasetup.FakeNovaHen
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NOVA_CLIENT_NAME
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoiceStore
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelAction
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetup
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
+import io.github.nosferatuzodd7.orbislinktv.novasetup.PS5_ELF
+import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
+import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** What the page says and does, with a made-up NOVA, GitHub, FTP server and loader. The timers run on a clock of the test's. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class) // org.json, SharedPreferences
+class NovaViewModelTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val silence = IOException("connection refused")
+    private val bridge = FakeNovaTransport().apply { version = "0.1.0"; release = "0.1.0-dev.3"; route = ::answer }
+    private val store = FakeNovaStore()
+    private val hen = FakeNovaHen().apply { publish("0.1.0", 3) }
+    private val disk = FakeConsole().file(NovaConfig.PATH, """{"schema_version":2}""")
+    private val pairing = DeviceCredential("dev-0", TEST_SECRET, Scope.TV_DEFAULTS.toSet())
+    private val notify = """"READ_SYSTEM","NOTIFY_CONSOLE""""
+
+    /** The manifest of the NOVA that runs: supported, granted and available, by capability; none for one it lacks. */
+    private val manifest = HashMap<String, Triple<Boolean, Boolean, Boolean>>()
+    private val ready = Triple(true, true, true)
+    private val off = Triple(false, true, false)
+    private val refused = Triple(true, false, true)
+    private var granted = """"READ_SYSTEM""""
+    private var print: (String) -> Unit = {}
+
+    /** Error codes by method, in place of the good answer. */
+    private val errors = HashMap<String, String>()
+    private var free = 40L
+    private var broken: String? = null
+
+    private fun answer(method: String, id: String): String? {
+        errors[method]?.let { return if (it.startsWith("{")) """{"protocol":"nova.bridge","version":"1.0","id":"$id","status":"error","error":$it}""" else error(id, it) }
+        return when (method) {
+            "auth.pair.begin" -> {
+                print("NOVA pairing code for '$NOVA_CLIENT_NAME': 482913")
+                success(id, """{"pairing_id":"p-1","expires_in_ms":120000,"code_shown_on":"screen"}""")
+            }
+            "auth.pair.complete" -> success(id, """{"device_id":"dev-1","device_secret":"$TEST_SECRET","granted_scopes":[$granted]}""")
+            "auth.login" -> success(
+                id,
+                """{"session_expires_in_ms":3600000,"granted_scopes":[$granted],"capabilities":[${
+                    manifest.map { (name, state) -> """{"id":"$name","supported":${state.first},"granted":${state.second},"available":${state.third},"permission_required":null,"provider":"nova","version":"1.0"}""" }.joinToString(",")
+                }]}""",
+            )
+            "storage.getSpace" -> bridge.params.last().getString("disk").let { name ->
+                if (name == broken) error(id, "CAPABILITY_UNAVAILABLE") else success(id, if (name in listOf("internal", "usb1")) """{"disk":"$name","available":true,"free_bytes":$free,"total_bytes":100}""" else """{"disk":"$name","available":false}""")
+            }
+            "console.notify" -> success(id, "{}")
+            else -> happyPath(method, id)
+        }
+    }
+
+    private val clock = StandardTestDispatcher()
+    private fun pass(ms: Long) { clock.scheduler.advanceTimeBy(ms); clock.scheduler.runCurrent() }
+    private val opened = mutableListOf<NovaViewModel>()
+    private val scope = CoroutineScope(SupervisorJob())
+    private lateinit var loader: FakeLoaderPort
+
+    @Before fun setUp() = withNova()
+
+    @After fun tearDown() {
+        opened.forEach { it.viewModelScope.cancel() }
+        scope.cancel()
+        if (::loader.isInitialized) loader.close()
+        Dispatchers.resetMain()
+        withoutNova()
+    }
+
+    /** On the test's clock; nothing is sent from it. */
+    private fun page(): NovaViewModel {
+        Dispatchers.setMain(clock)
+        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, io = clock)
+        return novaViewModel(context, bridge, store, clock, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
+    }
+
+    /** On threads of its own, with a real loader port: what runs it is a NOVA. */
+    private fun liveSetup(): NovaSetup {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, loaderPort = loader.port, bridgeWaitMs = 5_000)
+    }
+
+    private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }
+    private fun NovaViewModel.until(what: (NovaUiState) -> Boolean): NovaUiState =
+        runBlocking { withTimeoutOrNull(20_000) { state.first(what) } } ?: throw AssertionError("still ${state.value}")
+    private fun NovaViewModel.idle() = until { !it.busy && it.step != NovaStep.Connecting }
+
+    private fun NovaViewModel.shows(state: NovaPanelState, action: NovaPanelAction, note: Int? = null) = with(this.state.value) {
+        assertEquals("$this", listOf(state, action, note), listOf(panel.state, panel.action, this.note?.text))
+    }
+
+    private fun logins() = bridge.methods.count { it == "auth.login" }
+    private fun config() = JSONObject(disk.files[NovaConfig.PATH]!!.decodeToString()).toString()
+
+    // The whole way: the version is asked about once, the file goes, this TV pairs by itself, and after a restart no code.
+    @Test
+    fun connectsAsksOnceAndReconnectsAfterARestartWithoutACode() {
+        bridge.down = silence
+        bridge.route = { method, id -> if (method == "auth.pair.begin") answer(method, id)!!.replace(""","code_shown_on":"screen"""", "") else answer(method, id) }
+        val page = live(liveSetup())
+        page.idle()
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        page.connect()
+        page.until { it.note?.text == NovaSetupFailure.LanNotConfirmed.message }
+        page.connect(lanAccepted = true)
+        val offer = page.until { it.offer != null }.offer!!
+        assertEquals("v0.1.0-dev.3", offer.tag)
+        page.decline()
+        assertNull(page.state.value.offer)
+        assertEquals(0, loader.received.size)
+        page.connect() // the LAN question is not asked again
+        page.until { it.offer != null }
+        page.agree()
+        page.until { it.panel.state == NovaPanelState.Connected && !it.busy }
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_connected)
+        assertEquals("dev-1", store.credential!!.deviceId)
+        assertEquals("""{"schema_version":2,"bridge":{"lan_enabled":true}}""", config())
+
+        bridge.down = silence
+        bridge.methods.clear()
+        bridge.drop()
+        page.until { it.step == NovaStep.Failed }
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
+        page.reconnect()
+        page.until { it.panel.state == NovaPanelState.Connected && !it.busy }
+        assertEquals(2, loader.received.size)
+        assertEquals(listOf("auth.login"), bridge.methods.filter { it.startsWith("auth.") })
+        assertFalse("482913" in page.state.value.toString() || TEST_SECRET in page.state.value.toString())
+    }
+
+    // The page is left while it sends: it goes on, and the next page shows how it ended.
+    @Test
+    fun whatIsUnderWayGoesOnWhenThePageIsLeft() {
+        bridge.down = silence
+        val setup = liveSetup()
+        setup.releases.run { agree(newestOffer()) }
+        val page = live(setup)
+        page.idle()
+        bridge.route = { method, id -> if (method == "auth.pair.begin") answer(method, id)!!.replace(""","code_shown_on":"screen"""", "") else answer(method, id) }
+        page.connect(lanAccepted = true)
+        page.viewModelScope.cancel()
+        val next = live(setup)
+        next.until { it.panel.state == NovaPanelState.Connected && !it.busy }
+        next.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_connected)
+        assertEquals(1, loader.received.size)
+    }
+
+    private fun NovaReleases.newestOffer() = find(NovaConsole.Ps5)
+
+    @Test
+    fun whatFailedIsSaidAndStaysUntilTheNextTry() {
+        bridge.down = silence
+        store.credential = pairing
+        val page = page()
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        hen.web.down = true
+        page.connect(lanAccepted = true)
+        pass(5_000)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.Connect, NovaSetupFailure.Unreachable.message)
+        page.start()
+        pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        assertNull(page.state.value.stage)
+    }
+
+    // Another app loaded it: this TV pairs by the code on the screen, beside it, and sends nothing.
+    @Test
+    fun aNovaThatRunsIsPairedWithByTheCodeOnTheScreen() {
+        val page = page()
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair)
+        assertEquals("0.1.0-dev.3", page.state.value.running)
+        page.pair(); pass(1)
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        assertNull(page.state.value.note)
+        page.submitCode("482913"); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertEquals(1, bridge.connections)
+        assertFalse(bridge.params[0].has("requested_scopes"))
+        hen.publish("0.1.0", 4)
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Update)
+        assertTrue(page.state.value.panel.restartFirst)
+
+        // An older one says where the code is.
+        store.credential = null
+        bridge.route = { method, id -> if (method == "auth.pair.begin") happyPath(method, id) else answer(method, id) }
+        val older = page()
+        older.pair(); pass(1)
+        assertEquals(R.string.nova_pair_code_elsewhere, older.state.value.note?.text)
+    }
+
+    @Test
+    fun aPairingThatDoesNotWorkSaysWhatToDo() {
+        val page = page()
+        fun begins(error: String, note: Int, arg: Any = "") {
+            errors["auth.pair.begin"] = error
+            page.pair(); pass(1)
+            page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, note)
+            assertEquals(arg, page.state.value.note!!.arg)
+        }
+        begins("CAPABILITY_UNAVAILABLE", R.string.nova_pair_no_screen)
+        begins("""{"code":"RATE_LIMITED","message":"x","retryable":true,"details":{"retry_after_ms":12001}}""", R.string.nova_pair_too_many_codes, 13L)
+        begins("""{"code":"CONFLICT","message":"x","retryable":true,"details":{"retry_after_ms":5000}}""", R.string.nova_pair_conflict, 5L)
+        begins("INTERNAL", R.string.nova_error_other)
+
+        errors.clear()
+        errors["auth.pair.complete"] = "UNAUTHENTICATED"
+        page.pair(); pass(1)
+        page.submitCode("12"); pass(1) // not a code: not a try either
+        repeat(2) {
+            page.submitCode("000000"); pass(1)
+            assertEquals(NovaStep.EnterCode to R.string.nova_error_wrong_code, page.state.value.step to page.state.value.note?.text)
+        }
+        errors["auth.pair.complete"] = """{"code":"RATE_LIMITED","message":"x","retryable":true,"details":{"retry_after_ms":2000}}"""
+        page.submitCode("000000"); pass(1)
+        assertEquals(NovaStep.EnterCode to R.string.nova_pair_wait, page.state.value.step to page.state.value.note?.text)
+        errors["auth.pair.complete"] = "UNAUTHENTICATED"
+        page.submitCode("000000"); pass(1)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_pair_three_wrong)
+        assertNull(store.credential)
+
+        // One that this TV cannot keep is said, and nothing breaks.
+        errors.clear()
+        page.pair(); pass(1)
+        store.full = true
+        page.submitCode("482913"); pass(1)
+        assertEquals(NovaSetupFailure.NotStored.message, page.state.value.note?.text)
+        assertFalse(page.state.value.busy)
+    }
+
+    @Test
+    fun oneLoginEachTimeANovaAnswersAndNoneAfterARefusal() {
+        store.credential = pairing
+        errors["auth.login"] = "UNAUTHENTICATED"
+        val page = page()
+        page.shown(true)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+        pass(300_000)
+        page.shown(false); page.shown(true); pass(300_000)
+        assertEquals(1, logins())
+        assertEquals("dev-0", store.credential!!.deviceId) // only the user forgets it
+
+        // Gone and back while the page was away: in again by itself, once.
+        errors.clear()
+        page.start(); pass(1)
+        bridge.down = silence
+        bridge.drop(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        page.shown(false); pass(60_000)
+        bridge.down = null
+        val connections = bridge.connections
+        pass(300_000)
+        assertEquals(connections, bridge.connections)
+        page.shown(true); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        pass(300_000)
+        assertEquals(3, logins())
+    }
+
+    @Test
+    fun aSessionWhoseTimeIsUpGoesOnInANewOne() {
+        store.credential = pairing
+        val page = page()
+        val over = """{"protocol":"nova.bridge","version":"1.0","id":null,"status":"error","error":{"code":"SESSION_EXPIRED","message":"x","retryable":true}}"""
+        pass(3_600_000)
+        bridge.deliver(over); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertEquals(2, logins())
+        // One that ends at once is not gone after for ever.
+        bridge.deliver(over); pass(600_000)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        assertEquals(2, logins())
+        // Revoked on the console: said, never by itself again.
+        page.start(); pass(1)
+        bridge.deliver(over.replace("SESSION_EXPIRED", "UNAUTHENTICATED")); pass(1)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+    }
+
+    @Test
+    fun theSwitchesAreSavedOnTheConsoleAndWaitForNovaToStartAgain() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        manifest[NovaFunction.NOTICES] = off
+        val page = page()
+        assertFalse(page.state.value.spaceOn)
+        page.setDiskSpace(true); pass(1)
+        assertEquals("""{"schema_version":2,"features":{"disk_space":true}}""", config())
+        assertEquals(R.string.nova_settings_saved, page.state.value.note?.text)
+        assertTrue(page.state.value.spaceOn)
+        assertEquals(setOf(NovaSetting.DiskSpace), page.state.value.choices.waiting)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_saved) // the session goes on
+        page.setNotices(true); pass(1)
+        assertEquals("""{"schema_version":2,"features":{"disk_space":true,"notify":true}}""", config())
+        // Off here is only here, and what is on there already is not written again.
+        val writes = disk.log.size
+        page.setNotices(false); pass(1)
+        page.setNotices(true); pass(1)
+        assertEquals(R.string.nova_settings_already, page.state.value.note?.text)
+        page.setNotices(false); page.setDiskSpace(false); pass(1)
+        assertEquals(writes, disk.log.size)
+        assertEquals(NovaChoices(diskSpace = false), NovaChoiceStore.create(context).load(Ps5.id))
+
+        // The console cannot be written: said, and it goes on waiting.
+        disk.gone = true
+        page.setDiskSpace(true); pass(1)
+        assertEquals(NovaSetupFailure.JailbreakInactive.message, page.state.value.note?.text)
+        assertEquals(setOf(NovaSetting.DiskSpace), page.state.value.choices.waiting)
+        disk.gone = false
+
+        // Seen running after a restart: it no longer waits. A NOVA that does not have it ends that too.
+        manifest[NovaFunction.SPACE] = ready
+        page.start(); pass(1)
+        assertEquals(NovaChoices(diskSpace = true), page.state.value.choices)
+        manifest.clear()
+        page.start(); pass(1)
+        assertEquals(NovaChoices(), page.state.value.choices)
+        assertEquals(NovaFunction.Missing, page.state.value.space)
+    }
+
+    @Test
+    fun aSwitchTurnedOnWhileNoNovaAnswersIsWrittenOnceOneDoes() {
+        store.credential = pairing
+        bridge.down = silence
+        val page = page()
+        page.setDiskSpace(true); pass(1)
+        assertEquals("""{"schema_version":2}""", config())
+        assertEquals(setOf(NovaSetting.DiskSpace), NovaChoiceStore.create(context).load(Ps5.id).waiting)
+        bridge.down = null // loaded by another app
+        manifest[NovaFunction.SPACE] = off
+        page.start(); pass(1)
+        assertEquals("""{"schema_version":2,"features":{"disk_space":true}}""", config())
+        val asked = disk.log.size
+        page.start(); pass(1)
+        assertEquals(asked, disk.log.size)
+    }
+
+    // Their permission is asked for only when they are on, and giving up leaves the pairing there is.
+    @Test
+    fun theNoticesPermissionLeadsToPairingAgain() {
+        store.credential = pairing
+        manifest[NovaFunction.NOTICES] = refused
+        val page = page()
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        page.setNotices(true); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair)
+        page.pair(); pass(1)
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        assertTrue(bridge.params[bridge.methods.lastIndexOf("auth.pair.begin")].getJSONArray("requested_scopes").toString().contains("NOTIFY_CONSOLE"))
+        page.cancelPairing(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair)
+        assertEquals("dev-0", store.credential!!.deviceId)
+        errors["auth.pair.begin"] = "CAPABILITY_UNAVAILABLE"
+        page.pair(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair, R.string.nova_pair_no_screen)
+
+        errors.clear()
+        page.pair(); pass(1)
+        page.submitCode("482913"); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair, R.string.nova_pair_no_permission)
+        granted = notify
+        manifest[NovaFunction.NOTICES] = ready
+        page.pair(); pass(1)
+        page.submitCode("482913"); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertTrue(Scope.NOTIFY_CONSOLE in page.state.value.granted)
+
+        page.sendTestNotice("Test notice."); pass(1)
+        assertEquals(R.string.nova_notice_sent, page.state.value.noticeNote?.text)
+        assertEquals("""{"text":"Test notice."}""", bridge.params[bridge.methods.indexOf("console.notify")].toString())
+        errors["console.notify"] = """{"code":"RATE_LIMITED","message":"x","retryable":true,"details":{"retry_after_ms":20000}}"""
+        page.sendTestNotice("Test notice."); pass(1)
+        assertEquals(NovaNote(R.string.nova_notice_wait, 20L), page.state.value.noticeNote)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+    }
+
+    private fun reads() = bridge.methods.count { it == "storage.getSpace" } / 10
+    private fun NovaViewModel.space(name: String) = state.value.disks.firstOrNull { it.name == name }
+
+    @Test
+    fun theFreeSpaceIsReadEveryFiveSecondsOnlyWhileShown() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val page = page()
+        pass(60_000)
+        assertEquals(0, reads())
+        page.shown(true); pass(100)
+        assertEquals(1, reads())
+        // An empty USB place is no news; an external disk that is not there is.
+        assertEquals(listOf(NovaDisk("internal", DiskSpace(40, 100)), NovaDisk("external", null), NovaDisk("usb1", DiskSpace(40, 100))), page.state.value.disks)
+        free = 30
+        pass(4_000)
+        assertEquals(1, reads())
+        pass(1_500)
+        assertEquals(2, reads())
+        assertEquals(DiskSpace(30, 100), page.space("internal")!!.space)
+        pass(50_000)
+        assertEquals(12, reads())
+        assertEquals(1, logins())
+        page.shown(false); pass(60_000)
+        assertEquals(12, reads())
+
+        // Off here: no longer asked for, and nothing on the console changes.
+        page.shown(true); pass(100)
+        page.setDiskSpace(false); pass(60_000)
+        assertEquals(13, reads())
+        assertEquals(emptyList<NovaDisk>(), page.state.value.disks)
+        assertEquals("""{"schema_version":2}""", config())
+    }
+
+    @Test
+    fun noNumberIsOlderThanFifteenSecondsAndOneFailureChangesNothing() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val page = page()
+        page.shown(true); pass(100)
+        errors["storage.getSpace"] = "BACKEND_ERROR"
+        pass(6_000)
+        assertEquals(2, reads())
+        assertEquals(DiskSpace(40, 100), page.space("internal")!!.space)
+        pass(9_000)
+        assertEquals(NovaDisk("internal", null, read = false), page.space("internal"))
+        errors.clear(); pass(5_500)
+        assertEquals(DiskSpace(40, 100), page.space("internal")!!.space)
+        // A drive that fails is its own trouble: the others are read as often as before.
+        broken = "usb2"
+        val before = reads()
+        pass(50_000)
+        assertEquals(before + 10, reads())
+        assertEquals(NovaDisk("usb2", null, read = false), page.space("usb2"))
+        assertEquals(DiskSpace(40, 100), page.space("internal")!!.space)
+        broken = null
+        // A refusal is not taken back in seconds.
+        errors["storage.getSpace"] = "PERMISSION_DENIED"
+        pass(5_000)
+        val asked = reads()
+        pass(54_000)
+        assertEquals(asked, reads())
+        pass(7_000)
+        assertEquals(asked + 1, reads())
+    }
+
+    @Test
+    fun whileTheConsoleIsSilentItAsksLessAndLessAndLogsInAgainByItself() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val page = page()
+        page.shown(true); pass(100)
+        bridge.down = silence
+        bridge.drop()
+        val before = bridge.connections
+        pass(1_000)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        val at = mutableListOf<Long>()
+        repeat(400) { val was = bridge.connections; pass(500); if (bridge.connections > was) at += clock.scheduler.currentTime }
+        val pauses = at.zipWithNext { a, b -> (b - a) / 1_000 }
+        assertEquals("$at", listOf(5L, 10L, 20L, 40L, 60L), pauses.take(5))
+        assertTrue(bridge.connections - before <= 8)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        bridge.down = null
+        pass(61_000)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        assertEquals(2, logins())
+        // Back, but it no longer knows this TV: said once, never asked again.
+        bridge.drop()
+        errors["auth.login"] = "UNAUTHENTICATED"
+        pass(600_000)
+        assertEquals(3, logins())
+        page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+    }
+
+    @Test
+    fun forgettingIsOnThisTvOnly() {
+        store.credential = pairing
+        manifest[NovaFunction.NOTICES] = ready
+        granted = notify
+        val page = page()
+        page.setNotices(true); pass(1)
+        page.forget(); pass(1)
+        assertNull(store.credential)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_forgotten)
+        assertEquals(NovaChoices(), NovaChoiceStore.create(context).load(Ps5.id))
+        assertEquals("""{"schema_version":2}""", config())
+        assertFalse(bridge.methods.any { "revoke" in it })
+    }
+
+    // While something runs nothing else starts, and only what has touched nothing can be cancelled.
+    @Test
+    fun oneThingAtATime() {
+        bridge.down = silence
+        val page = page()
+        bridge.down = null
+        bridge.route = { _, _ -> null } // it answers the hello and nothing more
+        store.credential = pairing
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Working, NovaPanelAction.None)
+        val connections = bridge.connections
+        page.connect(lanAccepted = true); page.reconnect(); page.pair(); page.start(); pass(1)
+        assertEquals(connections, bridge.connections)
+        assertNull(page.state.value.stage)
+        pass(11_000)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, R.string.nova_error_unreachable)
+        assertEquals(NovaStage.entries.size, NovaStage.entries.map { it.message }.toSet().size)
+    }
+}

@@ -1,10 +1,22 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.nova
 
+import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaCredentialStore
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaTransport
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NOVA_CLIENT_NAME
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoiceStore
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetup
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import org.json.JSONObject
 
 /** A made-up test secret (64 lowercase hex), never a real one. */
@@ -59,6 +71,17 @@ class FakeNovaStore(var credential: DeviceCredential? = null) : NovaCredentialSt
     override fun save(credential: DeviceCredential) { if (full) throw IOException("no room") else this.credential = credential }
     override fun clear() { credential = null }
 }
+
+/** The page's view model with a GitHub that has nothing, unless [setup] says otherwise. */
+fun novaViewModel(
+    context: Context,
+    transport: NovaTransport,
+    store: NovaCredentialStore,
+    io: CoroutineDispatcher,
+    setup: NovaSetup = NovaSetup(NovaReleases(File(context.cacheDir, "no-nova"), FakeStoreWeb().downloader), store, CoroutineScope(io), { transport }, { emptyList() }, io),
+    console: Console = Ps5,
+    now: () -> Long = { System.nanoTime() / 1_000_000 },
+) = NovaViewModel(NovaClient(transport, store, NOVA_CLIENT_NAME), store, console, setup, NovaChoiceStore.create(context), io, now)
 
 fun event(name: String, id: String, payload: String = "{}") =
     """{"protocol":"nova.bridge","version":"1.0","type":"event","event":"$name","event_id":"$id","schema":"1.0","ts":"2026-12-13T10:15:42.000Z","seq":2,"source":"nova","payload":$payload}"""

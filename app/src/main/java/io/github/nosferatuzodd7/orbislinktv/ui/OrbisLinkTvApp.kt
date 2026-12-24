@@ -98,10 +98,12 @@ import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferViewModel
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameScreen
 import io.github.nosferatuzodd7.orbislinktv.transfer.TvNameStore
 import io.github.nosferatuzodd7.orbislinktv.transferOffered
+import io.github.nosferatuzodd7.orbislinktv.novaChoices
 import io.github.nosferatuzodd7.orbislinktv.novaOffered
 import io.github.nosferatuzodd7.orbislinktv.novaStore
 import io.github.nosferatuzodd7.orbislinktv.novaTransport
 import io.github.nosferatuzodd7.orbislinktv.nova.NovaClient
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NOVA_CLIENT_NAME
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
@@ -443,7 +445,7 @@ fun OrbisLinkTvApp(
                             NovaRoute(
                                 viewModel {
                                     val store = novaStore(context, console)
-                                    NovaViewModel(NovaClient(novaTransport(console), store, clientName = "OrbisLink TV"), store)
+                                    NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context))
                                 },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },

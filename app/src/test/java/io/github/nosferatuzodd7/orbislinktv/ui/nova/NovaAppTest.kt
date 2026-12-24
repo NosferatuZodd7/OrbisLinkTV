@@ -18,10 +18,18 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
+import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
+import io.github.nosferatuzodd7.orbislinktv.novaChoices
 import io.github.nosferatuzodd7.orbislinktv.novaEnabled
+import io.github.nosferatuzodd7.orbislinktv.novaReleasesFactory
 import io.github.nosferatuzodd7.orbislinktv.novaStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.novaTransportFactory
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.sayInstalled
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import org.junit.After
@@ -77,6 +85,7 @@ class NovaOffByDefaultTest {
 class NovaAppTest {
     private val defaultTransport = novaTransportFactory
     private val defaultStore = novaStoreFactory
+    private val defaultReleases = novaReleasesFactory
     private val transport = FakeNovaTransport()
 
     // Before the rule below: the activity is created when the rule starts.
@@ -85,12 +94,15 @@ class NovaAppTest {
         novaEnabled = true
         novaTransportFactory = { transport }
         novaStoreFactory = { _, _ -> FakeNovaStore() }
+        novaReleasesFactory = { NovaReleases(it.cacheDir, FakeStoreWeb().downloader) }
     }
 
     @After fun tearDown() {
         novaEnabled = BuildConfig.NOVA_ENABLED
         novaTransportFactory = defaultTransport
         novaStoreFactory = defaultStore
+        novaReleasesFactory = defaultReleases
+        RemotePlaySession.reset()
     }
 
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -122,6 +134,23 @@ class NovaAppTest {
 
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }
-        assertTrue("auth.pair.begin" !in transport.methods) // nothing was paired: read-only until the user asks
+        assertTrue("auth.pair.begin" !in transport.methods) // nothing was paired: nothing happens until the user asks
+    }
+
+    @Test
+    fun aFinishedInstallIsSaidOnTheConsoleOnlyWithItsNoticesOnHere() {
+        novaStoreFactory = { _, _ -> FakeNovaStore(DeviceCredential("dev-1", TEST_SECRET, emptySet())) }
+        val choices = novaChoices(rule.activity)
+        choices.save(Ps5.id, NovaChoices(notices = false))
+        sayInstalled(rule.activity, Ps5)
+        novaEnabled = false
+        choices.save(Ps5.id, NovaChoices(notices = true))
+        sayInstalled(rule.activity, Ps5)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, transport.connections)
+        novaEnabled = true
+        sayInstalled(rule.activity, Ps5)
+        rule.waitUntil(5_000) { "console.notify" in transport.methods }
+        assertEquals("""{"text":"${rule.string(R.string.nova_notice_installed)}"}""", transport.params.last().toString())
     }
 }
