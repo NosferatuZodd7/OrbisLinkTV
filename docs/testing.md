@@ -558,7 +558,7 @@ state of the page on its own, in both languages, at each size and with large tex
 the cable's ends level, nothing cut, covered or past the safe area, walked by the remote; the second press ignored after a
 label changes; the sheets, the switches, the disks and when the cable moves), `ContrastTest` (its text over the brightest
 frames, with the cable's glow; `ScreenshotTest` checks both again with the real fonts),
-`NovaAppTest` (opened from the console page, the top bar only with the focus on it, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
+`NovaAppTest` (opened from the console page, the top bar only with the focus on it, also at Large, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 
 Putting NOVA on the console (docs/design.md "NOVA on the console") is tested against a made-up GitHub, FTP server, loader

@@ -387,10 +387,10 @@ contrast, the D-pad order unchanged.
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
   A boot list the console did not take whole is a failure and goes back as it was.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
-- NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after
-  Payloads). A full-height page like Consoles, on the scene: the top bar shows only while it has the focus (the page's text
-  fades from under it). It is laid out from the bottom up, so the row, the cable and what is under them stay where they are
-  from one state to the next, and longer text grows upward.
+- NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after Payloads).
+  A full-height page like Consoles, on the scene: the top bar shows only while it has the focus, whatever the size (the
+  page's text fades from under it); only the code's page leaves it its room. It is laid out from the bottom up, so the
+  row, the cable and what is under them stay where they are from one state to the next, and longer text grows upward.
   - A small line ("NOVA · <console>", the version that answers, "Test version" in warn), the state in one word (56 sp), and
     under it what it means, in one or two lines. What went wrong takes the place of the state's sentence, and one short line
     says what the three steps are for; good news goes after the state.
@@ -407,10 +407,11 @@ contrast, the D-pad order unchanged.
     distance to the arc) and, with the dark under the line, is one layer drawn once; only while something is done does a
     light go along it, from the TV to the console, on a page in front, with the system's animations on and the app's motion
     not off. Otherwise it rests near the middle. TalkBack does not hear it.
-  - Below, on the dark: at the left the free space (one disk large, two side by side, three or more a line each; without a
-    number a word says why, and a disk that is not there is only in Details), or, before the first pairing, what NOVA is and
-    what to know before it. At the right the two choices as switches, where the knob's side says which way each is. One this
-    NOVA does not have is text, not a switch.
+  - Below, on the dark: at the left the free space (one disk large, two side by side, three or more a line each, all of
+    them at the largest size at which none breaks; without a number a word says why, and a disk that is not there is
+    only in Details), or, before the first pairing, what NOVA is and what to know before it. At the right the two
+    choices as switches, where the knob's side says which way each is. One this NOVA does not have is text, not a
+    switch.
   - With an update for a NOVA that runs, or a choice it did not start with, the three steps (restart, jailbreak, come back
     and press the button by its name) are over the row. With no NOVA answering there is nothing to restart: the choice goes
     along with the one that is sent, and the page says so.
