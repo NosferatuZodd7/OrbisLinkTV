@@ -54,6 +54,12 @@ class NovaCredentialStoreTest {
     }
 
     @Test
+    fun aFileThatCannotBeReadIsAbsentToo() {
+        tmp.root.resolve("nova_credential.bin").mkdir()
+        assertNull(store().load())
+    }
+
+    @Test
     fun malformedSecretIsDroppedOnLoad() {
         store().save(DeviceCredential("dev-1", "not-64-hex", setOf(Scope.READ_SYSTEM)))
         assertNull(store().load()) // decrypts fine but fails validation → dropped

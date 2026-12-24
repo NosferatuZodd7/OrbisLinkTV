@@ -61,6 +61,8 @@ class EncryptedCredentialStore(private val file: File, private val key: () -> Se
             return null
         } catch (e: IllegalArgumentException) {
             return null
+        } catch (e: IOException) {
+            return null // the file cannot be read
         }
         return try {
             decode(plain)
