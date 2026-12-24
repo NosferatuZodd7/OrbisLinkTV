@@ -65,8 +65,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,6 +91,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -128,7 +127,10 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -153,8 +155,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -168,6 +172,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -184,6 +189,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DangerText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
@@ -196,12 +202,17 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PremiereColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Glow
+import androidx.tv.material3.Surface
 
 /** How long a tile keeps the focus before the hero follows it: passing over tiles swaps nothing. */
 internal const val HERO_DEBOUNCE_MS = 250L
@@ -1361,10 +1372,10 @@ internal fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
 }
 
 /**
- * ⋯ More: a sheet from the right over the dimmed billboard, the focus kept inside. Details first, each a label over its
- * value (kind, address, registration, the PSN account it was made with, the unlock), then Wake (in standby) or Register,
- * Stream settings (registered), Close, and last, apart, "Forget on this TV" in red text. The focus opens on the first
- * harmless action, never on Forget; Forget asks first, naming the console, with Cancel focused. Stream settings, with
+ * ⋯ More: a sheet from the right over the dimmed billboard, the focus kept inside. Details first, in a table
+ * (kind, address, registration, the PSN account it was made with, the unlock), then Stream settings (registered)
+ * and "Forget on this TV" in red text; at the foot Wake (in standby) or Register, and Close. The focus opens on the
+ * first harmless action, never on Forget; Forget asks first, naming the console, with Cancel focused. Stream settings, with
  * its values under it, opens a second level in the same sheet ([streamLevel]): the app-wide resolution, frame rate,
  * bitrate and codec, each stepped and kept by Left, Right or OK, then Done.
  */
@@ -1394,9 +1405,10 @@ internal fun ConsoleSheet(
     // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
     SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)) {
         if (streamLevel) {
-            StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange, onCloseStream)
+            StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange)
+            listOf(SheetAction(stringResource(R.string.controllers_done), onClick = onCloseStream))
         } else if (confirming) {
-            SheetConfirm(
+            sheetConfirm(
                 stringResource(R.string.forget_question, console.name),
                 stringResource(R.string.console_forget_explain),
                 stringResource(R.string.console_forget),
@@ -1406,46 +1418,39 @@ internal fun ConsoleSheet(
             )
         } else {
             Text(console.name, Modifier.semantics { heading() }, style = title)
-            // Two short values side by side, so the sheet fits a 540 dp screen without scrolling.
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                DetailRow(R.string.sheet_kind, console.kind, Modifier.weight(1f))
-                DetailRow(R.string.sheet_address, console.address, Modifier.weight(2f), mono = true)
-            }
-            DetailRow(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
-            if (registered) state.accountOf(console.id)?.let { account ->
-                val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
-                DetailRow(R.string.sheet_account, accountLabel(saved))
-            }
-            when (val unlock = state.unlocks[console.id]) {
-                is Unlock.Hen -> DetailRow(
-                    R.string.sheet_unlock,
-                    when {
-                        unlock.folderOnly -> stringResource(R.string.unlock_by_folder, unlock.name)
-                        unlock.name == UnlockDetect.OTHER -> stringResource(R.string.unlock_unknown)
-                        else -> listOfNotNull(unlock.name, unlock.version).joinToString(" ")
-                    },
-                )
-                Unlock.RemotePlayOnly -> DetailRow(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
-                null -> Unit
+            Column {
+                DetailLine(R.string.sheet_kind, console.kind)
+                DetailLine(R.string.sheet_address, console.address, mono = true)
+                DetailLine(R.string.sheet_registration, stringResource(if (registered) R.string.sheet_registered else R.string.console_unregistered))
+                if (registered) state.accountOf(console.id)?.let { account ->
+                    val saved = state.savedAccounts.firstOrNull { it.accountId == account } ?: PsnAccount(account, null)
+                    DetailLine(R.string.sheet_account, accountLabel(saved))
+                }
+                when (val unlock = state.unlocks[console.id]) {
+                    is Unlock.Hen -> DetailLine(
+                        R.string.sheet_unlock,
+                        when {
+                            unlock.folderOnly -> stringResource(R.string.unlock_by_folder, unlock.name)
+                            unlock.name == UnlockDetect.OTHER -> stringResource(R.string.unlock_unknown)
+                            else -> listOfNotNull(unlock.name, unlock.version).joinToString(" ")
+                        },
+                    )
+                    Unlock.RemotePlayOnly -> DetailLine(R.string.sheet_unlock, stringResource(R.string.unlock_remote_play_only))
+                    null -> Unit
+                }
             }
             // The first focus is always harmless: Register or Wake when offered, else Stream settings (it only opens a
             // level), else Close.
             val first = when {
-                !registered -> { OrbisButton(onClick = onRegister, modifier = Modifier.focusRequester(focus.sheet)) { Text(stringResource(R.string.hero_register)) }; true }
-                console.state == ConsoleState.Standby -> {
-                    OrbisButton(onClick = onWake, modifier = Modifier.focusRequester(focus.sheet)) {
-                        Icon(OrbisIcons.Power, contentDescription = null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.console_wake))
-                    }
-                    true
-                }
-                else -> false
+                !registered -> SheetAction(stringResource(R.string.hero_register), focus.sheet, onClick = onRegister)
+                console.state == ConsoleState.Standby -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
+                else -> null
             }
             if (registered) {
                 OrbisButton(
                     onClick = onOpenStream,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first) Modifier else Modifier.focusRequester(focus.sheet)),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first != null) Modifier else Modifier.focusRequester(focus.sheet)),
+                    grow = 1f,
                 ) {
                     // A choice's value under its name (64 dp): what is set, without opening it. Smaller, not dimmer:
                     // 72% on the resting row's glass is 5:1, under the 7:1 its 15 sp needs.
@@ -1460,16 +1465,9 @@ internal fun ConsoleSheet(
                     }
                     Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
                 }
+                SheetButton(stringResource(R.string.console_forget), onAskForget, Modifier.focusRequester(focus.sheetForget), look = SheetLook.DangerLine)
             }
-            OrbisButton(onClick = onClose, modifier = if (first || registered) Modifier else Modifier.focusRequester(focus.sheet)) {
-                Text(stringResource(R.string.sheet_close))
-            }
-            if (registered) {
-                Spacer(Modifier.height(12.dp)) // 24 dp from the rest: Forget stands apart, last
-                OrbisButton(onClick = onAskForget, modifier = Modifier.focusRequester(focus.sheetForget), danger = true) {
-                    Text(stringResource(R.string.console_forget))
-                }
-            }
+            listOfNotNull(first, SheetAction(stringResource(R.string.sheet_close), onClick = onClose))
         }
     }
 }
@@ -1478,18 +1476,16 @@ internal fun ConsoleSheet(
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
  * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
- * focus in. Controls in [footer] stay on screen under a content taller than the window, which then opens at its top and
- * fades where it goes on.
+ * focus in. [content] gives back the actions of the bar at the foot ([SheetFoot]), which stay on screen under a content
+ * taller than the window: that one opens at its top and fades where it goes on.
  */
 @Composable
-internal fun SideSheet(modifier: Modifier = Modifier, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> List<SheetAction>) {
     val overscan = overscanPadding()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val bar = LocalTopBar.current
-    val sides = Modifier.padding(start = 32.dp, end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp)
-    val bottom = overscan.calculateBottomPadding() + 24.dp
     DisposableEffect(bar) {
         bar.covered = true
         onDispose { bar.covered = false }
@@ -1520,20 +1516,123 @@ internal fun SideSheet(modifier: Modifier = Modifier, footer: (@Composable Colum
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
         ) {
+            var actions = emptyList<SheetAction>()
             Column(
                 Modifier
-                    .weight(1f, fill = false)
-                    .then(sides)
-                    .then(if (footer == null) Modifier else Modifier.fadeCutText(scroll))
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = SheetSide)
+                    .fadeCutText(scroll)
                     .verticalScroll(scroll)
-                    .padding(top = overscan.calculateTopPadding() + 24.dp, bottom = if (footer == null) bottom else 12.dp),
+                    .padding(top = overscan.calculateTopPadding() + 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-            if (footer != null) Column(sides.padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp), content = footer)
+            ) { actions = content() }
+            SheetFoot(actions, SheetWidth)
         }
     }
 }
+
+/** One of the actions at a side sheet's foot; [danger] is one that cannot be undone. */
+internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
+ * alone takes the whole row. The labels share the largest size at which each fits in two lines with no word cut.
+ */
+@Composable
+internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val labels = actions.map { it.label }
+    val size = remember(labels, width, style, density) {
+        val room = with(density) { ((width - SheetSide * 2 - SheetGap * (labels.size - 1)) / labels.size.coerceAtLeast(1) - SheetButtonPadding * 2).roundToPx() }
+        val tall = with(density) { (SheetButtonHeight - 12.dp).roundToPx() }
+        SheetLabelSizes.firstOrNull { size ->
+            labels.all { label ->
+                val two = measurer.measure(label, sheetLabel(style, size), constraints = Constraints(maxWidth = room))
+                two.lineCount <= 2 && two.size.height <= tall && label.split(' ').all { measurer.measure(it, sheetLabel(style, size), softWrap = false).size.width <= room }
+            }
+        } ?: SheetLabelSizes.last
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics { this[Underlay] = listOf(SheetFootColor) }
+            .background(SheetFootColor, RoundedCornerShape(bottomStart = 20.dp))
+            .padding(horizontal = SheetSide, vertical = maxOf(36.dp, overscanPadding().calculateBottomPadding())),
+        horizontalArrangement = Arrangement.spacedBy(SheetGap),
+    ) {
+        actions.forEach {
+            // By its label: Wake gone, Close is not Wake's button with another word, focus and all.
+            key(it.label) {
+                SheetButton(
+                    it.label, it.onClick,
+                    Modifier.weight(1f).then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)),
+                    if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
+                )
+            }
+        }
+    }
+}
+
+/** [Plain] and [Danger] stand at the foot; the lines, in the content, are for what is asked for less often. */
+internal enum class SheetLook { Plain, Danger, Line, DangerLine }
+
+/**
+ * A side sheet's button: one box whether focused or not. At rest a grey fill (a dangerous one an outline and red text, a
+ * line only its text under a hairline); focused, a white fill inside a white ring.
+ */
+@Composable
+internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first) {
+    val c = OrbisTheme.colors
+    val focused = rememberFocused()
+    val on = focused.value
+    val line = look == SheetLook.Line || look == SheetLook.DangerLine
+    val danger = look == SheetLook.Danger || look == SheetLook.DangerLine
+    val resting = if (look == SheetLook.Plain) SheetButtonFill else Color.Transparent
+    val ink = if (on) c.onFocus else if (danger) DangerText else c.text
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics { role = Role.Button }.focusLook(focused, 1f, resting = resting),
+        shape = ClickableSurfaceDefaults.shape(RectangleShape),
+        // Drawn here, from [focused], as the app's other controls are (see rememberFocused).
+        colors = ClickableSurfaceDefaults.colors(Color.Transparent, ink, Color.Transparent, ink, Color.Transparent, ink),
+        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
+        glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (line) FocusTargetHeight else SheetButtonHeight)
+                .drawBehind {
+                    fun box(color: Color, inset: Dp, stroke: Dp? = null) {
+                        val by = inset.toPx() + (stroke?.toPx() ?: 0f) / 2
+                        drawRoundRect(color, Offset(by, by), Size(this.size.width - 2 * by, this.size.height - 2 * by), CornerRadius(12.dp.toPx() - by), stroke?.let { Stroke(it.toPx()) } ?: Fill)
+                    }
+                    when {
+                        on -> { box(c.focus, 0.dp, 2.dp); box(c.focus, 5.dp) }
+                        look == SheetLook.Plain -> box(SheetButtonFill, 0.dp)
+                        look == SheetLook.Danger -> box(SheetButtonFill, 0.dp, 2.dp)
+                        else -> drawRect(SheetHairline, size = Size(this.size.width, 1.dp.toPx()))
+                    }
+                }
+                .padding(horizontal = SheetButtonPadding),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, style = sheetLabel(MaterialTheme.typography.labelLarge, size), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+private fun sheetLabel(style: TextStyle, size: Int) = style.copy(fontSize = size.sp, lineHeight = 1.2.em, textAlign = TextAlign.Center)
+
+private val SheetLabelSizes = 18 downTo 12
+private val SheetSide = 48.dp
+private val SheetGap = 12.dp
+private val SheetButtonHeight = 56.dp
+private val SheetButtonPadding = 12.dp
+private val SheetFootColor = Color(0xFF111114)
+private val SheetButtonFill = Color.White.copy(alpha = 0.24f)
+private val SheetHairline = Color.White.copy(alpha = 0.12f)
 
 /** Fades text into the panel at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
 private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
@@ -1547,11 +1646,11 @@ private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
 
 /**
  * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
- * will happen under it, then the safe answer ([cancel]), focused through [cancelFocus], and the action, red text when
- * [danger].
+ * will happen under it, and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red
+ * text when [danger].
  */
 @Composable
-internal fun SheetConfirm(
+internal fun sheetConfirm(
     question: String,
     explain: String,
     action: String,
@@ -1560,24 +1659,20 @@ internal fun SheetConfirm(
     onConfirm: () -> Unit,
     danger: Boolean = true,
     cancel: String = stringResource(R.string.consoles_add_cancel),
-) {
+): List<SheetAction> {
     Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
     Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    Spacer(Modifier.height(8.dp))
-    OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
-        Text(cancel)
-    }
-    OrbisButton(onClick = onConfirm, danger = danger) { Text(action) }
+    return listOf(SheetAction(cancel, cancelFocus, onClick = onCancel), SheetAction(action, danger = danger, onClick = onConfirm))
 }
 
 /**
  * The sheet's second level: the stream settings for every console on this TV, one full-width row each, its value
  * between chevrons (Left steps down, Right and OK up; one width whatever the value); under Codec, why this console
- * streams H.264 when it cannot use HEVC; Done, 24 dp apart. TalkBack hears the scope as the pane's title and each value
+ * streams H.264 when it cannot use HEVC; Done is at the foot. TalkBack hears the scope as the pane's title and each value
  * as its row's state.
  */
 @Composable
-private fun StreamSettingsLevel(console: Console, settings: StreamSettings, hevcAllowed: Boolean, first: FocusRequester, onChange: (StreamSettings) -> Unit, onDone: () -> Unit) {
+private fun StreamSettingsLevel(console: Console, settings: StreamSettings, hevcAllowed: Boolean, first: FocusRequester, onChange: (StreamSettings) -> Unit) {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
     val title = stringResource(R.string.session_settings)
@@ -1606,8 +1701,6 @@ private fun StreamSettingsLevel(console: Console, settings: StreamSettings, hevc
             }
             why?.let { Text(it, style = type.bodySmall, color = muted) }
         }
-        Spacer(Modifier) // with the column's gaps, 24 dp above Done, as above Forget: Done ends the level, it is no fifth row
-        OrbisButton(onClick = onDone) { Text(stringResource(R.string.controllers_done)) }
     }
 }
 
@@ -1631,6 +1724,7 @@ private fun SettingRow(label: String, value: String, modifier: Modifier = Modifi
                 contentDescription = label
                 stateDescription = spoken
             },
+        grow = 1f,
     ) {
         Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
@@ -1661,6 +1755,25 @@ internal fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier,
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
         Text(value, style = type.titleSmall.copy(fontWeight = FontWeight.Normal).let { if (mono) it.copy(fontFamily = MonoFamily) else it })
+    }
+}
+
+/** A detail as a table's line: its label at the left, its value at the right, a hairline over them. */
+@Composable
+internal fun DetailLine(label: Int, value: String, mono: Boolean = false) {
+    val type = MaterialTheme.typography
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .drawBehind { drawRect(SheetHairline, size = Size(size.width, 1.dp.toPx())) }
+            .heightIn(min = 36.dp)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
+        Text(value, Modifier.weight(1f), style = type.titleSmall.copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.End).let { if (mono) it.copy(fontFamily = MonoFamily) else it })
     }
 }
 

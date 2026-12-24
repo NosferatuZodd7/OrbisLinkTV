@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,7 +40,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
@@ -96,28 +94,24 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                 .width(TipSheetWidth)
                 .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                 .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup()
-                .padding(
-                    start = 32.dp,
-                    end = overscan.calculateRightPadding(LayoutDirection.Ltr) + 8.dp,
-                    top = overscan.calculateTopPadding() + 16.dp,
-                    bottom = overscan.calculateBottomPadding() + 16.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .focusGroup(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.orbislink_pc_mark_56dp), contentDescription = null, Modifier.size(56.dp))
-                Text(stringResource(R.string.promo_pc_name), Modifier.padding(start = 16.dp).semantics { heading() }, style = type.displaySmall)
-            }
-            Text(stringResource(R.string.promo_pc_details), style = type.bodyMedium, color = colors.textMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Image(
-                    painterResource(R.drawable.promo_pc_screenshot),
-                    stringResource(R.string.promo_pc_screenshot_description),
-                    Modifier.width(288.dp).height(180.dp).clip(MaterialTheme.shapes.medium),
-                    contentScale = ContentScale.Crop,
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.weight(1f).padding(start = 48.dp, end = 48.dp, top = overscan.calculateTopPadding() + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.orbislink_pc_mark_56dp), contentDescription = null, Modifier.size(56.dp))
+                    Text(stringResource(R.string.promo_pc_name), Modifier.padding(start = 16.dp).semantics { heading() }, style = type.displaySmall)
+                }
+                Text(stringResource(R.string.promo_pc_details), style = type.bodyMedium, color = colors.textMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Image(
+                        painterResource(R.drawable.promo_pc_screenshot),
+                        stringResource(R.string.promo_pc_screenshot_description),
+                        Modifier.width(262.dp).height(QrSize).clip(MaterialTheme.shapes.medium),
+                        contentScale = ContentScale.Crop,
+                    )
                     // Black modules on a light tile that is not the focus white; the quiet zone is in the image.
                     Image(
                         qr,
@@ -125,17 +119,14 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                         Modifier.size(QrSize).background(QrTile, MaterialTheme.shapes.extraSmall),
                         filterQuality = FilterQuality.None,
                     )
-                    Text(stringResource(R.string.promo_pc_url), style = type.labelSmall, color = colors.textMuted)
                 }
+                Text(stringResource(R.string.promo_pc_url), style = type.labelSmall, color = colors.textMuted)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OrbisButton(onClick = onClose, modifier = Modifier.focusRequester(closeFocus)) { Text(stringResource(R.string.sheet_close)) }
-                OrbisButton(onClick = onDontShow) { Text(stringResource(R.string.promo_dont_show)) }
-            }
+            SheetFoot(listOf(SheetAction(stringResource(R.string.sheet_close), closeFocus, onClick = onClose), SheetAction(stringResource(R.string.promo_dont_show), onClick = onDontShow)), TipSheetWidth)
         }
     }
 }
 
 private val TipSheetWidth = 640.dp
-private val QrSize = 200.dp
+private val QrSize = 164.dp // 41 modules, 4 dp each
 private val QrTile = Color.White.copy(alpha = 0.72f)

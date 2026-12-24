@@ -53,6 +53,21 @@ ShadowMountPlus pages, captures, saves, fPKG/keys, converters, file managers. Th
 that would widen this scope goes to the owner first. Sections below that predate this rule are history where they
 disagree with it.
 
+## Side sheets, questions and new screens (owner's norm, 2026-12-24)
+
+The owner chose this look for the Store's app sheet and made it the norm for the whole app from here on. One set of
+parts in `ui/consoles/Billboard.kt` draws it; a new screen uses them and draws no buttons of its own.
+- **The foot** (`SheetFoot`): a dark bar (`#111114`) at the bottom of the panel, always on screen, with **at most two
+  buttons, side by side, the same size** (56 dp high, 12 dp apart, 48 dp from the panel's edges). One alone takes the
+  whole row. What the sheet is for is on the left and Close on the right; in a question the safe answer is on the left,
+  with the focus. The two labels share one size, 18 sp or the largest under it (12 at least) at which each fits in two
+  lines with no word cut.
+- **A button** keeps its box with and without the focus: at rest 24% white; focused a white fill inside a 2 dp white
+  ring. One that cannot be undone has an outline and red text at rest.
+- **Facts** are a table (`DetailLine`): the label at the left, the value at the right, a hairline over each.
+- **What is asked for less often** (another store's Install, Remove, Forget) is a line under the table
+  (`SheetButton`), red when it takes something away; never a third button at the foot, and never the first focus.
+
 ## Premiere (2026-12-14)
 
 Replaces Night aurora's colours, focus, type, navigation and screens; where it disagrees with any section below, it
@@ -97,10 +112,10 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   becomes the hero 250 ms after it takes the focus; OK makes it the hero at once and focuses the primary slot (also after More); passing over a console tile onto
   one of the row's own tiles makes no hero. When a hero action becomes another button or goes away, the focus goes to
   the primary slot. ⋯, Start/Menu or a
-  long OK opens a side sheet: the name in Archivo 32, label-over-value details (console, address, registration, PSN
-  account as its name or "ID ending in 7201", never the full id; unlock), then Register or Wake when offered, Stream
+  long OK opens a side sheet: the name in Archivo 32, a table of details (console, address, registration, PSN
+  account as its name or "ID ending in 7201", never the full id; unlock), then Stream
   settings (registered; the values in use under its name, "720p · 60 fps · Auto · H.264", 15 sp in tabular figures,
-  full white: 72% on a resting row's glass is 5:1), Close, and last, 24 dp apart, Forget in red text. The sheet is 432 dp
+  full white: 72% on a resting row's glass is 5:1) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
   wide. The first focus is Register, Wake, Stream settings or Close, never Forget. Stream settings opens a second level
   of the same sheet: Resolution, Frame rate, Bitrate and Codec as full-width rows, the name on the left and the value
   on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
@@ -158,9 +173,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   tile reaches it; Up and Back return to the tile focused
   last (so does the card going away while focused), Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
   console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
-  made with a fake console, the releases page as a 200 dp QR code (1 px per module from
+  made with a fake console, the releases page as a 164 dp QR code (1 px per module from
   `scripts/make-promo-assets.py`, drawn unfiltered on a 72% white tile, so it is never the focus white) with
-  `github.com/NosferatuZodd7/OrbisLink/releases` under it, then Close (focused first) and Don't show again. Back closes
+  `github.com/NosferatuZodd7/OrbisLink/releases` under it, and at the foot Close (focused first) and Don't show again. Back closes
   it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
   Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
@@ -527,10 +542,10 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
-  is there only for an app folder, red, apart and last. An update the console's installer cannot do has no button: a line says
+  is there only for an app folder, a red line under the table, as is another store's Install. An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one asks more before it is
-  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. Up from the
-  first button goes back through a long text, three quarters of the sheet at a time, and Down from the last returns. Closed, the focus is
+  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. A long text
+  opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.

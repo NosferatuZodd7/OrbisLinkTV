@@ -71,17 +71,19 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreList
-import io.github.nosferatuzodd7.orbislinktv.store.StoreNote
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
-import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailRow
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
-import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetConfirm
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetLook
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
@@ -516,7 +518,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update) { first.requestFocus() }
     SideSheet {
         when (step) {
-            StoreStep.Details -> row?.let { Details(it, sheet.description, state.replacesPackages, state.silent, first, events) }
+            StoreStep.Details -> row?.let { details(it, sheet.description, state.replacesPackages, state.silent, first, events) }.orEmpty()
             is StoreStep.ConfirmInstall -> {
                 val name = row?.name.orEmpty()
                 val source = step.source
@@ -526,7 +528,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val size = source.size()
                 val explain = if (size.isBlank()) stringResource(R.string.hbstore_confirm_install_explain_no_size, consoleName, source.origin.label)
                 else stringResource(R.string.hbstore_confirm_install_explain, consoleName, size, source.origin.label)
-                SheetConfirm(
+                sheetConfirm(
                     if (update) stringResource(R.string.hbstore_confirm_update, name, source.version) else stringResource(R.string.hbstore_confirm_install, name),
                     listOfNotNull(
                         explain,
@@ -540,7 +542,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     danger = false,
                 )
             }
-            StoreStep.ConfirmRemove -> SheetConfirm(
+            StoreStep.ConfirmRemove -> sheetConfirm(
                 stringResource(R.string.hbstore_confirm_remove, row?.name.orEmpty()),
                 stringResource(R.string.hbstore_confirm_remove_explain, consoleName, StoreWork.REMOVED),
                 stringResource(R.string.hbstore_remove),
@@ -551,12 +553,12 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             is StoreStep.FindingTool -> {
                 Title(step.tool.label)
                 Text(stringResource(R.string.hbstore_tool_finding), style = type.bodyLarge)
-                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.consoles_add_cancel)) }
+                listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first, onClick = events::back))
             }
             is StoreStep.ConfirmTool -> {
                 val tool = step.offer.tool
                 val licence = if (tool.licence.isEmpty()) stringResource(R.string.hbstore_tool_no_licence) else stringResource(R.string.hbstore_tool_licence, tool.licence)
-                SheetConfirm(
+                sheetConfirm(
                     stringResource(R.string.hbstore_tool_confirm, tool.label, step.offer.tag),
                     stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder) + "\n" + licence,
                     stringResource(R.string.hbstore_tool_put_action),
@@ -580,11 +582,9 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                         color = muted,
                     )
                 }
-                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) {
-                    Text(stringResource(if (job.stoppable) R.string.consoles_add_cancel else R.string.sheet_close))
-                }
+                listOf(SheetAction(stringResource(if (job.stoppable) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
             }
-            is StoreStep.ConfirmStop -> SheetConfirm(
+            is StoreStep.ConfirmStop -> sheetConfirm(
                 stringResource(R.string.hbstore_confirm_stop, step.job.name),
                 // Its installer has the new package by now, so the old one is off the console.
                 stringResource(if (step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
@@ -597,13 +597,15 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             is StoreStep.Done -> {
                 Title(step.name)
                 Text(step.outcome.text(context, step.name), style = type.bodyLarge)
-                OrbisButton(onClick = events::back, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
+                listOf(SheetAction(stringResource(R.string.sheet_close), first, onClick = events::back))
             }
             is StoreStep.Failed -> {
                 Title(step.name)
                 ErrorText(step.error.text(context, step.name))
-                if (step.canRetry) OrbisButton(onClick = events::retry, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.payloads_retry)) }
-                OrbisButton(onClick = events::back, modifier = if (step.canRetry) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
+                listOfNotNull(
+                    if (step.canRetry) SheetAction(stringResource(R.string.payloads_retry), first, onClick = events::retry) else null,
+                    SheetAction(stringResource(R.string.sheet_close), first.takeUnless { step.canRetry }, onClick = events::back),
+                )
             }
         }
     }
@@ -612,24 +614,22 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
 @Composable
 private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
 
+/** An app: what it is, its facts in a table, and what is asked for less often as lines (another store's, Remove). Back come the foot's actions. */
 @Composable
-private fun Details(row: StoreRow, description: String?, replacesPackages: Boolean, silent: StoreFailure?, first: FocusRequester, events: StoreEvents) {
+private fun details(row: StoreRow, description: String?, replacesPackages: Boolean, silent: StoreFailure?, first: FocusRequester, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
     val ready = row.ready(replacesPackages)
     val source = ready.firstOrNull() ?: row.sources.first()
     Title(row.name)
-    // While it is read its four lines are kept free: coming under the focused button, they would push it to the screen's edge.
-    Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, minLines = if (description == null) 4 else 1, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    if (row.author.isNotBlank()) DetailRow(R.string.hbstore_author, row.author)
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        DetailRow(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label }, Modifier.weight(SOURCE_WIDTH))
-        source.size().takeIf { it.isNotBlank() }?.let { DetailRow(R.string.hbstore_size, it, Modifier.weight(1f)) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        DetailRow(R.string.hbstore_version, source.version.ifBlank { row.version }, Modifier.weight(SOURCE_WIDTH))
+    Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    Column {
+        if (row.author.isNotBlank()) DetailLine(R.string.hbstore_author, row.author)
+        DetailLine(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label })
+        source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it) }
+        DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version })
         val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.comparableVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
-        DetailRow(R.string.hbstore_on_console, installed, Modifier.weight(1f))
+        DetailLine(R.string.hbstore_on_console, installed)
     }
     // What stands in the way: a package's silent installer, or that no store can put it on this console.
     val note = row.sources.firstOrNull { it.note != null }
@@ -641,29 +641,25 @@ private fun Details(row: StoreRow, description: String?, replacesPackages: Boole
         else -> null
     }
     why?.let { Text(it, style = type.bodyMedium, color = muted) }
-    val installs = @Composable {
-        ready.forEachIndexed { i, each ->
-            val label = when {
-                ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
-                row.update -> stringResource(R.string.hbstore_update)
-                row.installedAs != null -> stringResource(R.string.hbstore_install_again)
-                else -> stringResource(R.string.hbstore_install)
-            }
-            OrbisButton(onClick = { events.askInstall(each) }, modifier = if (i == 0 && row.offersFirst) Modifier.focusRequester(first) else Modifier) { Text(label) }
+    val installs = ready.map { each ->
+        when {
+            ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
+            row.update -> stringResource(R.string.hbstore_update)
+            row.installedAs != null -> stringResource(R.string.hbstore_install_again)
+            else -> stringResource(R.string.hbstore_install)
         }
     }
-    // Up to date, there is nothing to press for: Close first.
-    if (row.offersFirst) installs()
-    OrbisButton(onClick = events::back, modifier = if (row.offersFirst && ready.isNotEmpty()) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
-    if (!row.offersFirst) installs()
-    if (row.installedAs == InstalledAs.Folder) {
-        Spacer(Modifier.height(Spacing.Medium)) // apart from the rest, last, as the console's Forget
-        OrbisButton(onClick = events::askRemove, danger = true) { Text(stringResource(R.string.hbstore_remove)) }
+    Column {
+        ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
+        if (row.installedAs == InstalledAs.Folder) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
     }
+    // Up to date, there is nothing to press for: the focus is on Close.
+    val installFirst = row.offersFirst && ready.isNotEmpty()
+    return listOfNotNull(
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first.takeIf { installFirst }) { events.askInstall(it) } },
+        SheetAction(stringResource(R.string.sheet_close), first.takeUnless { installFirst }, onClick = events::back),
+    )
 }
-
-/** The first column to the second's 1: "prosperostore.net" whole in it with the system's larger text. */
-private const val SOURCE_WIDTH = 1.2f
 
 private val StoreRow.offersFirst get() = installedAs == null || update
 

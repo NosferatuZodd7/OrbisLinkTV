@@ -79,6 +79,12 @@ class RegistrationScreenTest {
 
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
 
+    /** From the sheet's foot, where Wake has the focus, to the red line above it. */
+    private fun upToForget() {
+        repeat(3) { if (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionUp) }
+        assertFocused(R.string.console_forget)
+    }
+
     private fun typeDigits(digits: String) = digits.forEach { press(digitKey(it)) }
 
     private fun digitKey(c: Char) = listOf(
@@ -251,14 +257,14 @@ class RegistrationScreenTest {
         press(Key.DirectionRight)
         assertMoreFocused(Ps4.name)
         press(Key.DirectionCenter) // the ⋯ sheet
-        while (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
+        upToForget()
         press(Key.DirectionCenter) // ask to forget
         rule.onNodeWithText(string(R.string.forget_question, Ps4.name)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.console_forget_explain)).assertIsDisplayed()
         assertFocused(R.string.consoles_add_cancel)
         assertEquals(true, Ps4.id in repository.registered)
 
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         assertFocused(R.string.console_forget)
         press(Key.DirectionCenter) // confirm
         assertFalse(Ps4.id in repository.registered)
@@ -273,7 +279,7 @@ class RegistrationScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionRight) // Wake → Payloads → ⋯
         press(Key.DirectionCenter)
-        while (rule.onAllNodes(isFocused() and hasText(string(R.string.console_forget))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
+        upToForget()
         press(Key.DirectionCenter)
         assertFocused(R.string.consoles_add_cancel)
         press(Key.DirectionCenter) // Cancel: one level up, the sheet, back on Forget

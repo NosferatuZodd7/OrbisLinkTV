@@ -161,11 +161,11 @@ class StoreAppTest {
     private fun removeFocused() {
         ok()
         waitForFocus(string(R.string.sheet_close))
-        repeat(4) { press(Key.DirectionDown) }
+        press(Key.DirectionUp)
         assertEquals(string(R.string.hbstore_remove), focused())
         ok()
         waitForFocus(string(R.string.consoles_add_cancel))
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         ok()
         waitForFocus(string(R.string.sheet_close))
     }
@@ -229,7 +229,7 @@ class StoreAppTest {
         waitForFocus(string(R.string.hbstore_install))
         ok()
         waitForFocus(string(R.string.consoles_add_cancel))
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         console.gone = true // it restarted
         repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
         ok()

@@ -1237,7 +1237,7 @@ class ScreenshotTest {
             press(Key.DirectionCenter)
             saveFocused("store-app-sheet-$language", string(R.string.hbstore_on_console))
             press(Key.DirectionCenter)
-            press(Key.DirectionDown)
+            press(Key.DirectionRight)
             files.gone = true
             repository.unlocks[console.id] = Unlock.RemotePlayOnly
             press(Key.DirectionCenter)

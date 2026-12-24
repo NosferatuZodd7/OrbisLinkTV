@@ -64,6 +64,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
 import io.github.nosferatuzodd7.orbislinktv.trophies.UserTrophies
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailRow
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
@@ -364,10 +365,7 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
     val first = remember { FocusRequester() }
     LaunchedEffect(concealed) { first.requestFocus() } // Show it, then Close once it is shown
     val type = MaterialTheme.typography
-    SideSheet(footer = {
-        if (concealed) OrbisButton(onClick = { concealed = false }, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.trophies_show)) }
-        OrbisButton(onClick = onClose, modifier = if (concealed) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.sheet_close)) }
-    }) {
+    SideSheet {
         Text(if (concealed) stringResource(R.string.trophies_hidden) else trophy.label(), Modifier.semantics { heading() }, style = type.displaySmall)
         Text(
             if (concealed) stringResource(R.string.trophies_hidden_sheet) else trophy.detail.ifBlank { stringResource(R.string.payloads_no_description) },
@@ -383,6 +381,10 @@ private fun TrophySheet(game: TrophyGame, index: Int, pictures: TrophyPictures, 
                 DetailRow(R.string.trophies_game, game.label()) // whole here, however long
             }
         }
+        listOfNotNull(
+            if (concealed) SheetAction(stringResource(R.string.trophies_show), first) { concealed = false } else null,
+            SheetAction(stringResource(R.string.sheet_close), first.takeUnless { concealed }, onClick = onClose),
+        )
     }
 }
 

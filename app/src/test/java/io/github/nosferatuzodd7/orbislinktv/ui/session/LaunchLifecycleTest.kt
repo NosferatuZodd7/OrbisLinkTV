@@ -166,12 +166,10 @@ class LaunchLifecycleTest : LaunchTestBase(animations = true) {
         press(Key.DirectionCenter)
         assertTrue(onStreamSettings())
         press(Key.DirectionDown)
-        press(Key.DirectionDown)
         assertEquals(string(R.string.console_forget), rule.focusedLabel())
         press(Key.DirectionCenter) // Forget asks
         back() // and is cancelled
         rule.waitForIdle()
-        press(Key.DirectionUp)
         press(Key.DirectionUp)
         assertTrue(onStreamSettings())
         press(Key.DirectionCenter)

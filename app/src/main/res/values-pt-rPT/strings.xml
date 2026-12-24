@@ -432,7 +432,7 @@
     <string name="setting_fps">Taxa de fotogramas</string>
     <string name="setting_fps_value" tools:ignore="PluralsCandidate">%1$d fps</string>
     <string name="setting_bitrate">Débito</string>
-    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Automático (%1$d Mbit/s)</string>
+    <string name="setting_bitrate_auto" tools:ignore="PluralsCandidate">Auto (%1$d Mbit/s)</string>
     <string name="setting_bitrate_auto_short">Automático</string>
     <string name="setting_bitrate_mbps" tools:ignore="PluralsCandidate">%1$d Mbit/s</string>
     <string name="setting_codec">Codec</string>

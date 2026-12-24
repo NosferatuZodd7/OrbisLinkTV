@@ -229,16 +229,18 @@ class ConsolesScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionRight) // ⋯ More
         press(Key.DirectionCenter)
-        // The sheet: its details, and the focus on Stream settings, never on Forget, on a ready console; Forget is last.
+        // The sheet: its details, and the focus on Stream settings, never on Forget, on a ready console; Close is at the foot, alone.
         rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
         assertFocused(R.string.session_settings)
         press(Key.DirectionDown)
-        assertFocused(R.string.sheet_close)
+        assertFocused(R.string.console_forget)
         press(Key.DirectionDown)
-        assertFocused(R.string.console_forget)
+        assertFocused(R.string.sheet_close)
         press(Key.DirectionDown) // the focus stays in the sheet
-        assertFocused(R.string.console_forget)
+        assertFocused(R.string.sheet_close)
         press(Key.DirectionLeft)
+        assertFocused(R.string.sheet_close)
+        press(Key.DirectionUp)
         assertFocused(R.string.console_forget)
 
         press(Key.DirectionCenter)
@@ -255,10 +257,9 @@ class ConsolesScreenTest {
 
         // Forget for real: the hero is not registered any more, and its primary slot offers to register.
         press(Key.DirectionCenter)
-        press(Key.DirectionDown) // Stream settings → Close
-        press(Key.DirectionDown) // → Forget
+        press(Key.DirectionDown) // Stream settings → Forget
         press(Key.DirectionCenter)
-        press(Key.DirectionDown) // Cancel → Forget
+        press(Key.DirectionRight) // Cancel → Forget
         assertFocused(R.string.console_forget)
         press(Key.DirectionCenter)
         assertFalse(Ps5.id in repository.registered)

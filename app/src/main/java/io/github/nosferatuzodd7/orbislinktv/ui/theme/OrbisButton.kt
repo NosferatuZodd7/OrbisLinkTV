@@ -119,6 +119,7 @@ fun OrbisButton(
     compact: Boolean = false,
     danger: Boolean = false,
     resting: Color = OrbisTheme.colors.glass,
+    grow: Float = 1.05f, // 1 for a full row of a sheet: it keeps the sheet's edges
     onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -130,7 +131,7 @@ fun OrbisButton(
         onClick = onClick,
         onLongClick = onLongClick,
         // A primary button opens a row at the page's keyline: it grows from its left edge, so it keeps that line.
-        modifier = modifier.focusLook(focused, 1.05f, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else resting, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
+        modifier = modifier.focusLook(focused, grow, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else resting, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),

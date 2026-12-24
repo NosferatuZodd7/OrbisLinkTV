@@ -531,8 +531,11 @@ class StoreScreenTest {
             text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
             assertTrue(layouts.single().layoutInput.text.endsWith(string(R.string.hbstore_error_delete_unsure, "", if (step is StoreStep.Done) "previous/PPSA99999-2/savedata/profile2" else "previous/PPSA99999-1/savedata/profile1")))
+            assertTrue("it opens at its top", titleTop("Loja de Exemplo") > 0)
+            repeat(2) { press(Key.DirectionDown) }
             if (step is StoreStep.Done) assertTrue("longer than the sheet", titleTop("Loja de Exemplo") < 0)
-            press(Key.DirectionUp)
+            rule.onNode(isFocused()).assertIsDisplayed()
+            repeat(2) { press(Key.DirectionUp) }
             assertTrue("${titleTop("Loja de Exemplo")}", titleTop("Loja de Exemplo") > 0)
         }
     }
@@ -546,24 +549,50 @@ class StoreScreenTest {
     @Config(qualifiers = "pt-rPT-w960dp-h270dp-land-television-xhdpi")
     fun aDeletionThatStoppedIsReadWholeAtTheLargestTextInPortuguese() = deletionStopped()
 
-    // Text takes no focus: longer than the sheet, Up and Down from its only button are what goes through it.
+    // Text takes no focus: longer than the sheet, Down and Up on its only button, always in view, are what goes through it.
     @Test
-    fun upInASheetShowsTheTextAboveItsFirstButtonAndDownGoesBack() {
+    fun aLongTextOpensAtItsTopAndDownAndUpGoThroughIt() {
         show(ps4Contents())
         step(StoreStep.Working(StoreJob.Running("Jogo de Exemplo")))
         rule.waitForIdle()
         step(StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999\n".repeat(60)))))
         assertEquals(string(R.string.sheet_close), focused())
         val tops = mutableListOf(titleTop("Jogo de Exemplo"))
-        assertTrue("$tops", tops.last() < 0)
-        repeat(4) { press(Key.DirectionUp); tops += titleTop("Jogo de Exemplo") }
         assertTrue("$tops", tops.last() > 0)
-        // No line is passed over: never more than the sheet's height at a time.
-        assertTrue("$tops", tops.zipWithNext().all { (from, to) -> to - from < rule.activity.window.decorView.height })
+        repeat(6) { press(Key.DirectionDown); tops += titleTop("Jogo de Exemplo") }
+        assertTrue("$tops", tops.last() < 0)
+        assertEquals("its end was reached", tops[tops.size - 2], tops.last(), 1f)
+        // No line is passed over: never more than the room above the foot at a time.
+        val room = rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot.y
+        assertTrue("$tops", tops.zipWithNext().all { (from, to) -> from - to < room })
         assertEquals(string(R.string.sheet_close), focused())
-        repeat(4) { press(Key.DirectionDown) }
-        assertTrue(titleTop("Jogo de Exemplo") <= tops.first())
+        repeat(6) { press(Key.DirectionUp) }
+        assertEquals(tops.first(), titleTop("Jogo de Exemplo"), 1f)
         rule.onNode(isFocused()).assertIsDisplayed()
+    }
+
+    // The owner's norm: the foot has at most two buttons, side by side and the same size; the rest are lines above it.
+    @Test
+    fun theFootHasTwoEqualButtonsAndTheRestAreLinesAboveThem() {
+        show(ps5Contents(StoreList(listOf(examplePackage("PPSA99999", "Loja de Exemplo", firmware = "ps5_supported")))))
+        val row = state.contents!!.rows.single { it.titleId == "PPSA99999" }
+        assertEquals(2, row.sources.size)
+        state = state.copy(sheet = StoreSheet(row, description = ""))
+        val (one, other) = row.sources.map { string(R.string.hbstore_install_from, it.origin.label) }
+        assertEquals(one, focused())
+        fun box(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+        val foot = box(one)
+        val close = box(string(R.string.sheet_close))
+        assertEquals(foot.top to foot.bottom, close.top to close.bottom)
+        assertEquals(foot.width, close.width, 1f)
+        val lines = listOf(other, string(R.string.hbstore_remove)).map(::box)
+        assertTrue(lines.all { it.bottom < foot.top && it.width > foot.width + close.width })
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_remove), focused())
+        press(Key.DirectionUp)
+        assertEquals(other, focused())
     }
 
     @Test
