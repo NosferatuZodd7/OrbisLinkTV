@@ -500,6 +500,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
     val type = MaterialTheme.typography
     val word = when (live.panel.state) {
         NovaPanelState.Working -> when {
+            live.cancelling -> R.string.nova_state_working
             live.stage == null -> R.string.nova_state_checking
             settled.facts.answers -> R.string.nova_state_working // on the settings of the NOVA that runs
             else -> R.string.nova_state_connecting
@@ -564,13 +565,15 @@ private fun sentences(live: NovaUiState, settled: NovaUiState, steps: Boolean, w
         settled.facts.paired -> stringResource(R.string.nova_say_silent) + if (action == NovaPanelAction.Update) " " + stringResource(R.string.nova_say_newer_there, newest) else ""
         else -> stringResource(R.string.nova_say_off)
     }
+    // Generic, it gives its place to what turning on a choice asks for.
+    val off = connected && !steps && note?.error != true && settled.facts.session && (settled.space == NovaFunction.Off || settled.notices == NovaFunction.Off)
     val lines = listOfNotNull(
         note?.takeUnless { steps && saved }?.let { stringResource(it.text, it.arg) to it.error },
         sentence?.let { it to false },
-        live.noticeNote?.let { stringResource(it.text, it.arg) to it.error },
+        live.noticeNote?.takeIf { connected }?.let { stringResource(it.text, it.arg) to it.error },
     ).distinct().let { if (steps || note?.error == true || note == null) it else it.sortedBy { line -> line.first != sentence } } // good news goes after the state, but the steps follow their own sentence
-    val off = settled.facts.session && (settled.space == NovaFunction.Off || settled.notices == NovaFunction.Off)
-    return if (connected && off && !steps && lines.size == 1 && note?.error != true) lines + (stringResource(R.string.nova_choice_restart) to false) else lines
+    val generic = stringResource(R.string.nova_connected)
+    return if (off) lines.filter { lines.size == 1 || it.first != generic } + (stringResource(R.string.nova_choice_restart) to false) else lines
 }
 
 /** What the person does so that NOVA starts again with what is new. */
@@ -619,8 +622,9 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
     )
     val note = when {
         live -> R.string.nova_space_live
-        waiting -> if (steps) R.string.nova_space_waiting else R.string.nova_space_not_yet
-        state.facts.session || opening -> null
+        waiting && steps -> R.string.nova_space_waiting.takeIf { state.stage == null } // meanwhile there are no steps on the page
+        waiting -> R.string.nova_space_not_yet
+        state.facts.answers || opening -> null
         else -> R.string.nova_space_back
     }
     val usb = there.filter { "usb" in it.name }

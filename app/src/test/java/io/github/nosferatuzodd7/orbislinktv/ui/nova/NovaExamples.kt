@@ -65,6 +65,8 @@ internal object NovaExamples {
     val justConnected = connected.copy(note = NovaNote(R.string.nova_connected, error = false, stays = true))
     val reading = connected.copy(disks = emptyList())
     val bothOff = connected.copy(choices = NovaChoices(lanAccepted = true), space = NovaFunction.Off, notices = NovaFunction.Off, disks = emptyList())
+    // GitHub was out of reach: its sentence and the choices' share the page.
+    val bothOffKept = bothOff.copy(note = NovaNote(R.string.nova_connected_kept, "0.1.0-dev.5", error = false, stays = true))
     val waiting = bothOff.copy(
         note = NovaNote(R.string.nova_settings_saved, error = false, stays = true),
         granted = Scope.TV_DEFAULTS.toSet(),
@@ -112,15 +114,16 @@ internal object NovaExamples {
         listOf(
             Triple("connected", connected, listOf(details, test, again)),
             Triple("two", two, listOf(details, test, again)),
+            Triple("twoLarge", twoLarge, listOf(details, test, again)),
             Triple("three", three, listOf(details, test, again)),
             Triple("oneLost", oneLost, listOf(details, test, again)),
-            Triple("twoLarge", twoLarge, listOf(details, test, again)),
             Triple("justConnected", justConnected, listOf(details, test, again)),
             Triple("reading", reading, listOf(details, test, again)),
             Triple("turnedOff", turnedOff, listOf(details, test, again)),
             Triple("noticeSent", noticeSent, listOf(details, test, again)),
             Triple("noticeWaits", noticeWaits, listOf(details, test, again)),
             Triple("bothOff", bothOff, listOf(details, again)),
+            Triple("bothOffKept", bothOffKept, listOf(details, again)),
             Triple("inexact", inexact, listOf(details, newest, test, again)),
             Triple("older", older, listOf(details, newest, again)),
             Triple("waiting", waiting, listOf(again, details)),
@@ -188,9 +191,6 @@ internal fun SemanticsNodeInteractionsProvider.assertNovaPage(name: String, cont
         assertTrue("$name: in the margins, $box: $text", box.left >= 48 * dp - 1 && box.right <= screen.width - 48 * dp + 1)
         if (whole) assertTrue("$name: over or under the safe area, $box: $text", box.top >= 27 * dp - 1 && box.bottom <= screen.height - 27 * dp + 1)
     }
-    for ((i, a) in shown.withIndex()) for (b in shown.drop(i + 1)) {
-        val over = a.second.intersect(b.second)
-        assertFalse("$name: \"${a.first}\" on \"${b.first}\"", over.width > 1 && over.height > 6 * dp) // two lines' leading may touch
     val disks = shown.filter { (text, _) -> text in listOf(R.string.nova_disk_internal, R.string.nova_disk_external, R.string.nova_disk_usb).map(::string) }.map { it.second }
     val totals = shown.filter { (text, _) -> string(R.string.nova_disk_of).substringBefore('%') in text || text == string(R.string.nova_disk_unread) }.map { it.second }
     if (disks.size == 2) for (pair in listOf(disks, totals)) assertTrue("$name: two disks level: $pair", pair.size == 2 && pair[0].top == pair[1].top && pair[0].height == pair[1].height)
@@ -202,6 +202,9 @@ internal fun SemanticsNodeInteractionsProvider.assertNovaPage(name: String, cont
         }
         assertEquals("$name: the disks' lines equally high", disks[1].top - disks[0].top, disks[2].top - disks[1].top, 1f)
     }
+    for ((i, a) in shown.withIndex()) for (b in shown.drop(i + 1)) {
+        val over = a.second.intersect(b.second)
+        assertFalse("$name: \"${a.first}\" on \"${b.first}\"", over.width > 1 && over.height > 6 * dp) // two lines' leading may touch
     }
     assertTrue(cable.size.width == screen.width)
 }

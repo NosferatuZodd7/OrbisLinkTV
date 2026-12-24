@@ -624,6 +624,20 @@ class NovaScreenTest {
             turnTo(other)
             rule.onAllNodesWithText(string(R.string.nova_choice_restart), substring = true).assertCountEquals(0)
         }
+        // Also beside other good news, where the general sentence gives it its place.
+        turnTo(NovaExamples.bothOffKept)
+        shown(string(R.string.nova_connected_kept, "0.1.0-dev.5"))
+        shown(string(R.string.nova_choice_restart))
+        rule.onAllNodesWithText(string(R.string.nova_connected), substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theTestNoticesResultGoesWithTheConnection() {
+        page(NovaExamples.noticeSent)
+        shown(string(R.string.nova_notice_sent))
+        turnTo(NovaExamples.silent.copy(noticeNote = NovaExamples.noticeSent.noticeNote))
+        shown(string(R.string.nova_say_silent))
+        rule.onAllNodesWithText(string(R.string.nova_notice_sent), substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -643,6 +657,8 @@ class NovaScreenTest {
         shown(string(R.string.nova_say_untouched))
         turnTo(NovaExamples.cancelling)
         shown(string(R.string.nova_say_cancelling))
+        shown(string(R.string.nova_state_working))
+        absent(R.string.nova_state_connecting)
         rule.onAllNodesWithText(string(R.string.nova_say_goes_on), substring = true).assertCountEquals(0)
         turnTo(NovaExamples.sending)
         shown(string(R.string.nova_say_goes_on))
@@ -669,6 +685,21 @@ class NovaScreenTest {
         turnTo(NovaExamples.turnedOff)
         shown(string(R.string.nova_disk_off))
         shown(string(R.string.nova_space_off))
+    }
+
+    // NOVA answered and refused this TV: pairing brings the number back, not an answer to wait for.
+    @Test
+    fun theNoteBesideTheDiskPromisesOnlyWhatIsStillToCome() {
+        page(NovaExamples.refused)
+        shown(string(R.string.nova_disk_unread))
+        fun none(vararg ids: Int) = ids.forEach { rule.onAllNodesWithText(string(it), substring = true).assertCountEquals(0) }
+        none(R.string.nova_space_back)
+        turnTo(NovaExamples.waiting)
+        shown(string(R.string.nova_space_waiting))
+        // The steps are not on the page while the settings are written.
+        turnTo(NovaExamples.writing)
+        shown(string(R.string.nova_disk_waiting))
+        none(R.string.nova_step_restart, R.string.nova_space_waiting, R.string.nova_space_not_yet)
     }
 
     // More disks than the page has room for: it scrolls, and nothing is lost from it.
@@ -764,6 +795,13 @@ class NovaScreenTest {
     }
 
     @Test
+    fun theCodesTwoPanelsEndAtOneHeight() {
+        page(NovaExamples.code())
+        fun bottom(@StringRes id: Int) = rule.onNodeWithText(string(id)).fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(bottom(R.string.keypad_ok), bottom(R.string.consoles_add_cancel), 1f)
+    }
+
+    @Test
     fun theTimeLeftCountsDown() {
         page(NovaExamples.code())
         shown("1 min 4")
@@ -772,10 +810,3 @@ class NovaScreenTest {
         shown(string(R.string.nova_code_time_value, 0, 0))
     }
 }
-    @Test
-    fun theCodesTwoPanelsEndAtOneHeight() {
-        page(NovaExamples.code())
-        fun bottom(@StringRes id: Int) = rule.onNodeWithText(string(id)).fetchSemanticsNode().boundsInRoot.bottom
-        assertEquals(bottom(R.string.keypad_ok), bottom(R.string.consoles_add_cancel), 1f)
-    }
-

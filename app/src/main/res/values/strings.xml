@@ -253,7 +253,7 @@
     <string name="nova_disk_off">Off</string>
     <string name="nova_disk_ps4">The PS4\'s storage screen does not count the files in\u00A0/\u2060data, so it may show more free space.</string>
     <string name="nova_space_live">Updates every 5 seconds</string>
-    <string name="nova_space_off">Turn it on here beside to see how much is left on each disk.</string>
+    <string name="nova_space_off">Turn it on at the right to see how much is left on each disk.</string>
     <string name="nova_space_waiting">Appears after step 3</string>
     <string name="nova_space_not_yet">Appears once NOVA is connected</string>
     <string name="nova_space_back">Back when NOVA answers</string>
