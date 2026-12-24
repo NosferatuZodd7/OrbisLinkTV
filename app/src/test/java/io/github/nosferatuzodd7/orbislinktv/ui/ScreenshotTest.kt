@@ -1010,6 +1010,12 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun novaLargePt() = nova("pt-large", UiSize.Large)
 
+    @Test @Config(fontScale = 1.3f)
+    fun novaLargeTextEn() = nova("en-130")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun novaLargestPt() = nova("pt-largest", UiSize.Large)
+
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalTestApi::class)
     private fun nova(language: String, size: UiSize = UiSize.Medium) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
@@ -1026,6 +1032,7 @@ class ScreenshotTest {
             val focused = androidx.compose.ui.test.SemanticsMatcher.expectValue(io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown, true)
             assertEquals("nova-$name-$language: controls drawn focused", 1, rule.onAllNodes(focused).fetchSemanticsNodes().size)
             assertTextFits("nova-$name-$language")
+            with(rule.onNode(androidx.compose.ui.test.isFocused()).fetchSemanticsNode()) { assertTrue("nova-$name-$language: the focused control is cut", boundsInRoot.height >= this.size.height) } // a focused key grows
         }
         for ((name, each) in NovaExamples.pages) {
             state = NovaExamples.code() // as if the page opened in each: nothing is held from the last one
@@ -1035,6 +1042,7 @@ class ScreenshotTest {
         shot("offer", NovaExamples.offer)
         shot("code", NovaExamples.code())
         shot("wrong-code", NovaExamples.wrongCode())
+        shot("checking-code", NovaExamples.checkingCode())
         shot("connected", NovaExamples.connected)
         repeat(3) { press(Key.DirectionDown) }
         shot("connected-choices")

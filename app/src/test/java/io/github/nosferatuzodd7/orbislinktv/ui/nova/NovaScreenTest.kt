@@ -6,6 +6,10 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -29,6 +33,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -40,9 +45,12 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,10 +106,16 @@ class NovaScreenTest {
         override fun sendTestNotice(text: String) { asked += text }
     }
 
-    /** The page alone, in [state], which a test changes. */
+    /** The page alone, in [state], which a test changes, with the room it has under the app's top bar. */
     private fun page(first: NovaUiState, console: Console = NovaExamples.ps4, appearance: Appearance = Appearance()) {
         state = first
-        rule.setContent { OrbisLinkTvTheme(appearance = appearance) { NovaScreen(console, state, events, onDone = { asked += "done" }) } }
+        rule.setContent {
+            OrbisLinkTvTheme(appearance = appearance) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+                    Box(Modifier.padding(overscanPadding()).padding(top = 72.dp)) { NovaScreen(console, state, events, onDone = { asked += "done" }) }
+                }
+            }
+        }
         rule.waitForIdle()
     }
 
@@ -109,6 +123,8 @@ class NovaScreenTest {
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     private fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single()
     private fun focusedText() = focused().config[SemanticsProperties.Text].joinToString()
+    /** A second press at once is ignored on a button that has just become Cancel or Back. */
+    private fun passPressAgain() { rule.mainClock.advanceTimeBy(600); rule.waitForIdle() }
     private fun absent(@StringRes id: Int) = rule.onAllNodesWithText(string(id)).assertCountEquals(0)
 
     /** Down to [id] from wherever the focus is. */
@@ -273,11 +289,48 @@ class NovaScreenTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
     fun everyStateHasItsMainButtonFocusedAndIsWalkedWithLargeText() = everyState()
 
+    // The text over the button grows and shrinks while it has the focus: it stays whole, and the page goes back to its top.
+    // On a low screen, as text has no real size here; ScreenshotTest checks it with the real one, large, in every state.
+    @Test @Config(qualifiers = "w960dp-h360dp-land-television-xhdpi")
+    fun theMainButtonStaysWholeWhenTheTextOverItGrows() {
+        page(NovaExamples.connected)
+        val title = { rule.onNodeWithText(string(R.string.nova_title, "Sala PS4")).fetchSemanticsNode().positionInRoot.y }
+        val top = title()
+        turnTo(NovaExamples.stillRunning)
+        assertFocused(R.string.nova_pair)
+        with(focused()) { assertEquals(size.height, boundsInRoot.height.roundToInt()) }
+        assertTrue("${title()} $top", title() < top)
+        turnTo(NovaExamples.connected)
+        assertEquals(top, title())
+    }
+
+    @Test
+    fun aSecondPressAtOnceNeitherCancelsNorLeaves() {
+        page(NovaExamples.silent)
+        press(Key.DirectionCenter)
+        turnTo(NovaExamples.silent.copy(note = null, stage = NovaStage.Checking, cancellable = true))
+        assertFocused(R.string.consoles_add_cancel)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reconnect"), asked)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reconnect", "cancel"), asked)
+        turnTo(NovaExamples.code())
+        turnTo(NovaExamples.opening)
+        assertFocused(R.string.payloads_back)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reconnect", "cancel"), asked)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertEquals("done", asked.last())
+    }
+
     @Test
     fun eachButtonAsksForItsOwnThing() {
         page(NovaExamples.connected)
         fun asks(next: NovaUiState, what: String, press: () -> Unit = {}) {
             turnTo(next)
+            passPressAgain()
             asked.clear()
             press()
             press(Key.DirectionCenter)
@@ -331,6 +384,10 @@ class NovaScreenTest {
         assertFocused(R.string.nova_check_again)
         shown(string(R.string.nova_step_restart))
         shown(string(R.string.nova_say_install_newest, string(R.string.nova_version_up_to_dev2, "0.1.0"), "0.1.0-dev.5"))
+        // Asked for once: what waits for a restart later says so again.
+        turnTo(NovaExamples.silent)
+        turnTo(NovaExamples.waiting)
+        shown(string(R.string.nova_state_waiting))
     }
 
     @Test
@@ -396,9 +453,15 @@ class NovaScreenTest {
         absent(R.string.nova_send_test)
         turnTo(NovaExamples.waiting.copy(acting = true))
         shown(string(R.string.nova_step_restart))
-        turnTo(NovaExamples.silent.copy(choices = NovaExamples.waiting.choices))
-        shown(string(R.string.nova_step_action, string(R.string.nova_reconnect)))
-        assertFocused(R.string.nova_reconnect)
+        // None runs there: nothing to restart, it goes along with the NOVA that is sent.
+        for (silent in listOf(NovaExamples.silentWaiting, NovaExamples.silentWaiting.copy(note = NovaExamples.failed.note, facts = NovaExamples.failed.facts))) {
+            turnTo(silent)
+            absent(R.string.nova_step_restart)
+            absent(R.string.nova_space_waiting)
+            rule.onNodeWithText(string(R.string.nova_choice_goes_along)).assertExists()
+            rule.onNodeWithText(string(R.string.nova_space_not_yet)).assertExists()
+            assertFocused(R.string.nova_reconnect)
+        }
         turnTo(NovaExamples.connected)
         absent(R.string.nova_step_restart)
     }
@@ -469,6 +532,31 @@ class NovaScreenTest {
         } finally {
             durationScale(1f)
         }
+    }
+
+    @Test
+    fun anUnfinishedCodeIsKeptAndOneSentSaysItIsBeingChecked() {
+        transport.route = { method, id -> if (method == "auth.pair.complete") null else happyPath(method, id) }
+        show()
+        press(Key.DirectionCenter)
+        typeCode("123")
+        okKeypad()
+        shown(string(R.string.nova_code_short))
+        rule.onNodeWithContentDescription("123").assertIsDisplayed()
+        assertFalse("auth.pair.complete" in transport.methods)
+        typeCode("456")
+        absent(R.string.nova_code_short)
+        press(Key.DirectionCenter)
+        shown(string(R.string.nova_code_checking))
+        // Not a second time, and nothing is typed meanwhile.
+        typeCode("7")
+        press(Key.DirectionCenter)
+        assertEquals(1, transport.methods.count { it == "auth.pair.complete" })
+        rule.onNodeWithContentDescription("—").assertIsDisplayed()
+        back() // at once, without the console's answer
+        rule.waitForIdle()
+        assertFocused(R.string.nova_pair)
+        assertNull(store.credential)
     }
 
     @Test

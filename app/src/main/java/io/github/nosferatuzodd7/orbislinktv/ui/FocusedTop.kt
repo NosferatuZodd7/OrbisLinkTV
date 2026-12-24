@@ -96,9 +96,10 @@ internal fun ReportScroll(scroll: ScrollState) {
 /**
  * For a page's first focusable controls: focus coming into them scrolls the page back to its top. The title and text
  * above them take no focus, and PivotBringIntoView shows only 30% of the view above a control, so without this Up from
- * here would leave for the top bar with them still out of view.
+ * here would leave for the top bar with them still out of view. [rest] is where the page stops instead, when what is
+ * above them can be too tall for them to fit under it.
  */
-internal fun Modifier.showsPageTop(scroll: ScrollState): Modifier = this then ShowsPageTopElement(scroll) { scroll.value.toFloat() }
+internal fun Modifier.showsPageTop(scroll: ScrollState, rest: () -> Int = { 0 }): Modifier = this then ShowsPageTopElement(scroll) { (scroll.value - rest()).toFloat() }
 
 /**
  * [showsPageTop] for a lazy list, whose first item (a heading) sits above its first focusable one. Its offset is not

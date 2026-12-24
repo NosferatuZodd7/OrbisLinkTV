@@ -32,7 +32,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,6 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -68,6 +74,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -103,6 +110,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** What the page asks for; [NovaViewModel] does it. */
@@ -221,9 +229,9 @@ private fun Page(
     if (!live.busy) before[0] = live
     val settled = before[0]
     // The newest version, of a NOVA that does not say which it is, is asked for: nobody has to be told to install it.
-    var wantsNewest by remember { mutableStateOf(false) }
+    var wantsNewest by remember(settled.panel.action) { mutableStateOf(false) }
     val steps = settled.panel.restartFirst && (settled.panel.action == NovaPanelAction.Update || wantsNewest) ||
-        settled.choices.waiting.isNotEmpty() && settled.facts.paired
+        settled.choices.waiting.isNotEmpty() && settled.facts.session // with none running they go along with it
     val afterRestart = settled.copy(facts = settled.facts.copy(answers = false, session = false, failed = false)).panel.action.label()
 
     val connect = { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.Lan) }
@@ -253,15 +261,29 @@ private fun Page(
         )
     }
     held[0] = buttons
+    // OK pressed twice does not undo what the first press asked for, nor leave: a button that became Cancel or Back waits a moment.
+    val first = buttons.first().label
+    var armed by remember(first) { mutableStateOf(first != cancel && first != leave) }
+    LaunchedEffect(first) {
+        delay(PressAgainMs)
+        armed = true
+    }
     val testable = settled.facts.session && settled.choices.notices && settled.notices == NovaFunction.Ready && Scope.NOTIFY_CONSOLE in settled.granted
     val lacksSpace = settled.facts.session && settled.space == NovaFunction.Missing
     val lacksNotices = settled.facts.session && settled.notices == NovaFunction.Missing
 
     val scroll = rememberScrollState()
+    // With the focus on the buttons the page is at its top; with more text than fits, only as far down as shows them whole.
+    val content = remember { arrayOf<LayoutCoordinates?>(null) }
+    var buttonsEnd by remember { mutableIntStateOf(0) }
+    var onButtons by remember { mutableStateOf(false) }
+    val rest by remember { derivedStateOf { (buttonsEnd - scroll.viewportSize).coerceAtLeast(0) } }
+    LaunchedEffect(rest) { if (onButtons) scroll.animateScrollTo(rest) }
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
+            .onPlaced { content[0] = it }
             // What goes with the focus on it (the second button, pressed; the test, its session lost) leaves it to the main one.
             .keepFocusIn(listOf(buttons.size, testable, lacksSpace, lacksNotices, settled.facts.paired), main),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
@@ -278,14 +300,22 @@ private fun Page(
                 }
             }
             if (steps && live.stage == null) Steps(afterRestart)
-            Row(Modifier.fillMaxWidth().padding(horizontal = EndWidth).showsPageTop(scroll), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { row -> content[0]?.let { buttonsEnd = it.localPositionOf(row, Offset(0f, row.size.height.toFloat())).y.roundToInt() } }
+                    .onFocusChanged { onButtons = it.hasFocus }
+                    .padding(horizontal = EndWidth)
+                    .showsPageTop(scroll) { rest },
+                horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+            ) {
                 buttons.forEachIndexed { i, each ->
-                    SheetButton(each.label, each.onClick, Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(main) else Modifier), SheetLook.Plain)
+                    SheetButton(each.label, { if (armed) each.onClick() }, Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(main) else Modifier), SheetLook.Plain)
                 }
             }
         }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Panel(Modifier.weight(1f).fillMaxHeight()) { FreeSpace(console, live, lacksSpace) }
+            Panel(Modifier.weight(1f).fillMaxHeight()) { FreeSpace(console, live, lacksSpace, steps) }
             Panel(Modifier.weight(1f).fillMaxHeight()) {
                 PanelTitle(R.string.nova_choices)
                 if (lacksSpace) Missing(R.string.nova_choice_space) else NovaSwitch(R.string.nova_choice_space, live.spaceOn, events::setDiskSpace)
@@ -366,14 +396,14 @@ private fun Missing(choice: Int) = Column {
 }
 
 @Composable
-private fun NoteText(note: NovaNote, modifier: Modifier = Modifier) {
+private fun NoteText(note: NovaNote, modifier: Modifier = Modifier, align: TextAlign? = null) {
     val text = stringResource(note.text, note.arg)
-    if (note.error) ErrorText(text, modifier) else Text(text, modifier)
+    if (note.error) ErrorText(text, modifier) else Text(text, modifier, textAlign = align)
 }
 
 /** The console or this TV, at its end of the cable. */
 @Composable
-private fun End(name: String, detail: String?, content: @Composable () -> Unit) = Column(Modifier.width(EndWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun End(name: String, detail: String?, content: @Composable () -> Unit) = Column(Modifier.width(EndWidth).zIndex(1f), horizontalAlignment = Alignment.CenterHorizontally) {
     Box(Modifier.size(EndSize).background(OrbisTheme.colors.panelAlt, CircleShape).border(2.dp, OrbisTheme.colors.textMuted, CircleShape), contentAlignment = Alignment.Center) { content() }
     Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall, color = OrbisTheme.colors.textMuted, textAlign = TextAlign.Center)
@@ -381,6 +411,7 @@ private fun End(name: String, detail: String?, content: @Composable () -> Unit) 
 
 private val EndWidth = 128.dp
 private val EndSize = 72.dp
+private const val PressAgainMs = 500L
 
 /** The state in a word over the cable, and under it what it means, in one or two sentences; read out when they change. */
 @Composable
@@ -403,9 +434,10 @@ private fun StateLines(live: NovaUiState, settled: NovaUiState, steps: Boolean, 
             val note = live.note
             // Silence is what this state says already.
             val said = note?.takeUnless { it.text == R.string.nova_error_unreachable && state != NovaPanelState.Failed }
-            if (steps) said?.let { NoteText(it) } // the sentence ends in the steps under it
-            if (state != NovaPanelState.Failed || said == null) Text(sentence(live, settled, steps, wantsNewest), textAlign = TextAlign.Center)
-            if (!steps) said?.let { NoteText(it) }
+            if (steps) said?.let { NoteText(it, align = TextAlign.Center) } // the sentence ends in the steps under it
+            // What went wrong says what to do: both would be too much to read, and to fit.
+            if (said?.error != true || wantsNewest) Text(sentence(live, settled, steps, wantsNewest), textAlign = TextAlign.Center)
+            if (!steps) said?.let { NoteText(it, align = TextAlign.Center) }
         }
     }
 }
@@ -424,7 +456,9 @@ private fun sentence(live: NovaUiState, settled: NovaUiState, steps: Boolean, wa
             action == NovaPanelAction.Update -> stringResource(R.string.nova_say_newer, running, newest)
             wantsNewest && action == NovaPanelAction.InstallNewest -> stringResource(R.string.nova_say_install_newest, running, newest)
             else -> listOfNotNull(
-                stringResource(if (action == NovaPanelAction.InstallNewest) R.string.nova_say_inexact else R.string.nova_say_on, running),
+                // With both things to do said, the version is left to the details.
+                if (steps && action == NovaPanelAction.Pair) null
+                else stringResource(if (action == NovaPanelAction.InstallNewest) R.string.nova_say_inexact else R.string.nova_say_on, running),
                 if (action == NovaPanelAction.Pair) stringResource(R.string.nova_say_permission) else null,
                 if (steps) stringResource(R.string.nova_say_waiting) else null,
             ).joinToString(" ")
@@ -513,7 +547,7 @@ private fun Steps(action: String) {
 // --- The free space ---
 
 @Composable
-private fun ColumnScope.FreeSpace(console: Console, state: NovaUiState, lacks: Boolean) {
+private fun ColumnScope.FreeSpace(console: Console, state: NovaUiState, lacks: Boolean, steps: Boolean) {
     val waiting = NovaSetting.DiskSpace in state.choices.waiting && state.facts.paired
     val live = state.disks.any { it.space != null }
     val reads = state.facts.session && state.space == NovaFunction.Ready
@@ -541,7 +575,7 @@ private fun ColumnScope.FreeSpace(console: Console, state: NovaUiState, lacks: B
     }
     when {
         live || first -> null
-        waiting -> R.string.nova_space_waiting
+        waiting -> if (steps) R.string.nova_space_waiting else R.string.nova_space_not_yet
         reads -> null // read, and nothing there: each row says so
         state.facts.session -> R.string.nova_space_unavailable
         state.facts.paired -> R.string.nova_space_back
@@ -619,6 +653,7 @@ private fun NovaSwitch(label: Int, on: Boolean, onChange: (Boolean) -> Unit) {
 private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEvents) {
     val code = state.code
     var typed by remember { mutableStateOf("") }
+    var short by remember { mutableStateOf(false) }
     // It fits; with both the interface and the system's text at their largest it scrolls, and no key is squeezed.
     Row(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Panel(Modifier.weight(1f)) {
@@ -636,15 +671,33 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
                 DetailLine(R.string.nova_code_tries, code.triesLeft.toString())
             }
             val note = state.note
-            if (note != null) NoteText(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) else Small(R.string.nova_code_leave)
+            Box(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                when {
+                    state.acting -> Text(stringResource(R.string.nova_code_checking))
+                    short -> ErrorText(stringResource(R.string.nova_code_short))
+                    note != null -> NoteText(note)
+                    else -> Small(R.string.nova_code_leave)
+                }
+            }
             SheetButton(stringResource(R.string.consoles_add_cancel), events::cancelPairing, look = SheetLook.Plain)
         }
         Panel(Modifier) {
             // The code is single-use: it does not stay on the keypad after the attempt.
-            NumericKeypad(typed, { typed = it }, { events.submitCode(typed); typed = "" }, maxLength = 6, firstKeyFocus = first, slots = true, large = true)
+            NumericKeypad(
+                typed,
+                { if (!state.acting) { typed = it; short = false } },
+                {
+                    if (state.acting) Unit
+                    else if (typed.length < CodeLength) short = true
+                    else { events.submitCode(typed); typed = "" }
+                },
+                maxLength = CodeLength, firstKeyFocus = first, slots = true, large = true,
+            )
         }
     }
 }
+
+private const val CodeLength = 6
 
 private fun secondsTo(end: Long): Int = ((end - System.nanoTime() / 1_000_000 + 999) / 1_000).coerceAtLeast(0).toInt()
 
