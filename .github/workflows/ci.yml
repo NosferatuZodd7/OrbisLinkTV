@@ -163,18 +163,18 @@ jobs:
       # The APK's OpenSSL (openssl.cmake: tarball, SHA-256 and options), built for this machine. The runner has its own:
       # linked by mistake, it fails openssl_test below, which reads the version of the one chiaki-lib was linked to.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: openssl
         with:
           path: build-openssl/openssl
           key: host-openssl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('remoteplay/src/main/cpp/openssl.cmake', 'remoteplay/src/test/native/openssl/CMakeLists.txt') }}
-      - name: Build the APK's OpenSSL for the host
-        if: steps.openssl.outputs.cache-hit != 'true'
+      # A damaged copy goes and is built again: a cache entry is never replaced, so failing here would fail every run.
+      - name: Build the APK's OpenSSL for the host, unless the cached one is whole
         run: |
+          (cd build-openssl/openssl 2>/dev/null && sha256sum --check --strict --quiet SHA256SUMS) && exit 0
+          [ ! -d build-openssl ] || echo "::warning::The cached OpenSSL is damaged: building it again"
+          rm -rf build-openssl
           cmake -S remoteplay/src/test/native/openssl -B build-openssl -G Ninja
           cmake --build build-openssl
           cd build-openssl/openssl && find include lib -type f -exec sha256sum {} + > SHA256SUMS
-      - name: Check it is whole
-        run: cd build-openssl/openssl && sha256sum --check --strict --quiet SHA256SUMS
 
       - name: Configure
         run: >
