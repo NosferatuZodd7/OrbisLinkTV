@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -189,6 +190,7 @@ class NovaViewModel(
         viewModelScope.launch(io) {
             try {
                 setup.releases.agree(offer)
+                action?.join() // a page that was still looking for a NOVA
                 _state.update { it.copy(offer = null) }
                 connect()
             } catch (_: NovaSetupException) {
@@ -214,6 +216,7 @@ class NovaViewModel(
 
     private fun ended(job: NovaJob.Ended) {
         val failure = job.failure?.failure
+        val unopened = _state.value.step == NovaStep.Connecting // opened while the job ran, it has not looked for a NOVA
         _state.update { it.copy(stage = null, cancellable = false, cancelling = false) }
         when {
             job.settingsOnly -> {
@@ -221,12 +224,16 @@ class NovaViewModel(
                 val waits = _state.value.choices.waiting.isNotEmpty() // else turned off again meanwhile
                 val note = failure?.let { NovaNote(it.message, stays = true) }
                     ?: NovaNote(if (job.wrote) R.string.nova_settings_saved else R.string.nova_settings_already, error = false, stays = true).takeIf { waits }
+                if (unopened) return open(note)
                 _state.update { it.copy(note = note) }
                 writeChoices()
             }
             // Not failures: questions.
-            failure == NovaSetupFailure.NotAgreed -> _state.update { it.copy(offer = job.failure.offer) }
-            failure == NovaSetupFailure.LanNotConfirmed -> _state.update { it.copy(note = NovaNote(failure.message)) }
+            failure == NovaSetupFailure.NotAgreed -> {
+                _state.update { it.copy(offer = job.failure.offer) }
+                if (unopened) open()
+            }
+            failure == NovaSetupFailure.LanNotConfirmed -> if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
             else -> open(
                 note = when {
                     failure != null -> NovaNote(failure.message, error = failure != NovaSetupFailure.Cancelled, stays = failure in HOLDS_AFTER_LOGIN)
@@ -314,8 +321,14 @@ class NovaViewModel(
         if (with(_state.value.facts) { paired && !refused }) login()
     }
 
-    /** Forgets NOVA on this TV only; nothing on the console changes. */
-    override fun forget() = run {
+    /** Forgets NOVA on this TV only; nothing on the console changes. After what is under way, which may have begun by itself since it was asked. */
+    override fun forget() {
+        viewModelScope.launch {
+            do state.first { !it.busy } while (!begin(null) { forgotten() })
+        }
+    }
+
+    private fun forgotten() {
         _state.update { it.copy(facts = it.facts.copy(session = false)) }
         client.disconnect()
         store.clear()
@@ -438,7 +451,7 @@ class NovaViewModel(
             _state.update { s -> if (s.disks.any { it.stale(readAt, time) }) s.copy(disks = s.disks.map { if (it.stale(readAt, time)) it.copy(space = null, read = false) else it }) else s }
             val s = _state.value
             if (s.facts.session) had = s.space == NovaFunction.Ready && s.spaceOn
-            if (!had || s.facts.failed || !s.spaceOn) next = 0
+            if (!had || !s.facts.paired || s.facts.failed || !s.spaceOn) next = 0
             // The code's connection is the pairing's: a login on another would throw it away.
             else if (!s.busy && s.step != NovaStep.EnterCode && time >= next && reading?.isActive != true) reading = launch(io) {
                 val failure = readDisks(readAt)
@@ -554,8 +567,11 @@ class NovaViewModel(
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.
-    private fun run(step: NovaStep? = null, block: suspend () -> Unit) {
-        if (_state.value.busy) return
+    private fun run(step: NovaStep? = null, block: suspend () -> Unit) { begin(step, block) }
+
+    /** False, and nothing done, while the page is at something. */
+    private fun begin(step: NovaStep?, block: suspend () -> Unit): Boolean {
+        if (_state.value.busy) return false
         _state.update { it.copy(acting = true, note = null, step = step ?: it.step) }
         action = viewModelScope.launch(io) {
             try {
@@ -569,6 +585,7 @@ class NovaViewModel(
             }
             if (again) open() else writeChoices()
         }
+        return true
     }
 
     override fun onCleared() = client.disconnect()

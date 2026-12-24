@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -156,7 +158,8 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
         viewModel.shown(true)
         onStopOrDispose { viewModel.shown(false) }
     }
-    NovaScreen(console, state, viewModel, onDone)
+    // The console is at the left and this TV at the right, in the picture and in the texts, whatever the language.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { NovaScreen(console, state, viewModel, onDone) }
 }
 
 /** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). */
@@ -184,9 +187,10 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
     LaunchedEffect(sheet == null, typing) {
         if (typing) typed[0] = true
         if (sheet != null) return@LaunchedEffect // it takes the focus itself
-        if (!back[0].requestFocus()) {
+        val to = if (typing) main else back[0] // the code's page has no Details
+        if (!to.requestFocus()) {
             withFrameNanos {} // the row is composed only as the page is laid out
-            back[0].requestFocus()
+            to.requestFocus()
         }
         back[0] = main
     }
@@ -648,7 +652,7 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
         },
     )
     val note = when {
-        live -> R.string.nova_space_live
+        live && reads -> R.string.nova_space_live
         waiting && steps -> R.string.nova_space_waiting.takeIf { state.stage == null } // meanwhile there are no steps on the page
         state.facts.answers || opening -> null
         waiting -> R.string.nova_space_not_yet

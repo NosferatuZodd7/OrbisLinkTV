@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -34,6 +36,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -86,9 +89,9 @@ class NovaScreenTest {
     private fun assertFocused(@StringRes id: Int) = rule.onNode(isFocused()).assertTextEquals(string(id))
     private fun shown(text: String) = rule.onNodeWithText(text, substring = true).assertIsDisplayed()
 
-    private fun show(): NovaViewModel {
+    private fun show(direction: LayoutDirection = LayoutDirection.Ltr): NovaViewModel {
         val viewModel = novaViewModel(rule.activity, transport, store, Dispatchers.Main.immediate, console = NovaExamples.ps4)
-        rule.setContent { OrbisLinkTvTheme { NovaRoute(viewModel, NovaExamples.ps4) {} } }
+        rule.setContent { OrbisLinkTvTheme { CompositionLocalProvider(LocalLayoutDirection provides direction) { NovaRoute(viewModel, NovaExamples.ps4) {} } } }
         rule.waitForIdle()
         return viewModel
     }
@@ -524,6 +527,28 @@ class NovaScreenTest {
         absent(R.string.nova_forget)
     }
 
+    // Regression: the code came under the details, and closing them left nothing with the focus.
+    @Test
+    fun theCodeThatCameUnderTheDetailsGetsTheFocus() {
+        page(NovaExamples.unpaired)
+        turnTo(NovaExamples.unpaired.copy(acting = true))
+        openDetails()
+        turnTo(NovaExamples.unpaired.copy(step = NovaStep.EnterCode))
+        back()
+        typeCode("1")
+        okKeypad()
+    }
+
+    // The picture has the console at the left and this TV at the right, and the texts say so: no language turns them round.
+    @Test
+    fun aRightToLeftLanguageLeavesThePageAsItIs() {
+        store.credential = DeviceCredential("dev-1", TEST_SECRET, setOf(Scope.READ_SYSTEM))
+        show(LayoutDirection.Rtl)
+        val middle = rule.onAllNodes(isRoot()).fetchSemanticsNodes().first().size.width / 2
+        assertTrue(rule.onNodeWithText(string(R.string.nova_disk_internal)).fetchSemanticsNode().boundsInRoot.right < middle)
+        assertTrue(rule.onNodeWithText(string(R.string.nova_details)).fetchSemanticsNode().boundsInRoot.right < middle)
+    }
+
     // While the page asks the console something its row is the one from before: Details is still what opened them.
     @Test
     fun theDetailsGiveTheFocusBackAlsoWhileThePageIsAsking() {
@@ -697,6 +722,10 @@ class NovaScreenTest {
         shown(string(R.string.nova_disk_unread))
         fun none(vararg ids: Int) = ids.forEach { rule.onAllNodesWithText(string(it), substring = true).assertCountEquals(0) }
         none(R.string.nova_space_back)
+        // Its last number, for the seconds it still holds: nothing updates it.
+        turnTo(NovaExamples.silent.copy(disks = NovaExamples.connected.disks))
+        shown(string(R.string.nova_space_back))
+        none(R.string.nova_space_live)
         turnTo(NovaExamples.waitingRefused)
         none(R.string.nova_space_not_yet)
         turnTo(NovaExamples.waiting)
