@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -128,9 +128,10 @@ internal val GroundTop = Color(0xFF07080A).copy(alpha = 0.86f)
 internal val GroundDeep = Color(0xFF050506).copy(alpha = 0.96f)
 internal val GroundDepth = 90.dp
 
-private fun DrawScope.line(arc: Arc, peak: Float, from: Float, to: Float, brush: Brush, width: Float, effect: PathEffect? = null) {
+/** [origin]: where on the screen the canvas now begins. */
+private fun DrawScope.line(arc: Arc, peak: Float, from: Float, to: Float, brush: Brush, width: Float, effect: PathEffect? = null, origin: Float = 0f) {
     val start = arc.degrees(from)
-    drawArc(brush, start, arc.degrees(to) - start, false, Offset(arc.width / 2 - arc.radius, peak), Size(arc.radius * 2, arc.radius * 2), style = Stroke(width, cap = StrokeCap.Round, pathEffect = effect))
+    drawArc(brush, start, arc.degrees(to) - start, false, Offset(arc.width / 2 - arc.radius - origin, peak), Size(arc.radius * 2, arc.radius * 2), style = Stroke(width, cap = StrokeCap.Round, pathEffect = effect))
 }
 
 /**
@@ -210,23 +211,28 @@ internal fun NovaHorizon(state: NovaPanelState, name: String, kind: String, tv: 
                 },
             )
             Spacer(
-                Modifier.graphicsLayer().drawBehind {
-                    if (state != NovaPanelState.Working) return@drawBehind
+                Modifier.graphicsLayer().drawWithCache {
+                    if (state != NovaPanelState.Working) return@drawWithCache onDrawBehind {}
                     val dp = 1.dp.toPx()
                     val arc = Arc(size.width, Sag.toPx())
                     val peak = AirHeight.toPx()
                     val from = reach + EndSize.toPx() / 2 - dp
                     val to = size.width - from
                     val trail = (to - from) * TAIL
-                    // All of it goes into the console before the next one leaves the TV.
-                    val head = if (light == null) from + (to - from) * REST else to - (to - from + trail) * light.value
-                    val start = maxOf(head, from)
-                    val end = minOf(head + trail, to)
-                    if (end > start) line(arc, peak, start, end, Brush.horizontalGradient(0f to Color.White, 0.25f to tint.copy(alpha = 0.85f), 1f to tint.copy(alpha = 0f), startX = head, endX = head + trail), 5 * dp)
-                    if (head < from) return@drawBehind
-                    val at = Offset(head, peak + arc.drop(head))
-                    drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.8f), 0.3f to tint.copy(alpha = 0.3f), 1f to tint.copy(alpha = 0f), center = at, radius = 30 * dp), 30 * dp, at)
-                    drawCircle(Color.White, 4 * dp, at)
+                    // From x = 0, and the canvas goes with the light: nothing is made anew for a frame.
+                    val fade = Brush.horizontalGradient(0f to Color.White, 0.25f to tint.copy(alpha = 0.85f), 1f to tint.copy(alpha = 0f), startX = 0f, endX = trail)
+                    val halo = Brush.radialGradient(0f to Color.White.copy(alpha = 0.8f), 0.3f to tint.copy(alpha = 0.3f), 1f to tint.copy(alpha = 0f), center = Offset.Zero, radius = 30 * dp)
+                    onDrawBehind {
+                        // All of it goes into the console before the next one leaves the TV.
+                        val head = if (light == null) from + (to - from) * REST else to - (to - from + trail) * light.value
+                        val start = maxOf(head, from)
+                        val end = minOf(head + trail, to)
+                        if (end > start) translate(left = head) { line(arc, peak, start, end, fade, 5 * dp, origin = head) }
+                        if (head >= from) translate(head, peak + arc.drop(head)) {
+                            drawCircle(halo, 30 * dp, Offset.Zero)
+                            drawCircle(Color.White, 4 * dp, Offset.Zero)
+                        }
+                    }
                 },
             )
             EndName(name, TextAlign.Start)
