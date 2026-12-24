@@ -34,6 +34,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -377,6 +378,11 @@ class NovaViewModelTest {
         assertEquals(NovaSetupFailure.JailbreakInactive.message, page.state.value.note?.text)
         assertEquals(setOf(NovaSetting.DiskSpace), page.state.value.choices.waiting)
         disk.gone = false
+        // It says to try again, and Check again does; once written, no more.
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_already)
+        page.start(); pass(1)
+        assertNull(page.state.value.note)
 
         // Seen running after a restart: it no longer waits. A NOVA that does not have it ends that too.
         manifest[NovaFunction.SPACE] = ready
@@ -480,6 +486,72 @@ class NovaViewModelTest {
         assertEquals("dev-0", store.credential!!.deviceId)
         pass(60_000)
         page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+    }
+
+    // The console restarted with the page open: Pair cannot work any more, and the page offers what can.
+    @Test
+    fun aNovaThatIsGoneWhilePairingIsNoLongerThoughtToAnswer() {
+        fun gone() { bridge.down = silence; bridge.drop(); pass(1) }
+        errors["auth.pair.begin"] = "CAPABILITY_UNAVAILABLE"
+        val page = page()
+        page.pair(); pass(1)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_pair_no_screen)
+        gone()
+        page.pair(); pass(1)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+
+        // With the code on the page: sent to nobody.
+        errors.clear()
+        bridge.down = null
+        page.start(); pass(1)
+        page.pair(); pass(1)
+        gone()
+        page.submitCode("482913"); pass(1)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+
+        // It went without a word: the first try waits for an answer, the next finds nobody.
+        bridge.down = null
+        page.start(); pass(1)
+        bridge.route = { _, _ -> null }
+        page.pair(); pass(11_000)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unreachable)
+        bridge.down = silence
+        page.pair(); pass(1)
+        assertEquals(NovaPanelAction.Connect, page.state.value.panel.action)
+    }
+
+    @Test
+    fun aPairedTvThatLacksThePermissionConnectsAgainWhenNovaIsGone() {
+        store.credential = pairing
+        manifest[NovaFunction.NOTICES] = refused
+        val page = page()
+        page.setNotices(true); pass(1)
+        page.pair(); pass(1)
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        bridge.down = silence
+        bridge.drop()
+        pass(121_000) // the code's time
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+
+        bridge.down = null
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.Pair)
+        bridge.down = silence
+        page.pair(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+    }
+
+    @Test
+    fun aCancelledJobIsStoppingUntilItEnds() {
+        bridge.down = silence
+        val page = page()
+        val seen = mutableListOf<NovaUiState>()
+        page.viewModelScope.launch(Dispatchers.Unconfined) { page.state.collect(seen::add) }
+        page.connect(lanAccepted = true)
+        page.cancel(); pass(5_000)
+        assertTrue(seen.any { it.cancelling && it.stage == NovaStage.Checking && !it.cancellable })
+        assertFalse(page.state.value.cancelling)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Connect, NovaSetupFailure.Cancelled.message)
     }
 
     private fun reads() = bridge.methods.count { it == "storage.getSpace" } / 10

@@ -85,6 +85,8 @@ data class NovaUiState(
     /** What the job on the console is at; null while none runs. */
     val stage: NovaStage? = null,
     val cancellable: Boolean = false,
+    /** Cancelled, and only the step under way still has to end: nothing on the console is touched. */
+    val cancelling: Boolean = false,
     /** The version to ask the user about before it is downloaded. */
     val offer: NovaOffer? = null,
     /** What this TV's pairing may do. */
@@ -142,6 +144,7 @@ class NovaViewModel(
 
     // Turned on here and sent to the console's settings since: once each time it is chosen.
     @Volatile private var written = emptySet<NovaSetting>()
+    @Volatile private var writeFailed = false
 
     init {
         viewModelScope.launch { client.events.collect(::add) }
@@ -155,6 +158,7 @@ class NovaViewModel(
     /** Looks again: for a NOVA on the console, and for a newer one on GitHub. */
     override fun start() {
         if (_state.value.busy) return // GitHub counts what it is asked
+        if (writeFailed) written = emptySet() // its error says to try again: this is how
         open()
         lookForNewest(again = true)
     }
@@ -198,7 +202,7 @@ class NovaViewModel(
     private fun follow(job: NovaJob?) {
         when (job) {
             null -> Unit
-            is NovaJob.Running -> _state.update { it.copy(stage = job.stage, cancellable = job.cancellable, note = null, noticeNote = null) }
+            is NovaJob.Running -> _state.update { it.copy(stage = job.stage, cancellable = job.cancellable, cancelling = job.cancelling, note = null, noticeNote = null) }
             is NovaJob.Ended -> {
                 setup.dismiss(job)
                 ended(job)
@@ -208,9 +212,10 @@ class NovaViewModel(
 
     private fun ended(job: NovaJob.Ended) {
         val failure = job.failure?.failure
-        _state.update { it.copy(stage = null, cancellable = false) }
+        _state.update { it.copy(stage = null, cancellable = false, cancelling = false) }
         when {
             job.settingsOnly -> {
+                writeFailed = failure != null
                 val waits = _state.value.choices.waiting.isNotEmpty() // else turned off again meanwhile
                 val note = failure?.let { NovaNote(it.message, stays = true) }
                     ?: NovaNote(if (job.wrote) R.string.nova_settings_saved else R.string.nova_settings_already, error = false, stays = true).takeIf { waits }
@@ -245,7 +250,10 @@ class NovaViewModel(
         val begun = try {
             client.beginPairing(scopes)
         } catch (e: NovaException) {
-            if (e.code in SILENT) throw e
+            if (e.code in SILENT) {
+                client.disconnect() // a console that restarted does not close it: the next try opens another
+                throw e
+            }
             return@run giveUp(
                 when (e.code) {
                     // Before PROTOCOL.md §10.7 a NOVA gave a code only on the connection that loaded it.
@@ -268,6 +276,8 @@ class NovaViewModel(
     }
 
     override fun submitCode(code: String) = run {
+        // The console closed it meanwhile, and the pairing went with it.
+        if (client.state.value !is NovaState.Pairing) throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "the connection closed")
         try {
             client.completePairing(code)
         } catch (e: NovaException) {
@@ -528,10 +538,10 @@ class NovaViewModel(
         _state.update { it.copy(events = (listOf(line) + it.events).take(MAX_EVENTS)) }
     }
 
-    /** An action that ended without its answer. Silence is no failure of the login: no NOVA is there. */
+    /** An action that ended without its answer. A connection refused or closed is no failure of the login: no NOVA is there. */
     private fun fail(e: NovaException) = _state.update {
-        val silent = e.code == NovaErrorCode.TRANSPORT_ERROR && (!it.facts.answers || it.facts.session)
-        val note = it.note?.takeIf { note -> note.error && it.facts.failed } ?: NovaNote(
+        val silent = e.code == NovaErrorCode.TRANSPORT_ERROR
+        val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: NovaNote(
             when (e.code) {
                 NovaErrorCode.UNSUPPORTED_VERSION -> R.string.nova_error_version
                 in SILENT -> R.string.nova_error_unreachable
