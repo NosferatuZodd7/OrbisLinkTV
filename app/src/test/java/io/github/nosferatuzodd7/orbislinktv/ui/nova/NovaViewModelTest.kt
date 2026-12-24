@@ -127,10 +127,10 @@ class NovaViewModelTest {
     }
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
-    private fun liveSetup(): NovaSetup {
+    private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
         loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, loaderPort = loader.port, bridgeWaitMs = 5_000)
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
     }
 
     private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }
@@ -179,6 +179,29 @@ class NovaViewModelTest {
         assertEquals(2, loader.received.size)
         assertEquals(listOf("auth.login"), bridge.methods.filter { it.startsWith("auth.") })
         assertFalse("482913" in page.state.value.toString() || TEST_SECRET in page.state.value.toString())
+    }
+
+    // The PC and this TV send one in the same second, and the PC's gets the port: this TV's code comes out where only the
+    // PC reads it. The page says to pair with the one that runs, whose code is then on the console's screen.
+    @Test
+    fun whenBothAppsSendOneAtOnceTheOneThatLosesPairsWithTheOther() {
+        bridge.down = silence
+        val setup = liveSetup(codeWaitMs = 300)
+        setup.releases.run { agree(newestOffer()) }
+        bridge.route = { method, id -> if (method == "auth.pair.begin") happyPath(method, id) else answer(method, id) }
+        val page = live(setup)
+        page.idle()
+        page.connect(lanAccepted = true)
+        page.until { it.note?.text == NovaSetupFailure.NoCode.message && !it.busy && it.step != NovaStep.Connecting }
+        assertEquals(NovaPanelAction.Pair, page.state.value.panel.action)
+        assertNull(store.credential)
+
+        bridge.route = ::answer // the PC has closed its connection
+        page.pair()
+        page.until { it.step == NovaStep.EnterCode }
+        page.submitCode("482913")
+        page.until { it.panel.state == NovaPanelState.Connected && !it.busy }
+        assertEquals(1, loader.received.size)
     }
 
     // The page is left while it sends: it goes on, and the next page shows how it ended.
