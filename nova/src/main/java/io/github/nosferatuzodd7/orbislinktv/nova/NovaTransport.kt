@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import java.io.IOException
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -41,7 +43,7 @@ class OkHttpTransport internal constructor(
     private val url: String,
     private val client: OkHttpClient,
 ) : NovaTransport {
-    constructor(url: String) : this(url, OkHttpClient())
+    constructor(url: String) : this(url, OkHttpClient.Builder().addInterceptor(::proceedWhateverRetryAfterSays).build())
 
     @Volatile private var socket: WebSocket? = null
 
@@ -77,7 +79,7 @@ class OkHttpTransport internal constructor(
     // Bridge is there but full", so it is reported retryable with the wait, not as "no Bridge".
     private fun bridgeFull(response: Response?): NovaException? {
         if (response?.code != 503) return null
-        val seconds = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+        val seconds = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }?.coerceAtMost(NovaException.MAX_RETRY_AFTER_MS / 1000)
         return NovaException(
             NovaErrorCode.TRANSPORT_ERROR, "Bridge is full (HTTP 503)", retryable = true, retryAfterMs = seconds?.times(1000),
         )
@@ -87,4 +89,12 @@ class OkHttpTransport internal constructor(
         socket?.close(1000, null)
         socket = null
     }
+}
+
+// OkHttp reads a 503's Retry-After as an Int by itself, and one that no Int holds is thrown on a thread of its own, which
+// ends the app. As an IOException it is a connection that failed, like any other.
+private fun proceedWhateverRetryAfterSays(chain: Interceptor.Chain): Response = try {
+    chain.proceed(chain.request())
+} catch (e: NumberFormatException) {
+    throw IOException("HTTP 503 with a Retry-After that is no wait", e)
 }

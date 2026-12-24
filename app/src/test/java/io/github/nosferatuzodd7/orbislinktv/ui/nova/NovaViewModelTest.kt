@@ -489,6 +489,12 @@ class NovaViewModelTest {
         assertEquals(asked, reads())
         pass(7_000)
         assertEquals(asked + 1, reads())
+        // The longest wait there is to ask for is not the shortest one kept.
+        errors["storage.getSpace"] = """{"code":"RATE_LIMITED","message":"x","retryable":true,"details":{"retry_after_ms":${Long.MAX_VALUE}}}"""
+        pass(61_000)
+        assertEquals(asked + 2, reads())
+        pass(600_000)
+        assertEquals(asked + 2, reads())
     }
 
     @Test

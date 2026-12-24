@@ -1,5 +1,10 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -40,6 +45,37 @@ class NovaMessagesTest {
         assertEquals(NovaErrorCode.RATE_LIMITED, ex.code)
         assertTrue(ex.retryable)
         assertEquals(5000L, ex.retryAfterMs)
+    }
+
+    /** What the console asks for is added to a clock: it must neither overflow it nor go back in it. */
+    @Test
+    fun theWaitAConsoleAsksForIsBounded() {
+        fun wait(ms: String) = NovaMessages.parseError(JSONObject("""{"code":"RATE_LIMITED","message":"","details":{"retry_after_ms":$ms}}""")).retryAfterMs
+        assertEquals(listOf(3_600_000L, 3_600_000L, 3_600_000L, 0L), listOf("3600000", "3600001", "9223372036854775807", "-1").map(::wait))
+    }
+
+    /** The same for a full Bridge's `Retry-After`, in seconds. One that no Int holds ended the app from OkHttp's own thread. */
+    @Test
+    fun theWaitAFullBridgeAsksForIsBounded() {
+        for ((header, ms) in listOf("5" to 5_000L, "2147483647" to 3_600_000L, "+9223372036854775807" to 3_600_000L, "2147483648" to null)) ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            thread {
+                server.accept().use {
+                    val request = it.getInputStream().bufferedReader()
+                    while (request.readLine().isNotEmpty()) continue
+                    it.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: $header\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                }
+            }
+            val failure = CompletableFuture<Throwable>()
+            OkHttpTransport("ws://127.0.0.1:${server.localPort}/nova/v1").connect(object : NovaTransport.Listener {
+                override fun onOpen() = Unit
+                override fun onMessage(text: String) = Unit
+                override fun onClosed(code: Int, reason: String) = Unit
+                override fun onFailure(error: Throwable) { failure.complete(error) }
+            })
+            val error = failure.get(10, TimeUnit.SECONDS)
+            assertEquals(header, ms, (error as? NovaException)?.retryAfterMs)
+            assertTrue("$error", error is NovaException || error.cause is NumberFormatException) // caught here, not thrown on
+        }
     }
 
     @Test

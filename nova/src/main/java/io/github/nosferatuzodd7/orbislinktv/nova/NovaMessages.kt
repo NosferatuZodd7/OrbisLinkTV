@@ -44,7 +44,7 @@ object NovaMessages {
     fun parseError(error: JSONObject): NovaException {
         val code = NovaErrorCode.fromWire(error.optString("code"))
         val details = error.optJSONObject("details")
-        val retryAfter = details?.takeIf { it.has("retry_after_ms") }?.optLong("retry_after_ms")
+        val retryAfter = details?.takeIf { it.has("retry_after_ms") }?.optLong("retry_after_ms")?.coerceIn(0, NovaException.MAX_RETRY_AFTER_MS)
         return NovaException(code, error.optString("message"), error.optBoolean("retryable", false), retryAfter)
     }
 

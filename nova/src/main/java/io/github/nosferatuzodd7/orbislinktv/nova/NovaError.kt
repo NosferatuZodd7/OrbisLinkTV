@@ -36,7 +36,7 @@ enum class NovaErrorCode {
 /**
  * The single exception type the client throws. [retryAfterMs] is set for [NovaErrorCode.RATE_LIMITED]
  * (from `error.details.retry_after_ms`) and for a full Bridge ([NovaErrorCode.TRANSPORT_ERROR] from an HTTP 503 with
- * `Retry-After`, PROTOCOL.md §1). Never carries secrets.
+ * `Retry-After`, PROTOCOL.md §1), an hour at most whatever the console says. Never carries secrets.
  */
 class NovaException(
     val code: NovaErrorCode,
@@ -44,4 +44,8 @@ class NovaException(
     val retryable: Boolean = false,
     val retryAfterMs: Long? = null,
     cause: Throwable? = null,
-) : Exception("$code: $message", cause)
+) : Exception("$code: $message", cause) {
+    internal companion object {
+        const val MAX_RETRY_AFTER_MS = 3_600_000L
+    }
+}
