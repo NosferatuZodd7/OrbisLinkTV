@@ -42,8 +42,8 @@ class CreditsTest {
 
     @Test
     fun openSslVersionIsTheOneCMakeDownloads() {
-        val cmake = File(root, "remoteplay/src/main/cpp/CMakeLists.txt").readText()
-        assertEquals(Regex("""set\(OPENSSL_VERSION "([^"]+)"""").find(cmake)!!.groupValues[1], version("OpenSSL"))
+        val cmake = File(root, "remoteplay/src/main/cpp/openssl.cmake").readText()
+        assertEquals(Regex("""set\(OLTV_OPENSSL_VERSION "([^"]+)"""").find(cmake)!!.groupValues[1], version("OpenSSL"))
     }
 
     @Test

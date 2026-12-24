@@ -8,7 +8,7 @@
 # Native dependencies come from pinned sources only (ADR-0004):
 #   - nanopb, jerasure, gf-complete, curl: chiaki-ng's nested submodules;
 #   - json-c, miniupnpc: our submodules in third-party/, no download;
-#   - OpenSSL 1.1.1w and Opus 1.5.2: release tarballs checked against their SHA-256.
+#   - OpenSSL (openssl.cmake) and Opus 1.5.2: release tarballs checked against their SHA-256.
 
 cmake_minimum_required(VERSION 3.22.1)
 project(orbislinktv-remoteplay LANGUAGES C)
@@ -52,12 +52,11 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
 
 ##################
-# OpenSSL 1.1.1w
+# OpenSSL
 ##################
-# chiaki-ng's cmake/OpenSSLExternalProject.cmake, with the GitHub release URL
-# (www.openssl.org is not reachable from every build network) and imported
+# In place of chiaki-ng's cmake/OpenSSLExternalProject.cmake (1.1.1w), with imported
 # static targets, so Ninja knows which step produces libcrypto.a/libssl.a.
-include(ExternalProject)
+include("${CMAKE_CURRENT_SOURCE_DIR}/openssl.cmake")
 
 if(ANDROID_ABI STREQUAL "armeabi-v7a")
 	set(OPENSSL_TARGET android-arm)
@@ -71,19 +70,8 @@ endif()
 
 set(OPENSSL_INSTALL_DIR "${CMAKE_CURRENT_BINARY_DIR}/openssl")
 get_filename_component(NDK_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
-set(OPENSSL_ENV "ANDROID_NDK_HOME=${ANDROID_NDK}" "PATH=${NDK_BIN_DIR}:$ENV{PATH}")
-find_program(MAKE_EXE NAMES gmake make REQUIRED)
-
-ExternalProject_Add(openssl-build
-	URL https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz
-	URL_HASH SHA256=cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8
-	INSTALL_DIR "${OPENSSL_INSTALL_DIR}"
-	CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_ENV}
-		<SOURCE_DIR>/Configure --prefix=<INSTALL_DIR> no-shared
-		-D__ANDROID_API__=${ANDROID_NATIVE_API_LEVEL} ${OPENSSL_TARGET}
-	BUILD_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_ENV} ${MAKE_EXE} -j2 build_libs
-	INSTALL_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_ENV} ${MAKE_EXE} install_dev
-	BUILD_BYPRODUCTS <INSTALL_DIR>/lib/libcrypto.a <INSTALL_DIR>/lib/libssl.a)
+oltv_add_openssl("${OPENSSL_INSTALL_DIR}" "-D__ANDROID_API__=${ANDROID_NATIVE_API_LEVEL};${OPENSSL_TARGET}"
+	"ANDROID_NDK_ROOT=${ANDROID_NDK};PATH=${NDK_BIN_DIR}:$ENV{PATH}")
 
 # Imported targets need their include dir to exist at configure time.
 file(MAKE_DIRECTORY "${OPENSSL_INSTALL_DIR}/include")
@@ -103,7 +91,7 @@ add_library(OpenSSL_Crypto ALIAS OpenSSL::Crypto)
 
 # For curl's find_package(OpenSSL): the library does not exist until build time.
 set(OPENSSL_FOUND TRUE CACHE BOOL "" FORCE)
-set(OPENSSL_VERSION "1.1.1w" CACHE STRING "" FORCE)
+set(OPENSSL_VERSION "${OLTV_OPENSSL_VERSION}" CACHE STRING "" FORCE)
 set(OPENSSL_INCLUDE_DIR "${OPENSSL_INSTALL_DIR}/include" CACHE PATH "" FORCE)
 set(OPENSSL_CRYPTO_LIBRARY "${OPENSSL_INSTALL_DIR}/lib/libcrypto.a" CACHE FILEPATH "" FORCE)
 set(OPENSSL_SSL_LIBRARY "${OPENSSL_INSTALL_DIR}/lib/libssl.a" CACHE FILEPATH "" FORCE)

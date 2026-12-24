@@ -26,7 +26,7 @@ val credits = listOf(
         "chiaki-ng", R.string.credit_chiaki, "AGPL-3.0-only + OpenSSL exception", "1.10.0 · a9a2805",
         listOf("notices/chiaki-ng.txt"), pin = "third-party/chiaki-ng",
     ),
-    Credit("OpenSSL", R.string.credit_openssl, "OpenSSL", "1.1.1w", listOf("notices/openssl.txt")),
+    Credit("OpenSSL", R.string.credit_openssl, "Apache-2.0", "3.5.10", listOf("notices/apache-2.0.txt")),
     Credit(
         "libcurl", R.string.credit_curl, "curl", "8.11.0-DEV · b1ef0e1", listOf("notices/curl.txt"),
         pin = "third-party/chiaki-ng/third-party/curl",
