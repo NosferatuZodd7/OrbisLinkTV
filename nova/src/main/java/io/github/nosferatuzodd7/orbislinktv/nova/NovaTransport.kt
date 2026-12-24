@@ -47,6 +47,7 @@ class OkHttpTransport internal constructor(
 
     @Volatile private var socket: WebSocket? = null
 
+    @Synchronized
     override fun connect(listener: NovaTransport.Listener) {
         socket?.close(1000, null) // one connection at a time: drop any previous socket before opening a new one
         // OkHttp routes WebSockets over http(s); ws:// / wss:// map to http:// / https://.
@@ -56,21 +57,27 @@ class OkHttpTransport internal constructor(
         // already-closed connection cannot deliver a stale hello, message or failure into the live session.
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (webSocket === socket) listener.onOpen()
+                ifOurs(webSocket) { listener.onOpen() }
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                if (webSocket === socket) listener.onMessage(text)
+                ifOurs(webSocket) { listener.onMessage(text) }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(code, null) // complete the close handshake even for a superseded socket
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (webSocket === socket) listener.onClosed(code, reason)
+                ifOurs(webSocket) { listener.onClosed(code, reason) }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (webSocket === socket) listener.onFailure(bridgeFull(response) ?: t)
+                ifOurs(webSocket) { listener.onFailure(bridgeFull(response) ?: t) }
             }
         })
+    }
+
+    // Checked and delivered in one step, under the lock of connect() and close(): a close already past the check would
+    // otherwise reach the client after it opened the next connection, and end that one.
+    private inline fun ifOurs(webSocket: WebSocket, deliver: () -> Unit) = synchronized(this) {
+        if (webSocket === socket) deliver()
     }
 
     override fun send(text: String): Boolean = socket?.send(text) ?: false
@@ -85,6 +92,7 @@ class OkHttpTransport internal constructor(
         )
     }
 
+    @Synchronized
     override fun close() {
         socket?.close(1000, null)
         socket = null
