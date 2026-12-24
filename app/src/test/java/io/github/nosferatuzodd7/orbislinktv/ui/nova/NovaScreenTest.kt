@@ -757,3 +757,10 @@ class NovaScreenTest {
         shown(string(R.string.nova_code_time_value, 0, 0))
     }
 }
+    @Test
+    fun theCodesTwoPanelsEndAtOneHeight() {
+        page(NovaExamples.code())
+        fun bottom(@StringRes id: Int) = rule.onNodeWithText(string(id)).fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(bottom(R.string.keypad_ok), bottom(R.string.consoles_add_cancel), 1f)
+    }
+

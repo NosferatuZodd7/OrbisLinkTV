@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -806,8 +808,8 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
     var typed by remember { mutableStateOf("") }
     var short by remember { mutableStateOf(false) }
     // It fits; with both the interface and the system's text at their largest it scrolls, and no key is squeezed.
-    Row(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Panel(Modifier.weight(1f)) {
+    Row(Modifier.verticalScroll(rememberScrollState()).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        Panel(Modifier.weight(1f).fillMaxHeight()) {
             Text(stringResource(if (code.onScreen) R.string.nova_code_on_screen else R.string.nova_code_help), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             Column(Modifier.padding(vertical = Spacing.Small)) {
                 code.endsAt?.let { end ->
@@ -831,9 +833,9 @@ private fun CodeStep(state: NovaUiState, first: FocusRequester, events: NovaEven
                     else -> Small(R.string.nova_code_leave)
                 }
             }
-            SheetButton(stringResource(R.string.consoles_add_cancel), events::cancelPairing, look = SheetLook.Plain)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.BottomStart) { SheetButton(stringResource(R.string.consoles_add_cancel), events::cancelPairing, look = SheetLook.Plain) }
         }
-        Panel(Modifier) {
+        Panel(Modifier.fillMaxHeight()) {
             // The code is single-use: it does not stay on the keypad after the attempt.
             NumericKeypad(
                 typed,
