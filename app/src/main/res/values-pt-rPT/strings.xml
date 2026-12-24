@@ -248,7 +248,7 @@
     <string name="nova_disk_waiting">À espera</string>
     <string name="nova_disk_reading">A ler…</string>
     <string name="nova_disk_off">Desligado</string>
-    <string name="nova_disk_ps4">O ecrã de armazenamento da PS4 não conta os ficheiros em\u00A0/data, por isso pode mostrar mais espaço livre.</string>
+    <string name="nova_disk_ps4">O ecrã de armazenamento da PS4 não conta os ficheiros em\u00A0/\u2060data, por isso pode mostrar mais espaço livre.</string>
     <string name="nova_space_live">Atualiza a cada 5 segundos</string>
     <string name="nova_space_off">Liga-o aqui ao lado para veres quanto resta em cada disco.</string>
     <string name="nova_space_waiting">Aparece depois do passo 3</string>
