@@ -518,6 +518,19 @@ class NovaViewModelTest {
         pass(600_000)
         assertEquals(3, logins())
         page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+
+        // The same for someone who turned the free space on themselves: the choice outlives the refusal, the asking does not.
+        page.shown(false)
+        errors.clear()
+        val chosen = page()
+        chosen.shown(true); chosen.setDiskSpace(true); pass(100)
+        assertEquals(4, logins())
+        bridge.drop()
+        errors["auth.login"] = "UNAUTHENTICATED"
+        pass(600_000)
+        assertTrue(chosen.state.value.spaceOn)
+        assertEquals(5, logins())
+        chosen.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
     }
 
     @Test
