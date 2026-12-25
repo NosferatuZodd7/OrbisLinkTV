@@ -14,6 +14,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -183,11 +184,17 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val lastStats = remember { arrayOfNulls<StreamStats>(1) }
     SideEffect { stats?.let { lastStats[0] = it } } // none any more once the session is over
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
+    // With the app away (the TV turned off) nothing is composed: the end is seen here, not hours later.
+    val endedAt = remember { arrayOfNulls<Long>(1) }
+    LaunchedEffect(Unit) {
+        coordinator.state.first { it.isOver }
+        endedAt[0] = System.currentTimeMillis()
+    }
     fun saveSession() {
         val (id, start) = streamed[0] ?: return
         streamed[0] = null
-        val now = System.currentTimeMillis()
-        lastSessions.save(id, LastSession(now, now - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
+        val end = endedAt[0] ?: System.currentTimeMillis()
+        lastSessions.save(id, LastSession(end, end - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
     }
     DisposableEffect(Unit) { onDispose { saveSession() } }
     // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session

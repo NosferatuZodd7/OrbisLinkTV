@@ -764,6 +764,23 @@ class StreamNavigationTest {
         waitForText(rule.activity.getString(R.string.picture_lines_fps, last.height, last.fps))
     }
 
+    // The TV turned off mid-game ends the session at once, and the page says so only when it is seen again.
+    @Test
+    fun theHoursAwayAreNotHoursPlayed() {
+        openStream()
+        rule.mainClock.autoAdvance = false // no frames while the app is away
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState().isOver }
+        rule.mainClock.scheduler.runCurrent()
+        val ended = System.currentTimeMillis()
+        Thread.sleep(50)
+        rule.mainClock.autoAdvance = true
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last, ended at $ended", last.endedAt <= ended)
+    }
+
     @Test
     fun streamEndingShowsWhyOnTheBillboard() {
         openStream()
