@@ -72,7 +72,8 @@ private class FocusedTopNode(var reader: FocusedTop) : DelegatingNode() {
  * it). [hideBelow]: a line, in root pixels, below which a focused control sends the bar away (the billboard sets the
  * bottom of its hero); null for the default, 35% of the window's height. [steps]: a page's own answer in place of both,
  * whether the bar steps aside while the focus is on the page. [covered]: a side sheet is over the screen, so
- * the bar is not drawn over it. All are reset when the screen leaves.
+ * the bar is not drawn over it. [hidesBackdrop]: a picture of the screen's own covers the app's
+ * background. All are reset when the screen leaves.
  */
 @Stable
 internal class TopBarState {
@@ -80,6 +81,7 @@ internal class TopBarState {
     var hideBelow by mutableStateOf<Float?>(null)
     var steps by mutableStateOf<Boolean?>(null)
     var covered by mutableStateOf(false)
+    var hidesBackdrop by mutableStateOf(false)
 }
 
 internal val LocalTopBar = staticCompositionLocalOf { TopBarState() }

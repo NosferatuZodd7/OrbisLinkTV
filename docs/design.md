@@ -304,8 +304,8 @@ contrast, the D-pad order unchanged.
   commit that added them). Choices: Orbit palette (chips with the video's own background and rod colours) and Animated
   background Video / Still / Off (Off: night only). A muted `MediaPlayer` loops into a `TextureView` cropped to fill a
   screen that is not 16:9; the still shows until the first frame and instead of the video with Still, with the
-  system's "Remove animations", while a session streams (the player is released once it does and nothing is drawn
-  under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
+  system's "Remove animations", under a last screen played, while a session streams (the player is released once it does
+  and nothing is drawn under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
   The player is released when the app stops and made again when it comes back. Background intensity is a night veil
   over it, Low 0.78 / Medium 0.74 / High 0.70: at 0.70, over the brightest pixel of either video, text keeps 6:1 and
   the muted tone, `#C5C9E2` with Orbit instead of `#8E94B8`, 4.5:1. Theme colours of its own (buttons, text) come

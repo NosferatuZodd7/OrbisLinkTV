@@ -216,6 +216,7 @@ import androidx.tv.material3.Surface
 
 /** How long a tile keeps the focus before the hero follows it: passing over tiles swaps nothing. */
 internal const val HERO_DEBOUNCE_MS = 250L
+private const val HERO_SHOT_FADE_MS = 300
 
 /** The billboard's focus targets that other parts of the screen send the focus back to. */
 @Stable
@@ -315,7 +316,7 @@ internal fun Billboard(
     val scroll = rememberScrollState()
     ReportScroll(scroll)
     val bar = LocalTopBar.current
-    DisposableEffect(bar) { onDispose { bar.hideBelow = null } }
+    DisposableEffect(bar) { onDispose { bar.hideBelow = null; bar.hidesBackdrop = false } }
     val density = LocalDensity.current
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
@@ -375,7 +376,11 @@ internal fun Billboard(
     ) {
         // The hero's last screen played, when kept: under a black veil, the grade and the scrims again, up to the top.
         val heroShot = rememberPreview(hero?.let { previews?.snapshot(it.id) }, state.previews)
-        Crossfade(heroShot, Modifier.matchParentSize(), animationSpec = tween(300), label = "hero snapshot") { shot ->
+        LaunchedEffect(heroShot != null) {
+            if (heroShot != null) delay(HERO_SHOT_FADE_MS.toLong())
+            bar.hidesBackdrop = heroShot != null
+        }
+        Crossfade(heroShot, Modifier.matchParentSize(), animationSpec = tween(HERO_SHOT_FADE_MS), label = "hero snapshot") { shot ->
             if (shot != null) Box(Modifier.fillMaxSize().growUp(overscanTop)) {
                 Image(shot, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(

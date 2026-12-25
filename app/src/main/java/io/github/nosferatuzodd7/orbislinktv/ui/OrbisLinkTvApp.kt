@@ -369,7 +369,8 @@ fun OrbisLinkTvApp(
         // Orbit's video needs a decoder: it plays on while connecting and through a cancel or a failure (nothing changes
         // behind the user), and stops once the session streams, before the stream's surface attaches. Over the launch's
         // cover it stays still, so the cover's edge never crosses a frozen frame; it is not drawn under the stream at all.
-        val videoAllowed = !(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null
+        // Nor under a last screen played, which covers it whole.
+        val videoAllowed = (!(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null) && !topBar.hidesBackdrop
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route || route == NOVA_ROUTE)
         if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream

@@ -1,6 +1,9 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
 import android.view.KeyEvent
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.getOrNull
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.core.view.children
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
@@ -28,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBitmapFactory
 
 /** The app as it starts: on the billboard's primary slot, focused and shown as focused, with a top bar that behaves the same however a control is reached. */
 @OptIn(ExperimentalTestApi::class)
@@ -121,5 +126,23 @@ class BillboardAppTest {
         shoulder(KeyEvent.KEYCODE_BUTTON_R1)
         assertTrue(settingsShown())
         assertEquals(string(R.string.nav_settings), rule.focusedLabel())
+    }
+
+    private fun videos(view: View = rule.activity.window.decorView): Int =
+        if (view is SurfaceView) 1 else (view as? ViewGroup)?.children?.sumOf { videos(it) } ?: 0
+
+    private fun waitForVideos(count: Int) = rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(100); videos() == count }
+
+    // It would hold a decoder for a picture that nobody sees.
+    @Test
+    fun theOrbitVideoStopsWhileTheLastScreenPlayedCoversIt() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        waitForVideos(0) // Robolectric decodes a picture even from no file
+        shoulder(KeyEvent.KEYCODE_BUTTON_R1)
+        waitForVideos(1)
+        ShadowBitmapFactory.setAllowInvalidImageData(false) // none from here on
+        shoulder(KeyEvent.KEYCODE_BUTTON_L1)
+        rule.waitUntil(5_000) { !settingsShown() }
+        assertEquals(1, videos())
     }
 }
