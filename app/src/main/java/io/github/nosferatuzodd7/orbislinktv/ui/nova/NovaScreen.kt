@@ -652,7 +652,6 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
     val there = state.disks.filter { it.space != null || !it.read }
     val none = stringResource(
         when {
-            there.isEmpty() && state.disks.isNotEmpty() -> R.string.nova_disk_absent
             waiting -> R.string.nova_disk_waiting
             there.isEmpty() && (reads || opening) -> R.string.nova_disk_reading
             else -> R.string.nova_disk_unread

@@ -748,6 +748,9 @@ class NovaScreenTest {
         val internal = { rule.onNode(hasText(string(R.string.nova_disk_internal))).fetchSemanticsNode().boundsInRoot }
         shown(string(R.string.nova_disk_reading))
         val at = internal()
+        // The external one was quicker to say that it is not there.
+        turnTo(NovaExamples.connected.copy(disks = listOf(NovaDisk("external", null))))
+        rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText(string(R.string.nova_disk_reading))).assertIsDisplayed()
         turnTo(NovaExamples.connected)
         assertEquals(at, internal())
         rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText("120.4\u00A0GB") and hasText("free of 395.2\u00A0GB")).assertIsDisplayed()
