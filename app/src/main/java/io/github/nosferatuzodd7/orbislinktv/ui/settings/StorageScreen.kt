@@ -74,7 +74,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [left] null: not read yet. [note]: how the last deletion ended. */
+/** [left] null: not read yet. [note]: how the last job on [chosen] ended. */
 data class StorageUiState(
     val consoles: List<Console>,
     val chosen: Console? = consoles.firstOrNull(),
@@ -100,7 +100,6 @@ class StorageViewModel(
     private val _state = MutableStateFlow(StorageUiState(stores.keys.toList()))
     val state: StateFlow<StorageUiState> = _state.asStateFlow()
     private var reading: Job? = null
-    private var deleting = false
 
     init { look() }
 
@@ -124,9 +123,10 @@ class StorageViewModel(
         reading = viewModelScope.launch {
             before?.join()
             if (jobs.state.value is StoreJob.Running) _state.update { it.copy(waits = true) }
-            val end = jobs.state.first { it !is StoreJob.Running }?.takeIf { it.console.id == chosen.id }
-            // How a job of the Store's ended may say where files of the user's are, and a deletion here takes its place in [jobs].
-            _state.update { it.copy(waits = false, note = if (deleting || end == null) it.note else end) }
+            jobs.state.first { it !is StoreJob.Running }
+            // How a job of the Store's ended may say where files of the user's are. Another console's is left to be said there.
+            val end = jobs.taken(chosen)
+            _state.update { it.copy(waits = false, note = end ?: it.note) }
             if (again) {
                 // One no longer unlocked stays: its reading says what is wrong.
                 stores = now(chosen).let { found -> if (found.keys.any { it.id == chosen.id }) found else found + (chosen to stores.getValue(chosen)) }
@@ -154,12 +154,8 @@ class StorageViewModel(
             return look()
         }
         _state.update { it.copy(busy = true) }
-        deleting = true
         viewModelScope.launch {
-            val end = jobs.state.first { it !is StoreJob.Running }
-            jobs.dismiss()
-            deleting = false
-            _state.update { if (it.chosen == s.chosen) it.copy(note = end) else it }
+            jobs.state.first { it !is StoreJob.Running }
             look()
         }
     }

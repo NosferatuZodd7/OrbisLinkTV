@@ -64,6 +64,7 @@ class StoreViewModel(
 
     init {
         viewModelScope.launch {
+            jobs.taken(store.console)?.let { jobChanged(it) }
             jobs.state.collect { job ->
                 _state.update { it.copy(elsewhere = job?.takeUnless { isHere(job) } as? StoreJob.Running) }
                 if (job != null && isHere(job)) jobChanged(job)
@@ -137,7 +138,7 @@ class StoreViewModel(
             return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
         }
         unhide()
-        jobs.dismiss() // taken: the next job may end just like this one
+        jobs.taken(store.console) // the next job may end just like this one
         when (job) {
             is StoreJob.Done -> {
                 show(StoreStep.Done(job.name, job.outcome))

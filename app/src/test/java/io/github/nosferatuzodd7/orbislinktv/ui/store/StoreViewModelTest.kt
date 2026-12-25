@@ -512,6 +512,20 @@ class StoreViewModelTest {
         assertEquals(Ps4, (jobs.state.value as StoreJob.Failed).console) // still there for its own page
     }
 
+    // Another console's job took its place before anyone was at this page: only that end says where the user's files are.
+    @Test
+    fun anEndNobodySawIsSaidWhenThePageOpensAlsoAfterAnotherConsolesJob() {
+        fun run(console: io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, work: () -> StoreOutcome) {
+            assertTrue(jobs.start(console, "Jogo de Exemplo") { work() })
+            runBlocking { withTimeout(10_000) { jobs.state.first { it !is StoreJob.Running } } }
+        }
+        run(Ps5) { throw StoreException(StoreFailure.UpdateCut, "/x") }
+        run(Ps4) { StoreOutcome(R.string.hbstore_installed) }
+        assertEquals(StoreFailure.UpdateCut, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+        assertEquals(Ps4, jobs.state.value!!.console) // left to its own page
+        assertNull(jobs.taken(Ps5))
+    }
+
     @Test
     fun aJobAskedForWhileAnotherConsolesRunsWaitsForItAndStoppingTheWaitStopsNothingThere() {
         console.file("/data/homebrew/LAPY00000/eboot.bin", "x")

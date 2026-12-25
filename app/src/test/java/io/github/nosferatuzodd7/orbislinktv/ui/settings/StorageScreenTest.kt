@@ -178,9 +178,22 @@ class StorageScreenTest {
         page(Ps5 to first, other to second)
         settled()
         assertEquals(null, viewModel.state.value.note)
+        // A deletion here meanwhile does not take its place, and it is said once.
+        viewModel.ask(viewModel.state.value.left!!.items.first())
+        viewModel.agree()
+        settled()
+        rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
         viewModel.choose(other)
         settled()
         rule.onNodeWithText("save.dat", substring = true).assertIsDisplayed()
+        viewModel.lookAgain()
+        settled()
+        assertEquals(null, viewModel.state.value.note)
+        for (console in listOf(Ps5, other)) {
+            viewModel.choose(console)
+            settled()
+            assertEquals(console to null, viewModel.state.value.let { it.chosen to it.note })
+        }
     }
 
     @Test
@@ -215,6 +228,9 @@ class StorageScreenTest {
         settled()
         assertEquals(1, first.files.size)
         assertEquals(other to null, viewModel.state.value.let { it.chosen to it.note })
+        viewModel.choose(Ps5) // but it is said under its own
+        settled()
+        rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
     }
 
     // A Store job that begins then would be a second one at the same FTP server.

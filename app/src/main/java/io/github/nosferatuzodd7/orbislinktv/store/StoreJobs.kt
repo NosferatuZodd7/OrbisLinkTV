@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** The Store's job under way, or how the last one ended, until [StoreJobs.dismiss]. [name]: what the job is about. */
+/** The Store's job under way, or how the last one ended, until it is [StoreJobs.taken]. [name]: what the job is about. */
 sealed interface StoreJob {
     val console: Console
     val name: String
@@ -48,6 +48,9 @@ class StoreJobs(
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 
+    /** The ends nobody was told of before another job began, by console. */
+    private val untold = ConcurrentHashMap<String, StoreJob>()
+
     private val handed = ConcurrentHashMap<Pair<String, String>, Long>()
 
     /** [console] was given [titleId] to install, and how that goes cannot be followed. */
@@ -67,7 +70,10 @@ class StoreJobs(
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
-            if (_state.compareAndSet(current, StoreJob.Running(console, name, stage))) break
+            if (_state.compareAndSet(current, StoreJob.Running(console, name, stage))) {
+                if (current != null) untold[current.console.id] = current
+                break
+            }
         }
         scope.launch(io) {
             _state.value = try {
@@ -87,9 +93,10 @@ class StoreJobs(
     /** Takes effect between two blocks; a job past that point (see [StoreJob.Running.stoppable]) goes on to its end. */
     fun cancel() = updateRunning { if (it.stoppable) it.copy(cancelling = true) else it }
 
-    fun dismiss() {
-        val ended = _state.value
-        if (ended !is StoreJob.Running) _state.compareAndSet(ended, null)
+    /** How the job on [console] ended, for the one who tells the user: it is given once. */
+    internal fun taken(console: Console): StoreJob? {
+        val ended = _state.value?.takeIf { it !is StoreJob.Running && it.console.id == console.id }
+        return if (ended != null && _state.compareAndSet(ended, null)) ended else untold.remove(console.id)
     }
 
     private fun updateRunning(change: (StoreJob.Running) -> StoreJob.Running) {

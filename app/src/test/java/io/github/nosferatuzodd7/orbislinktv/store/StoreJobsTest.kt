@@ -53,13 +53,13 @@ class StoreJobsTest {
     fun aSecondJobIsNotStartedWhileOneRuns() {
         assertTrue(jobs.start(Ps5, "um") { started.countDown(); gate.await(); StoreOutcome(R.string.hbstore_installed) })
         assertFalse(jobs.start(Ps5, "dois") { throw AssertionError("two at once") })
-        jobs.dismiss() // a running one stays
+        assertNull(jobs.taken(Ps5)) // a running one stays
         assertTrue(jobs.state.value is StoreJob.Running)
         gate.countDown()
         assertEquals("um", ended(StoreJob.Done::class.java).name)
         assertTrue(jobs.start(Ps5, "dois") { throw StoreException(StoreFailure.ConsoleLost) })
         assertEquals(StoreFailure.ConsoleLost, ended(StoreJob.Failed::class.java).error.failure)
-        jobs.dismiss()
+        jobs.taken(Ps5)
         assertNull(jobs.state.value)
     }
 
@@ -139,12 +139,12 @@ class StoreJobsTest {
         assertEquals(StoreFailure.NoInstallerPs5, store.silent)
         store.install(source, agreedToReplace = false)
         assertEquals(StoreFailure.NoInstallerPs5, ended(StoreJob.Failed::class.java).error.failure)
-        jobs.dismiss()
+        jobs.taken(Ps5)
         // What installs is what answers then, not what the probe found when the page opened.
         answering = PackageInstaller.EtahenDpi2
         store.install(source, agreedToReplace = false)
         assertEquals(StoreFailure.DpiOff, ended(StoreJob.Failed::class.java).error.failure) // nothing listens there in this test
-        jobs.dismiss()
+        jobs.taken(Ps5)
         store.remove(contents.rows.single().copy(titleId = "PPSA99999"))
         assertEquals("/data/orbislink/removed/PPSA99999", ended(StoreJob.Done::class.java).outcome.detail)
     }
@@ -177,7 +177,7 @@ class StoreJobsTest {
             runBlocking { withTimeout(10_000) { jobs.state.first { (it as? StoreJob.Running)?.stage == Stage.Installing } } }
             jobs.cancel()
             assertEquals(R.string.hbstore_install_followed, ended(StoreJob.Done::class.java).outcome.message)
-            jobs.dismiss()
+            jobs.taken(Ps5)
         }
         give()
 
@@ -185,7 +185,7 @@ class StoreJobsTest {
         assertEquals(null to 1, store(Ps5.copy(id = "0A1B2C3D4E6F"), FakeConsole()).refresh().rows.single().let { it.doubt to it.ready(false).size })
         store.install(source, agreedToReplace = false) // from a list read before
         assertEquals(StoreFailure.AlreadyDownloading, ended(StoreJob.Failed::class.java).error.failure)
-        jobs.dismiss()
+        jobs.taken(Ps5)
 
         clock += 3 * 3_600_000
         assertEquals(null to 1, offered())
@@ -203,7 +203,7 @@ class StoreJobsTest {
         console.refuses = { it.startsWith("delete ") }
         store.removeLeftover(file)
         ended(StoreJob.Failed::class.java)
-        jobs.dismiss()
+        jobs.taken(Ps5)
         assertEquals(Doubt.OnItsWay to 0, offered())
         console.refuses = { false }
         store.removeLeftover(file)
@@ -253,7 +253,7 @@ class StoreJobsTest {
             val store = ps4Store(console, onUninstall = { throw StoreException(failure) })
             store.update()
             assertEquals(failure to false, ended(StoreJob.Failed::class.java).error.let { it.failure to it.oldRemoved })
-            jobs.dismiss()
+            jobs.taken(Ps4)
             console.folders -= "/user/app/LAPY00000"
             assertEquals("$failure", cut, store.refresh().cut)
         }
