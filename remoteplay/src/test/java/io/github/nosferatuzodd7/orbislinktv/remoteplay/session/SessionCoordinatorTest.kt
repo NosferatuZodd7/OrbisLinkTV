@@ -715,6 +715,20 @@ class SessionCoordinatorTest {
         assertEquals(listOf(10 to 20), got)
     }
 
+    // The console's own stop cannot come once the stream is lost.
+    @Test
+    fun aLostStreamStopsTheRumble() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val got = mutableListOf<Pair<Int, Int>>()
+        c.onRumble = { l, r -> got += l to r }
+        backend.last.events.onRumble(255, 255)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        assertTrue(c.state.value is SessionState.Reconnecting)
+        assertEquals(listOf(255 to 255, 0 to 0), got)
+    }
+
     @Test
     fun backoffIsExponentialBoundedAndJittered() = runTest {
         val c = coordinator(FakeBackend(), Random(7))

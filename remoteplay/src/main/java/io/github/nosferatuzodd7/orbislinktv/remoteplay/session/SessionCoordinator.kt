@@ -372,6 +372,7 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
+        onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 
     internal fun backoffMs(attempt: Int): Long {
