@@ -326,7 +326,13 @@ class ConsolesViewModel(
         runOnSelected(
             console,
             call = { repository.forgetConsole(console.id) },
-            onSuccessIo = { withContext(ioDispatcher) { previews?.deleteSnapshot(console.id) } },
+            onSuccessIo = {
+                withContext(ioDispatcher) { previews?.deleteSnapshot(console.id) }
+                if (console.id in waking) {
+                    awake(console.id) // its card has nothing more to say of it
+                    lookQuietly(WAKING_MS) // it is still starting: the look at the end of that wait is made all the same
+                }
+            },
         ) { s, _ ->
             s.copy(
                 registeredIds = s.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),

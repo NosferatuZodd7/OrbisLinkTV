@@ -1090,15 +1090,15 @@ class ScreenshotTest {
 
     /** What tells two consoles of one name apart is never what is cut, by an ellipsis or in two lines. */
     private fun assertAddressesWhole(name: String) {
-        val nodes = rule.onAllNodesWithText("(192.0.2.", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+        val nodes = rule.onAllNodesWithText("(192.", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(name, nodes.isNotEmpty())
         val cut = nodes.filter { node ->
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             layouts.any { l ->
-                val at = l.layoutInput.text.indexOf("(192.0.2.")
+                val at = l.layoutInput.text.indexOf("(192.")
                 l.layoutInput.overflow != TextOverflow.MiddleEllipsis && (l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized)) ||
-                    l.getLineForOffset(at) != l.getLineForOffset(at + "(192.0.2.12".length)
+                    l.getLineForOffset(at) != l.getLineForOffset(l.layoutInput.text.indexOf(")", at))
             }
         }
         assertEquals("$name: cut", emptyList<String>(), cut.map { "${it.config[SemanticsProperties.Text]} ${it.boundsInRoot} ${it.size}" })
@@ -1233,15 +1233,23 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
     fun twinsLargestPt() = twins("pt-largest", UiSize.Large)
 
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun twinsLargeTextPt() = twins("pt-130", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun twinsLargePt() = twins("pt-large", UiSize.Large)
+
     private fun twins(language: String, size: UiSize) {
-        val found = List(2) { SampleConsoles[2].copy(id = "1A2B3C4D5E6$it", address = "192.0.2.12$it") }
+        // Written out to 15 characters: no address is longer.
+        val found = List(3) { SampleConsoles[2].copy(id = "1A2B3C4D5E6$it", address = "192.000.002.12$it") }
         val named = ConsolesUiState(found, registeredIds = found.map { it.id }.toSet(), selected = SelectedConsole(found[0].id))
         val twins = found.map { it.copy(name = named.label(it)) }
         val name = twins[0].name
+        val address = "(${twins[0].address})"
         val left = Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")
         val storage = StorageUiState(twins, left = Leftovers(listOf(left), whole = true))
         var screen by mutableStateOf<@Composable () -> Unit>({ StorageScreen(storage) })
-        shoot("twins-storage-$language", name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalTopInset provides 72.dp) { screen() } } }
+        shoot("twins-storage-$language", name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalTopInset provides 72.dp, LocalBringIntoViewSpec provides PivotBringIntoView) { screen() } } }
         fun shot(what: String, title: String = name, content: @Composable () -> Unit) {
             screen = content
             rule.waitForIdle()
@@ -1250,14 +1258,19 @@ class ScreenshotTest {
             assertAddressesWhole("twins-$what-$language")
         }
         fun under(content: @Composable () -> Unit) = @Composable { Box(Modifier.padding(top = 72.dp)) { content() } }
-        shot("storage", content = under { StorageScreen(storage.copy(consoles = twins + twins[0].copy(id = "1A2B3C4D5E62", name = "${found[0].name} (192.0.2.122)"))) })
-        for (each in listOf(name, twins[1].name, "${found[0].name} (192.0.2.122)")) {
-            val chip = rule.onNode(androidx.compose.ui.test.hasText(each) and androidx.compose.ui.test.hasClickAction())
-            chip.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-            rule.mainClock.advanceTimeBy(500)
-            with(chip.fetchSemanticsNode()) { assertTrue("$each: cut", boundsInRoot.width >= this.size.width) }
+        for (base in listOf(found[0].name, "PlayStation 5 da sala")) {
+            val three = twins.map { it.copy(name = it.name.replace(found[0].name, base)) }
+            shot("storage-${base.length}", three[0].name, content = under { StorageScreen(storage.copy(consoles = three)) })
+            // To the last one and back.
+            for ((i, each) in (three + three.reversed()).withIndex()) {
+                val chip = rule.onNode(androidx.compose.ui.test.hasText(each.name) and androidx.compose.ui.test.hasClickAction())
+                chip.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+                rule.mainClock.advanceTimeBy(500)
+                rule.waitForIdle()
+                if (i == 2) save("twins-storage-${base.length}-last-$language", left.name)
+                with(chip.fetchSemanticsNode()) { assertTrue("${each.name}: cut, $boundsInRoot of ${this.size}", boundsInRoot.width >= this.size.width * 1.045f) } // it grows 5%
+            }
         }
-        save("twins-storage-last-$language", left.name)
         shot("storage-question", content = under { StorageScreen(storage.copy(asked = left)) })
         val store = StoreUiState(isPs5 = true, contents = ps5Contents())
         val app = ps5Contents().rows.first { it.titleId == "PPSA99999" }
@@ -1269,7 +1282,8 @@ class ScreenshotTest {
         shot("store-remove", content = store(store.copy(sheet = StoreSheet(app, StoreStep.ConfirmRemove))))
         shot("payloads", content = under { PayloadsScreen(name, examplePayloads, null, null, {}, { _, _ -> }, {}, {}, {}, {}) })
         shot("trophies", content = under { TrophiesScreen(name, isPs5 = true, TrophyExamples.done(TrophyExamples.playerOne), FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {}) })
-        shot("nova", content = { NovaScreen(twins[0], NovaExamples.connected, object : NovaEvents {}, onDone = {}) })
+        shot("nova", address, content = { NovaScreen(twins[0], NovaExamples.connected, object : NovaEvents {}, onDone = {}) })
+        shot("nova-long", address, content = { NovaScreen(twins[0].copy(name = "$LONG_NAME $address"), NovaExamples.notConnected, object : NovaEvents {}, onDone = {}) })
         shot("nova-code", content = { NovaScreen(twins[0], NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
         var card by mutableStateOf(named.copy(selected = SelectedConsole(found[0].id, error = ConsolesError.NoAnswer)))
         shot("no-answer", content = { ConsolesScreen(card, object : ConsolesEvents {}) })

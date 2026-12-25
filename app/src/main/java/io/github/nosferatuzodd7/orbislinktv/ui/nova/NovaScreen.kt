@@ -411,7 +411,7 @@ private fun Page(
         val rowBottom = rowTop + FocusTargetHeight.roundToPx()
         rowEnd = rowBottom + margin
         val height = rowTop + foot.height + margin
-        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.cable(steps && !wantsNewest, offered), live.readings, underSheet, console.name, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
+        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.cable(steps && !wantsNewest, offered), live.readings, underSheet, console.name, console.address, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
         layout(constraints.maxWidth, height) {
             horizon.place(0, rowBottom)
             text.place(side.roundToPx(), top)

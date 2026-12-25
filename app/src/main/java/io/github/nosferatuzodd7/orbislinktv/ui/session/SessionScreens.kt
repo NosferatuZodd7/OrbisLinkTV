@@ -185,10 +185,10 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // None any more once the session is over, and no frames in its last ones when it was lost.
     SideEffect { stats?.takeIf { (it.fps ?: 0.0) > 0 }?.let { lastStats[0] = it } }
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
-    // With the app away (the TV turned off) nothing is composed: the end is seen here, not hours later.
+    // With the app away (the TV turned off) nothing is composed: the end is seen here, not hours later, nor once it has closed.
     val endedAt = remember { arrayOfNulls<Long>(1) }
     LaunchedEffect(Unit) {
-        coordinator.state.first { it.isOver }
+        coordinator.state.first { it.isOver || it is SessionState.Stopping }
         endedAt[0] = System.currentTimeMillis()
     }
     fun saveSession() {

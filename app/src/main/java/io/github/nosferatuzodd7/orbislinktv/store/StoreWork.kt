@@ -107,10 +107,12 @@ internal class StoreWork(
         control.at(Stage.Checking)
         requirePlain(app.titleId)
         talking(installer) { check() }
+        var read = false
         val replaces = {
             // One that does not let its list be read can still be installed to: its installer says what is there.
-            val there = onConsole {
-                given { files.list(APPS) }.orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+            // Read once and refused now, it does not say that nothing is there.
+            val there = onConsole(StoreFailure.ConsoleWouldNotRead) {
+                (if (read) files.list(APPS) else given { files.list(APPS) }?.also { read = true }).orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
             }
             if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
             if (there != null && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
