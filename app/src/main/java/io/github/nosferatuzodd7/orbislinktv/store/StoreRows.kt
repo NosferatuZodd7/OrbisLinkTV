@@ -42,6 +42,9 @@ enum class InstalledAs { Folder, Package }
 enum class Doubt(@param:StringRes val brief: Int, @param:StringRes val text: Int) {
     /** The console lists it and gives no version: it may still be installing it. */
     NoVersion(R.string.hbstore_maybe_installed, R.string.hbstore_maybe_installed_explain),
+
+    /** This TV gave it to the console, and nothing has said since how it went. */
+    OnItsWay(R.string.hbstore_on_its_way, R.string.hbstore_on_its_way_explain),
 }
 
 /** One card: a title, with every store that has it. The first one that does gives what the card shows. */
@@ -74,7 +77,8 @@ data class StoreRow(
         it.installable && when {
             installedAs != null -> it.newer && (it.pkg == null || replaces)
             // An app folder's title may stay in the console's list without it: that is no package, and stands in no folder's way.
-            else -> doubt == null || it.pkg == null
+            doubt == Doubt.NoVersion -> it.pkg == null
+            else -> doubt == null
         }
     }
 }
@@ -88,7 +92,7 @@ data class Installed(val folders: Map<String, String> = emptyMap(), val packages
 
 /**
  * The Store's cards as OrbisLink's `StoreController::publish` makes them: one per title ID, in the stores' order.
- * [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known.
+ * [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known. [onItsWay]: whether a title was given to the console to install.
  */
 fun storeRows(
     catalogue: List<CatalogueApp>,
@@ -96,6 +100,7 @@ fun storeRows(
     installed: Installed,
     isPs5: Boolean,
     counts: Map<String, Long> = emptyMap(),
+    onItsWay: (String) -> Boolean = { false },
 ): List<StoreRow> {
     val rows = LinkedHashMap<String, StoreRow>()
     val asPackages = packages.mapTo(HashSet()) { it.titleId }
@@ -107,12 +112,20 @@ fun storeRows(
             downloads = maxOf(row.downloads, source.folder?.downloads ?: counts[id] ?: -1),
         )
     }
-    fun row(id: String, name: String, kind: String, author: String, version: String, icon: String) = StoreRow(
-        id, name, kind, author, version, description = "", iconUrl = icon, sources = emptyList(),
-        installedAs = if (id in installed.folders) InstalledAs.Folder else if (!installed.packages[id].isNullOrEmpty()) InstalledAs.Package else null,
-        installedVersion = installed.folders[id] ?: installed.packages[id].orEmpty(),
-        doubt = Doubt.NoVersion.takeIf { id !in installed.folders && installed.packages[id]?.isEmpty() == true && id in asPackages },
-    )
+    fun row(id: String, name: String, kind: String, author: String, version: String, icon: String): StoreRow {
+        val installedAs = if (id in installed.folders) InstalledAs.Folder else if (!installed.packages[id].isNullOrEmpty()) InstalledAs.Package else null
+        return StoreRow(
+            id, name, kind, author, version, description = "", iconUrl = icon, sources = emptyList(),
+            installedAs = installedAs,
+            installedVersion = installed.folders[id] ?: installed.packages[id].orEmpty(),
+            doubt = when {
+                installedAs != null -> null
+                onItsWay(id) -> Doubt.OnItsWay
+                id in installed.packages && id in asPackages -> Doubt.NoVersion
+                else -> null
+            },
+        )
+    }
     for (app in catalogue) {
         val note = when {
             !app.available -> StoreNote.Soon

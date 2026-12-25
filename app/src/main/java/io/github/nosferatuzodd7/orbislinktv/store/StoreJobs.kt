@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,20 @@ class StoreJobs(
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 
+    private val handed = ConcurrentHashMap<Pair<String, String>, Long>()
+
+    /** [console] was given [titleId] to install, and how that goes cannot be followed. */
+    internal fun handedOver(console: Console, titleId: String) { handed[console.id to titleId] = now() }
+
+    /** [console] said how it went. */
+    internal fun arrived(console: Console, titleId: String) { handed -= console.id to titleId }
+
+    /**
+     * Whether [titleId] was handed to [console] and nothing was heard since. Not for ever, as it may have failed there:
+     * until the app's next start, or for so long that an install would have ended.
+     */
+    internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
+
     /** False, and nothing done, while another job runs. */
     internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome): Boolean {
         while (true) {
@@ -81,6 +96,10 @@ class StoreJobs(
             val running = _state.value as? StoreJob.Running ?: return
             if (_state.compareAndSet(running, change(running))) return
         }
+    }
+
+    private companion object {
+        const val ON_ITS_WAY_MS = 2 * 3_600_000L
     }
 
     private inner class Control(private val active: () -> Boolean) : JobControl {

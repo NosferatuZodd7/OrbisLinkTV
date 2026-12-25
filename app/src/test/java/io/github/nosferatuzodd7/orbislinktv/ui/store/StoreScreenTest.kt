@@ -620,6 +620,23 @@ class StoreScreenTest {
         }
     }
 
+    @Test
+    fun whatIsOnItsWayOrMayBeInstalledSaysSoWithoutAButton() {
+        val rows = { installed: Installed, onItsWay: Boolean -> ps4Contents().copy(rows = storeRows(emptyList(), ExamplePackages.take(1), installed, isPs5 = false, onItsWay = { onItsWay })) }
+        for ((contents, brief, text) in listOf(
+            Triple(rows(Installed(), true), R.string.hbstore_on_its_way, R.string.hbstore_on_its_way_explain),
+            Triple(rows(Installed(packages = mapOf("LAPY00000" to "")), false), R.string.hbstore_maybe_installed, R.string.hbstore_maybe_installed_explain),
+        )) {
+            if (state.contents == null) show(contents) else state = StoreUiState(contents, replacesPackages = true)
+            assertTrue(shown(string(brief)))
+            assertFalse(shown(string(R.string.hbstore_tag_installed)))
+            state = state.copy(sheet = StoreSheet(contents.rows.single(), description = ""))
+            assertEquals(string(R.string.sheet_close), focused())
+            assertTrue(shown(string(text)))
+            assertEquals(0, rule.onAllNodesWithText(string(R.string.hbstore_install)).fetchSemanticsNodes().size)
+        }
+    }
+
     // One job at a time: what runs on another console is said, by its address too when both have one name, and nothing is offered meanwhile.
     @Test
     fun aJobOnAnotherConsoleIsSaidAndNothingIsOfferedUntilItEnds() {

@@ -150,6 +150,8 @@
     <string name="hbstore_tag_installed">Instalada</string>
     <string name="hbstore_maybe_installed">Talvez instalada</string>
     <string name="hbstore_maybe_installed_explain">A consola tem esta app na lista, mas não diz a versão: pode ainda estar a instalá-la. Se não abrir lá, apaga-a primeiro na consola.</string>
+    <string name="hbstore_on_its_way">A caminho</string>
+    <string name="hbstore_on_its_way_explain">A consola já a tem para instalar. Acompanha nas notificações dela. Se não aparecer lá, volta a ver aqui mais tarde.</string>
     <string name="hbstore_install_from">Instalar de %1$s</string>
     <string name="hbstore_delete_to_update">Para a atualizares, apaga-a primeiro na consola.</string>
     <string name="hbstore_confirm_install_explain_no_size">Vai para a consola %1$s, de %2$s, através desta TV. Deixa a TV ligada até acabar.</string>

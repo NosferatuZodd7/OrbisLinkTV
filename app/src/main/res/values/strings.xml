@@ -153,6 +153,8 @@
     <string name="hbstore_tag_installed">Installed</string>
     <string name="hbstore_maybe_installed">Maybe installed</string>
     <string name="hbstore_maybe_installed_explain">The console lists this app but does not say its version: it may still be installing it. If it does not open there, delete it on the console first.</string>
+    <string name="hbstore_on_its_way">On its way</string>
+    <string name="hbstore_on_its_way_explain">The console already has it to install. Follow it in the console\'s notifications. If it does not appear there, look here again later.</string>
     <string name="hbstore_install_from">Install from %1$s</string>
     <string name="hbstore_delete_to_update">To update it, delete it on the console first.</string>
     <string name="hbstore_confirm_install_explain_no_size">It goes on the console %1$s, from %2$s, downloaded through this TV. Keep the TV on until it finishes.</string>

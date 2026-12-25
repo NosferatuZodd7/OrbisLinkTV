@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -129,6 +130,52 @@ class StoreJobsTest {
         jobs.dismiss()
         store.remove(contents.rows.single().copy(titleId = "PPSA99999"))
         assertEquals("/data/orbislink/removed/PPSA99999", ended(StoreJob.Done::class.java).outcome.detail)
+    }
+
+    // Nothing says how it went: it is not offered to that console again until it lists it with a version, or hours have gone by.
+    @Test
+    fun whatWasGivenToAConsoleAndCannotBeFollowedIsOnItsWayThere() {
+        val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val console = FakeConsole()
+        fun store(at: Console, files: FakeConsole) = ConsoleStore(
+            at.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, "0a1b2c3d", { files }, web.downloader, web.downloader, packages = packages, answering = { PackageInstaller.EtahenDpi2 },
+            installer = {
+                object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.DpiOff) {
+                    override val takesPath = true
+                    override val stops = true
+                    override fun check() = Unit
+                    override fun install(target: String) = "7".also { started.countDown() }
+                    override fun progress(task: String) = InstallStep(false)
+                    override fun stop(task: String) = false
+                }
+            },
+        )
+        val store = store(Ps5, console)
+        val row = { store.refresh().rows.single() }
+        fun offered() = row().let { it.doubt to it.ready(false).size }
+        val source = row().sources.single()
+        store.install(source, agreedToReplace = false)
+        started.await(5, TimeUnit.SECONDS)
+        jobs.cancel()
+        assertEquals(R.string.hbstore_install_followed, ended(StoreJob.Done::class.java).outcome.message)
+        jobs.dismiss()
+
+        assertEquals(Doubt.OnItsWay to 0, offered())
+        assertEquals(null to 1, store(Ps5.copy(id = "0A1B2C3D4E6F"), FakeConsole()).refresh().rows.single().let { it.doubt to it.ready(false).size })
+        store.install(source, agreedToReplace = false) // from a list read before
+        assertEquals(StoreFailure.AlreadyDownloading, ended(StoreJob.Failed::class.java).error.failure)
+        jobs.dismiss()
+
+        clock += 3 * 3_600_000
+        assertEquals(null to 1, offered())
+        clock -= 3 * 3_600_000
+        console.folder("/user/app/LAPY00000")
+        assertEquals(Doubt.OnItsWay to 0, offered())
+        console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+        assertEquals(InstalledAs.Package, row().installedAs)
+        console.folders -= "/user/app/LAPY00000" // deleted there since
+        assertEquals(null to 1, offered())
     }
 
     // Each console has its own list of what this TV was still sending; what an installer was given is in none.

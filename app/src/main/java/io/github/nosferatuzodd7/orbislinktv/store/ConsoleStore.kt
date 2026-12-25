@@ -42,6 +42,7 @@ class ConsoleStore internal constructor(
     private val packages: PackageStore = PackageStore(dir, packageWeb),
     private val counts: DownloadCounts = DownloadCounts(dir, packageWeb),
     private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
+    private val installer: (PackageInstaller) -> Installer = { Installer.of(it, ConsoleHttp(console.address, it.port)) },
     private val installed: () -> Unit = {},
 ) {
     /** [installation]: [InstallationId]'s. [installed]: told of each install that finished on the console. */
@@ -77,7 +78,8 @@ class ConsoleStore internal constructor(
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
         val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId }).toSet())
-        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known())
+        installed.packages.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
+        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known(), onItsWay = { jobs.isOnItsWay(console, it) })
         return StoreContents(rows.inStoreOrder(), folders, pkgs)
     }
 
@@ -93,8 +95,10 @@ class ConsoleStore internal constructor(
     /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified. */
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
+        val titleId = source.folder?.titleId ?: source.pkg!!.titleId
         return jobs.start(console, name) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
+            if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)
             val outcome = if (source.folder != null) {
                 work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
@@ -106,9 +110,9 @@ class ConsoleStore internal constructor(
                 }
                 // The one that answers now: the user may have turned it on since the probe, or started another jailbreak.
                 val kind = answering() ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
-                work.installPackage(source.pkg!!, packageWeb, Installer.of(kind, ConsoleHttp(console.address, kind.port)), address, agreedToReplace)
+                work.installPackage(source.pkg!!, packageWeb, installer(kind), address, agreedToReplace)
             }
-            if (outcome.message != R.string.hbstore_install_followed) installed() // that one goes on there
+            if (outcome.message == R.string.hbstore_install_followed) jobs.handedOver(console, titleId) else installed() // that one goes on there
             outcome
         }
     }
