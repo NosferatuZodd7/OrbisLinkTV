@@ -543,6 +543,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   FTP server, and the speed of a file that crosses the network twice).
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
+  Cancel is taken up to that moment, not while the old one is removed. Whatever ends the install after it, a stop too,
+  the end says that the old one is gone; when the answer to the removal is lost, `/user/app` is looked at for it.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
   confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications.
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may

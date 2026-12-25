@@ -52,6 +52,7 @@
     <string name="hbstore_confirm_remove_explain">Sai da consola %1$s. A pasta é movida para %2$s, não apagada, por isso os dados guardados ficam.</string>
     <string name="hbstore_stage_checking">A verificar o pacote</string>
     <string name="hbstore_stage_sending">A enviar para a consola</string>
+    <string name="hbstore_stage_replacing">A remover a versão instalada</string>
     <string name="hbstore_stage_installing">A consola está a instalar</string>
     <string name="hbstore_stage_home">A pôr no ecrã inicial</string>
     <string name="hbstore_stage_removing">A remover da consola</string>
@@ -105,6 +106,7 @@
     <string name="hbstore_error_installed">%1$s já está instalada. Apaga-a na consola para a instalares de novo.</string>
     <string name="hbstore_error_newer_installed">A consola tem uma versão mais recente de %1$s.</string>
     <string name="hbstore_error_running">%1$s está a correr na consola. Fecha-a primeiro.</string>
+    <string name="hbstore_error_stopped">A instalação foi parada.</string>
     <string name="hbstore_error_tool_silent">O GitHub não respondeu. Tenta mais tarde.</string>
     <string name="hbstore_error_tool_no_hash">Este lançamento de %1$s não indica um SHA-256 para verificar o ficheiro, por isso não é oferecido.</string>
     <string name="hbstore_error_tool_hash">A transferência de %1$s não é o ficheiro que o lançamento indica (o SHA-256 é diferente). Nada foi posto na consola.</string>

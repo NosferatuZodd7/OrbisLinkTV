@@ -67,6 +67,12 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     NewerInstalled(R.string.hbstore_error_newer_installed),
     Running(R.string.hbstore_error_running),
 
+    // By the user, once the installed version was gone; before that a stop is no failure.
+    Stopped(R.string.hbstore_error_stopped),
+
+    // What nobody foresaw.
+    Unexpected(R.string.nova_setup_unexpected),
+
     // Official tools (test builds).
     ToolSilent(R.string.hbstore_error_tool_silent),
     ToolNoHash(R.string.hbstore_error_tool_no_hash),

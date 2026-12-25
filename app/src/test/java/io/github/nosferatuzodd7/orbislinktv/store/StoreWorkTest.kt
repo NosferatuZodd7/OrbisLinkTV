@@ -42,6 +42,7 @@ class StoreWorkTest {
         override val stops: Boolean = true,
         val steps: ArrayDeque<InstallStep?> = ArrayDeque(listOf(InstallStep(true))),
         val onInstall: (String) -> Unit = {},
+        val onUninstall: () -> Unit = {},
     ) : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.NexhenSilent) {
         val calls = mutableListOf<String>()
         var closed = false
@@ -53,6 +54,7 @@ class StoreWorkTest {
         override fun uninstall(titleId: String) {
             calls += "uninstall $titleId, staged ${console.files["$OWN/$jobs/LAPY00000.pkg"]?.size}"
             console.folders -= "/user/app/$titleId"
+            onUninstall()
         }
     }
 
@@ -167,6 +169,52 @@ class StoreWorkTest {
         web.asked.clear()
         assertEquals(StoreFailure.DeleteFirst, failureOf { install(installer = TestInstaller(), agreed = true) })
         assertEquals(emptyList<String>(), web.asked)
+    }
+
+    private fun installed() {
+        web.body(url, pkg)
+        console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
+    }
+
+    @Test
+    fun aStopIsTakenUntilTheInstalledVersionGoesAndAfterThatItIsSaidThatItIsGone() {
+        installed()
+        control.cancelAt = { stage, _ -> stage == Stage.Replacing } // at the very last moment
+        val untouched = TestInstaller(uninstalls = true)
+        assertThrows(StoreCancelled::class.java) { install(installer = untouched, agreed = true) }
+        assertEquals(emptyList<String>(), untouched.calls)
+        assertTrue("/user/app/LAPY00000" in console.folders)
+
+        control.reset()
+        control.cancelAt = { stage, _ -> stage == Stage.Installing }
+        var stoppable = true
+        val rpi = TestInstaller(uninstalls = true, steps = ArrayDeque(listOf(InstallStep(false))), onUninstall = { stoppable = control.stoppable })
+        val e = assertThrows(StoreException::class.java) { install(installer = rpi, agreed = true) }
+        assertEquals(StoreFailure.Stopped to true, e.failure to e.oldRemoved)
+        assertFalse(stoppable) // while it was being removed
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+
+        // Nor does what nobody foresaw hide it.
+        control.reset()
+        control.cancelAt = { _, _ -> false }
+        console.folder("/user/app/LAPY00000")
+        val broken = TestInstaller(uninstalls = true, onInstall = { throw IllegalStateException() })
+        assertTrue(assertThrows(StoreException::class.java) { install(installer = broken, agreed = true) }.oldRemoved)
+    }
+
+    @Test
+    fun aRemovalWhoseAnswerIsLostIsLookedForOnTheConsole() {
+        for (removed in listOf(true, false)) {
+            installed()
+            FakeInstallerPort { call, _ ->
+                if (call == "POST /api/uninstall_game" && removed) console.folders -= "/user/app/LAPY00000"
+                200 to """{ "status": "success", "exists": "true", "task_id": 7 }"""
+            }.use { port ->
+                port.missing = { if (it == "POST /api/uninstall_game") 5 else 0 }
+                val e = assertThrows(StoreException::class.java) { install(installer = RpiInstaller(ConsoleHttp("127.0.0.1", port.port)), agreed = true) }
+                assertEquals(StoreFailure.RpiClosed to removed, e.failure to e.oldRemoved)
+            }
+        }
     }
 
     @Test

@@ -147,6 +147,7 @@ sealed interface StoreStep {
     enum class Stage(@param:StringRes val label: Int) {
         Checking(R.string.hbstore_stage_checking),
         Sending(R.string.hbstore_stage_sending),
+        Replacing(R.string.hbstore_stage_replacing),
         Installing(R.string.hbstore_stage_installing),
         HomeScreen(R.string.hbstore_stage_home),
         Removing(R.string.hbstore_stage_removing),

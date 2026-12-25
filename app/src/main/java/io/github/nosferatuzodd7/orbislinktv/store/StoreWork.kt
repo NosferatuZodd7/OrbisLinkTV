@@ -107,18 +107,36 @@ internal class StoreWork(
             val size = send(app, web, staged)
             control.check()
             val finished = (if (installer.takesPath) null else serve(staged, size, console, installer.local!!)).use { server ->
-                // Last: nothing that can still go wrong on this TV comes after it.
-                if (installed) talking(installer) { uninstall(app.titleId) }
-                try {
+                val install = {
                     if (installer.takesPath) unfinished -= job // whatever becomes of this run, it may be read from here on
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
-                } catch (e: StoreException) {
-                    throw if (installed) StoreException(e.failure, e.detail, oldRemoved = true) else e
                 }
+                if (installed) replace(app.titleId, installer, install) else install()
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
             if (!inUse) endJob(job)
+        }
+    }
+
+    /**
+     * Removes the installed version, then does [install]: nothing that can still go wrong on this TV before it comes later
+     * than this. However else it ends once that version is gone, a stop included, the failure says so.
+     */
+    private fun replace(titleId: String, installer: Installer, install: () -> Boolean): Boolean {
+        control.at(Stage.Replacing, stoppable = false)
+        control.check() // the last look: no stop is taken from the line above on
+        var removed = false
+        try {
+            talking(installer) { uninstall(titleId) }
+            removed = true
+            return install()
+        } catch (e: Exception) {
+            // It may have been done and only its answer lost.
+            if (!removed) removed = runCatching { files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
+            if (!removed) throw e
+            val failed = e as? StoreException ?: StoreException(if (e is StoreCancelled) StoreFailure.Stopped else StoreFailure.Unexpected)
+            throw StoreException(failed.failure, failed.detail, oldRemoved = true)
         }
     }
 

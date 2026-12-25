@@ -55,6 +55,7 @@
     <string name="hbstore_confirm_remove_explain">It leaves the console %1$s. Its folder is moved to %2$s, not deleted, so its saved data stays.</string>
     <string name="hbstore_stage_checking">Checking the package</string>
     <string name="hbstore_stage_sending">Sending to the console</string>
+    <string name="hbstore_stage_replacing">Removing the installed version</string>
     <string name="hbstore_stage_installing">The console is installing</string>
     <string name="hbstore_stage_home">Putting it on the home screen</string>
     <string name="hbstore_stage_removing">Removing it from the console</string>
@@ -108,6 +109,7 @@
     <string name="hbstore_error_installed">%1$s is already installed. Delete it on the console to install it again.</string>
     <string name="hbstore_error_newer_installed">The console has a newer version of %1$s.</string>
     <string name="hbstore_error_running">%1$s is running on the console. Close it first.</string>
+    <string name="hbstore_error_stopped">The install was stopped.</string>
     <string name="hbstore_error_tool_silent">GitHub did not answer. Try again later.</string>
     <string name="hbstore_error_tool_no_hash">This release of %1$s gives no SHA-256 to check the file against, so it is not offered.</string>
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
