@@ -462,11 +462,11 @@
     <string name="receive_waiting_tv_name">Este televisor: %1$s</string>
     <string name="receive_waiting_countdown">Tempo restante: %1$d s</string>
     <string name="receive_address">%1$s:%2$d</string>
-    <string name="receive_sas_title">escreve este código no PC</string>
+    <string name="receive_sas_title">Escreve este código no PC</string>
     <string name="receive_sas_from">De %1$s</string>
     <string name="receive_code_title">%1$s quer enviar um registo. Escreve o código de confirmação que o PC mostra.</string>
     <string name="receive_code_warning">Confirma só se acabaste de escrever este código no PC e o PC está à espera.</string>
-    <string name="receive_code_hint">o PC mostra-o depois de \"Confirma em\"</string>
+    <string name="receive_code_hint">O PC mostra-o depois de \"Confirma em\"</string>
     <string name="receive_code_wrong">Código errado. Restam %1$d tentativas.</string>
     <string name="receive_continue">Continuar</string>
     <string name="receive_cancel">Cancelar</string>
@@ -549,7 +549,7 @@
 
 
     <string name="about_copyright">Copyright © 2026 os autores do OrbisLink TV</string>
-    <string name="about_license">O OrbisLink TV é software livre: podes partilhá-lo e alterá-lo sob a GNU Affero General Public License, versão 3 ou posterior. Nenhuma firmware, emulador ou jogo da Sony faz parte dele.</string>
+    <string name="about_license">O OrbisLink TV é software livre: podes partilhá-lo e alterá-lo sob a GNU Affero General Public License, versão 3 ou posterior. Nenhum firmware, emulador ou jogo da Sony faz parte dele.</string>
     <string name="about_no_warranty">É fornecido SEM QUALQUER GARANTIA, na medida permitida pela lei aplicável.</string>
     <string name="about_source">Código-fonte: %1$s</string>
     <string name="about_trademarks">PlayStation, PS5, DualSense e Remote Play são marcas da Sony Interactive Entertainment. O OrbisLink TV não tem qualquer afiliação com a Sony Interactive Entertainment nem é aprovado por ela.</string>
