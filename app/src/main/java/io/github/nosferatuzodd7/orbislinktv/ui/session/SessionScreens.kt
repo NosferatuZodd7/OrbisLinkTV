@@ -154,9 +154,11 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
-    // Only while the menu (or the picture adjustment) is closed does input go to the console; opening it releases everything.
-    DisposableEffect(menu || adjusting) {
-        val input = if (menu || adjusting) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
+    // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
+    // one releases everything.
+    val controls = menu || adjusting || state is SessionState.AwaitingLoginPin
+    DisposableEffect(controls) {
+        val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
         onDispose {
             if (StreamInput.active === input) StreamInput.active = null

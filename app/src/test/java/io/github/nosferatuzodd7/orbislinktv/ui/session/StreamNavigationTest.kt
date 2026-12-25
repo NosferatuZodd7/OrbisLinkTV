@@ -27,6 +27,7 @@ import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
@@ -342,10 +343,48 @@ class StreamNavigationTest {
         assertTrue(session.input.last().isIdle) // Create still held, kept back
     }
 
+    // The console can ask for its passcode again after a drop: the prompt is then over the stream, and the pad drives it.
+    @Test
+    fun thePasscodePromptWhileReconnectingTakesTheController() {
+        openStream()
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        val again = backend.sessions.last()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        again.events.onLoginPinRequested(incorrect = false)
+        waitForTag(LOGIN_PIN_TAG)
+        waitForTag(STREAM_SURFACE_TAG)
+        rule.waitUntil(5_000) { rule.focusedLabel() == "1" }
+        val sent = again.input.size
+        fun tap(keyCode: Int) {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) rule.runOnUiThread {
+                rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, keyCode, 0, 0, PAD_ID, 0, 0, GAMEPAD))
+            }
+            rule.waitForIdle()
+        }
+        tap(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("2", rule.focusedLabel())
+        tap(KeyEvent.KEYCODE_BUTTON_A) // Cross types
+        waitForText("•")
+        assertTrue(again.input.drop(sent).all { it.isIdle }) // nothing of it went to the console
+
+        repeat(3) { tap(KeyEvent.KEYCODE_BUTTON_A) }
+        repeat(3) { tap(KeyEvent.KEYCODE_DPAD_DOWN) }
+        tap(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(string(R.string.keypad_ok), rule.focusedLabel())
+        tap(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { again.submittedPins.toList() == listOf("2222") }
+        again.events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        waitForTag(LOGIN_PIN_TAG, present = false)
+        tap(KeyEvent.KEYCODE_BUTTON_B) // and the pad is the game's again
+        assertTrue(again.input.any { it.buttons == ControllerState.MOON })
+    }
+
     @Test
     fun streamEndingShowsWhyOnTheBillboard() {
         openStream()
-        backend.sessions.single().events.onQuit(io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason.StreamConnectionRemoteShutdown)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
         waitForText(string(R.string.session_ended_console))
         waitForTag(STREAM_SURFACE_TAG, present = false)
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
