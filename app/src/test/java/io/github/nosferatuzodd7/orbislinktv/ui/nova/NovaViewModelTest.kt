@@ -266,6 +266,22 @@ class NovaViewModelTest {
         }
     }
 
+    // Regression: the connection fell between two of its requests, and the page said to pair again with a good pairing.
+    @Test
+    fun aConnectionCutOnTheWayInIsNoRefusalAndARefusalIsStillOne() {
+        store.credential = pairing
+        val refusal = """{"protocol":"nova.bridge","version":"1.0","id":null,"status":"error","error":{"code":"UNAUTHENTICATED","message":"x","retryable":false}}"""
+        fun after(method: String, what: () -> Unit) {
+            bridge.route = { m, id -> if (m == method) { bridge.deliver(answer(m, id)!!); what(); null } else answer(m, id) }
+        }
+        for (method in listOf("events.subscribe", "system.getInfo", "system.getStatus", "system.getHealth", "auth.login")) {
+            after(method) { bridge.drop() }
+            assertEquals(method, listOf(NovaPanelState.NoAnswer, R.string.nova_error_unreachable), page().state.value.run { listOf(panel.state, note?.text) })
+            after(method) { bridge.deliver(refusal); bridge.drop() }
+            assertEquals(method, listOf(NovaPanelAction.Pair, R.string.nova_error_unpaired), page().state.value.run { listOf(panel.action, note?.text) })
+        }
+    }
+
     @Test
     fun aNovaThatIsFullSaysSoAndHowLong() {
         bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
