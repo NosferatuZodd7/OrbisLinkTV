@@ -289,10 +289,11 @@ class NovaConfigTest {
         val ftp = console()
         assertEquals(Refused, ftp.failure { ftp.file(path, strange.toByteArray()) })
         assertEquals(strange, ftp.text())
-        // Half of one: it is waited for, and only then taken for lost.
+        // Half of one: it is waited for, with nothing written over it, and only then taken for lost.
         val slow = console()
+        val half = later.take(20)
         var waits = 0
-        assertTrue(slow.turnOn { when (waits++) { 0 -> slow.file(path, later.take(20).toByteArray()); 1 -> slow.file(path, later.toByteArray()) } })
+        assertTrue(slow.turnOn { when (waits++) { 0 -> slow.file(path, half.toByteArray()); 1 -> { assertEquals(half, slow.text()); slow.file(path, later.toByteArray()) } } })
         same(later, slow.text())
         val dead = console()
         waits = 0

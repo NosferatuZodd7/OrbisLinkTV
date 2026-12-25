@@ -204,7 +204,7 @@ class NovaViewModelTest {
 
         bridge.route = ::answer // the PC has closed its connection
         page.pair()
-        page.until { it.step == NovaStep.EnterCode }
+        page.until { it.step == NovaStep.EnterCode && !it.busy }
         page.submitCode("482913")
         page.until { it.panel.state == NovaPanelState.Connected && !it.busy }
         assertEquals(1, loader.received.size)
