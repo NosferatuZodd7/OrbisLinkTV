@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -389,6 +390,50 @@ class StreamNavigationTest {
         waitForTag(LOGIN_PIN_TAG, present = false)
         tap(KeyEvent.KEYCODE_BUTTON_B) // and the pad is the game's again
         assertTrue(again.input.any { it.buttons == ControllerState.MOON })
+    }
+
+    // The pad repeats a held button and then lets it go: the prompt never saw it pressed.
+    @Test
+    fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {
+        openStream()
+        fun cross(action: Int, repeat: Int = 0) {
+            rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
+            rule.waitForIdle()
+        }
+        fun drop() {
+            val before = backend.sessions.size
+            backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            rule.waitUntil(10_000) { backend.sessions.size > before }
+            waitForTag(LOGIN_PIN_TAG, present = false)
+            rule.waitForIdle()
+        }
+        fun prompt() {
+            backend.sessions.last().events.onLoginPinRequested(incorrect = false)
+            waitForTag(LOGIN_PIN_TAG)
+            rule.waitUntil(5_000) { rule.focusedLabel() == "1" }
+        }
+        fun typed(dots: String) = assertEquals(dots, rule.onAllNodesWithText("•", substring = true).fetchSemanticsNodes().joinToString { it.config[SemanticsProperties.Text].single().text })
+
+        cross(KeyEvent.ACTION_DOWN)
+        drop()
+        prompt()
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        cross(KeyEvent.ACTION_UP)
+        typed("")
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_UP)
+        typed("•") // the first new press already types
+
+        // Pressed in the prompt, let go in the game: the next one held in the game is still the game's.
+        cross(KeyEvent.ACTION_DOWN)
+        drop()
+        cross(KeyEvent.ACTION_UP)
+        cross(KeyEvent.ACTION_DOWN)
+        prompt()
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        cross(KeyEvent.ACTION_UP)
+        typed("")
     }
 
     private fun lastScreenKept() = PreviewStore.create(RuntimeEnvironment.getApplication()).snapshot(Ps5.id).exists()
