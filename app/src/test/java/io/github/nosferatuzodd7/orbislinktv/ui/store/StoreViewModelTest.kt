@@ -48,6 +48,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,9 +247,10 @@ class StoreViewModelTest {
             val held = CountDownLatch(1)
             console.refuses = { call -> held.await(); press == viewModel::repair && call.startsWith("mkdir ") }
             repeat(2) { press() }
-            val second = viewModel.waiting.value
+            // The first may still wait for a reading that just ended; a second would wait for as long as the first is held.
+            val waits = runBlocking { withTimeoutOrNull(5_000) { viewModel.waiting.first { it == null }; false } } ?: true
             held.countDown()
-            assertNull(second)
+            assertFalse(waits)
             val end = until { it.sheet?.step !is StoreStep.Working && !it.reading }.sheet!!.step
             if (press == viewModel::repair) assertTrue("$end", end is StoreStep.Failed)
             else assertEquals(R.string.hbstore_repaired, (end as StoreStep.Done).outcome.message)
