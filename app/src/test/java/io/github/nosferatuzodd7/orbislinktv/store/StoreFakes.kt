@@ -45,6 +45,9 @@ class FakeConsole : ConsoleFiles {
     /** Whether this rename gets its yes without being done. */
     var lies: (String) -> Boolean = { false }
     var chmod = true
+
+    /** What is not open to everyone; null when a listing does not say. */
+    var closed: MutableSet<String>? = null
     var renames = true
 
     /** A disk that says yes and keeps only this many bytes of a file. */
@@ -78,9 +81,9 @@ class FakeConsole : ConsoleFiles {
             val name = path.substringAfterLast('/')
             val shown = if (statsLinks) real(path, last = true) else path
             when {
-                shown in folders -> FtpEntry(name, "$dir/$name", isDirectory = true)
+                shown in folders -> FtpEntry(name, "$dir/$name", isDirectory = true, open = closed?.let { shown !in it })
                 statsLinks && shown in links -> null
-                else -> files[shown]?.let { FtpEntry(name, "$dir/$name", it.size.toLong(), isSymlink = shown in links, modified = dates[shown].orEmpty()) }
+                else -> files[shown]?.let { FtpEntry(name, "$dir/$name", it.size.toLong(), isSymlink = shown in links, modified = dates[shown].orEmpty(), open = closed?.let { shown !in it }) }
             }
         }
     }
@@ -156,6 +159,7 @@ class FakeConsole : ConsoleFiles {
     override fun openToAll(path: String): Unit = live {
         if (!chmod) throw FtpException("not supported", final = true)
         opened += path
+        closed?.remove(path)
     }
 }
 

@@ -121,6 +121,24 @@ class StoreRowsTest {
         assertEquals(listOf(false, false), asked(Installed()))
     }
 
+    // Never an update nor an older version, nor what may be another app; one that a cut update left is ended by Install.
+    @Test
+    fun onlyTheVeryVersionThatIsThereCanBeRepaired() {
+        val app = folder("PPSA99999", version = "01.000.002")
+        fun row(app: CatalogueApp, there: String, isPs5: Boolean = true, cut: Set<String> = emptySet()) =
+            storeRows(listOf(app), listOf(pkg("PPSA99999", version = "9.0")), Installed(folders = mapOf("PPSA99999" to there), cutUpdates = cut), isPs5).single()
+        assertEquals(app, row(app, "01.000.002").repairable)
+        assertEquals(0, row(app, "01.000.002").ready(true).size)
+        for (there in listOf("01.000.001", "01.000.003", "")) assertNull(there, row(app, there).repairable)
+        assertNull(row(app.copy(sharesId = true), "01.000.002").repairable)
+        assertNull(row(app.copy(installable = false), "01.000.002").repairable)
+        assertNull(row(app, "01.000.002", isPs5 = false).repairable)
+        assertNull(row(app, "01.000.002", cut = setOf("PPSA99999")).repairable)
+        for (installed in listOf(null, Installed(), Installed(packages = mapOf("PPSA99999" to "01.000.002")))) {
+            assertNull(storeRows(listOf(app), listOf(pkg("PPSA99999", version = "01.000.002")), installed, isPs5 = true).single().repairable)
+        }
+    }
+
     // The console lists it from the first moment of an install, maybe another device's: neither installed nor to be sent.
     @Test
     fun aPackageWhoseVersionCannotBeReadIsNotSaidToBeInstalledNorOffered() {

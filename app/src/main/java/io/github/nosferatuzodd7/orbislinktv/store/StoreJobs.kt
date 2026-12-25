@@ -28,6 +28,8 @@ sealed interface StoreJob {
         val cancelling: Boolean = false,
         /** False past the point where cancelling still stops anything. */
         val stoppable: Boolean = stage != Stage.Removing,
+        /** A repair, which begins with that stage, in all of its stages. */
+        val repairs: Boolean = stage == Stage.Looking,
     ) : StoreJob
 
     data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob

@@ -588,6 +588,163 @@ class StoreWorkTest {
         return work.installFolder(app, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader, agreed)
     }
 
+    private fun repair(zip: ByteArray = good, app: CatalogueApp = folderApp): StoreOutcome {
+        web.body(zipUrl, zip)
+        return work.installFolder(app, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", zip), ""), web.downloader, agreedToReplace = false, repairs = true)
+    }
+
+    /** The app whole on the console, with a save of the user's; nothing done yet, and nothing asked for. */
+    private fun whole() {
+        clean()
+        jobs = 0
+        console.file("$APP/eboot.bin", eboot).file("$APP/sce_sys/param.json", param()).file("$APP/data/levels/1.dat", byteArrayOf(1, 2, 3)).file(SAVE, "mine")
+    }
+
+    /** What is on the console, by path. */
+    private fun disk() = console.files.mapValues { it.value.toList() } to console.folders.toSet()
+
+    @Test
+    fun aWholeAppIsNotTouchedByARepair() {
+        whole()
+        console.closed = mutableSetOf()
+        val before = disk()
+        val outcome = repair()
+        assertEquals(StoreOutcome(R.string.hbstore_repair_nothing), outcome)
+        assertEquals(before, disk())
+        assertEquals(emptyList<String>(), console.log + console.opened)
+        assertEquals(web.asked.size, web.ranges.size)
+        assertEquals(listOf(Stage.Looking), control.stages)
+        for (said in words { outcome.text(it, "Jogo de Exemplo") }) assertTrue(said, "Jogo de Exemplo" in said && '%' !in said)
+    }
+
+    // A server that does not say who may open a file is asked to open them all: it does no harm.
+    @Test
+    fun aRepairOfPermissionsDownloadsNothing() {
+        val all = setOf("", "/data", "/data/levels", "/data/levels/1.dat", "/eboot.bin", "/sce_sys", "/sce_sys/param.json").map { APP + it }.toSet()
+        for (closed in listOf(setOf("$APP/data/levels"), setOf("$APP/eboot.bin"), setOf(APP), null)) {
+            whole()
+            console.closed = closed?.toMutableSet()
+            console.chmod = true
+            val before = disk()
+            assertEquals(StoreOutcome(R.string.hbstore_repair_permissions), repair())
+            assertEquals(closed ?: all, console.opened.toSet())
+            assertEquals(listOf(Stage.Looking, Stage.Repairing), control.stages)
+            console.closed = closed?.toMutableSet()
+            console.chmod = false
+            val refused = repair()
+            assertEquals(StoreOutcome(R.string.hbstore_installed_app_closed), refused)
+            for ((said, button) in words { refused.text(it, "Jogo de Exemplo") }.zip(words { it.getString(R.string.hbstore_repair) })) assertTrue(said, button in said)
+            assertEquals(before, disk())
+            assertEquals(web.asked.size, web.ranges.size)
+        }
+    }
+
+    // What the user or the app put there goes on into the whole one; a file of the app they changed looks like a broken one, and stays in the copy.
+    @Test
+    fun whatAnAppLacksComesBackAndNothingOfTheUsersGoes() {
+        val damages = mapOf<String, () -> Unit>(
+            "a file" to { console.files -= "$APP/data/levels/1.dat" },
+            "a file's size" to { console.file("$APP/data/levels/1.dat", "changed") },
+            "a folder" to { console.files -= "$APP/data/levels/1.dat"; console.folders -= listOf("$APP/data/levels", "$APP/data") },
+            "a file that is a folder" to { console.files -= "$APP/data/levels/1.dat"; console.folder("$APP/data/levels/1.dat") },
+        )
+        for ((what, damage) in damages) {
+            whole()
+            damage()
+            val outcome = repair()
+            val left = if (what == "a file that is a folder") listOf("$KEPT-1/data/levels/1.dat") else emptyList()
+            assertEquals(what, StoreOutcome(R.string.hbstore_repaired, left = left, copies = listOf("PPSA99999-1")), outcome)
+            assertEquals(what, setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "save.dat"), console.under(APP))
+            assertEquals(what, listOf<Byte>(1, 2, 3), console.files["$APP/data/levels/1.dat"]!!.toList())
+            assertEquals("mine", saves())
+            assertTrue(what, "$KEPT-1/eboot.bin" in console.files)
+            if (what == "a file's size") assertEquals("changed", console.files["$KEPT-1/data/levels/1.dat"]!!.decodeToString())
+            assertEquals(what, listOf(Stage.Looking, Stage.Sending, Stage.Repairing), control.stages)
+            for (said in words { outcome.text(it, "Jogo de Exemplo") }) assertTrue(said, "${StoreWork.PREVIOUS} (PPSA99999-1)" in said && '%' !in said)
+            console.closed = mutableSetOf()
+            assertEquals(what, R.string.hbstore_repair_nothing, repair().message)
+            console.closed = null
+        }
+    }
+
+    // A list read before, another device meanwhile, or an archive of another version than its store says.
+    @Test
+    fun aRepairNeverPutsAnotherVersionThere() {
+        for ((there, app) in listOf("01.000.001" to folderApp, "01.000.003" to folderApp, "" to folderApp, null to folderApp, "01.000.002" to folderApp.copy(sharesId = true))) {
+            whole()
+            if (there == null) clean() else console.file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"$there"}""")
+            val before = disk()
+            assertEquals(there, StoreFailure.NotSameVersion, failureOf { repair(app = app) })
+            assertEquals(there, before, disk())
+            assertEquals(there, emptyList<String>(), web.asked + console.log)
+        }
+        whole()
+        console.file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.003"}""")
+        assertEquals(StoreFailure.NotSameVersion, failureOf { repair(zip("PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to param(), "PPSA99999/new.bin" to eboot), folderUpdate) })
+        assertTrue(console.log.none { it.startsWith("rename ") })
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        // Removed between two looks: it is not put back.
+        whole()
+        console.loses = { call -> if (call == "list /data/homebrew") clean(); false }
+        assertEquals(StoreFailure.NotSameVersion, failureOf { repair() })
+        assertEquals(emptySet<String>(), console.under("/data/homebrew"))
+    }
+
+    @Test
+    fun aRepairWithoutAnAnswerSaysNothingIsMissingAndDownloadsNothing() {
+        for (at in listOf("list $APP", "list $APP/data/levels", "size $APP/data/levels/1.dat")) for ((refused, failure) in listOf(true to StoreFailure.ConsoleWouldNotRead, false to StoreFailure.ConsoleLost)) for (times in if (at.startsWith("size")) 0..0 else 0..1) {
+            whole()
+            console.file("$APP/data/levels/1.dat", "changed")
+            val before = disk()
+            var seen = 0
+            val fails = { call: String -> call == at && seen++ >= times }
+            console.refuses = { refused && fails(it) }
+            console.loses = { !refused && fails(it) }
+            assertEquals("$at $times", failure, failureOf { repair() })
+            assertEquals(before, disk())
+            assertEquals(web.asked.size, web.ranges.size)
+        }
+    }
+
+    @Test
+    fun aRepairStopsWhenTheAppWritesMeanwhileOrTheUserSaysSo() {
+        whole()
+        console.files -= "$APP/data/levels/1.dat"
+        control.cancelAt = { stage, _ -> if (stage == Stage.Sending) console.file(SAVE, "a longer save"); false }
+        assertEquals(StoreFailure.AppChanged, failureOf { repair() })
+        for (at in listOf(Stage.Looking, Stage.Sending)) {
+            control.cancelAt = { stage, _ -> stage == at }
+            val before = disk()
+            assertThrows(StoreCancelled::class.java) { repair() }
+            control.reset()
+            assertEquals(before.first, disk().first)
+        }
+        assertEquals("a longer save", saves())
+    }
+
+    // Try again asks for the same repair, with the app in its place by then or not.
+    @Test
+    fun aRepairThatWasCutIsEndedByTryingAgain() {
+        for (moved in listOf(true, false)) {
+            whole()
+            console.files -= "$APP/data/levels/1.dat"
+            val cuts = { call: String -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+            if (moved) console.mutes = cuts else console.loses = cuts
+            assertEquals(StoreFailure.UpdateCut, failureOf { repair() })
+            console.gone = false
+            console.mutes = { false }
+            console.loses = { false }
+            assertEquals(moved, APP in console.folders)
+            assertNull(saves())
+            assertEquals(StoreOutcome(R.string.hbstore_repaired, copies = if (moved) listOf("PPSA99999-1", "PPSA99999-2") else listOf("PPSA99999-1")), repair())
+            assertEquals("mine", saves())
+            assertTrue("$APP/data/levels/1.dat" in console.files)
+        }
+        // Still only this version: one that another device put there meanwhile stays.
+        console.folder(MOVING).file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.001"}""")
+        assertEquals(StoreFailure.NotSameVersion, failureOf { repair() })
+    }
+
     @Test
     fun anAppFolderIsUnpackedOnTheWayAndGoesLiveOnlyThen() {
         assertEquals(R.string.hbstore_installed_app, installFolder().message)
@@ -1054,9 +1211,9 @@ class StoreWorkTest {
     /**
      * An update whose request number [at] goes wrong, [how] of [FAULTS], from [start]; then the app writes its own save if
      * it has none ([plays]), and two good updates. The user's save must be in the app or where the user was told, never an
-     * older one in its place, and none is ever deleted. False when the update had no such request.
+     * older one in its place, and none is ever deleted. False when the update had no such request. [repairs]: it is a repair.
      */
-    private fun survives(start: Int, how: String, at: Int, plays: Boolean): Boolean {
+    private fun survives(start: Int, how: String, at: Int, plays: Boolean, repairs: Boolean = false): Boolean {
         val save = "data/save.dat"
         clean()
         val numbering = Regex("[0-9]+ $KEPT-[0-9]+")
@@ -1074,7 +1231,8 @@ class StoreWorkTest {
             8 -> console.file("$KEPT-moving-9/$save", "first save") // cut twice, the app gone
             9 -> console.file("$MOVING/eboot.bin", "older").file("$APP/$save", "a new game") // the same, and the app was started
         }
-        val run = "start $start, $how, request $at, plays $plays"
+        if (repairs) console.file("$APP/sce_sys/param.json", param())
+        val run = "start $start, $how, request $at, plays $plays, repairs $repairs"
         val user = { console.files.filterValues { it.decodeToString() == "user save" }.keys }
         var asked = 0
         var first = ""
@@ -1085,7 +1243,9 @@ class StoreWorkTest {
         val told = mutableSetOf<String>()
         fun known() = user().any { file -> file.startsWith("$APP/") || told.any { file == it || file.startsWith("$it/") } }
         try {
-            told += installFolder(small).left
+            val outcome = if (repairs) repair(small) else installFolder(small)
+            if (repairs) assertTrue(run, outcome.message in listOf(R.string.hbstore_repaired, R.string.hbstore_installed_app_closed) && "$APP/data/1.dat" in console.files)
+            told += outcome.left
             // Said where it is now. Whether the copy got its number is not known when that very request and the console are lost.
             if (how != "lost from there on" || !first.substringAfter("$KEPT-moving-").matches(numbering)) assertTrue("$run: in ${user()}, said $told", known())
         } catch (_: Killed) {
@@ -1100,7 +1260,7 @@ class StoreWorkTest {
         if (asked <= at) return false
         if (plays && APP in console.folders && "$APP/$save" !in console.files) console.file("$APP/$save", "a new game")
         repeat(2) {
-            val again = installFolder(small)
+            val again = if (repairs && "$APP/sce_sys/param.json" !in console.files) repair(small) else installFolder(small)
             told += again.left
             if (how == "killed") told += again.copies.map { "${StoreWork.PREVIOUS}/$it" }
         }
@@ -1118,6 +1278,8 @@ class StoreWorkTest {
             var at = 0
             while (survives(start, how, at, plays)) at++
             runs += at
+            at = 0
+            if (start == 0) while (survives(start, how, at, plays, repairs = true)) at++
         }
         assertTrue("$runs", runs > 3_000)
     }

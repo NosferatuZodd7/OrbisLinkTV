@@ -630,6 +630,13 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
     the user's files go on by themselves, they stay in the copy), and that
     each server takes names with `..` inside.
+- **Repairing** a catalogue app (owner's decision, 2026-12-25): "Repair", in the sheet of an app folder whose version is exactly the
+  store's, never a package, one that shares its title ID or one with an update to end. Pressed, with no question, it holds the app on the
+  console against the archive's list of files and sizes, all that is downloaded until something is known to be missing.
+  Nothing missing: it says so and touches nothing. Only permissions: they are set again; also when the server's listing (**por confirmar** on a PS5) does not say
+  who may open a file. A file missing or of another size: the same version goes in as an update does, with all its rules:
+  a file of the app that the user changed looks like a broken one, so it stays in the copy, and the end says so. No answer
+  is never "missing". One that was cut is an update that was cut: Try again, or Install later, ends it. It never puts another version there.
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so, also when the answer is lost and
   the app is not seen back in place. It is deleted in Settings › Storage. ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
@@ -661,7 +668,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
-  is there only for an app folder, a red line under the table, as is another store's Install. An update the console's installer cannot do has no button: a line says
+  is there only for an app folder, a red line under the table, as are another store's Install and, in plain text, Repair. An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one is offered whatever version is there, and asks more before it is
   installed over an installed folder, or when what is there could not be read: the console keeps only one of the two, and both use the same saved data. A long text
   opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is

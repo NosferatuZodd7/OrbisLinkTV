@@ -27,6 +27,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
@@ -70,6 +71,7 @@ class StoreScreenTest {
     private val events = object : StoreEvents {
         override fun open(row: StoreRow) { state = state.copy(sheet = StoreSheet(row, description = row.description)) }
         override fun askInstall(source: StoreSource) = step(StoreStep.ConfirmInstall(source))
+        override fun repair() { calls += "repair" }
         override fun askRemove() = step(StoreStep.ConfirmRemove)
         override fun back() { calls += "back"; state = state.copy(sheet = null) }
         override fun retry() { calls += "retry" }
@@ -538,6 +540,39 @@ class StoreScreenTest {
         state = state.copy(sheet = StoreSheet(row(emptySet()), description = ""))
         assertEquals(string(R.string.sheet_close), focused())
         assertFalse(shown(said))
+    }
+
+    // A quiet line between the table and Remove: never the first focus, and only for the very version that is there.
+    @Test
+    fun aRepairIsALineUnderTheTableOfAnAppThatIsThere() {
+        fun row(there: String, app: CatalogueApp = ExampleFolders[0], cut: Set<String> = emptySet()) = storeRows(listOf(app), emptyList(), Installed(folders = mapOf("PPSA99999" to there), cutUpdates = cut), isPs5 = true).single()
+        fun offered() = rule.onAllNodesWithText(string(R.string.hbstore_repair)).fetchSemanticsNodes().isNotEmpty()
+        show(ps5Contents())
+        state = state.copy(sheet = StoreSheet(row("01.000.001"), description = ""))
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_remove), focused())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_repair), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("repair"), calls)
+        for (other in listOf(row("01.000.000"), row("01.000.002"), row(""), row("01.000.001", cut = setOf("PPSA99999")), row("01.000.001", ExampleFolders[0].copy(sharesId = true)))) {
+            state = state.copy(sheet = StoreSheet(other, description = ""))
+            rule.waitForIdle()
+            assertFalse("$other", offered())
+        }
+        state = state.copy(sheet = StoreSheet(row("01.000.001"), description = ""))
+        rule.waitForIdle()
+        assertTrue(offered())
+        state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Looking))
+        rule.waitForIdle()
+        assertFalse(offered())
+        assertTrue(shown(string(R.string.hbstore_elsewhere_repairing, "Jogo de Exemplo", "Bedroom PS4")))
+        // Also while it sends, a repair is not called an install.
+        step(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Loja de Exemplo", StoreStep.Stage.Looking).copy(stage = StoreStep.Stage.Sending)))
+        assertEquals(string(R.string.hbstore_keep_repairing), focused())
+        assertTrue(shown(string(R.string.hbstore_confirm_stop_repair, "Loja de Exemplo")))
+        assertFalse(shown(string(R.string.hbstore_confirm_stop, "Loja de Exemplo")))
     }
 
     // Its line and a store's own left the first card less room than it takes at Large.

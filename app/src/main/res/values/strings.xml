@@ -36,6 +36,7 @@
     <string name="hbstore_hint">Apps are installed on the console, not on this TV.</string>
     <string name="hbstore_elsewhere">Installing %1$s on %2$s.</string>
     <string name="hbstore_elsewhere_removing">Removing %1$s from %2$s.</string>
+    <string name="hbstore_elsewhere_repairing">Repairing %1$s on %2$s.</string>
     <string name="hbstore_elsewhere_first">One console at a time: when it ends, you can go on here.</string>
     <string name="hbstore_installed">Installed on the console.</string>
     <string name="hbstore_update_to">Update to %1$s</string>
@@ -49,6 +50,7 @@
     <string name="hbstore_install">Install</string>
     <string name="hbstore_update">Update</string>
     <string name="hbstore_remove">Remove from the console</string>
+    <string name="hbstore_repair">Repair</string>
     <string name="hbstore_confirm_install">Install %1$s?</string>
     <string name="hbstore_confirm_install_explain">It goes on the console %1$s: %2$s from %3$s, downloaded through this TV. Keep the TV on, in this app, until it finishes.</string>
     <string name="hbstore_confirm_remove">Remove %1$s?</string>
@@ -59,6 +61,8 @@
     <string name="hbstore_stage_installing">The console is installing</string>
     <string name="hbstore_stage_home">Putting it on the home screen</string>
     <string name="hbstore_stage_removing">Removing it from the console</string>
+    <string name="hbstore_stage_looking">Checking the app\'s files on the console</string>
+    <string name="hbstore_stage_repairing">Repairing it on the console</string>
     <string name="hbstore_progress">%1$s of %2$s · %3$s/s</string>
     <string name="hbstore_error_md5">The file received is not the one PKG-Zone lists (its MD5 differs). Nothing was installed.</string>
     <string name="hbstore_error_catalogue_silent">prosperostore.net did not answer. Nothing from it is shown until it does.</string>
@@ -83,9 +87,10 @@
     <string name="hbstore_error_read">The console did not let this app read what it has. Nothing was changed.</string>
     <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
-    <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. The next install or update from here brings them back.</string>
+    <string name="hbstore_error_update_cut">The update or repair of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. The next install or update from here brings them back.</string>
     <string name="hbstore_error_app_changed">%1$s changed on the console meanwhile. Nothing was replaced. Close the app there and try again.</string>
     <string name="hbstore_error_not_whole">What was sent of %1$s is not whole on the console: another device may have deleted it, or there is no space. Nothing was replaced. Try again.</string>
+    <string name="hbstore_error_not_same_version">It could not be confirmed that the console has the Store\'s version of %1$s. Nothing was changed.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_replace_cut">The installed version of %1$s was removed, and the install of the new one did not finish.</string>
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
@@ -130,8 +135,11 @@
     <string name="hbstore_confirm_close_first">Close it on the console first: open, it may still be writing its files.</string>
     <string name="hbstore_confirm_shared_id">Two apps use the ID %1$s, and the console keeps only one of them. If the one installed is the other app, this one takes its place and uses the same saved data.</string>
     <string name="hbstore_installed_app">Installed on the console. It can take a minute to appear on the home screen (ShadowMountPlus puts it there).</string>
-    <string name="hbstore_installed_app_closed">%1$s is on the console, but its files could not be opened to everyone. If it does not start (CE-107750-0), allow permission changes (CHMOD) in the console\'s FTP server and install it again.</string>
-    <string name="hbstore_files_left">Some of your files may not be in the new version. They are kept on the console, in:\n%1$s</string>
+    <string name="hbstore_installed_app_closed">%1$s is on the console, but its files could not be opened to everyone. If it does not start (CE-107750-0), allow permission changes (CHMOD) in the console\'s FTP server. Then choose Repair here, or Install if there is no Repair.</string>
+    <string name="hbstore_repair_nothing">No file of %1$s is missing. Nothing was changed.</string>
+    <string name="hbstore_repair_permissions">No file of %1$s was missing. Its permissions were set again.</string>
+    <string name="hbstore_repaired">%1$s was repaired with the Store\'s files. If you had changed one of them, yours is in the copy.</string>
+    <string name="hbstore_files_left">Some of your files may not be in the app now. They are kept on the console, in:\n%1$s</string>
     <string name="hbstore_copies_kept">Its earlier copies are kept on the console, in %1$s (%2$s). When you are sure that nothing is missing in the app, you can delete them in Settings › Storage.</string>
     <string name="hbstore_install_followed">The console is installing %1$s. Follow it in its notifications.</string>
     <string name="hbstore_tool_put">%1$s is on the console, in %2$s. It was not run: do that from Payloads.</string>
@@ -169,9 +177,11 @@
     <string name="hbstore_confirm_install_explain_no_size">It goes on the console %1$s, from %2$s, downloaded through this TV. Keep the TV on, in this app, until it finishes.</string>
     <string name="hbstore_confirm_update">Update %1$s to %2$s?</string>
     <string name="hbstore_confirm_stop">Stop installing %1$s?</string>
+    <string name="hbstore_confirm_stop_repair">Stop repairing %1$s?</string>
     <string name="hbstore_confirm_stop_explain">What was already downloaded is lost.</string>
     <string name="hbstore_confirm_stop_removed">The version that was installed was already removed: the app will no longer be on the console.</string>
     <string name="hbstore_keep_installing">Keep installing</string>
+    <string name="hbstore_keep_repairing">Keep repairing</string>
     <string name="hbstore_stop">Stop</string>
     <string name="hbstore_stopping">Stopping…</string>
     <string name="hbstore_old_removed">The version that was installed had already been removed.</string>
@@ -864,12 +874,12 @@
     <string name="storage_row_handed">Given to the console to install · %1$s · %2$s</string>
     <string name="storage_row_other">Left by another installation of OrbisLink · %1$s · %2$s</string>
     <string name="storage_row_old">Left by an earlier version · %1$s · %2$s</string>
-    <string name="storage_row_previous">The app\'s earlier version · %1$s · %2$s</string>
+    <string name="storage_row_previous">An earlier copy of the app · %1$s · %2$s</string>
     <string name="storage_row_only">Copy of an app that is not installed · %1$s · %2$s</string>
     <string name="storage_row_removed">The app you removed · %1$s · %2$s</string>
     <string name="storage_ask_left">If a PC or a TV is still sending it, its transfer fails; if the console is installing it, so does that. The date does not prove that nobody uses it.</string>
     <string name="storage_ask_handed">The console was given it to install and does not say when it ends. Delete it only if the game already opens.</string>
-    <string name="storage_ask_previous">It may have files of yours that the new version does not have.</string>
+    <string name="storage_ask_previous">It may have files of yours that the app on the console does not have.</string>
     <string name="storage_ask_only">The app is not in its place on the console: this may be its only copy, with files of yours.</string>
     <string name="storage_ask_removed">It may have files of yours.</string>
     <string name="storage_changed">It is not what was listed any more, so something may be using it: nothing was deleted. Look again.</string>

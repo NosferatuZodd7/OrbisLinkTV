@@ -133,6 +133,11 @@ class ConsoleStore internal constructor(
         }
     }
 
+    /** Puts right what [app], a [StoreRow.repairable], lacks on the console; no other version of it is ever put there. */
+    fun repair(app: CatalogueApp): Boolean = jobs.start(console, app.name, Stage.Looking) { control ->
+        work(control).installFolder(app, catalogue.detail(app.titleId), folderWeb, agreedToReplace = false, repairs = true)
+    }
+
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
     fun remove(row: StoreRow): Boolean = jobs.start(console, row.name, Stage.Removing) { work(it).remove(row.titleId) }
 

@@ -213,6 +213,10 @@ class StoreViewModel(
 
     override fun askInstall(source: StoreSource) = show(StoreStep.ConfirmInstall(source))
 
+    override fun repair() {
+        _state.value.sheet?.row?.repairable?.let { app -> start(app.name, Stage.Looking) { store.repair(app) } }
+    }
+
     override fun askRemove() = show(StoreStep.ConfirmRemove)
 
     override fun confirm() {
@@ -297,7 +301,7 @@ class StoreViewModel(
         val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut, StoreFailure.ToolCut)
 
         /** The console is not as the list shows it. */
-        val LIST_IS_OLD = CUT + setOf(StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled)
+        val LIST_IS_OLD = CUT + setOf(StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled, StoreFailure.NotSameVersion)
         val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
     }
 }

@@ -143,14 +143,14 @@ class StoreViewModelTest {
         assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
     }
 
-    /** The catalogue has PPSA99999 1.0, whose title ID another app of its uses too. */
-    private fun sharedId() {
+    /** The catalogue has PPSA99999 1.0; [shared]: another app of its uses that title ID too. */
+    private fun catalogue(shared: Boolean = false) {
         val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
         signer = listOf(pair.public.encoded.takeLast(32).toByteArray())
         val zip = ByteArrayOutputStream().also { out ->
-            ZipOutputStream(out).use { zip -> for ((name, text) in listOf("eboot.bin" to "new", "sce_sys/param.json" to "{}")) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()) } }
+            ZipOutputStream(out).use { zip -> for ((name, text) in listOf("eboot.bin" to "new", "sce_sys/param.json" to VERSION)) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()) } }
         }.toByteArray()
-        val index = """{"schema":3,"apps":[{"titleid":"PPSA99999","status":"available","name":"Outro Jogo","format":"zip","size":5,"version":"1.0","content_version":"01.000.002","conflicts_with":["outra"]}]}"""
+        val index = """{"schema":3,"apps":[{"titleid":"PPSA99999","status":"available","name":"Outro Jogo","format":"zip","size":5,"version":"1.0","content_version":"01.000.002","conflicts_with":[${if (shared) "\"outra\"" else ""}]}]}"""
         val detail = """{"titleid":"PPSA99999","artifact_url":"https://files.example.com/a.zip","sha256":"${hexOf("SHA-256", zip)}"}"""
         val manifest = """{"files":{"index.json":"${hexOf("SHA-256", index.toByteArray())}","apps/PPSA99999.json":"${hexOf("SHA-256", detail.toByteArray())}"},"sequence":1}"""
         val base = Catalogue.BASES[0]
@@ -161,7 +161,7 @@ class StoreViewModelTest {
     // Without the yes such an app is refused for ever; with one nobody gave, another app goes unasked.
     @Test
     fun aYesToAnAppThatSharesItsIdReachesTheJobAndOnlyAYes() {
-        sharedId()
+        catalogue(shared = true)
         val eboot = "/data/homebrew/PPSA99999/eboot.bin"
         fun install(there: Boolean): StoreStep {
             val row = until { s -> !s.reading && s.contents?.rows?.any { it.titleId == "PPSA99999" && (it.installedAs != null) == there } == true }.contents!!.rows.single { it.titleId == "PPSA99999" }
@@ -176,6 +176,36 @@ class StoreViewModelTest {
         viewModel.back()
         assertTrue(install(there = true) is StoreStep.Done)
         assertEquals("new", console.files[eboot]!!.decodeToString())
+    }
+
+    // Straight from its line, without a question; cut, Try again ends it, and the page shows what the console has then.
+    @Test
+    fun aRepairGoesFromItsLineToItsEndAndATryAgainEndsOneThatWasCut() {
+        catalogue()
+        val app = "/data/homebrew/PPSA99999"
+        console.file("$app/sce_sys/param.json", VERSION).file("$app/save.dat", "mine")
+        val row = until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == "PPSA99999" }
+        val shown = CopyOnWriteArrayList<StoreJob.Running>()
+        scope.launch(Dispatchers.Unconfined) { viewModel.state.collect { s -> (s.sheet?.step as? StoreStep.Working)?.let { shown += it.job } } }
+        viewModel.open(row)
+        console.refuses = { it.startsWith("rename /data/orbislink/staging") || it.startsWith("rename /data/orbislink/previous") }
+        viewModel.repair()
+        val cut = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+        assertEquals(StoreFailure.UpdateCut to true, cut.error.failure to cut.canRetry)
+        until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.installedAs == null }
+        console.refuses = { false }
+        viewModel.retry()
+        assertEquals(R.string.hbstore_repaired, (until { it.sheet?.step is StoreStep.Done }.sheet!!.step as StoreStep.Done).outcome.message)
+        assertEquals(setOf("eboot.bin", "sce_sys/param.json", "save.dat"), console.under(app))
+        assertEquals(Stage.Looking, shown.first().stage)
+        assertTrue("$shown", shown.all { it.repairs } && shown.any { it.stage == Stage.Repairing })
+        // Another version by now: nothing is done, and the list is read again.
+        until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.repairable != null }
+        console.file("$app/sce_sys/param.json", VERSION.replace("002", "001"))
+        viewModel.open(viewModel.state.value.contents!!.rows.single { it.titleId == "PPSA99999" })
+        viewModel.repair()
+        assertEquals(StoreFailure.NotSameVersion, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+        until { s -> s.contents!!.rows.single { it.titleId == "PPSA99999" }.update }
     }
 
     // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
@@ -598,5 +628,9 @@ class StoreViewModelTest {
         assertNull(viewModel.state.value.contents)
         gate.countDown()
         until { it.sheet?.step is StoreStep.Done && it.contents != null }
+    }
+
+    private companion object {
+        const val VERSION = """{"titleId":"PPSA99999","contentVersion":"01.000.002"}"""
     }
 }

@@ -322,15 +322,19 @@ internal class StoreWork(
      * A catalogue app (PS5): its folder unpacked into staging as the archive streams by, moved to where ShadowMountPlus
      * looks only once the archive's SHA-256 is the signed one's. The copy it replaces is kept in [PREVIOUS], and what
      * the user added to it goes on into the new one (`StoreInstaller::install` on the PC). [agreedToReplace]: the user
-     * confirmed that it may take the place of another app with its title ID ([StoreRow.mayReplaceAnother]).
+     * confirmed that it may take the place of another app with its title ID ([StoreRow.mayReplaceAnother]). [repairs]: the
+     * app that is there is looked at, and only when something of it is missing does the same version take its place.
      */
-    fun installFolder(app: CatalogueApp, detail: CatalogueDetail, web: Downloader, agreedToReplace: Boolean): StoreOutcome {
-        control.at(Stage.Checking)
+    fun installFolder(app: CatalogueApp, detail: CatalogueDetail, web: Downloader, agreedToReplace: Boolean, repairs: Boolean = false): StoreOutcome {
+        control.at(if (repairs) Stage.Looking else Stage.Checking)
         val id = app.titleId
         requirePlain(id)
         // The version there says nothing when it may be another app's; the same one again ends an update that was cut.
         val order = if (app.sharesId) null else Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })
-        if (order != null && (order != 0 || id !in onConsole { files.cutUpdates() })) refuseUnlessNewer(order)
+        val cut by lazy { id in onConsole { files.cutUpdates() } }
+        // Never an update; a repair that was cut may have left no app there to say its version.
+        if (repairs) { if (app.sharesId || order != 0 && (order != null || !cut)) throw StoreException(StoreFailure.NotSameVersion) }
+        else if (order != null && (order != 0 || !cut)) refuseUnlessNewer(order)
         if (!Regex("[0-9a-f]{64}").matches(detail.sha256)) throw StoreException(StoreFailure.ArchiveHash)
         val size = online(StoreFailure.DownloadBroke) { web.body(detail.artifactUrl, "0-0").use { it.total } }
         val archive = AppArchive.open(size, id) { offset, length ->
@@ -341,7 +345,18 @@ internal class StoreWork(
         // As it is now: open on the console, the app may write while this goes on.
         val before = onConsole { contents(id) }
         // One that was cut is only ended, and the copy it began to replace is kept.
-        if (app.sharesId && !agreedToReplace && before.isNotEmpty() && id !in onConsole { files.cutUpdates() }) throw StoreException(StoreFailure.AlreadyInstalled)
+        if (app.sharesId && !agreedToReplace && before.isNotEmpty() && !cut) throw StoreException(StoreFailure.AlreadyInstalled)
+        if (repairs && !cut) {
+            if (before.isEmpty()) throw StoreException(StoreFailure.NotSameVersion) // removed just now
+            val closed = ArrayList<String>()
+            if (lacking("$HOMEBREW/$id", archive, closed).isEmpty()) {
+                if (closed.isEmpty()) return StoreOutcome(R.string.hbstore_repair_nothing)
+                control.check()
+                control.at(Stage.Repairing, stoppable = false)
+                return StoreOutcome(if (openToAll(closed)) R.string.hbstore_repair_permissions else R.string.hbstore_installed_app_closed)
+            }
+        }
+        control.check()
         val staging = startJob()
         try {
             onConsole { archive.folders.forEach { files.makeDir("$staging/$it") } }
@@ -352,14 +367,16 @@ internal class StoreWork(
                 }
             }
             if (sha256 != detail.sha256) throw StoreException(StoreFailure.ArchiveHash)
-            val declared = (param(param.toByteArray()) ?: throw StoreException(StoreFailure.ArchiveDamaged)).text("titleId")
+            val said = param(param.toByteArray()) ?: throw StoreException(StoreFailure.ArchiveDamaged)
+            val declared = said.text("titleId")
             if (declared.isNotEmpty() && declared != id) throw StoreException(StoreFailure.ArchiveOtherApp, declared.take(32))
+            if (repairs && said.text("contentVersion") != app.contentVersion) throw StoreException(StoreFailure.NotSameVersion)
 
             control.check()
-            control.at(Stage.HomeScreen, stoppable = false)
+            control.at(if (repairs) Stage.Repairing else Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
             val (left, copies) = onConsole { goLive(id, staging, archive, before) }
-            return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, copies = copies)
+            return StoreOutcome(if (!opened) R.string.hbstore_installed_app_closed else if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, left = left, copies = copies)
         } finally {
             endJob(staging)
         }
@@ -381,8 +398,9 @@ internal class StoreWork(
     /**
      * What of [archive] the app's folder [folder] on the console has not, or has as something else or at another size: each
      * a path inside it, "" for the folder itself. Not in a listing is missing; without an answer it throws, and nothing is.
+     * [closed] gets the whole path of each that is there and is not, or may not be, open to everyone.
      */
-    private fun lacking(folder: String, archive: AppArchive): List<String> = onConsole(StoreFailure.ConsoleWouldNotRead) {
+    private fun lacking(folder: String, archive: AppArchive, closed: MutableList<String>? = null): List<String> = onConsole(StoreFailure.ConsoleWouldNotRead) {
         val there = HashMap<String, FtpEntry>()
         val lacks = ArrayList<String>()
         for (path in listOf("") + archive.folders) {
@@ -393,6 +411,10 @@ internal class StoreWork(
             val one = there[path]
             // A listing may cut a large size short; SIZE gives the whole of it.
             if (one == null || one.isDirectory || one.size != entry.size && files.size("$folder/$path") != entry.size) lacks += path
+        }
+        if (closed != null) {
+            if (listed(folder)?.open != true) closed += folder
+            (archive.folders + archive.files.map { it.first }).filter { there[it]?.open != true }.mapTo(closed) { "$folder/$it" }
         }
         lacks
     }

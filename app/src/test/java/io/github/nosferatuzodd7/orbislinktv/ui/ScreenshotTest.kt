@@ -1703,6 +1703,20 @@ class ScreenshotTest {
         shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
         val half = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf(folder.titleId to "01.000.001"), cutUpdates = setOf(folder.titleId)), isPs5 = true).first { it.titleId == folder.titleId }
         shot("ps5-details-update-cut", string(R.string.hbstore_error_update_cut, folder.name, "/data/orbislink/previous"), StoreSheet(half, description = "A made-up app folder."))
+        val there = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf(folder.titleId to "01.000.001")), isPs5 = true).first { it.titleId == folder.titleId }
+        shot("ps5-details-repair", string(R.string.hbstore_repair), StoreSheet(there, description = "A made-up app folder."))
+        repeat(2) { press(Key.DirectionUp) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText(string(R.string.hbstore_repair)).assertIsFocused()
+        save("store-ps5-details-repair-focused-$language", folder.name)
+        val looking = StoreJob.Running(SampleConsoles[1], folder.name, StoreStep.Stage.Looking)
+        shot("ps5-repair-looking", string(R.string.hbstore_stage_looking), StoreSheet(there, StoreStep.Working(looking)))
+        shot("ps5-repair-stop", string(R.string.hbstore_keep_repairing), StoreSheet(there, StoreStep.ConfirmStop(looking)))
+        shot("ps5-repair-nothing", string(R.string.hbstore_repair_nothing, folder.name), StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_repair_nothing))))
+        shot("ps5-repair-permissions", string(R.string.hbstore_repair_permissions, folder.name), StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_repair_permissions))))
+        shot("ps5-repair-closed", "CHMOD", StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed))))
+        shot("ps5-repaired", string(R.string.hbstore_repaired, folder.name), StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_repaired, copies = listOf("PPSA99999-1")))))
+        shot("ps5-repair-other-version", string(R.string.hbstore_error_not_same_version, folder.name), StoreSheet(there, StoreStep.Failed(folder.name, StoreException(StoreFailure.NotSameVersion), canRetry = true)))
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
         val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))

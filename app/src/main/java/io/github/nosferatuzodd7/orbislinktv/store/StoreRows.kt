@@ -77,6 +77,9 @@ data class StoreRow(
 
     val update get() = sources.any { it.newer }
 
+    /** The store's app when it is the very version of the app folder there, which can then be repaired; not with an update that was cut to end, nor when it may be another app. */
+    val repairable get() = sources.firstOrNull { it.order == 0 && !it.finishes && it.folder?.sharesId == false }?.folder
+
     /** The stores it can come from onto this console now, of what is installed only a newer version, or the same to end an update that was cut, unless it may be another app; [replaces]: its installer removes an installed package itself. */
     fun ready(replaces: Boolean) = sources.filter {
         it.installable && when {

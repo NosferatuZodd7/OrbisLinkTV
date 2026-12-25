@@ -150,6 +150,8 @@ sealed interface StoreStep {
         Installing(R.string.hbstore_stage_installing),
         HomeScreen(R.string.hbstore_stage_home),
         Removing(R.string.hbstore_stage_removing),
+        Looking(R.string.hbstore_stage_looking),
+        Repairing(R.string.hbstore_stage_repairing),
     }
 }
 
@@ -158,6 +160,7 @@ interface StoreEvents {
     fun open(row: StoreRow) {}
     fun openTool(tool: OfficialTool) {}
     fun askInstall(source: StoreSource) {}
+    fun repair() {}
     fun askRemove() {}
     fun confirm() {}
     fun retry() {}
@@ -280,7 +283,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
 /** What another console's job is, for this one's page: its name comes told apart from another of the same name. */
 @Composable
 private fun StoreJob.Running.elsewhere(): String =
-    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else R.string.hbstore_elsewhere, name, console.name)
+    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else if (repairs) R.string.hbstore_elsewhere_repairing else R.string.hbstore_elsewhere, name, console.name)
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable
@@ -606,14 +609,14 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 listOf(SheetAction(stringResource(if (job.stoppable) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
-                stringResource(R.string.hbstore_confirm_stop, step.job.name),
+                stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
                 // Its installer has the new package by now, so the old one is off the console.
                 stringResource(if (step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
                 stringResource(R.string.hbstore_stop),
                 first,
                 events::back,
                 events::confirm,
-                cancel = stringResource(R.string.hbstore_keep_installing),
+                cancel = stringResource(if (step.job.repairs) R.string.hbstore_keep_repairing else R.string.hbstore_keep_installing),
             )
             is StoreStep.Done -> {
                 Title(step.name)
@@ -635,7 +638,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
 @Composable
 private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
 
-/** An app: what it is, its facts in a table, and what is asked for less often as lines (another store's, Remove). Back come the foot's actions. */
+/** An app: what it is, its facts in a table, and what is asked for less often as lines (another store's, Repair, Remove). Back come the foot's actions. */
 @Composable
 private fun details(row: StoreRow, description: String?, state: StoreUiState, consoleName: String, first: FocusRequester, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
@@ -681,6 +684,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     }
     Column {
         ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
+        if (row.repairable != null && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
         if (row.installedAs == InstalledAs.Folder && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
     }
     return listOfNotNull(

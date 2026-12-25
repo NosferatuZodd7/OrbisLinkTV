@@ -33,6 +33,7 @@
     <string name="hbstore_hint">As apps são instaladas na consola, não nesta TV.</string>
     <string name="hbstore_elsewhere">A instalar %1$s em %2$s.</string>
     <string name="hbstore_elsewhere_removing">A remover %1$s de %2$s.</string>
+    <string name="hbstore_elsewhere_repairing">A reparar %1$s em %2$s.</string>
     <string name="hbstore_elsewhere_first">Uma consola de cada vez: quando acabar, podes continuar aqui.</string>
     <string name="hbstore_installed">Instalada na consola.</string>
     <string name="hbstore_update_to">Atualizar para %1$s</string>
@@ -46,6 +47,7 @@
     <string name="hbstore_install">Instalar</string>
     <string name="hbstore_update">Atualizar</string>
     <string name="hbstore_remove">Remover da consola</string>
+    <string name="hbstore_repair">Reparar</string>
     <string name="hbstore_confirm_install">Instalar %1$s?</string>
     <string name="hbstore_confirm_install_explain">Vai para a consola %1$s: %2$s de %3$s, transferidos através desta TV. Deixa a TV ligada, nesta app, até acabar.</string>
     <string name="hbstore_confirm_remove">Remover %1$s?</string>
@@ -56,6 +58,8 @@
     <string name="hbstore_stage_installing">A consola está a instalar</string>
     <string name="hbstore_stage_home">A pôr no ecrã inicial</string>
     <string name="hbstore_stage_removing">A remover da consola</string>
+    <string name="hbstore_stage_looking">A verificar os ficheiros da app na consola</string>
+    <string name="hbstore_stage_repairing">A reparar na consola</string>
     <string name="hbstore_progress">%1$s de %2$s · %3$s/s</string>
     <string name="hbstore_error_md5">O ficheiro recebido não é o que está indicado em PKG-Zone (o MD5 é diferente). Nada foi instalado.</string>
     <string name="hbstore_error_catalogue_silent">O prosperostore.net não respondeu. Nada dele é mostrado até responder.</string>
@@ -80,9 +84,10 @@
     <string name="hbstore_error_read">A consola não deixou ler o que tem. Nada foi alterado.</string>
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
-    <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Voltam com a próxima instalação ou atualização feita aqui.</string>
+    <string name="hbstore_error_update_cut">A atualização ou reparação de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Voltam com a próxima instalação ou atualização feita aqui.</string>
     <string name="hbstore_error_app_changed">%1$s mudou na consola entretanto. Não foi substituído nada. Fecha a app na consola e tenta de novo.</string>
     <string name="hbstore_error_not_whole">O que foi enviado de %1$s não está inteiro na consola: outro aparelho pode tê-lo apagado, ou falta espaço. Não foi substituído nada. Tenta de novo.</string>
+    <string name="hbstore_error_not_same_version">Não foi possível confirmar que a consola tem a versão de %1$s que está na Loja. Não foi alterado nada.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
     <string name="hbstore_error_replace_cut">A versão instalada de %1$s foi removida e a instalação da nova não chegou ao fim.</string>
     <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>
@@ -127,8 +132,11 @@
     <string name="hbstore_confirm_close_first">Fecha-a primeiro na consola: aberta, pode ainda estar a gravar ficheiros.</string>
     <string name="hbstore_confirm_shared_id">Há duas apps com o ID %1$s, e a consola só fica com uma delas. Se a que está instalada é a outra, esta ocupa o lugar dela e usa os mesmos dados guardados.</string>
     <string name="hbstore_installed_app">Instalada na consola. Pode demorar um minuto a aparecer no ecrã inicial (é o ShadowMountPlus que a põe lá).</string>
-    <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola e instala-a de novo.</string>
-    <string name="hbstore_files_left">Alguns dos teus ficheiros podem não estar na versão nova. Continuam guardados na consola, em:\n%1$s</string>
+    <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola. Depois escolhe aqui Reparar, ou Instalar se não houver Reparar.</string>
+    <string name="hbstore_repair_nothing">Não falta nenhum ficheiro a %1$s. Não foi alterado nada.</string>
+    <string name="hbstore_repair_permissions">Não faltava nenhum ficheiro a %1$s. As permissões foram repostas.</string>
+    <string name="hbstore_repaired">%1$s foi reparada com os ficheiros da Loja. Se tinhas mudado algum, o teu está na cópia.</string>
+    <string name="hbstore_files_left">Alguns dos teus ficheiros podem não estar agora na app. Continuam guardados na consola, em:\n%1$s</string>
     <string name="hbstore_copies_kept">As cópias anteriores ficam na consola, em %1$s (%2$s). Quando tiveres a certeza de que não falta nada na app, podes apagá-las em Definições › Armazenamento.</string>
     <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha o progresso nas notificações da consola.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
@@ -166,9 +174,11 @@
     <string name="hbstore_confirm_install_explain_no_size">Vai para a consola %1$s, de %2$s, através desta TV. Deixa a TV ligada, nesta app, até acabar.</string>
     <string name="hbstore_confirm_update">Atualizar %1$s para %2$s?</string>
     <string name="hbstore_confirm_stop">Parar a instalação de %1$s?</string>
+    <string name="hbstore_confirm_stop_repair">Parar a reparação de %1$s?</string>
     <string name="hbstore_confirm_stop_explain">O que já foi transferido perde-se.</string>
     <string name="hbstore_confirm_stop_removed">A versão que estava instalada já foi removida: a app deixa de estar na consola.</string>
     <string name="hbstore_keep_installing">Continuar</string>
+    <string name="hbstore_keep_repairing">Continuar</string>
     <string name="hbstore_stop">Parar</string>
     <string name="hbstore_stopping">A parar…</string>
     <string name="hbstore_old_removed">A versão que estava instalada já tinha sido removida.</string>
@@ -865,12 +875,12 @@
     <string name="storage_row_handed">Entregue à consola para instalar · %1$s · %2$s</string>
     <string name="storage_row_other">Deixado por outra instalação do OrbisLink · %1$s · %2$s</string>
     <string name="storage_row_old">Deixado por uma versão anterior · %1$s · %2$s</string>
-    <string name="storage_row_previous">Versão anterior da app · %1$s · %2$s</string>
+    <string name="storage_row_previous">Cópia anterior da app · %1$s · %2$s</string>
     <string name="storage_row_only">Cópia de uma app que não está instalada · %1$s · %2$s</string>
     <string name="storage_row_removed">App que removeste · %1$s · %2$s</string>
     <string name="storage_ask_left">Se um PC ou uma TV ainda o estiver a enviar, o envio falha; se a consola o estiver a instalar, a instalação também. A data não prova que já ninguém o usa.</string>
     <string name="storage_ask_handed">Foi entregue à consola para instalar, e ela não diz quando acaba. Elimina-a só se o jogo já abre.</string>
-    <string name="storage_ask_previous">Pode ter ficheiros teus que a versão nova não tem.</string>
+    <string name="storage_ask_previous">Pode ter ficheiros teus que a app na consola não tem.</string>
     <string name="storage_ask_only">A app não está no lugar dela na consola: esta pode ser a única cópia, com ficheiros teus.</string>
     <string name="storage_ask_removed">Pode ter ficheiros teus.</string>
     <string name="storage_changed">Já não é o que estava na lista, por isso pode estar a ser usado: nada foi eliminado. Procura de novo.</string>
