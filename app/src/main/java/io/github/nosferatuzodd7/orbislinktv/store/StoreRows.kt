@@ -26,7 +26,7 @@ data class StoreSource(
     val noteDetail: String = "",
     /** Its version against the one installed the same way: above, equal to or below zero; null when there is none, or either does not say. */
     val order: Int? = null,
-    /** Its version is the one installed, by an update that was cut: installed again, it brings the user's files back into the app. */
+    /** Its version is the one installed, or that one does not say its own, by an update that was cut: installed again, it brings the user's files back into the app. */
     val finishes: Boolean = false,
 ) {
     val newer get() = (order ?: 0) > 0
@@ -144,8 +144,9 @@ fun storeRows(
             !isPs5 -> StoreNote.Ps5Folder
             else -> null
         }
-        val order = installed?.folders?.get(app.titleId)?.takeIf { note == null }?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
-        add(app.titleId, StoreSource(folder = app, note = note, order = order, finishes = order == 0 && app.titleId in installed.cutUpdates)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
+        val there = installed?.folders?.get(app.titleId)?.takeIf { note == null }
+        val order = there?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
+        add(app.titleId, StoreSource(folder = app, note = note, order = order, finishes = there != null && (order ?: 0) == 0 && app.titleId in installed.cutUpdates)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     for (app in packages) {
         val note = when {

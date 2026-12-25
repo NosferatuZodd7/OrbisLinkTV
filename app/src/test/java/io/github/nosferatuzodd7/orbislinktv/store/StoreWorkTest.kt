@@ -1225,6 +1225,26 @@ class StoreWorkTest {
         }
     }
 
+    // Its version was among what the cut left out: without Install the files would have no way back into the app.
+    @Test
+    fun anUpdateThatWasCutIsEndedAlsoWhenTheAppDoesNotSayItsVersion() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine").file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.001"}""")
+        var over = false
+        console.loses = { if (!over && it.startsWith("rename $STAGING_DIR")) { over = true; console.files -= "$OWN/1/sce_sys/param.json" }; false }
+        assertEquals(StoreFailure.UpdateCut, failureOf { installFolder(app = folderApp) })
+        console.loses = { false }
+        assertNull(saves())
+        fun row() = storeRows(listOf(folderApp), emptyList(), readInstalled(console, isPs5 = true, emptySet()), isPs5 = true).single()
+        assertEquals(InstalledAs.Folder to "", row().installedAs to row().installedVersion)
+        assertEquals(listOf(true), row().ready(false).map { it.finishes })
+        assertEquals(emptyList<String>(), installFolder(app = folderApp).left)
+        assertEquals("mine", saves())
+        assertEquals(0, row().ready(false).size)
+        // Not cut, a version nobody can read is no reason to offer it again.
+        console.file("$APP/sce_sys/param.json", "{}")
+        assertEquals(0, row().ready(false).size)
+    }
+
     // The app is started while its files still go on: its file is not one the version shipped, and is not replaced.
     @Test
     fun aFileTheAppWritesDuringTheUpdateDoesNotPassForTheNewVersions() {
