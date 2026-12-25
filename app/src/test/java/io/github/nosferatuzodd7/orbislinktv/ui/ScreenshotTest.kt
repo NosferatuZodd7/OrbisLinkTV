@@ -74,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ExampleFolders
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ExamplePackages
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
@@ -1571,6 +1572,8 @@ class ScreenshotTest {
         val folder = ps5Contents().rows.first { it.titleId == "PPSA99999" }
         val coming = ps5Contents().rows.first { it.titleId == "PPSA99997" }
         shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
+        val half = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf(folder.titleId to "01.000.001"), cutUpdates = setOf(folder.titleId)), isPs5 = true).first { it.titleId == folder.titleId }
+        shot("ps5-details-update-cut", string(R.string.hbstore_error_update_cut, folder.name, "/data/orbislink/previous"), StoreSheet(half, description = "A made-up app folder."))
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
         val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))

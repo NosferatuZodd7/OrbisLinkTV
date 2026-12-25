@@ -26,6 +26,8 @@ data class StoreSource(
     val noteDetail: String = "",
     /** Its version against the one installed the same way: above, equal to or below zero; null when there is none, or either does not say. */
     val order: Int? = null,
+    /** Its version is the one installed, by an update that was cut: installed again, it brings the user's files back into the app. */
+    val finishes: Boolean = false,
 ) {
     val newer get() = (order ?: 0) > 0
     val older get() = (order ?: 0) < 0
@@ -75,10 +77,10 @@ data class StoreRow(
 
     val update get() = sources.any { it.newer }
 
-    /** The stores it can come from onto this console now, of what is installed only a newer version; [replaces]: its installer removes an installed package itself. */
+    /** The stores it can come from onto this console now, of what is installed only a newer version, or the same to end an update that was cut; [replaces]: its installer removes an installed package itself. */
     fun ready(replaces: Boolean) = sources.filter {
         it.installable && when {
-            installedAs != null -> it.newer && (it.pkg == null || replaces)
+            installedAs != null -> (it.newer || it.finishes) && (it.pkg == null || replaces)
             // An app folder's title may stay in the console's list without it: that is no package, and stands in no folder's way.
             doubt == Doubt.NoVersion -> it.pkg == null
             else -> doubt != Doubt.OnItsWay
@@ -90,8 +92,8 @@ data class StoreRow(
 fun List<StoreRow>.inStoreOrder(names: Comparator<Any> = Collator.getInstance()): List<StoreRow> =
     sortedWith(compareByDescending<StoreRow> { it.downloads }.thenBy(names) { it.name })
 
-/** What is on the console, by title ID: the version, "" when the console does not say it. */
-data class Installed(val folders: Map<String, String> = emptyMap(), val packages: Map<String, String> = emptyMap())
+/** What is on the console, by title ID: the version, "" when the console does not say it. [cutUpdates]: see [ConsoleFiles.cutUpdates]. */
+data class Installed(val folders: Map<String, String> = emptyMap(), val packages: Map<String, String> = emptyMap(), val cutUpdates: Set<String> = emptySet())
 
 /**
  * The Store's cards as OrbisLink's `StoreController::publish` makes them: one per title ID, in the stores' order.
@@ -140,7 +142,7 @@ fun storeRows(
             else -> null
         }
         val order = installed?.folders?.get(app.titleId)?.takeIf { note == null }?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
-        add(app.titleId, StoreSource(folder = app, note = note, order = order)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
+        add(app.titleId, StoreSource(folder = app, note = note, order = order, finishes = order == 0 && app.titleId in installed.cutUpdates)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     for (app in packages) {
         val note = when {

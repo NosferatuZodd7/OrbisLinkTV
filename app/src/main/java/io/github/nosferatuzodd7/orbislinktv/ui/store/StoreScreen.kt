@@ -533,7 +533,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update, row?.doubt, state.elsewhere == null) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.doubt, state.elsewhere == null) { first.requestFocus() }
     SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
@@ -662,6 +662,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
         // Over what may be another app, its version says nothing.
         !row.mayReplaceAnother && row.sources.any { it.older } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
         can.isNotEmpty() && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
+        row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
         state.silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(state.silent.message)
         ready.isNotEmpty() -> null
         row.update -> stringResource(R.string.hbstore_delete_to_update)

@@ -516,6 +516,25 @@ class StoreScreenTest {
         }
     }
 
+    // The files the message speaks of come back with an install of the version that is there: only then is that one offered.
+    @Test
+    fun anUpdateThatWasCutIsSaidAndItsVersionOfferedAsAnInstall() {
+        fun row(cut: Set<String>) = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf("PPSA99999" to "01.000.001"), cutUpdates = cut), isPs5 = true).first { it.titleId == "PPSA99999" }
+        show(ps5Contents())
+        val said = string(R.string.hbstore_error_update_cut, "Loja de Exemplo", "/data/orbislink/previous")
+        state = state.copy(sheet = StoreSheet(row(setOf("PPSA99999")), description = ""))
+        assertEquals(string(R.string.hbstore_install), focused())
+        assertTrue(shown(said))
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.hbstore_confirm_install, "Loja de Exemplo")) && shown(string(R.string.hbstore_confirm_close_first)))
+        // Under the open sheet the files came back: the button goes, and the focus is not lost with it.
+        step(StoreStep.Details)
+        assertEquals(string(R.string.hbstore_install), focused())
+        state = state.copy(sheet = StoreSheet(row(emptySet()), description = ""))
+        assertEquals(string(R.string.sheet_close), focused())
+        assertFalse(shown(said))
+    }
+
     /** Where the sheet's title is, above its top when the sheet has scrolled past it; the page's card has the name too. */
     private fun titleTop(name: String) = rule.onAllNodesWithText(name).fetchSemanticsNodes().last().positionInRoot.y
 

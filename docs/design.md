@@ -596,7 +596,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
     is there and the old one is seen gone.
   - An update that fails with the app or the user's files not back in place says which copy they are in, and that the
-    next install or update brings them back.
+    next install or update brings them back. So the version installed is offered again while a "moving" copy of its title is
+    there, and only then.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So whatever is listed as a folder, the top one

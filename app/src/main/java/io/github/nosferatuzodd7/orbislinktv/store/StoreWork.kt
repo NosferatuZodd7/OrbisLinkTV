@@ -322,7 +322,9 @@ internal class StoreWork(
         control.at(Stage.Checking)
         val id = app.titleId
         requirePlain(id)
-        Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })?.let(::refuseUnlessNewer)
+        // The same version again ends an update that was cut.
+        val order = Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })
+        if (order != null && (order != 0 || id !in onConsole { files.cutUpdates() })) refuseUnlessNewer(order)
         if (!Regex("[0-9a-f]{64}").matches(detail.sha256)) throw StoreException(StoreFailure.ArchiveHash)
         val size = online(StoreFailure.DownloadBroke) { web.body(detail.artifactUrl, "0-0").use { it.total } }
         val archive = AppArchive.open(size, id) { offset, length ->

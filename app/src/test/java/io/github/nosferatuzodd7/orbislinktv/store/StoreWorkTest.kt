@@ -808,6 +808,35 @@ class StoreWorkTest {
         }
     }
 
+    // Regression: that next install is of the very version there, as an archive's own version is the catalogue's.
+    @Test
+    fun theVersionOfAnUpdateThatWasCutIsInstalledAgainUntilTheFilesAreBack() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine").file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.001"}""")
+        console.mutes = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+        assertEquals(StoreFailure.UpdateCut, failureOf { installFolder(app = folderApp) })
+        console.gone = false
+        console.mutes = { false }
+        fun offered(app: CatalogueApp = folderApp) = storeRows(listOf(app), emptyList(), readInstalled(console, isPs5 = true, emptySet()), isPs5 = true).single().ready(false).size
+        assertEquals(1, offered())
+        // A copy that could not be asked about says nothing, and an older version never goes over a newer one.
+        console.refuses = { it == "list ${StoreWork.PREVIOUS}" }
+        assertEquals(0, offered())
+        assertEquals(StoreFailure.AlreadyInstalled, failureOf { installFolder(app = folderApp) })
+        console.refuses = { false }
+        val older = folderApp.copy(contentVersion = "01.000.001")
+        assertEquals(0, offered(older))
+        assertEquals(StoreFailure.NewerInstalled, failureOf { installFolder(app = older) })
+
+        assertEquals(emptyList<String>(), installFolder(app = folderApp).left)
+        assertEquals("mine", saves())
+        // Back in the app: no more. Nor for another title's, or a name no install goes on with.
+        for (other in listOf(null, "${StoreWork.PREVIOUS}/PPSA99998-moving-1", "$KEPT-moving-", "$KEPT-moving-01")) {
+            other?.let { console.folder(it) }
+            assertEquals(other, 0, offered())
+            assertEquals(other, StoreFailure.AlreadyInstalled, failureOf { installFolder(app = folderApp) })
+        }
+    }
+
     // The app is started while its files still go on: its file is not one the version shipped, and is not replaced.
     @Test
     fun aFileTheAppWritesDuringTheUpdateDoesNotPassForTheNewVersions() {

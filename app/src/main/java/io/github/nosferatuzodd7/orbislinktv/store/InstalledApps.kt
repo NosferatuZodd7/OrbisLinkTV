@@ -43,8 +43,14 @@ fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): In
     Installed(
         folders = if (!isPs5) emptyMap() else titles(files.listOrNull(HOMEBREW)).filter(::plainTitleId).associateWith(files::folderVersion),
         packages = titles(files.list(APPS)).map { it.uppercase() }.associateWith { id -> if (id in offered) files.packageVersion(id) else "" },
+        cutUpdates = if (isPs5) files.cutUpdates() else emptySet(),
     )
 } }
+
+private val CUT_UPDATE = Regex("([A-Z0-9]{9})-moving-[1-9][0-9]{0,5}")
+
+/** The title IDs of the app folders whose last update left files of the user's on their way, in [StoreWork.PREVIOUS] (`StoreWork.goLive`): the next install goes on with them. None when that cannot be read. */
+internal fun ConsoleFiles.cutUpdates(): Set<String> = given { listAll(StoreWork.PREVIOUS) }.orEmpty().mapNotNullTo(HashSet()) { CUT_UPDATE.matchEntire(it.name)?.groupValues?.get(1) }
 
 /** The version the console says of an app folder, or of a package; "" when it does not. */
 internal fun ConsoleFiles.folderVersion(id: String) = small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
