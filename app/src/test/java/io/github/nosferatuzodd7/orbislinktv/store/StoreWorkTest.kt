@@ -679,6 +679,9 @@ class StoreWorkTest {
             assertEquals(there, emptyList<String>(), web.asked + console.log)
         }
         whole()
+        console.folder(MOVING)
+        assertEquals(StoreFailure.NotSameVersion, failureOf { repair(app = folderApp.copy(sharesId = true)) })
+        whole()
         console.file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.003"}""")
         assertEquals(StoreFailure.NotSameVersion, failureOf { repair(zip("PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to param(), "PPSA99999/new.bin" to eboot), folderUpdate) })
         assertTrue(console.log.none { it.startsWith("rename ") })
@@ -722,6 +725,16 @@ class StoreWorkTest {
             }
             assertTrue("$at", at > 10)
         }
+    }
+
+    // Of the same size, nothing at all: only what it is tells them apart.
+    @Test
+    fun aFolderInAnEmptyFilesPlaceIsNotTheFile() {
+        val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "empty.bin" to byteArrayOf())
+        clean()
+        console.file("$APP/eboot.bin", eboot).file("$APP/sce_sys/param.json", param()).folder("$APP/empty.bin")
+        assertEquals(R.string.hbstore_repaired, repair(zip).message)
+        assertTrue("$APP/empty.bin" in console.files)
     }
 
     // The folder it is in has just listed it: a passing 550 says nothing of what is in it.
