@@ -55,6 +55,15 @@ interface PayloadTransport {
     fun rename(from: String, to: String)
 }
 
+/** [files], each change made only when [isStill] says for sure that its console is the one there; readings go on without. */
+internal class SureChanges(private val files: PayloadTransport, private val isStill: () -> Boolean) : PayloadTransport by files {
+    private fun <T> sure(change: () -> T): T = if (isStill()) change() else throw FtpException("the console did not say that it is still there")
+
+    override fun store(path: String, bytes: ByteArray) = sure { files.store(path, bytes) }
+    override fun delete(path: String) = sure { files.delete(path) }
+    override fun rename(from: String, to: String) = sure { files.rename(from, to) }
+}
+
 /** What the Store needs on top: folders, and files streamed through without the TV keeping them. */
 interface ConsoleFiles : PayloadTransport {
     /**

@@ -39,6 +39,8 @@ sealed interface PayloadOutcome {
     /** Nothing answered on [port]; null when no loader of the console's activator takes the file. */
     data class ExecuteNotSupported(override val name: String, val port: Int?) : PayloadOutcome
     data class ExecuteFailed(override val name: String) : PayloadOutcome
+    /** The console did not say who it is, or is another one: nothing was sent nor changed. */
+    data class NoAnswer(override val name: String) : PayloadOutcome
     data class BootChanged(override val name: String, val on: Boolean) : PayloadOutcome
     data class BootNotSupported(override val name: String) : PayloadOutcome
     data class BootFailed(override val name: String) : PayloadOutcome
@@ -53,7 +55,7 @@ sealed interface PayloadOutcome {
  */
 class PayloadsCoordinator(
     private val engine: PayloadsEngine,
-    /** False when another console has this one's address by now ([io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill]). */
+    /** As [PayloadsEngine]'s, which asks it again before each change. */
     private val isStill: suspend () -> Boolean,
     /** For the blocking FTP/loader calls. */
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
@@ -107,10 +109,7 @@ class PayloadsCoordinator(
     suspend fun confirm(): PayloadOutcome? {
         val action = _pending.value ?: return null
         _pending.value = null
-        if (!isStill()) return when (action) {
-            is PendingAction.Execute -> PayloadOutcome.ExecuteFailed(action.item.name)
-            is PendingAction.Boot -> PayloadOutcome.BootFailed(action.item.name)
-        }
+        if (!isStill()) return PayloadOutcome.NoAnswer(action.item.name)
         return when (action) {
             is PendingAction.Execute -> {
                 // The console may have restarted under another enabler since the list was read, and the port is that one's.
@@ -123,6 +122,7 @@ class PayloadsCoordinator(
                     is ExecuteResult.Failed -> when (result.why) {
                         RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(item.name, item.port)
                         RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(item.name)
+                        RunFailure.NO_ANSWER -> PayloadOutcome.NoAnswer(item.name)
                     }
                 }
             }

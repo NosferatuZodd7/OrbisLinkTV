@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * The payload menu for one console. Builds a [PayloadsEngine] over the console's FTP server (2121 on a PS4; on a PS5
@@ -27,8 +28,8 @@ import kotlinx.coroutines.launch
  */
 class PayloadsViewModel(
     private val console: Console,
-    /** False when another console has [console]'s address by now. */
-    isStill: suspend (Console) -> Boolean,
+    /** The repository's. */
+    isStill: suspend (Console, sure: Boolean) -> Boolean,
     transport: PayloadTransport = if (console.isPs5) {
         // etaHEN serves FTP on 1337, nexHEN on 2121: the first that answers is used.
         FirstAnsweringTransport(listOf(1337, 2121).map { FtpClient(FtpClient.Config(host = console.address, port = it)) })
@@ -45,8 +46,9 @@ class PayloadsViewModel(
             host = console.address,
             transport = transport,
             loader = loader,
+            isStill = { runBlocking { isStill(console, true) } },
         ),
-        isStill = { isStill(console) },
+        isStill = { isStill(console, true) },
         hen = hen,
     )
 

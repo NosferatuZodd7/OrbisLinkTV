@@ -67,7 +67,7 @@ import org.robolectric.RobolectricTestRunner
 class StoreViewModelTest {
     @get:Rule val temp = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val jobs = StoreJobs(scope, { true })
+    private val jobs = StoreJobs(scope, { _, _ -> true })
     private val console = FakeConsole()
     private val gate = CountDownLatch(1)
     private var offered = true

@@ -41,12 +41,12 @@ class NovaConfigTest {
 
     @After fun tearDown() = servers.forEach { it.close() }
 
-    private fun MockFtp.turnOn(settings: Set<NovaSetting> = lan, choice: NovaConfigChoice = NovaConfigChoice.Ask, waited: () -> Unit = {}): Boolean =
-        NovaConfig(FtpClient(FtpClient.Config("127.0.0.1", port, readTimeoutMs = 3_000)), "0a1b2c3d", pause = { if (it == NovaConfig.SETTLE_MS) waited() })
+    private fun MockFtp.turnOn(settings: Set<NovaSetting> = lan, choice: NovaConfigChoice = NovaConfigChoice.Ask, isStill: () -> Boolean = { true }, waited: () -> Unit = {}): Boolean =
+        NovaConfig(FtpClient(FtpClient.Config("127.0.0.1", port, readTimeoutMs = 3_000)), "0a1b2c3d", isStill, pause = { if (it == NovaConfig.SETTLE_MS) waited() })
             .turnOn(settings, choice)
 
-    private fun MockFtp.failure(settings: Set<NovaSetting> = lan, waited: () -> Unit = {}) = try {
-        turnOn(settings, waited = waited)
+    private fun MockFtp.failure(settings: Set<NovaSetting> = lan, isStill: () -> Boolean = { true }, waited: () -> Unit = {}) = try {
+        turnOn(settings, isStill = isStill, waited = waited)
         null
     } catch (e: NovaConfigException) {
         e.failure
@@ -86,6 +86,22 @@ class NovaConfigTest {
         ftp.commands.clear()
         assertFalse(ftp.turnOn(emptySet()))
         assertEquals(emptyList<String>(), ftp.commands)
+    }
+
+    // Asked before each change: from the first one it is silent at, nothing more is changed, and the next try ends it.
+    @Test
+    fun aConsoleThatIsSilentWhenAskedWhoItIsIsNotWrittenTo() {
+        val untouched = console()
+        assertEquals(Failed, untouched.failure(isStill = { false }))
+        assertEquals(mine to emptyList<String>(), untouched.text() to untouched.commands.filter { it.substringBefore(' ') in listOf("STOR", "DELE", "RNFR") })
+        for (at in 2..4) {
+            val ftp = console()
+            var asked = 0
+            assertEquals("$at", Failed, ftp.failure(isStill = { ++asked < at }))
+            assertTrue("$at", ftp.kept())
+            assertTrue("$at", ftp.turnOn())
+            same(mineOn, ftp.text())
+        }
     }
 
     @Test

@@ -81,7 +81,6 @@
     <string name="hbstore_error_several_apps">The archive of %1$s holds more than one app folder, so it is not clear which to install.</string>
     <string name="hbstore_error_other_app">The archive holds another app (%2$s), not %1$s. Nothing was installed.</string>
     <string name="hbstore_error_archive">The archive of %1$s is damaged. Nothing was installed.</string>
-    <string name="hbstore_error_console_lost">The console stopped answering. It may have been turned off or restarted.</string>
     <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
     <string name="hbstore_error_read">The console did not let this app read what it has. Nothing was changed.</string>

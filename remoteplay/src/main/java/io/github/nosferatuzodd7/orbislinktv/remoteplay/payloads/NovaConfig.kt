@@ -49,9 +49,12 @@ class NovaConfigException(val failure: NovaConfigFailure, message: String) : Exc
 class NovaConfig(
     private val files: ConsoleFiles,
     private val installation: String,
+    /** For sure ([io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill]). Blocking. */
+    isStill: () -> Boolean = { true },
     private val confirming: () -> Unit = {},
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
+    private val changes: PayloadTransport = SureChanges(files, isStill)
 
     /** Turns [settings] on, every other key kept; false when the console had them on already and nothing was written. */
     fun turnOn(settings: Set<NovaSetting>, choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean {
@@ -163,33 +166,33 @@ class NovaConfig(
         val part = "$path.orbislink-$installation-new"
         try {
             quietly { files.makeDir(path.substringBeforeLast('/')) } // there already: fine
-            files.store(part, text.toByteArray())
+            changes.store(part, text.toByteArray())
             if (read(part) != text) throw FtpException("the upload did not read back as it was sent", final = true)
             if (was != null && read(path).orEmpty() != was) throw FtpException("it is no longer what was read before", final = true)
             replace(part, path)
         } catch (e: FtpException) {
-            quietly { files.delete(part) }
+            quietly { changes.delete(part) }
             throw e
         }
     }
 
     private fun replace(part: String, path: String) {
         try {
-            return files.rename(part, path)
+            return changes.rename(part, path)
         } catch (e: FtpException) {
             if (!e.final) throw e
         }
         // Refused: perhaps over a file that is there. That one aside, then.
         val aside = aside(path)
-        quietly { files.delete(aside) } // one that a run that stopped here left in the way
-        files.rename(path, aside)
+        quietly { changes.delete(aside) } // one that a run that stopped here left in the way
+        changes.rename(path, aside)
         try {
-            files.rename(part, path)
+            changes.rename(part, path)
         } catch (e: FtpException) {
-            quietly { files.rename(aside, path) }
+            quietly { changes.rename(aside, path) }
             throw e
         }
-        quietly { files.delete(aside) }
+        quietly { changes.delete(aside) }
     }
 
     private fun quietly(step: () -> Unit) {

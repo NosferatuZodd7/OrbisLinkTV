@@ -154,7 +154,7 @@ class OtherConsoleTest {
     private val b = Box(Console("BBBBBBBBBBBB", "Quarto", THERE, ConsoleState.Ready, isPs5 = true, systemVersion = "09000000"))
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val jobs = StoreJobs(scope, { repository.isStill(it) })
+    private val jobs = StoreJobs(scope, repository::isStill)
     private val opened = ArrayList<ViewModel>()
     private val web = FakeStoreWeb()
     private lateinit var catalogue: Catalogue
@@ -300,40 +300,92 @@ class OtherConsoleTest {
         for (outage in listOf(0, 1, 3)) for (what in JOBS) for (other in listOf("same", "lacking", "older", "none")) {
             var at = 1
             while (true) {
-                val a = Box(a.console).apply { when (what) { "install" -> {}; "repair" -> has(NEW, "of A", whole = false); "permissions" -> has(NEW, "of A").disk.closed = mutableSetOf(APP, "$APP/eboot.bin"); else -> has(OLD, "of A") } }
+                val a = Box(a.console).before(what)
                 val b = Box(b.console).apply { when (other) { "same" -> has(NEW, "of B"); "lacking" -> has(NEW, "of B", whole = false); "older" -> has(OLD, "of B") }; disk.folder(MINE) }
                 val address = Address(a, b, at, outage)
                 val before = b.everything()
                 val unfinished = Unfinished(temp.newFile())
-                val control = FakeControl { stage, done -> what == "stopped" && stage == StoreStep.Stage.Sending && done > 0 }.apply { still = { address.now() != b } }
+                val control = FakeControl { stage, done -> what == "stopped" && stage == StoreStep.Stage.Sending && done > 0 }.apply { still = { sure -> address.now().let { it != b && (it != null || !sure) } } }
                 val work = StoreWork(address, control, unfinished, "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L })
-                val end = runCatching {
-                    when (what) {
-                        "remove" -> work.remove("PPSA99999")
-                        "tool" -> work.putTool(TOOLS, "x.elf") { "tool".toByteArray() }
-                        "copy" -> work.removeLeftover(Leftover(Leftover.Kind.Previous, COPY, "PPSA99999", true, 6, ""))
-                        "package" -> work.installPackage(LAPY, web.downloader, address.installer, InetAddress.getByName("127.0.0.1"), agreedToReplace = true)
-                        else -> work.installFolder(catalogue.refresh().apps.single(), catalogue.detail("PPSA99999"), web.downloader, false, repairs = what == "repair" || what == "permissions")
-                    }
-                }
+                val end = runCatching { work.does(what, address.installer) }
                 if (!address.over) break
                 val case = "$what, outage $outage from request $at, the other has $other: ${end.map { it.message }}"
                 if (b.everything() != before) wrong += "$case: ${(before - b.everything().toSet()) to (b.everything() - before.toSet())}"
-                val failed = end.exceptionOrNull() as? StoreException
-                val old = a.disk.files["$APP/save.dat"]?.decodeToString()
-                val truth = when (failed?.failure) {
-                    null -> end.isSuccess || what == "stopped"
-                    StoreFailure.ConsoleLost -> if (what == "package") failed.oldRemoved == ("uninstall" in a.done) else what == "install" || old == "of A"
-                    StoreFailure.UpdateCut, StoreFailure.RemovalCut -> old == "of A" || a.disk.files.any { (path, text) -> path.startsWith("${failed.detail}/") && path.endsWith("/save.dat") && text.decodeToString() == "of A" }
-                    StoreFailure.ToolCut -> true
-                    else -> false
-                }
-                if (!truth) wrong += "$case: not true of its own"
+                if (!truth(what, end, a)) wrong += "$case: not true of its own"
                 val forgotten = a.disk.under(STAGING).filterNot { "$STAGING/0a1b2c3d/1" in unfinished.all() || unfinished.isHanded("$STAGING/0a1b2c3d/1") }
                 if (forgotten.isNotEmpty()) wrong += "$case: left $forgotten"
                 at++
             }
             assertTrue("$what: $at requests", at > 5)
+        }
+        assertEquals("${wrong.size}\n" + wrong.take(60).joinToString("\n"), 0, wrong.size)
+    }
+
+    private fun Box.before(what: String) = apply { when (what) { "install" -> {}; "repair" -> has(NEW, "of A", whole = false); "permissions" -> has(NEW, "of A").disk.run { files -= "$CUT/more.dat"; folders -= CUT; closed = mutableSetOf(APP, "$APP/eboot.bin") }; else -> has(OLD, "of A") } }
+
+    private fun StoreWork.does(what: String, installer: Installer) = when (what) {
+        "remove" -> remove("PPSA99999")
+        "tool" -> putTool(TOOLS, "x.elf") { "tool".toByteArray() }
+        "copy" -> removeLeftover(Leftover(Leftover.Kind.Previous, COPY, "PPSA99999", true, 6, ""))
+        "package" -> installPackage(LAPY, web.downloader, installer, InetAddress.getByName("127.0.0.1"), agreedToReplace = true)
+        else -> installFolder(catalogue.refresh().apps.single(), catalogue.detail("PPSA99999"), web.downloader, false, repairs = what == "repair" || what == "permissions")
+    }
+
+    /** Whether what the job says at its end is so on [a]. */
+    private fun truth(what: String, end: Result<StoreOutcome>, a: Box): Boolean {
+        val failed = end.exceptionOrNull() as? StoreException
+        val old = a.disk.files["$APP/save.dat"]?.decodeToString()
+        return when (failed?.failure) {
+            null -> end.isSuccess || what == "stopped"
+            StoreFailure.ConsoleLost -> if (what == "package") failed.oldRemoved == ("uninstall" in a.done) else what == "install" || old == "of A"
+            StoreFailure.UpdateCut, StoreFailure.RemovalCut -> old == "of A" || a.disk.files.any { (path, text) -> path.startsWith("${failed.detail}/") && path.endsWith("/save.dat") && text.decodeToString() == "of A" }
+            StoreFailure.ToolCut -> true
+            else -> false
+        }
+    }
+
+    /**
+     * It is there, and silent when asked who it is: before one change, or from that one on. Each change needs an answer of
+     * its own, none is made without, what the job then says is so, nothing is forgotten in its folder, and Try again ends it.
+     */
+    @Test
+    fun aConsoleSilentWhenAskedWhoItIsIsNotChangedAndTryAgainEndsIt() {
+        val wrong = LinkedHashSet<String>()
+        fun Box.end(what: String) = listOf(APP, COPY, TOOLS).flatMap { folder -> disk.under(folder).map { "$folder/$it ${disk.files["$folder/$it"]!!.decodeToString()}" } }.sorted() to
+            (what to if (what == "package") done.lastOrNull { it != "stop" } to (done.count { it == "uninstall" }) else disk.closed.orEmpty().toSet())
+        for (once in listOf(true, false)) for (what in JOBS - "stopped") {
+            var whole: Any? = null // how it is when nothing goes wrong
+            var at = 0
+            while (true) {
+                val a = Box(a.console).before(what)
+                val address = Address(a, a, Int.MAX_VALUE, 0)
+                val unfinished = Unfinished(temp.newFile())
+                var asked = 0
+                var answered = false
+                fun work(job: String, silent: (Int) -> Boolean) = StoreWork(
+                    address, FakeControl().apply { still = { sure -> if (sure) answered = !silent(++asked); !sure || answered }; address.changing = { if (!answered) wrong += "$what, silent at $at: $it"; answered = false } },
+                    unfinished, "0a1b2c3d", newJob = { job }, sleep = {}, now = { address.n * 10_000L },
+                )
+                val end = runCatching { work("1") { at > 0 && if (once) it == at else it >= at }.does(what, address.installer) }
+                if (at > asked) break
+                val case = "$what, silent at question $at${if (once) "" else " and on"}: ${end.map { it.message }}"
+                if (!truth(what, end, a)) wrong += "$case: not true"
+                if (what == "tool" && (end.exceptionOrNull() as? StoreException)?.failure == StoreFailure.ConsoleLost && a.disk.files["$TOOLS/x.elf"]?.decodeToString() != "of A") wrong += "$case: no tool"
+                if (what == "copy" && end.isFailure && ((end.exceptionOrNull() as StoreException).deleted == true) != (a.disk.under(COPY).size < 2)) wrong += "$case: not true of what was deleted"
+                if (a.disk.under(STAGING).isNotEmpty()) wrong += "$case: left ${a.disk.under(STAGING)}, handed ${unfinished.isHanded("$STAGING/0a1b2c3d/1")}"
+                val again = if (at == 0) null else runCatching {
+                    val work = work("2") { false }
+                    // Storage lists what is there now.
+                    if (what == "copy") work.leftovers().items.singleOrNull { it.path == COPY }?.let(work::removeLeftover) else work.does(what, address.installer)
+                }
+                val left = end.getOrNull()?.left.orEmpty()
+                if (at == 0) whole = a.end(what)
+                // Silent only for one of the user's files, which the job then says where it is.
+                else if (left.isNotEmpty()) { if (listOf("save.dat", "more.dat").any { file -> (left + APP).none { "$it/$file" in a.disk.files || it.endsWith("/$file") && it in a.disk.files } }) wrong += "$case: $left, not all there" }
+                else if (a.end(what) != whole) wrong += "$case, and again $again: ${a.end(what)}, not $whole"
+                at++
+            }
+            assertTrue("$what: $at questions", at > 1)
         }
         assertEquals("${wrong.size}\n" + wrong.take(60).joinToString("\n"), 0, wrong.size)
     }
@@ -345,7 +397,7 @@ class OtherConsoleTest {
     private fun Box.has(version: String, save: String, whole: Boolean = true) = apply {
         disk.file("$APP/sce_sys/param.json", version).file("$APP/save.dat", save).file("$TOOLS/x.elf", save).file("$COPY/a", "old").file("$COPY/b", "old")
             .folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
-            .file("/data/orbislink/previous/PPSA99999-moving-1/more.dat", save)
+            .file("$CUT/more.dat", save)
         if (whole) disk.file("$APP/eboot.bin", "new")
     }
 
@@ -357,26 +409,29 @@ class OtherConsoleTest {
         fun now() = if (n < at) a else (if (n < at + outage) null else b).also { over = true }
         fun next() = now().also { n++ }
         private fun disk() = next()?.disk ?: throw FtpException("no answer")
+        /** Told of each change but those in the job's own folder and to what is only on its way. */
+        var changing: (String) -> Unit = {}
+        private fun change(call: String, path: String) = disk().also { if (path != MINE && !path.startsWith("$MINE/") && !path.endsWith("-new")) changing("$call $path") }
         override fun list(dir: String) = disk().list(dir)
         override fun listAll(dir: String): List<FtpEntry> = disk().listAll(dir)
         override fun fetch(path: String, maxBytes: Int) = disk().fetch(path, maxBytes)
         override fun size(path: String) = disk().size(path)
-        override fun store(path: String, bytes: ByteArray) = disk().store(path, bytes)
+        override fun store(path: String, bytes: ByteArray) = change("store", path).store(path, bytes)
         override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = disk().copyRange(path, offset, length, sink)
-        override fun upload(path: String, write: (OutputStream) -> Unit) = disk().upload(path, write)
-        override fun delete(path: String) = disk().delete(path)
+        override fun upload(path: String, write: (OutputStream) -> Unit) = change("upload", path).upload(path, write)
+        override fun delete(path: String) = change("delete", path).delete(path)
         override fun makeDir(path: String) = disk().makeDir(path)
-        override fun removeDir(path: String) = disk().removeDir(path)
-        override fun rename(from: String, to: String) = disk().rename(from, to)
-        override fun openToAll(path: String) = disk().openToAll(path)
+        override fun removeDir(path: String) = change("rmdir", path).removeDir(path)
+        override fun rename(from: String, to: String) = change("rename", to).rename(from, to)
+        override fun openToAll(path: String) = change("open", path).openToAll(path)
 
         val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
             private fun box() = next() ?: throw StoreException(silent)
             override val takesPath = true
             override val uninstalls = true
             override fun check() { box() }
-            override fun uninstall(titleId: String) { box().run { done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
-            override fun install(target: String) = "7".also { box().run { done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
+            override fun uninstall(titleId: String) { changing("uninstall"); box().run { done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
+            override fun install(target: String) = "7".also { changing("install"); box().run { done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
             override fun progress(task: String) = InstallStep(box().run { polls++ > 2 })
             override fun stop(task: String) = box().done.add("stop")
             private var polls = 0
@@ -521,6 +576,7 @@ class OtherConsoleTest {
         const val THERE = "192.0.2.21"
         const val APP = "/data/homebrew/PPSA99999"
         const val COPY = "/data/orbislink/previous/PPSA99999-1"
+        const val CUT = "/data/orbislink/previous/PPSA99999-moving-1"
         const val VERSION = """{"titleId":"PPSA99999","contentVersion":"01.000.002"}"""
         const val NEW = VERSION
         const val OLD = """{"titleId":"PPSA99999","contentVersion":"01.000.001"}"""

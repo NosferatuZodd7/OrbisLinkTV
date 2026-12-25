@@ -45,8 +45,8 @@ sealed interface StoreJob {
  */
 class StoreJobs(
     private val scope: CoroutineScope,
-    /** False when another console has this one's address by now: asked as each job begins, however long ago it was agreed to, and by [StoreWork] as it goes on. */
-    private val isStill: suspend (Console) -> Boolean,
+    /** The repository's: asked as each job begins, however long ago it was agreed to, and by [StoreWork] as it goes on. */
+    private val isStill: suspend (Console, sure: Boolean) -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -82,7 +82,7 @@ class StoreJobs(
         }
         scope.launch(io) {
             _state.value = try {
-                if (!isStill(console)) throw StoreException(StoreFailure.ConsoleLost)
+                if (!isStill(console, false)) throw StoreException(StoreFailure.ConsoleLost)
                 StoreJob.Done(console, name, foreseen { work(Control(console) { isActive }) })
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
@@ -124,7 +124,7 @@ class StoreJobs(
             if (!active() || (_state.value as? StoreJob.Running)?.cancelling == true) throw StoreCancelled()
         }
 
-        override fun isStill() = runBlocking { isStill(console) }
+        override fun isStill(sure: Boolean) = runBlocking { isStill(console, sure) }
 
         override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
             val time = now()
