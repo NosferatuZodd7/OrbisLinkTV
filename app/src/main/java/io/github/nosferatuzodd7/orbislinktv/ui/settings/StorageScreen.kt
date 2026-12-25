@@ -210,9 +210,10 @@ fun StorageScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.Small),
             ) {
                 items(state.left.items, key = { it.path }) { one ->
+                    val focus = remember(one.path) { rows.getOrPut(one.path) { FocusRequester() } }
                     OrbisRow(
                         onClick = { from[0] = one.path; onAsk(one) },
-                        modifier = Modifier.widthIn(max = 720.dp + RowGrows * 2).fillMaxWidth().padding(horizontal = RowGrows).focusRequester(rows.getOrPut(one.path) { FocusRequester() }),
+                        modifier = Modifier.widthIn(max = 720.dp + RowGrows * 2).fillMaxWidth().padding(horizontal = RowGrows).focusRequester(focus),
                     ) {
                         Column(Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium)) {
                             Text(one.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
