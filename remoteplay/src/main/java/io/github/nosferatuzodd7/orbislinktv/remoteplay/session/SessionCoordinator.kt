@@ -49,10 +49,10 @@ data class SessionTimeouts(
  * and late events from an older one are dropped.
  *
  * Bounded: CONNECTING and each reconnect attempt by [SessionTimeouts.connectMs], STREAMING by the stall watchdog,
- * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter, STOPPING by
- * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
- * retried; "in use" only while reconnecting, see [retryable], or while our own last session is still closing, see
- * [ownSessionClosing].
+ * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter (counted from zero again
+ * only once a picture has run, not at each connect), STOPPING by [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and
+ * FAILED are at rest. Refusals (credentials, version) are never retried; "in use" only while reconnecting, see
+ * [retryable], or while our own last session is still closing, see [ownSessionClosing].
  */
 class SessionCoordinator(
     private val backend: RemotePlaySessionBackend,
@@ -185,6 +185,7 @@ class SessionCoordinator(
         data class DecoderFailed(val generation: Int) : Event
         data class ConnectTimeout(val generation: Int) : Event
         data class Stalled(val generation: Int) : Event
+        data class PictureRuns(val generation: Int) : Event
         data class Reconnect(val generation: Int) : Event
     }
 
@@ -203,6 +204,7 @@ class SessionCoordinator(
             is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
             is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
             is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
+            is Event.PictureRuns -> if (event.generation == generation) attempt = 0
             is Event.Reconnect -> if (event.generation == generation) open()
         }
     }
@@ -278,7 +280,6 @@ class SessionCoordinator(
         val console = request?.console ?: return
         if (_state.value !is SessionState.Connecting && _state.value !is SessionState.Reconnecting) return
         timer?.cancel()
-        attempt = 0
         connected = true
         synchronized(lock) {
             // Mic first: whoever sees Streaming also sees the mic already on.
@@ -298,14 +299,14 @@ class SessionCoordinator(
     }
 
     /**
-     * The session ended with [error]. Retried with backoff only if a stream had been established (STREAMING or
-     * already RECONNECTING) and the error allows it, or before one if [ownSessionClosing]; otherwise FAILED.
+     * The session ended with [error]. Retried with backoff only if a stream had been established (whatever the state
+     * now: a passcode may be asked for while reconnecting) and the error allows it, or before one if
+     * [ownSessionClosing]; otherwise FAILED.
      */
     private suspend fun lost(error: SessionError) {
         val console = request?.console ?: return
-        val wasStreaming = _state.value is SessionState.Streaming || _state.value is SessionState.Reconnecting
         releaseSession()
-        val retry = if (connected) wasStreaming && retryable(error) else ownSessionClosing(error)
+        val retry = if (connected) retryable(error) else ownSessionClosing(error)
         if (!retry || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
@@ -391,6 +392,7 @@ class SessionCoordinator(
                 val raw = synchronized(lock) { session?.stats() } ?: return@launch
                 val fps = if (lastFrames < 0) null else (raw.framesDecoded - lastFrames) * 1000.0 / timeouts.statsIntervalMs
                 stalledMs = if (raw.framesDecoded == lastFrames) stalledMs + timeouts.statsIntervalMs else 0
+                if (fps != null && fps > 0) events.send(Event.PictureRuns(gen)) // between two reads: one frame alone is not a picture
                 lastFrames = raw.framesDecoded
                 _stats.value = StreamStats(
                     settings.resolution.width, settings.resolution.height, fps,
