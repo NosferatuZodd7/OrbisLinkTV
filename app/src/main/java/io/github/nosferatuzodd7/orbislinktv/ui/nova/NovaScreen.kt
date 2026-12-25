@@ -925,6 +925,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
             NovaSheet.Settings -> {
                 SheetTitle(stringResource(R.string.nova_settings_question))
                 Text(stringResource(R.string.nova_settings_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+                SheetButton(stringResource(R.string.nova_settings_not_now), leave)
                 listOf(
                     SheetAction(stringResource(R.string.nova_settings_keep), first) { events.answer(NovaConfigChoice.KeepThere) },
                     SheetAction(stringResource(R.string.nova_settings_bring_back)) { events.answer(NovaConfigChoice.BringBack) },

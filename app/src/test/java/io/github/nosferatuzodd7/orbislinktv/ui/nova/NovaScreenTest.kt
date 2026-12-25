@@ -521,7 +521,15 @@ class NovaScreenTest {
         rule.waitForIdle()
         turnTo(NovaExamples.settingsDiffer)
         back()
-        assertEquals(listOf("BringBack", "KeepThere", "Ask"), asked)
+        // The same with a button, from either answer.
+        for (way in listOf(listOf(Key.DirectionUp), listOf(Key.DirectionRight, Key.DirectionUp))) {
+            turnTo(NovaExamples.settingsDiffer)
+            way.forEach(::press)
+            assertFocused(R.string.nova_settings_not_now)
+            press(Key.DirectionCenter)
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("BringBack", "KeepThere", "Ask", "Ask", "Ask"), asked)
         absent(R.string.nova_settings_question)
     }
 

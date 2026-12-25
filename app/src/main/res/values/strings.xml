@@ -299,6 +299,7 @@
     <string name="nova_settings_explain">They are not the ones last saved. Keep the ones there now, or bring the saved ones back?</string>
     <string name="nova_settings_keep">Keep these</string>
     <string name="nova_settings_bring_back">Bring back saved</string>
+    <string name="nova_settings_not_now">Not now</string>
     <string name="nova_download">Download</string>
     <string name="nova_code_on_screen">Type the code that appears on the console\'s screen</string>
     <string name="nova_code_time">Time left</string>

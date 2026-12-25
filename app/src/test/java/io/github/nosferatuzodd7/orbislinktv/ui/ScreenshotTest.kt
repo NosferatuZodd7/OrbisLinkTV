@@ -857,6 +857,23 @@ class ScreenshotTest {
         assertEquals(emptyList<String>(), problems)
     }
 
+    @Test fun novaSettingsQuestionAtEverySizeEn() = novaSettingsQuestionAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun novaSettingsQuestionAtEverySizePt() = novaSettingsQuestionAtEverySize("pt")
+
+    /** Which of NOVA's settings stay, and the way to say neither: all of it whole. */
+    private fun novaSettingsQuestionAtEverySize(language: String) {
+        val cut = mutableListOf<String>()
+        atEverySize("nova-settings-question-$language", { NovaScreen(NovaExamples.ps4, NovaExamples.settingsDiffer, object : NovaEvents {}, onDone = {}) }) { case ->
+            save(case, string(R.string.nova_settings_not_now))
+            for (text in listOf(R.string.nova_settings_question, R.string.nova_settings_explain, R.string.nova_settings_not_now, R.string.nova_settings_keep, R.string.nova_settings_bring_back)) {
+                if (wholeLines(string(text)) == null) cut += "$case: ${string(text)}"
+            }
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
     // A QR keeps its address under it, and each of its modules is a whole number of pixels.
     @Test fun qrAddressesAtEverySizeEn() = qrAddressesAtEverySize("en")
 

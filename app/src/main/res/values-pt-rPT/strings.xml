@@ -296,6 +296,7 @@
     <string name="nova_settings_explain">Não são as últimas guardadas. Ficar com as que lá estão, ou repor as guardadas?</string>
     <string name="nova_settings_keep">Ficar com estas</string>
     <string name="nova_settings_bring_back">Repor as guardadas</string>
+    <string name="nova_settings_not_now">Agora não</string>
     <string name="nova_download">Descarregar</string>
     <string name="nova_code_on_screen">Escreve o código que aparece no ecrã da consola</string>
     <string name="nova_code_time">Tempo que resta</string>
