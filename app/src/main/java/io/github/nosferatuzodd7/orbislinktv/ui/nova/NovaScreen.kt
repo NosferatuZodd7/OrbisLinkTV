@@ -139,7 +139,7 @@ import kotlinx.coroutines.delay
 interface NovaEvents {
     fun start() {}
     fun connect(lanAccepted: Boolean = false) {}
-    fun reconnect() {}
+    fun reconnect(lanAccepted: Boolean = false) {}
     fun agree() {}
     fun decline() {}
 
@@ -167,8 +167,8 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { NovaScreen(console, state, viewModel, onDone) }
 }
 
-/** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). */
-private enum class NovaSheet { Offer, Settings, Lan, Forget, Details, Update }
+/** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). The network's is one for each button that asks it. */
+private enum class NovaSheet { Offer, Settings, LanConnect, LanReconnect, Forget, Details, Update }
 
 /** One of the buttons of the row. */
 private class NovaButton(val label: String, val onClick: () -> Unit)
@@ -306,8 +306,8 @@ private fun Page(
     val update = NovaButton(stringResource(R.string.nova_update_how)) { open(NovaSheet.Update) }.takeIf { offered }
     val info = NovaButton(stringResource(R.string.nova_details)) { open(NovaSheet.Details) }
     val check = NovaButton(stringResource(R.string.nova_check_again), events::start)
-    val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.Lan) }
-    val reconnect = NovaButton(stringResource(R.string.nova_reconnect)) { if (settled.choices.lanAccepted) events.reconnect() else if (!live.busy) open(NovaSheet.Lan) }
+    val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.LanConnect) }
+    val reconnect = NovaButton(stringResource(R.string.nova_reconnect)) { if (settled.choices.lanAccepted) events.reconnect() else if (!live.busy) open(NovaSheet.LanReconnect) }
     val newest = NovaButton(label) { wantsNewest = true }.takeIf { action == NovaPanelAction.InstallNewest && !wantsNewest }
     val notice = stringResource(R.string.nova_notice_test)
     val test = NovaButton(stringResource(R.string.nova_send_test)) { events.sendTestNotice(notice) }
@@ -912,13 +912,13 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
     SideSheet {
         when (sheet) {
             NovaSheet.Offer -> state.offer?.let { offerQuestion(it, first, leave, events::agree) }.orEmpty()
-            NovaSheet.Lan -> sheetConfirm(
+            NovaSheet.LanConnect, NovaSheet.LanReconnect -> sheetConfirm(
                 stringResource(R.string.nova_lan_question),
                 stringResource(R.string.nova_lan_explain),
                 stringResource(R.string.nova_lan_accept),
                 first,
                 leave,
-                { agreed(); events.connect(lanAccepted = true) },
+                { agreed(); if (sheet == NovaSheet.LanConnect) events.connect(lanAccepted = true) else events.reconnect(lanAccepted = true) },
                 danger = false,
             )
             NovaSheet.Settings -> {

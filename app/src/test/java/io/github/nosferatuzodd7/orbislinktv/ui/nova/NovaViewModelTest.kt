@@ -302,6 +302,12 @@ class NovaViewModelTest {
         pass(1)
         assertEquals(NovaSetupFailure.LanNotConfirmed.message, page.state.value.note?.text)
         assertEquals("""{"schema_version":2}""", config())
+        // The yes sends the one kept here, and GitHub is asked nothing.
+        val asked = hen.web.asked.size
+        page.reconnect(lanAccepted = true); clock.scheduler.runCurrent()
+        assertEquals(NovaStage.Sending, page.state.value.stage)
+        assertEquals(asked, hen.web.asked.size)
+        assertTrue(NovaChoiceStore.create(context).load(Ps5.id).lanAccepted)
     }
 
     // Another app loaded it: this TV pairs by the code on the screen, beside it, and sends nothing.

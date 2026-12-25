@@ -183,13 +183,16 @@ class NovaViewModel(
 
     // --- Putting NOVA on the console ---
 
-    /** Connect, Update and Install: the newest NOVA. [lanAccepted]: the user was told, now, that its traffic is not encrypted. */
+    /** Connect, Update and Install: the newest NOVA. [lanAccepted], also of [reconnect]: the user was told, now, that its traffic is not encrypted. */
     override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
         start { choice -> with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) } }
     }
 
-    override fun reconnect() = start { choice -> with(_state.value.choices) { setup.reconnect(console, lanAccepted, waiting, choice) } }
+    override fun reconnect(lanAccepted: Boolean) {
+        if (lanAccepted) choose { it.copy(lanAccepted = true) }
+        start { choice -> with(_state.value.choices) { setup.reconnect(console, this.lanAccepted, waiting, choice) } }
+    }
 
     private fun start(job: (NovaConfigChoice) -> Unit) {
         if (!_state.value.busy) job(NovaConfigChoice.Ask)
