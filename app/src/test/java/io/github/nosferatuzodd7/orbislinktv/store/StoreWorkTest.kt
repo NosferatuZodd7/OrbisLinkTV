@@ -203,6 +203,29 @@ class StoreWorkTest {
         assertEquals(emptyList<String>(), dpi.calls)
     }
 
+    // Regression: a list refused after the download was read as "nothing there", and the new one was installed without the old one's removal.
+    @Test
+    fun aListThatWasReadAndIsRefusedAfterTheDownloadStopsTheInstall() {
+        for (there in listOf(true, false)) {
+            installed()
+            if (!there) console.folders -= "/user/app/LAPY00000"
+            var sent = false
+            control.cancelAt = { stage, _ -> if (stage == Stage.Sending) sent = true; false }
+            console.refuses = { sent && it == "list /user/app" }
+            val rpi = TestInstaller(uninstalls = true)
+            assertEquals("$there", StoreFailure.ConsoleWouldNotRead, runCatching { install(installer = rpi, agreed = there) }.exceptionOrNull().let { (it as StoreException?)?.failure })
+            assertEquals(emptyList<String>(), rpi.calls)
+            assertEquals(there, "/user/app/LAPY00000" in console.folders)
+            assertEquals(emptyList<String>(), unfinished.replacing())
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        }
+        // One that never let it be read is installed to as before.
+        console.refuses = { it == "list /user/app" }
+        val dpi = TestInstaller(uninstalls = true)
+        install(installer = dpi)
+        assertEquals(listOf("install"), dpi.calls)
+    }
+
     @Test
     fun aStopIsTakenUntilTheInstalledVersionGoesAndAfterThatItIsSaidThatItIsGone() {
         installed()
