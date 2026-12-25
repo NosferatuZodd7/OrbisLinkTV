@@ -28,6 +28,7 @@ class PayloadsViewModelTest {
         override fun fetch(path: String, maxBytes: Int) = ByteArray(0)
         override fun store(path: String, bytes: ByteArray) = Unit
         override fun delete(path: String) = Unit
+        override fun rename(from: String, to: String) = Unit
     }
 
     // An ELF never goes to 9090 because of a jailbreak that ran before the console restarted.

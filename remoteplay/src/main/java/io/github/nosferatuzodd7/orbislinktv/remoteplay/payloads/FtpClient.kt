@@ -45,13 +45,15 @@ interface PayloadTransport {
     /** Reads the whole small file at [path] into memory, failing if it is larger than [maxBytes]. */
     fun fetch(path: String, maxBytes: Int): ByteArray
 
-    /** Writes a small file at [path] (boot markers, autoload.txt); returns only once the server says it is whole. */
+    /** Writes a small file at [path] (boot markers, a boot list's new text); returns only once the server says it is whole. */
     fun store(path: String, bytes: ByteArray)
 
     fun delete(path: String)
+
+    fun rename(from: String, to: String)
 }
 
-/** What the Store needs on top: folders, renames, and files streamed through without the TV keeping them. */
+/** What the Store needs on top: folders, and files streamed through without the TV keeping them. */
 interface ConsoleFiles : PayloadTransport {
     /**
      * All of [dir], for moving or deleting it whole: names with dots inside and symlinks too, which are only ever moved
@@ -75,8 +77,6 @@ interface ConsoleFiles : PayloadTransport {
 
     /** Makes the folder [path] (its parent must exist); one that is there already is fine. */
     fun makeDir(path: String)
-
-    fun rename(from: String, to: String)
 
     /** Removes the empty folder [path]; never a link, whatever it leads to ([FtpException.notEmpty]). */
     fun removeDir(path: String)
@@ -140,6 +140,8 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
     override fun store(path: String, bytes: ByteArray) = run { it.store(path, bytes) }
 
     override fun delete(path: String) = run { it.delete(path) }
+
+    override fun rename(from: String, to: String) = run { it.rename(from, to) }
 }
 
 /**

@@ -17,6 +17,7 @@ class GameIconTest {
         }
         override fun store(path: String, bytes: ByteArray) = Unit
         override fun delete(path: String) = Unit
+        override fun rename(from: String, to: String) = Unit
     }
 
     private val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10)

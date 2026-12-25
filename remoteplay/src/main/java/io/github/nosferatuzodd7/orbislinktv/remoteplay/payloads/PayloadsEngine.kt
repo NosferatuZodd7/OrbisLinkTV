@@ -88,30 +88,82 @@ class PayloadsEngine(
     }
 
     private fun config(item: PayloadItem, on: Boolean): BootResult {
-        val before = try {
-            transport.fetch(item.configPath, maxConfigBytes)
-        } catch (e: FtpException) {
-            // A missing config file is an empty one to start from; any other failure to read it must not clobber it.
-            if (e.missing) null else return BootResult.Failed
-        }
-        val text = before?.toString(StandardCharsets.UTF_8).orEmpty()
-        val changed = if (item.bootMechanism == AutoStart.LIST) {
-            PayloadLayout.autoloadSet(text, item.name, on)
-        } else {
-            PayloadLayout.pluginSet(text, item.path, on)
-        }
-        if (changed == text) return BootResult.Changed(on) // already as wanted
+        // Not a name in UTF-8: the console knows the file by another one, which this app cannot write.
+        if ('\uFFFD' in item.path) return BootResult.Failed
+        val path = item.configPath
+        // One character a byte, so that a line in any encoding goes back as it came; the item's own is written in UTF-8.
+        fun raw(text: String) = String(text.toByteArray(), StandardCharsets.ISO_8859_1)
+        var wanted: ByteArray? = null
         return try {
-            transport.store(item.configPath, changed.toByteArray(StandardCharsets.UTF_8))
+            // Not there, with both of these: a change that was cut between its two renames. The new one takes the place.
+            if (fetched(path) == null && listed(path + OLD) && listed(path + NEW)) transport.rename(path + NEW, path)
+            val before = fetched(path)
+            val text = before?.toString(StandardCharsets.ISO_8859_1).orEmpty()
+            val changed = if (item.bootMechanism == AutoStart.LIST) {
+                PayloadLayout.autoloadSet(text, raw(item.name), on)
+            } else {
+                PayloadLayout.pluginSet(text, raw(item.path), on)
+            }
+            if (changed == text) return BootResult.Changed(on) // already as wanted
+            wanted = changed.toByteArray(StandardCharsets.ISO_8859_1)
+            replace(path, before, wanted)
             BootResult.Changed(on)
         } catch (e: FtpException) {
-            // What is there now may be a part of the list, and the console would start only that part.
-            runCatching { if (before == null) transport.delete(item.configPath) else transport.store(item.configPath, before) }
-            BootResult.Failed
+            // Only the last answer may have been lost.
+            if (wanted != null && runCatching { fetched(path) }.getOrNull().contentEquals(wanted)) BootResult.Changed(on) else BootResult.Failed
         }
+    }
+
+    /** Null when there is none; any other failure to read it must not pass for an empty one. */
+    private fun fetched(path: String): ByteArray? = try {
+        transport.fetch(path, maxConfigBytes)
+    } catch (e: FtpException) {
+        if (e.missing) null else throw e
+    }
+
+    private fun listed(path: String): Boolean = try {
+        transport.list(path.substringBeforeLast('/')).any { it.name == path.substringAfterLast('/') }
+    } catch (e: FtpException) {
+        if (e.missing) false else throw e
+    }
+
+    /**
+     * Puts [text] in the place of [was] (null: no file) whole, or leaves that: uploaded beside it, read back, renamed over
+     * it, as [NovaConfig] does. What is set aside for a server that does not rename over a file is only ever put back here,
+     * never read later: it has the lines the person took out.
+     * shortcut: two TVs that change the same list in the same second use the same name beside it; one of them fails.
+     */
+    private fun replace(path: String, was: ByteArray?, text: ByteArray) {
+        val part = path + NEW
+        val aside = path + OLD
+        if (listed(aside)) transport.delete(aside) // so that, found beside a [part], it is always of that same change
+        try {
+            transport.store(part, text)
+            if (!fetched(part).contentEquals(text)) throw FtpException("the upload did not read back as it was sent", final = true)
+            if (!fetched(path).contentEquals(was)) throw FtpException("it is no longer what was read before", final = true)
+            try {
+                return transport.rename(part, path)
+            } catch (e: FtpException) {
+                if (!e.final || was == null) throw e
+            }
+        } catch (e: FtpException) {
+            runCatching { transport.delete(part) }
+            throw e
+        }
+        try {
+            transport.rename(path, aside)
+            transport.rename(part, path)
+        } catch (e: FtpException) {
+            runCatching { transport.rename(aside, path) }
+            if (fetched(path) != null) runCatching { transport.delete(part) } // else both stay, for the next change to finish
+            throw e
+        }
+        runCatching { transport.delete(aside) }
     }
 
     private companion object {
         const val MARKER_SUFFIX = ".auto_start"
+        const val NEW = ".orbislink-new"
+        const val OLD = ".orbislink-old"
     }
 }
