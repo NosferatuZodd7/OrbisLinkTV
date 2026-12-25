@@ -30,6 +30,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
+import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
+import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -230,10 +232,16 @@ class RegistrationScreenTest {
         openForRegistration(0)
         press(Key.DirectionRight)
         press(Key.DirectionCenter) // Outro formato
+        press(Key.Enter)
         rule.onNode(isFocused()).performTextReplacement("0123456789ABCDEF0123456789ABCDEF")
         rule.onNode(isFocused()).performImeAction()
         rule.onNodeWithText("OpenPSID", substring = true).assertIsDisplayed()
         assert(repository.registerCalls.isEmpty())
+
+        // On a remote whose OK sends Enter: the keyboard again, not the same text.
+        rule.hideSoftInput()
+        press(Key.Enter)
+        assert(rule.softInputVisible())
     }
 
     @Test

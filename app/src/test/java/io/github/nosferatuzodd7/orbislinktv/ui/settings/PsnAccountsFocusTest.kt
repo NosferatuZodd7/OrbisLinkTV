@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
+import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
+import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
@@ -117,6 +119,26 @@ class PsnAccountsFocusTest {
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         assertWhole(rule.onNodeWithText(string(R.string.accounts_title)))
+    }
+
+    // A remote whose OK sends Enter: the refused ID is there to be corrected, not sent again.
+    @Test
+    fun afterARefusedIdOkOpensTheKeyboardAgain() {
+        var sent = 0
+        rule.setContent {
+            OrbisLinkTvTheme { PsnAccountsScreen(state, onSubmit = { _, _ -> sent++; state = state.copy(form = AccountForm(accountError = AccountIdError.Invalid)) }) }
+        }
+        state = state.copy(form = AccountForm())
+        rule.waitForIdle()
+        press(Key.DirectionDown) // the account ID
+        press(Key.Enter)
+        assertTrue(rule.softInputVisible())
+        rule.onNode(isFocused()).performImeAction()
+        assertEquals(1, sent)
+        rule.hideSoftInput()
+        press(Key.Enter)
+        assertTrue(rule.softInputVisible())
+        assertEquals(1, sent)
     }
 
     /** None of it is cut off by the page's edges. */

@@ -547,8 +547,11 @@ internal fun RemoteTextField(
     var focused by remember { mutableStateOf(false) }
     // Set by OK; the field starts its input session (and the keyboard) only once it is set, and focus loss clears it.
     var typing by remember { mutableStateOf(false) }
-    // Whether the Enter now held is the one that set it: its repeats and its release are not Done.
+    // Whether the Enter now held is one that opens the keyboard: its repeats and its release are not Done.
     var opening by remember { mutableStateOf(false) }
+    // The text last sent and still here: it was refused, so the next Enter opens the keyboard to correct it.
+    var sent by remember { mutableStateOf<String?>(null) }
+    val open = { if (typing) keyboard?.show() else typing = true }
     val shape = MaterialTheme.shapes.small
     BasicTextField(
         state = state,
@@ -559,8 +562,9 @@ internal fun RemoteTextField(
             .onPreviewKeyEvent { event ->
                 if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                        opening = !typing
-                        typing = true
+                        opening = !typing || state.text.toString() == sent
+                        sent = null
+                        if (opening) open()
                     }
                     return@onPreviewKeyEvent opening
                 }
@@ -568,7 +572,7 @@ internal fun RemoteTextField(
                 when (event.key) {
                     Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
                     Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                    Key.DirectionCenter -> true.also { if (typing) keyboard?.show() else typing = true }
+                    Key.DirectionCenter -> true.also { open() }
                     else -> false
                 }
             },
@@ -583,7 +587,7 @@ internal fun RemoteTextField(
             // Focus alone must not pop the system keyboard over the screen (seen on a TV): only OK opens it.
             showKeyboardOnFocus = typing,
         ),
-        onKeyboardAction = onSubmit?.let { submit -> { submit() } },
+        onKeyboardAction = onSubmit?.let { submit -> { sent = state.text.toString(); submit() } },
         decorator = { inner ->
             Box(
                 Modifier

@@ -53,6 +53,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
+import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
+import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -626,25 +628,19 @@ class ConsolesScreenTest {
         assertFocused(R.string.consoles_add_by_address)
     }
 
-    private fun softInputVisible(): Boolean {
-        val imm = rule.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-        rule.waitForIdle()
-        return org.robolectric.Shadows.shadowOf(imm).isSoftInputVisible
-    }
-
     // Regression (seen on a TV): focusing the field popped the system keyboard by itself. Only Center opens it, and it
     // is gone once a submit from its Done moves the focus on, so it never sits over the registration keypad.
     @Test
     fun theSystemKeyboardOpensOnlyOnCenterAndClosesOnSubmit() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to Ps5)))
         openAddFormFromTheRow()
-        assertEquals(false, softInputVisible())
+        assertEquals(false, rule.softInputVisible())
         press(Key.DirectionCenter)
-        assertEquals(true, softInputVisible())
+        assertEquals(true, rule.softInputVisible())
         rule.onNode(isFocused()).performTextReplacement(Ps5.address)
         rule.onNode(isFocused()).performImeAction()
         assertFocused(R.string.consoles_add_by_address) // back on the tile that opened the form
-        assertEquals(false, softInputVisible())
+        assertEquals(false, rule.softInputVisible())
     }
 
     // A remote whose OK sends Enter, as in NumericKeypadTest: in a field that is Done, and it sent the empty address.
@@ -654,10 +650,31 @@ class ConsolesScreenTest {
         openAddFormFromTheRow()
         val invalid = string(R.string.consoles_address_invalid)
         rule.onNode(isFocused()).performKeyInput { keyDown(Key.Enter); advanceEventTime(2_000); keyUp(Key.Enter) } // held: it repeats
-        assertEquals(true, softInputVisible())
+        assertEquals(true, rule.softInputVisible())
         rule.onNodeWithText(invalid).assertDoesNotExist()
         press(Key.Enter)
         rule.onNodeWithText(invalid).assertExists()
+    }
+
+    // Refused, the address is there to be corrected: OK opens the keyboard again, it does not send the same one.
+    @Test
+    fun afterARefusedAddressOkOpensTheKeyboardAgain() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        show(repository)
+        openAddFormFromTheRow()
+        for ((i, ok) in listOf(Key.Enter, Key.DirectionCenter, Key.Enter).withIndex()) {
+            press(ok)
+            assertEquals("$ok", true, rule.softInputVisible())
+            assertEquals(i, repository.addCalls.size)
+            rule.onNode(isFocused()).performTextReplacement("192.0.2.9$i")
+            rule.onNode(isFocused()).performImeAction()
+            rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.9$i")).assertExists()
+            rule.hideSoftInput()
+        }
+        // Corrected, Enter sends it at once.
+        rule.onNode(isFocused()).performTextReplacement("192.0.2.93")
+        press(Key.Enter)
+        assertEquals("192.0.2.93", repository.addCalls.last())
     }
 
     @Test
