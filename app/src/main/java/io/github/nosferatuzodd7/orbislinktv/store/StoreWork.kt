@@ -78,6 +78,9 @@ internal interface JobControl {
 
     /** [stoppable] false: past the point where cancelling still does something. */
     fun at(stage: Stage, done: Long = 0, total: Long = 0, stoppable: Boolean = true)
+
+    /** False when another console has the job's address by now; asks the network. */
+    fun isStill(): Boolean = true
 }
 
 /**
@@ -85,7 +88,7 @@ internal interface JobControl {
  * the way into [STAGING] on the console and count only once whole. Blocking; every failure is a [StoreException].
  */
 internal class StoreWork(
-    private val files: ConsoleFiles,
+    disk: ConsoleFiles,
     private val control: JobControl,
     private val unfinished: Unfinished,
     /** This app's name on the console ([InstallationId]): what it sends goes into a folder of its own, and no other is touched. */
@@ -95,6 +98,8 @@ internal class StoreWork(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val own = "$STAGING/$installation"
+
+    private val files: ConsoleFiles = SameConsole(disk)
 
     /** The staged package was handed over by its path, and nothing says the console is done with it: it must stay. */
     private var inUse = false
@@ -250,7 +255,7 @@ internal class StoreWork(
         if (!installer.stops) return false
         repeat(STOP_TRIES) {
             if (it > 0) sleep(POLL_MS)
-            if (installer.stop(task)) return true
+            if (runCatching { installer.here { stop(task) } }.getOrDefault(false)) return true
         }
         return false
     }
@@ -277,7 +282,7 @@ internal class StoreWork(
             control.check() // also when nobody can cancel: the app may be closing
             var answered = installer.stops
             val step = try {
-                installer.progress(task).also { if (answered) missed = 0; unclear = 0 }
+                installer.here { progress(task) }.also { if (answered) missed = 0; unclear = 0 }
             } catch (e: StoreException) {
                 if (e.failure == StoreFailure.InstallerChanged) {
                     if (unclear++ == 0) unclearSince = now()
@@ -313,9 +318,41 @@ internal class StoreWork(
         }
     }
 
+    /** As another console's silence, for whoever asks this one: it is not there. */
+    private fun requireStill() { if (!control.isStill()) throw FtpException("another console has its address") }
+
+    /**
+     * Every request of a job is a connection of its own, to an address that may be another console's by now: it is asked
+     * who answers there before each. What is in [own] only once refused, as no other console has a job's folder; so the
+     * folders are made as the rest.
+     * shortcut: one that answers FTP and is silent when asked who it is costs 2 s a request; ask less often if one does.
+     */
+    private inner class SameConsole(private val files: ConsoleFiles) : ConsoleFiles {
+        private fun <T> at(path: String, request: () -> T): T {
+            if (!path.startsWith("$own/")) return requireStill().let { request() }
+            return try { request() } catch (e: FtpException) { if (e.final) requireStill(); throw e }
+        }
+
+        override fun list(dir: String) = at(dir) { files.list(dir) }
+        override fun listAll(dir: String) = at(dir) { files.listAll(dir) }
+        override fun fetch(path: String, maxBytes: Int) = at(path) { files.fetch(path, maxBytes) }
+        override fun size(path: String) = at(path) { files.size(path) }
+        override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = at(path) { files.copyRange(path, offset, length, sink) }
+        override fun store(path: String, bytes: ByteArray) = at(path) { files.store(path, bytes) }
+        override fun upload(path: String, write: (OutputStream) -> Unit) = at(path) { files.upload(path, write) }
+        override fun delete(path: String) = at(path) { files.delete(path) }
+        override fun rename(from: String, to: String) = at(to) { files.rename(from, to) }
+        override fun makeDir(path: String) = requireStill().let { files.makeDir(path) }
+        override fun removeDir(path: String) = at(path) { files.removeDir(path) }
+        override fun openToAll(path: String) = at(path) { files.openToAll(path) }
+    }
+
+    /** As [SameConsole], for the installer's calls. */
+    private fun <T> Installer.here(call: Installer.() -> T): T = onConsole { requireStill() }.let { call() }
+
     /** Runs an installer's call; when it does not answer, whether that is the installer or the whole console. */
     private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {
-        installer.call()
+        installer.here(call)
     } catch (e: StoreException) {
         if (e.failure == installer.silent) stillThere()
         throw e

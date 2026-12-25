@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** The Store's job under way, or how the last one ended, until it is [StoreJobs.taken]. [name]: what the job is about. */
 sealed interface StoreJob {
@@ -44,7 +45,7 @@ sealed interface StoreJob {
  */
 class StoreJobs(
     private val scope: CoroutineScope,
-    /** False when another console has this one's address by now: asked as each job begins, however long ago it was agreed to. */
+    /** False when another console has this one's address by now: asked as each job begins, however long ago it was agreed to, and by [StoreWork] as it goes on. */
     private val isStill: suspend (Console) -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -82,7 +83,7 @@ class StoreJobs(
         scope.launch(io) {
             _state.value = try {
                 if (!isStill(console)) throw StoreException(StoreFailure.ConsoleLost)
-                StoreJob.Done(console, name, foreseen { work(Control { isActive }) })
+                StoreJob.Done(console, name, foreseen { work(Control(console) { isActive }) })
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {
@@ -115,13 +116,15 @@ class StoreJobs(
         const val ON_ITS_WAY_MS = 2 * 3_600_000L
     }
 
-    private inner class Control(private val active: () -> Boolean) : JobControl {
+    private inner class Control(private val console: Console, private val active: () -> Boolean) : JobControl {
         private val samples = ArrayDeque<Pair<Long, Long>>()
         private var shown = 0L
 
         override fun check() {
             if (!active() || (_state.value as? StoreJob.Running)?.cancelling == true) throw StoreCancelled()
         }
+
+        override fun isStill() = runBlocking { isStill(console) }
 
         override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
             val time = now()

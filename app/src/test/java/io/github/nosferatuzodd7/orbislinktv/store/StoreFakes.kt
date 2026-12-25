@@ -158,6 +158,7 @@ class FakeConsole : ConsoleFiles {
 
     override fun openToAll(path: String): Unit = live {
         if (!chmod) throw FtpException("not supported", final = true)
+        if (path !in folders && path !in files) throw FtpException("no such file", final = true)
         opened += path
         closed?.remove(path)
     }

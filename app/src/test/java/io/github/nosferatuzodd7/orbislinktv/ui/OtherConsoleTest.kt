@@ -35,15 +35,21 @@ import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleHttp
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.store.FakeControl
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.InstallStep
 import io.github.nosferatuzodd7.orbislinktv.store.Installer
+import io.github.nosferatuzodd7.orbislinktv.store.Leftover
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.PackageApp
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
+import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.sfo
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesError
@@ -59,6 +65,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreViewModel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.InetAddress
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.concurrent.ConcurrentHashMap
@@ -82,6 +89,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -99,7 +107,10 @@ class OtherConsoleTest {
     @get:Rule val temp = TemporaryFolder()
 
     /** One console: who it says it is, and its disk. */
-    private class Box(val console: Console, val disk: FakeConsole = FakeConsole())
+    private class Box(val console: Console, val disk: FakeConsole = FakeConsole()) {
+        /** What its installer was told to do. */
+        val done = CopyOnWriteArrayList<String>()
+    }
 
     /** The network now: which console has each address. */
     private val lan = ConcurrentHashMap<String, Box>()
@@ -113,13 +124,16 @@ class OtherConsoleTest {
         override fun size(path: String) = disk.size(path)
         override fun store(path: String, bytes: ByteArray) = disk.store(path, bytes)
         override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = disk.copyRange(path, offset, length, sink)
-        override fun upload(path: String, write: (OutputStream) -> Unit) = disk.upload(path, write)
+        override fun upload(path: String, write: (OutputStream) -> Unit) = disk.upload(path, write).also { sent() }
         override fun delete(path: String) = disk.delete(path)
         override fun makeDir(path: String) = disk.makeDir(path)
         override fun removeDir(path: String) = disk.removeDir(path)
         override fun rename(from: String, to: String) = disk.rename(from, to)
         override fun openToAll(path: String) = disk.openToAll(path)
     }
+
+    /** Called once a file is on a console. */
+    private var sent: () -> Unit = {}
 
     private val hen = Unlock.Hen("etaHEN", null, port = 1337)
 
@@ -248,8 +262,12 @@ class OtherConsoleTest {
         assertEquals(end, before, b.all())
     }
 
-    @Test
-    fun thePackageOfTheOtherConsoleIsNotUninstalled() {
+    @Test fun thePackageOfTheOtherConsoleIsNotUninstalled() = packageUpdate(underWay = false)
+
+    /** The download took long, and the router restarted meanwhile. */
+    @Test fun thePackageOfTheOtherConsoleIsNotUninstalledByAnUpdateUnderWay() = packageUpdate(underWay = true)
+
+    private fun packageUpdate(underWay: Boolean) {
         val calls = CopyOnWriteArrayList<String>()
         fun Box.has(version: String) = disk.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to version))
         a.has("01.00"); b.has("01.00")
@@ -267,10 +285,102 @@ class OtherConsoleTest {
         val page = StoreViewModel(store(a.console).apply { unlock = rpi }, jobs, OfficialTools(temp.root, web.downloader, enabled = true), { rpi }).kept()
         page.sheetOf("LAPY00000")
         page.askInstall(page.state.value.sheet!!.row!!.sources.single())
-        swapped()
+        if (underWay) sent = ::swapped else swapped()
         page.confirm()
-        val end = page.end()
-        assertEquals(end, emptyList<String>(), calls.filter { it.startsWith(b.console.name) })
+        assertEquals("failed ConsoleLost" to emptyList<String>(), page.end() to calls.toList())
+    }
+
+    /**
+     * The address goes to another console between any two requests of a job, after an outage of none or of some. It is as it
+     * was; and what the job says is true of its own console, which has nothing on it that nobody will delete.
+     */
+    @Test
+    fun aJobUnderWayTouchesNothingOfTheConsoleThatGetsItsAddress() {
+        val wrong = LinkedHashSet<String>()
+        for (outage in listOf(0, 1, 3)) for (what in JOBS) for (other in listOf("same", "lacking", "older", "none")) {
+            var at = 1
+            while (true) {
+                val a = Box(a.console).apply { when (what) { "install" -> {}; "repair" -> has(NEW, "of A", whole = false); "permissions" -> has(NEW, "of A").disk.closed = mutableSetOf(APP, "$APP/eboot.bin"); else -> has(OLD, "of A") } }
+                val b = Box(b.console).apply { when (other) { "same" -> has(NEW, "of B"); "lacking" -> has(NEW, "of B", whole = false); "older" -> has(OLD, "of B") }; disk.folder(MINE) }
+                val address = Address(a, b, at, outage)
+                val before = b.everything()
+                val unfinished = Unfinished(temp.newFile())
+                val control = FakeControl { stage, done -> what == "stopped" && stage == StoreStep.Stage.Sending && done > 0 }.apply { still = { address.now() != b } }
+                val work = StoreWork(address, control, unfinished, "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L })
+                val end = runCatching {
+                    when (what) {
+                        "remove" -> work.remove("PPSA99999")
+                        "tool" -> work.putTool(TOOLS, "x.elf") { "tool".toByteArray() }
+                        "copy" -> work.removeLeftover(Leftover(Leftover.Kind.Previous, COPY, "PPSA99999", true, 6, ""))
+                        "package" -> work.installPackage(LAPY, web.downloader, address.installer, InetAddress.getByName("127.0.0.1"), agreedToReplace = true)
+                        else -> work.installFolder(catalogue.refresh().apps.single(), catalogue.detail("PPSA99999"), web.downloader, false, repairs = what == "repair" || what == "permissions")
+                    }
+                }
+                if (!address.over) break
+                val case = "$what, outage $outage from request $at, the other has $other: ${end.map { it.message }}"
+                if (b.everything() != before) wrong += "$case: ${(before - b.everything().toSet()) to (b.everything() - before.toSet())}"
+                val failed = end.exceptionOrNull() as? StoreException
+                val old = a.disk.files["$APP/save.dat"]?.decodeToString()
+                val truth = when (failed?.failure) {
+                    null -> end.isSuccess || what == "stopped"
+                    StoreFailure.ConsoleLost -> if (what == "package") failed.oldRemoved == ("uninstall" in a.done) else what == "install" || old == "of A"
+                    StoreFailure.UpdateCut, StoreFailure.RemovalCut -> old == "of A" || a.disk.files.any { (path, text) -> path.startsWith("${failed.detail}/") && path.endsWith("/save.dat") && text.decodeToString() == "of A" }
+                    StoreFailure.ToolCut -> true
+                    else -> false
+                }
+                if (!truth) wrong += "$case: not true of its own"
+                val forgotten = a.disk.under(STAGING).filterNot { "$STAGING/0a1b2c3d/1" in unfinished.all() || unfinished.isHanded("$STAGING/0a1b2c3d/1") }
+                if (forgotten.isNotEmpty()) wrong += "$case: left $forgotten"
+                at++
+            }
+            assertTrue("$what: $at requests", at > 5)
+        }
+        assertEquals("${wrong.size}\n" + wrong.take(60).joinToString("\n"), 0, wrong.size)
+    }
+
+    /** What was done by each of a console's own programs, and its disk. */
+    private fun Box.everything() = disk.files.map { "${it.key} ${it.value.decodeToString().take(60)}" }.sorted() + disk.folders.sorted() + disk.opened + done
+
+    /** One of each kind of thing a job changes, on both consoles by the same names. */
+    private fun Box.has(version: String, save: String, whole: Boolean = true) = apply {
+        disk.file("$APP/sce_sys/param.json", version).file("$APP/save.dat", save).file("$TOOLS/x.elf", save).file("$COPY/a", "old").file("$COPY/b", "old")
+            .folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+            .file("/data/orbislink/previous/PPSA99999-moving-1/more.dat", save)
+        if (whole) disk.file("$APP/eboot.bin", "new")
+    }
+
+    /** One address: [a]'s until request [at], nobody's for [outage] of them, then [b]'s. */
+    private class Address(val a: Box, val b: Box, val at: Int, val outage: Int) : ConsoleFiles {
+        var n = 0
+        /** Whether [a] was no longer there for something. */
+        var over = false
+        fun now() = if (n < at) a else (if (n < at + outage) null else b).also { over = true }
+        fun next() = now().also { n++ }
+        private fun disk() = next()?.disk ?: throw FtpException("no answer")
+        override fun list(dir: String) = disk().list(dir)
+        override fun listAll(dir: String): List<FtpEntry> = disk().listAll(dir)
+        override fun fetch(path: String, maxBytes: Int) = disk().fetch(path, maxBytes)
+        override fun size(path: String) = disk().size(path)
+        override fun store(path: String, bytes: ByteArray) = disk().store(path, bytes)
+        override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = disk().copyRange(path, offset, length, sink)
+        override fun upload(path: String, write: (OutputStream) -> Unit) = disk().upload(path, write)
+        override fun delete(path: String) = disk().delete(path)
+        override fun makeDir(path: String) = disk().makeDir(path)
+        override fun removeDir(path: String) = disk().removeDir(path)
+        override fun rename(from: String, to: String) = disk().rename(from, to)
+        override fun openToAll(path: String) = disk().openToAll(path)
+
+        val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+            private fun box() = next() ?: throw StoreException(silent)
+            override val takesPath = true
+            override val uninstalls = true
+            override fun check() { box() }
+            override fun uninstall(titleId: String) { box().run { done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
+            override fun install(target: String) = "7".also { box().run { done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
+            override fun progress(task: String) = InstallStep(box().run { polls++ > 2 })
+            override fun stop(task: String) = box().done.add("stop")
+            private var polls = 0
+        }
     }
 
     /** Both had the same update, so both have an earlier copy with one name and one size. */
@@ -412,5 +522,12 @@ class OtherConsoleTest {
         const val APP = "/data/homebrew/PPSA99999"
         const val COPY = "/data/orbislink/previous/PPSA99999-1"
         const val VERSION = """{"titleId":"PPSA99999","contentVersion":"01.000.002"}"""
+        const val NEW = VERSION
+        const val OLD = """{"titleId":"PPSA99999","contentVersion":"01.000.001"}"""
+        const val STAGING = "/data/orbislink/staging"
+        const val MINE = "$STAGING/0a1b2c3d"
+        const val TOOLS = "/data/etaHEN/payloads"
+        val JOBS = listOf("install", "update", "stopped", "repair", "permissions", "remove", "package", "copy", "tool")
+        val LAPY = PackageApp("LAPY00000", "Pacote", "", "", "2.0", "", "", "", "", "https://api.pkg-zone.com/x", "", "", "", "")
     }
 }
