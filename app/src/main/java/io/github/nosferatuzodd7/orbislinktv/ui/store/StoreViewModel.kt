@@ -243,6 +243,7 @@ class StoreViewModel(
     }
 
     private fun start(name: String, stage: Stage = Stage.Checking, job: () -> Boolean) {
+        if (_state.value.sheet?.step is StoreStep.Working) return // a second press, before the first one was drawn
         again = { start(name, stage, job) }
         val begins = StoreJob.Running(store.console, name, stage)
         show(StoreStep.Working(begins))

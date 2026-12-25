@@ -208,6 +208,26 @@ class StoreViewModelTest {
         until { s -> s.contents!!.rows.single { it.titleId == "PPSA99999" }.update }
     }
 
+    // Two presses before the TV draws again: the second run would end saying that nothing was missing, in place of what the first one did.
+    @Test
+    fun aSecondPressOnRepairOrTryAgainBeginsNothing() {
+        catalogue()
+        val app = "/data/homebrew/PPSA99999"
+        console.file("$app/sce_sys/param.json", VERSION)
+        viewModel.open(until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == "PPSA99999" })
+        for (press in listOf(viewModel::repair, viewModel::retry)) {
+            val held = CountDownLatch(1)
+            console.refuses = { call -> held.await(); press == viewModel::repair && call.startsWith("mkdir ") }
+            repeat(2) { press() }
+            val second = viewModel.waiting.value
+            held.countDown()
+            assertNull(second)
+            val end = until { it.sheet?.step !is StoreStep.Working && !it.reading }.sheet!!.step
+            if (press == viewModel::repair) assertTrue("$end", end is StoreStep.Failed)
+            else assertEquals(R.string.hbstore_repaired, (end as StoreStep.Done).outcome.message)
+        }
+    }
+
     // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
     @Test
     fun aReplacementThatFailedIsNotedUntilItsSheetIsClosed() {
