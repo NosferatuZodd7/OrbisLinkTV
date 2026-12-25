@@ -623,9 +623,11 @@ internal class StoreWork(
                 }
                 move(part, target)
             } catch (e: Exception) {
-                if (aside) runCatching { files.rename(old, target) }
+                // Another device may have put its own there meanwhile.
+                if (aside) runCatching { if (listed(target) == null) files.rename(old, target) }
                 // Not back: the new file stays too, and the next run knows by it that this one did not end.
-                runCatching { if (!aside || listed(target) != null) files.delete(part) }
+                if (aside && runCatching { listed(target) }.getOrNull() == null) throw StoreException(StoreFailure.ToolCut)
+                runCatching { files.delete(part) }
                 throw e
             }
             if (left || aside) runCatching { files.delete(old) }

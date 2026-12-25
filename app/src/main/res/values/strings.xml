@@ -119,6 +119,7 @@
     <string name="hbstore_error_tool_not_kept">This TV could not keep the check for %1$s, so nothing was put on the console. The TV may be out of space.</string>
     <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN, turn on DPI v2. With nexHEN, turn on its package server. Then try again.</string>
     <string name="hbstore_error_tool_is_folder">There is a folder on the console with the tool\'s name, %2$s. Nothing was changed.</string>
+    <string name="hbstore_error_tool_cut">%1$s may be missing from the console now: the one that was there could not be put back. Put it on the console again to repair it.</string>
     <string name="hbstore_note_soon">Coming soon</string>
     <string name="hbstore_note_not_folder">Not an app folder</string>
     <string name="hbstore_note_ps5_folder">For the PS5: an app folder ShadowMountPlus puts on its home screen</string>

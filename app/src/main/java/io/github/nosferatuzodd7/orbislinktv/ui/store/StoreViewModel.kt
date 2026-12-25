@@ -292,8 +292,8 @@ class StoreViewModel(
     }
 
     private companion object {
-        /** The app may be out of its place, and only the error says where it is. */
-        val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut)
+        /** The app or tool may be out of its place, and only the error says so. */
+        val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut, StoreFailure.ToolCut)
 
         /** The console is not as the list shows it. */
         val LIST_IS_OLD = CUT + setOf(StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled)

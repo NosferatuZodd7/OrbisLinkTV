@@ -1780,6 +1780,33 @@ class StoreWorkTest {
         }
     }
 
+    // The old one set aside, and the console gone: nothing else would say that the tool is not there.
+    @Test
+    fun aToolThatCouldNotGoBackIsSaidAndTheNextTryRepairsIt() {
+        val folder = "/data/etaHEN/payloads"
+        console.file("$folder/titan.elf", "old")
+        console.loses = { call -> ("-new " in call).also { if (it) console.gone = true } }
+        val cut = assertThrows(StoreException::class.java) { work.putTool(folder, "titan.elf") { "new".toByteArray() } }
+        assertEquals(StoreFailure.ToolCut, cut.failure)
+        for (said in words { cut.text(it, "Titan") }) assertTrue(said, "Titan" in said && '%' !in said)
+        assertFalse("$folder/titan.elf" in console.files)
+        console.gone = false
+        console.loses = { false }
+        work.putTool(folder, "titan.elf") { "new".toByteArray() }
+        assertEquals(setOf("titan.elf"), console.under(folder))
+        assertEquals("new", console.files["$folder/titan.elf"]!!.decodeToString())
+    }
+
+    // Between this one's two renames another device put its own there, and said so: the old one does not go over it.
+    @Test
+    fun anOlderToolDoesNotGoBackOverOneAnotherDevicePut() {
+        val folder = "/data/etaHEN/payloads"
+        console.file("$folder/titan.elf", "old")
+        console.refuses = { call -> ("-new " in call).also { if (it) console.file("$folder/titan.elf", "another's") } }
+        assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { work.putTool(folder, "titan.elf") { "new".toByteArray() } })
+        assertEquals("another's", console.files["$folder/titan.elf"]!!.decodeToString())
+    }
+
     @Test
     fun aFolderWithTheToolsNameIsLeftAsItIs() {
         val folder = "/data/etaHEN/payloads"

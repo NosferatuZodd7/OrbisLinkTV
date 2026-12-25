@@ -323,7 +323,7 @@ class StoreViewModelTest {
     fun whatAJobLeftOnTheConsoleIsSaidAlsoWhenTheConsoleIsLost() {
         until { it.contents != null }
         offered = false
-        for (error in listOf(StoreException(StoreFailure.UpdateCut, "/x"), StoreException(StoreFailure.RemovalCut, "/x"), StoreException(StoreFailure.ConsoleLost, oldRemoved = true))) {
+        for (error in listOf(StoreException(StoreFailure.UpdateCut, "/x"), StoreException(StoreFailure.RemovalCut, "/x"), StoreException(StoreFailure.ToolCut), StoreException(StoreFailure.ConsoleLost, oldRemoved = true))) {
             jobs.start(Ps5, "Jogo de Exemplo") { throw error }
             val said = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
             assertEquals(error.failure to error.oldRemoved, said.error.failure to said.error.oldRemoved)
