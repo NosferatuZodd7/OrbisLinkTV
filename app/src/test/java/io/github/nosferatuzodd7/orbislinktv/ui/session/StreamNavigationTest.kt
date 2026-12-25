@@ -708,6 +708,31 @@ class StreamNavigationTest {
         assertFalse(lastScreenKept())
     }
 
+    // The picture comes before the console's word about it: one kept a moment earlier may be of that screen.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureKeptJustBeforeTheWarningIsTakenBack() {
+        openStream()
+        showPicture()
+        openMenuAndSave()
+        assertTrue(lastScreenKept())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        showBlocked(true)
+        rule.waitUntil(5_000) { !lastScreenKept() }
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureKeptLongBeforeTheWarningStays() {
+        openStream()
+        showPicture()
+        openMenuAndSave()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        showBlocked(true)
+        disconnect()
+        assertTrue(lastScreenKept())
+    }
+
     // Over, and the stream drops before anything new is drawn.
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])

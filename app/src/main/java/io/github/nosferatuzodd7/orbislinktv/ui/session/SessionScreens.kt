@@ -203,6 +203,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     val previews = remember { PreviewStore.create(context.applicationContext) }
     val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
     val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
+    val keptAt = remember { arrayOfNulls<Long>(1) }
     suspend fun keepLastScreen() {
         val id = streamed[0]?.first ?: return
         val view = surfaceView[0] ?: return
@@ -211,6 +212,13 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
         if (!mayKeep()) return // told during the copy
         withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
+        keptAt[0] = SystemClock.elapsedRealtime()
+        if (!mayKeep()) withContext(Dispatchers.IO) { previews.deleteSnapshot(id) } // told while it was saved
+    }
+    val blocked = stats?.contentBlocked == true
+    LaunchedEffect(blocked) {
+        val kept = keptAt[0] ?: return@LaunchedEffect
+        if (blocked && SystemClock.elapsedRealtime() - kept < WARNING_LATE_MS) streamed[0]?.let { withContext(Dispatchers.IO) { previews.deleteSnapshot(it.first) } }
     }
     LaunchedEffect(menu) { if (menu) keepLastScreen() }
     LaunchedEffect(state.isOver) {
@@ -258,7 +266,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        BlockedBanner(stats?.contentBlocked == true)
+        BlockedBanner(blocked)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,
@@ -294,6 +302,9 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         }
     }
 }
+
+// shortcut: not measured on a console. How long after a protected picture the console may still say so.
+private const val WARNING_LATE_MS = 2_000L
 
 /**
  * The console cannot show this screen (a streaming app, say): a banner at the top centre when that starts, for 6 s or
