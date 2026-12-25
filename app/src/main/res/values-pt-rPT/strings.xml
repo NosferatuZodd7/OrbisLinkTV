@@ -292,6 +292,10 @@
     <string name="nova_offer_from">Origem</string>
     <string name="nova_offer_licence">Licença</string>
     <string name="nova_offer_explain">O OrbisLink TV descarrega-a da versão publicada pelo próprio autor no GitHub e só a usa se a soma de verificação coincidir. Cada versão nova volta a perguntar.</string>
+    <string name="nova_settings_question">As definições da NOVA mudaram</string>
+    <string name="nova_settings_explain">Não são as últimas guardadas. Ficar com as que lá estão, ou repor as guardadas?</string>
+    <string name="nova_settings_keep">Ficar com estas</string>
+    <string name="nova_settings_bring_back">Repor as guardadas</string>
     <string name="nova_download">Descarregar</string>
     <string name="nova_code_on_screen">Escreve o código que aparece no ecrã da consola</string>
     <string name="nova_code_time">Tempo que resta</string>
@@ -333,6 +337,7 @@
     <string name="nova_stage_checking">A verificar o que está a correr na consola…</string>
     <string name="nova_stage_downloading">A descarregar e a verificar a NOVA…</string>
     <string name="nova_stage_turning_on">A mudar as definições da NOVA na consola…</string>
+    <string name="nova_stage_confirming">A confirmar…</string>
     <string name="nova_stage_sending">A enviar a NOVA para o carregador de ELF da consola…</string>
     <string name="nova_stage_starting">À espera de que a NOVA arranque…</string>
     <string name="nova_stage_pairing">A emparelhar esta TV com a NOVA…</string>
@@ -355,6 +360,8 @@
     <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo.</string>
     <string name="nova_setup_config_refused">Não foi possível alterar com segurança o ficheiro de definições da NOVA na consola, por isso ficou como estava. Se a NOVA não arrancar com ele, a última cópia boa que esta app fez, se houver, está ao lado.</string>
     <string name="nova_setup_files">Não foi possível alterar os ficheiros da NOVA na consola por FTP. Tenta de novo.</string>
+    <string name="nova_setup_settings_differ">As definições da NOVA na consola não são as últimas guardadas. Ainda nada foi mudado: escolhe quais ficam.</string>
+    <string name="nova_setup_settings_not_kept">As definições da NOVA não ficaram como foram definidas: outro aparelho, ou a própria NOVA, mudou-as de cada vez. Fecha o OrbisLink nos outros aparelhos e tenta de novo.</string>
     <string name="nova_setup_port_closed">A porta 9021 está fechada ou a consola não responde. Verifica se o carregador de ELF do jailbreak está ativo.</string>
     <string name="nova_setup_wrong_loader">A consola recebeu o ficheiro, mas a NOVA não arrancou. O que está à escuta na porta 9021 pode não ser um carregador de ELF: liga o do teu jailbreak.</string>
     <string name="nova_setup_started_elsewhere">A NOVA já está a correr na consola, por isso nada foi enviado. Emparelha com ela: o código aparece no ecrã da consola.</string>

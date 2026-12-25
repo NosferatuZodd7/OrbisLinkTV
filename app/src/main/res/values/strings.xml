@@ -295,6 +295,10 @@
     <string name="nova_offer_from">Source</string>
     <string name="nova_offer_licence">Licence</string>
     <string name="nova_offer_explain">OrbisLink TV downloads it from its author\'s own release on GitHub and uses it only if its checksum matches. Each new version asks again.</string>
+    <string name="nova_settings_question">NOVA\'s settings changed</string>
+    <string name="nova_settings_explain">They are not the ones last saved. Keep the ones there now, or bring the saved ones back?</string>
+    <string name="nova_settings_keep">Keep these</string>
+    <string name="nova_settings_bring_back">Bring back saved</string>
     <string name="nova_download">Download</string>
     <string name="nova_code_on_screen">Type the code that appears on the console\'s screen</string>
     <string name="nova_code_time">Time left</string>
@@ -336,6 +340,7 @@
     <string name="nova_stage_checking">Checking what runs on the console…</string>
     <string name="nova_stage_downloading">Downloading NOVA and checking it…</string>
     <string name="nova_stage_turning_on">Changing NOVA\'s settings on the console…</string>
+    <string name="nova_stage_confirming">Confirming…</string>
     <string name="nova_stage_sending">Sending NOVA to the console\'s ELF loader…</string>
     <string name="nova_stage_starting">Waiting for NOVA to start…</string>
     <string name="nova_stage_pairing">Pairing this TV with NOVA…</string>
@@ -358,6 +363,8 @@
     <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again.</string>
     <string name="nova_setup_config_refused">NOVA\'s settings file on the console could not be changed safely, so it was left as it is. If NOVA does not start with it, the last good copy this app made, if any, is beside it.</string>
     <string name="nova_setup_files">NOVA\'s files on the console could not be changed over FTP. Try again.</string>
+    <string name="nova_setup_settings_differ">NOVA\'s settings on the console are not the ones last saved. Nothing was changed yet: choose which ones stay.</string>
+    <string name="nova_setup_settings_not_kept">NOVA\'s settings did not stay as they were set: another device, or NOVA itself, changed them each time. Close OrbisLink on the other devices and try again.</string>
     <string name="nova_setup_port_closed">Port 9021 is closed or the console is not answering. Check that the jailbreak\'s ELF loader is running.</string>
     <string name="nova_setup_wrong_loader">The console took the file but NOVA did not start. What listens on port 9021 may not be an ELF loader: turn on your jailbreak\'s.</string>
     <string name="nova_setup_started_elsewhere">NOVA is already running on the console, so nothing was sent. Pair with it: the code appears on the console\'s screen.</string>
