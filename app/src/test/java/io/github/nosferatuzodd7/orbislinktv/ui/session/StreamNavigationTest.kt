@@ -708,6 +708,23 @@ class StreamNavigationTest {
         assertFalse(lastScreenKept())
     }
 
+    // Over, and the stream drops before anything new is drawn.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentToldOverJustBeforeTheStreamDropsIsNotKept() {
+        openStream()
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(true)
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(false)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
+        openMenuAndSave()
+        assertFalse(lastScreenKept())
+    }
+
     // The surface goes on holding what it had while the stream is down.
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])
@@ -747,7 +764,7 @@ class StreamNavigationTest {
         showBlocked(true)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
         showBlocked(false)
-        showPicture()
+        rule.waitUntil(5_000) { backend.sessions.single().frames++; !RemotePlaySession.coordinator(rule.activity).pictureProtected }
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         disconnect()
         assertTrue(lastScreenKept())

@@ -736,8 +736,12 @@ class SessionCoordinatorTest {
         assertNull(c.lastProtectedAt)
         advanceTimeBy(500)
         backend.last.events.onContentBlocked(false)
-        assertFalse(c.pictureProtected)
+        assertTrue(c.pictureProtected) // told that it is over, and nothing new drawn yet
         assertEquals(500L, c.lastProtectedAt)
+        repeat(3) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        assertFalse(c.pictureProtected)
+        val over = c.lastProtectedAt!!
+        assertTrue(over > 500)
 
         // The surface goes on holding what the session left there, even told while it closed, until the next one's runs.
         val dropped = backend.last
@@ -752,13 +756,32 @@ class SessionCoordinatorTest {
         assertTrue(c.pictureProtected) // connected, and no picture yet
         repeat(2) { backend.last.frames += 60; advanceTimeBy(1_000) }
         assertFalse(c.pictureProtected)
-        assertTrue(c.lastProtectedAt!! >= 3_500)
+        assertTrue(c.lastProtectedAt!! >= over + 3_000)
 
         backend.last.events.onContentBlocked(true)
         c.stop()
         runCurrent()
         assertTrue(c.state.value.isOver)
         assertTrue(c.pictureProtected)
+    }
+
+    // The frames counted since the last read may all be of the protected screen: the console says it is over before it draws.
+    @Test
+    fun aStreamThatStandsStillAfterAProtectedScreenStillShowsIt() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend, timeouts.copy(stallMs = 15_000))
+        repeat(3) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        repeat(2) {
+            backend.last.events.onContentBlocked(true)
+            backend.last.frames += 60
+            backend.last.events.onContentBlocked(false)
+            advanceTimeBy(1_000)
+        }
+        advanceTimeBy(12_000)
+        assertTrue(c.state.value is SessionState.Streaming)
+        assertTrue(c.pictureProtected)
+        repeat(2) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        assertFalse(c.pictureProtected)
     }
 
     /** What one session does before it ends, from the moment it was opened. */
