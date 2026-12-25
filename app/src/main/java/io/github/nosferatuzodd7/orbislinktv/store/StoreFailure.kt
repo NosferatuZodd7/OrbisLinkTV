@@ -40,6 +40,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     DeleteRefused(R.string.hbstore_error_delete_refused),
     UpdateCut(R.string.hbstore_error_update_cut),
     AppChanged(R.string.hbstore_error_app_changed),
+    SentNotWhole(R.string.hbstore_error_not_whole),
     RemovalCut(R.string.hbstore_error_removal_cut),
     ReplaceCut(R.string.hbstore_error_replace_cut),
     LeftoverChanged(R.string.storage_changed),

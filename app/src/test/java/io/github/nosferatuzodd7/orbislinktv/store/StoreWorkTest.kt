@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -680,6 +681,75 @@ class StoreWorkTest {
             control.cancelAt = { stage, _ -> if (stage == Stage.Sending) { if (there) console.files -= "$APP/eboot.bin" else console.file("$APP/eboot.bin", "another's") }; false }
             assertEquals(StoreFailure.AppChanged, failureOf { installFolder() })
         }
+    }
+
+    /** Does [what] in what this TV has sent, all of it there and open to everyone: right before the last look at it. */
+    private fun onceSent(what: () -> Unit) {
+        var over = false
+        console.loses = { call -> if (!over && call == "mkdir /data/homebrew") { over = true; what() }; false }
+    }
+
+    // Deleted in another device's Storage, whose question says that the sending fails; or a disk that kept less than it said.
+    @Test
+    fun aFolderThatIsNoLongerWholeNeverTakesTheAppsPlace() {
+        val sent = "$OWN/1"
+        val changes = mapOf<String, () -> Unit>(
+            "a file" to { console.files -= "$sent/data/levels/1.dat" },
+            "a file's size" to { console.file("$sent/data/levels/1.dat", "12") },
+            "a folder" to { console.files -= "$sent/data/levels/1.dat"; console.folders -= listOf("$sent/data/levels", "$sent/data") },
+            "a folder that is a file now" to { console.files -= "$sent/data/levels/1.dat"; console.folders -= "$sent/data/levels"; console.file("$sent/data/levels", "x") },
+            "a file that is a folder now" to { console.files -= "$sent/data/levels/1.dat"; console.folder("$sent/data/levels/1.dat") },
+            "an empty folder" to { console.folders -= "$sent/data/none" },
+            "all of it" to { work.leftovers().items.single { it.path == sent }.let { one -> StoreWork(console, FakeControl(), Unfinished(File.createTempFile("staged", null).apply { deleteOnExit() }), "ffffffff").removeLeftover(one) } },
+        )
+        val zip = zip("PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to param(), "PPSA99999/data/levels/1.dat" to byteArrayOf(1, 2, 3), "PPSA99999/data/none/" to byteArrayOf())
+        for (there in listOf(true, false)) for ((what, change) in changes) {
+            clean()
+            jobs = 0
+            if (there) console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+            onceSent(change)
+            val e = assertThrows(what, StoreException::class.java) { installFolder(zip) }
+            assertEquals(what, StoreFailure.SentNotWhole, e.failure)
+            assertEquals(what, if (there) setOf("eboot.bin", "save.dat") else emptySet(), console.under(APP))
+            assertTrue(what, console.log.none { it.startsWith("rename ") })
+            assertEquals(what, emptySet<String>(), copies() + console.under(STAGING_DIR))
+            for (said in words { e.text(it, "Jogo de Exemplo") }) assertTrue(said, "Jogo de Exemplo" in said && '%' !in said)
+        }
+        console.loses = { false }
+        installFolder(zip)
+        assertTrue(console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+        clean()
+        console.keeps = 100_000
+        assertEquals(StoreFailure.SentNotWhole, failureOf { installFolder(zip) })
+    }
+
+    // Without an answer nothing is known to be missing, and nothing moves either.
+    @Test
+    fun aLastLookWithoutAnAnswerStopsTheInstallAndSaysNothingIsMissing() {
+        for (at in listOf("list $OWN/1", "list $OWN/1/data/levels", "size $OWN/1/eboot.bin")) for ((refused, failure) in listOf(true to StoreFailure.ConsoleWouldNotRead, false to StoreFailure.ConsoleLost)) {
+            clean()
+            jobs = 0
+            console.file("$APP/eboot.bin", "old")
+            var over = false
+            onceSent { over = true; if (at.startsWith("size")) console.file("$OWN/1/eboot.bin", "cut") }
+            console.refuses = { refused && over && it == at }
+            val sent = console.loses
+            console.loses = { sent(it) || !refused && over && it == at }
+            assertEquals(at, failure, failureOf { installFolder() })
+            assertEquals("old", console.files["$APP/eboot.bin"]!!.decodeToString())
+            assertTrue(at, console.log.none { it.startsWith("rename ") })
+        }
+    }
+
+    // A listing may cut the size of a large file short: SIZE has the whole of it.
+    @Test
+    fun aListingThatSaysAnotherSizeIsAskedAbout() {
+        val cuts = object : ConsoleFiles by console {
+            override fun listAll(dir: String) = console.listAll(dir).map { it.copy(size = it.size % 100_000) }
+        }
+        web.body(zipUrl, good)
+        val outcome = StoreWork(cuts, control, unfinished, "0a1b2c3d").installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader, false)
+        assertEquals(R.string.hbstore_installed_app, outcome.message)
     }
 
     // The new version is open already and writes its own save between two of the moves: some servers rename over it.

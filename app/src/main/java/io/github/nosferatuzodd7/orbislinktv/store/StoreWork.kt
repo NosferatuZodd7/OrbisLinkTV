@@ -357,8 +357,7 @@ internal class StoreWork(
             control.check()
             control.at(Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
-            val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
-            val (left, copies) = onConsole { goLive(id, staging, version, before) }
+            val (left, copies) = onConsole { goLive(id, staging, archive, before) }
             return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, copies = copies)
         } finally {
             endJob(staging)
@@ -376,6 +375,25 @@ internal class StoreWork(
             }
         }
         return true
+    }
+
+    /**
+     * What of [archive] the app's folder [folder] on the console has not, or has as something else or at another size: each
+     * a path inside it, "" for the folder itself. Not in a listing is missing; without an answer it throws, and nothing is.
+     */
+    private fun lacking(folder: String, archive: AppArchive): List<String> = onConsole(StoreFailure.ConsoleWouldNotRead) {
+        val there = HashMap<String, FtpEntry>()
+        val lacks = ArrayList<String>()
+        for (path in listOf("") + archive.folders) {
+            val entries = if (path.isEmpty() || there[path]?.isDirectory == true) ifThere { files.listAll("$folder/$path".removeSuffix("/")) } else null
+            if (entries == null) lacks += path else entries.forEach { there["$path/${it.name}".removePrefix("/")] = it }
+        }
+        for ((path, entry) in archive.files) {
+            val one = there[path]
+            // A listing may cut a large size short; SIZE gives the whole of it.
+            if (one == null || one.isDirectory || one.size != entry.size && files.size("$folder/$path") != entry.size) lacks += path
+        }
+        lacks
     }
 
     /**
@@ -408,7 +426,7 @@ internal class StoreWork(
 
     /**
      * The app in [staging] takes its place, and what the user added to the copy it replaces goes on into it; nothing is
-     * replaced when the installed app is no longer as it was [before]. The names in [PREVIOUS] are the PC Store's
+     * replaced when the installed app is no longer as it was [before], or [staging] is not all of [archive]. The names in [PREVIOUS] are the PC Store's
      * (`StoreInstaller::install`), so each app goes on with what the other left:
      * - `<ID>-moving-<n>`: files still going on, perhaps of an update that was cut. The next one goes on with it.
      * - `<ID>-<n>`: gone through. No update touches it again or deletes it: a file of the app that the user changed is only there.
@@ -417,7 +435,8 @@ internal class StoreWork(
      *
      * Returns what stayed behind, and every copy that is there now, by name.
      */
-    private fun goLive(id: String, staging: String, version: NewVersion, before: Set<String>): Pair<List<String>, List<String>> {
+    private fun goLive(id: String, staging: String, archive: AppArchive, before: Set<String>): Pair<List<String>, List<String>> {
+        val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
         val kept = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
         files.makeDir(PREVIOUS)
@@ -433,6 +452,8 @@ internal class StoreWork(
         val aside = "$kept-moving-$newest"
         // The newest first: of two files with one name, that is the one in use.
         val copies = listOfNotNull(app?.copy(path = aside)) + moving.map { it.second } + earlier.filter { it.name == id }
+        // Last of all: another device's Storage may have deleted from it, down to here.
+        if (lacking(staging, archive).isNotEmpty()) throw StoreException(StoreFailure.SentNotWhole)
         try {
             if (app != null) move(version.path, aside)
             move(staging, version.path)

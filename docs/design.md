@@ -583,6 +583,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Open on the console**, an app may write while it is updated. The question before an update asks to close it, and its
   folder is listed down to the bottom (names, sizes, dates) before the upload and again before the first rename: when
   anything in it changed, or could not be listed, nothing is replaced, and the error says so.
+  Last of all, what was sent is listed too and held against the archive's files and sizes: another device may have deleted it in
+  Settings › Storage, and the install then stops with the app as it was.
 - **What the user added is never deleted or left unsaid** by an update. The names in `previous/` say how far each copy got.
   They and the rules are the PC Store's, so either app goes on with what the other left:
 

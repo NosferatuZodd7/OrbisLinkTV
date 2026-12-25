@@ -82,6 +82,7 @@
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Voltam com a próxima instalação ou atualização feita aqui.</string>
     <string name="hbstore_error_app_changed">%1$s mudou na consola entretanto. Não foi substituído nada. Fecha a app na consola e tenta de novo.</string>
+    <string name="hbstore_error_not_whole">O que foi enviado de %1$s não está inteiro na consola: outro aparelho pode tê-lo apagado, ou falta espaço. Não foi substituído nada. Tenta de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
     <string name="hbstore_error_replace_cut">A versão instalada de %1$s foi removida e a instalação da nova não chegou ao fim.</string>
     <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>

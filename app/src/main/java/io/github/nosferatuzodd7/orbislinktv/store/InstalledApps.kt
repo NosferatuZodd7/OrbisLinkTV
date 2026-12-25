@@ -26,12 +26,15 @@ internal fun <T> given(block: () -> T): T? = try {
     if (e.final) null else throw e
 }
 
-/** The entries of [dir]; null when the console has no such folder. */
-internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
-    list(dir)
+/** What [block] reads; null when the console has no such folder. */
+internal fun <T> ifThere(block: () -> T): T? = try {
+    block()
 } catch (e: FtpException) {
     if (e.missing) null else throw e
 }
+
+/** The entries of [dir]; null when the console has no such folder. */
+internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = ifThere { list(dir) }
 
 /**
  * What is on the console, as OrbisLink reads it: the catalogue's app folders (PS5) with the version in their

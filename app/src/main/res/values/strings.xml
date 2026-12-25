@@ -85,6 +85,7 @@
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. The next install or update from here brings them back.</string>
     <string name="hbstore_error_app_changed">%1$s changed on the console meanwhile. Nothing was replaced. Close the app there and try again.</string>
+    <string name="hbstore_error_not_whole">What was sent of %1$s is not whole on the console: another device may have deleted it, or there is no space. Nothing was replaced. Try again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_replace_cut">The installed version of %1$s was removed, and the install of the new one did not finish.</string>
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
