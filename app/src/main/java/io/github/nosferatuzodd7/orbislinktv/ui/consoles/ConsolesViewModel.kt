@@ -227,9 +227,27 @@ class ConsolesViewModel(
 
     override fun wake() {
         val console = selectedConsole() ?: return
-        runOnSelected(console, call = { repository.wakeConsole(console) }) { s, _ ->
+        runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake() }) { s, _ ->
             s.copy(selected = s.selected?.copy(wakeSent = true))
         }
+    }
+
+    /** While it runs, the console just woken may still answer as asleep: its card keeps Play. */
+    private var waking: Job? = null
+
+    private fun waitForTheWake() {
+        waking?.cancel()
+        waking = viewModelScope.launch {
+            delay(WAKING_MS)
+            waking = null
+            lookQuietly() // awake by now, or it never woke and its card offers Wake again
+        }
+    }
+
+    /** The console was up since: it answers as asleep only when it went to rest again. */
+    private fun awake() {
+        waking?.cancel()
+        waking = null
     }
 
     override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
@@ -250,8 +268,12 @@ class ConsolesViewModel(
             else -> null to null
         }
         when (session) {
+            is SessionState.Streaming -> awake()
             is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout) lookQuietly()
-            is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) lookQuietly(GOING_DOWN_MS)
+            is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
+                awake()
+                lookQuietly(GOING_DOWN_MS)
+            }
             else -> Unit
         }
         _state.update { s ->
@@ -376,7 +398,7 @@ class ConsolesViewModel(
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null, found = merge(s.consoles, it).size - s.consoles.size).withoutSleepers(it) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null, found = merge(s.consoles, it).size - s.consoles.size).withoutSleepers(it, waking != null) },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
                 ).copy(searchTold = s.searchTold && asked).answered()
             }
@@ -492,7 +514,7 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it)) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it), waking != null) },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -505,18 +527,24 @@ class ConsolesViewModel(
 // shortcut: consoles that stop answering stay listed until the app restarts; drop them when a rescan is authoritative.
 private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
 
-/** A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken again. */
-private fun ConsolesUiState.withoutSleepers(found: List<Console>): ConsolesUiState {
+/**
+ * A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken
+ * again, unless it is still [waking].
+ */
+private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Boolean): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && it.state == ConsoleState.Standby }),
+        selected = selected?.copy(wakeSent = selected.wakeSent && (waking || found.none { it.id == selected.consoleId && it.state == ConsoleState.Standby })),
     )
 }
 
 // shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
 private const val GOING_DOWN_MS = 20_000L
+
+// shortcut: not measured on a console. Two minutes is well over a start from rest, and short enough for one that never woke.
+private const val WAKING_MS = 120_000L
 
 private fun Throwable.storeError(): ConsolesError? = when (this) {
     is CredentialsUnreadableException -> ConsolesError.StoreUnreadable

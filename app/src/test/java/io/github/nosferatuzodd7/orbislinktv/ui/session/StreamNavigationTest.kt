@@ -137,6 +137,57 @@ class StreamNavigationTest {
         assertEquals(2, repository.discoverCalls) // once, not on a timer
     }
 
+    /** Asleep since the app was last in front: its card offers Wake, and it is pressed. */
+    private fun wake() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        repository.discovered = asleep
+        awayAndBack()
+        waitForWake(discoveries = 2)
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.console_wake_sent))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+    }
+
+    private fun awayAndBack() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    private fun idle(seconds: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        rule.waitForIdle()
+    }
+
+    // A console that is starting still answers as asleep: its card keeps Play, and what was said of the wake-up.
+    @Test
+    fun wakePlayTooSoonThenPlayAgain() {
+        wake()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 1 }
+        backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
+        waitForText(string(R.string.session_error_unreachable))
+        idle(5)
+        assertEquals(3, repository.discoverCalls)
+        repository.discovered = Result.success(listOf(Ps5))
+        idle(60)
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 2 }
+        assertEquals(1, repository.wakeCalls.size)
+    }
+
+    @Test
+    fun wakeThenHomeAndBackKeepsPlayUntilItIsClearThatItNeverWoke() {
+        wake()
+        awayAndBack()
+        idle(60)
+        assertEquals(3, repository.discoverCalls)
+        assertEquals(string(R.string.hero_play), rule.focusedLabel())
+        waitForText(string(R.string.console_wake_sent))
+        idle(120)
+        waitForWake(discoveries = 4)
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun playThatFindsNobodyLooksForTheConsolesAgain() {
         openStreamConnecting()
@@ -154,8 +205,7 @@ class StreamNavigationTest {
         press(Key.DirectionRight)
         rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.settings_controllers)).fetchSemanticsNodes().isNotEmpty() }
         repository.discovered = asleep
-        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        awayAndBack()
         rule.waitUntil(5_000) { repository.discoverCalls == 2 }
         press(Key.DirectionLeft)
         rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.console_wake)).fetchSemanticsNodes().isNotEmpty() }

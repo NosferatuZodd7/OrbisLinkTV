@@ -310,15 +310,48 @@ class ConsolesViewModelTest {
         assertEquals(listOf(Ps5.id, "0A1B2C3D4E6F"), repository.unlockCalls)
     }
 
+    private fun woken(repository: FakeRemotePlayRepository) = viewModel(repository.apply { registered += Ps4.id }).apply {
+        openConsole(Ps4.id)
+        wake()
+        assertTrue(state.value.selected!!.wakeSent)
+    }
+
+    // A console that is starting still answers as asleep.
+    @Test
+    fun aWakeJustSentIsKeptWhileTheConsoleStartsAndForgottenWhenItNeverWoke() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        viewModel.lookQuietly()
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        viewModel.lookQuietly()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        assertEquals(4, repository.discoverCalls)
+        dispatcher.scheduler.advanceTimeBy(600_000)
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
+    }
+
     @Test
     fun aConsoleWokenBeforeAndAsleepAgainCanBeWokenAgain() {
-        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id }
-        val viewModel = viewModel(repository)
-        viewModel.openConsole(Ps4.id)
-        viewModel.wake()
-        assertTrue(viewModel.state.value.selected!!.wakeSent)
-        viewModel.lookQuietly()
-        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        for (up in listOf(SessionState.Streaming(Ps4), SessionState.Disconnected(Ps4, EndReason.RestMode), SessionState.Disconnected(Ps4, EndReason.ConsoleShutDown))) {
+            val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
+            viewModel.sessionChanged(SessionState.Connecting(Ps4))
+            viewModel.sessionChanged(up)
+            viewModel.lookQuietly()
+            assertFalse("$up", viewModel.state.value.selected!!.wakeSent)
+        }
+    }
+
+    // Playing: nothing to look for.
+    @Test
+    fun aSessionEndsTheWaitForTheWake() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        viewModel.sessionChanged(SessionState.Streaming(Ps4))
+        dispatcher.scheduler.advanceTimeBy(600_000)
+        assertEquals(1, repository.discoverCalls)
     }
 
     @Test
