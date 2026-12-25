@@ -419,6 +419,28 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun anotherConsolePlayedOrWokenLeavesTheWaitForTheFirst() {
+        val others = listOf<ConsolesViewModel.() -> Unit>(
+            { sessionChanged(SessionState.Streaming(Ps5)) },
+            { sessionChanged(SessionState.Disconnected(Ps5, EndReason.RestMode)) },
+            { wake() },
+        )
+        for ((i, other) in others.withIndex()) {
+            val asleep = Ps5.copy(state = ConsoleState.Standby)
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, asleep)))
+            val viewModel = woken(repository)
+            dispatcher.scheduler.advanceTimeBy(60_000)
+            viewModel.openConsole(Ps5.id)
+            viewModel.other()
+            dispatcher.scheduler.advanceTimeBy(30_000)
+            repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), asleep))
+            dispatcher.scheduler.advanceTimeBy(31_000)
+            assertEquals("$i", ConsoleState.Ready, viewModel.state.value.consoles.first { it.id == Ps4.id }.state)
+            assertEquals("$i", i == 2, viewModel.state.value.selected!!.wakeSent) // the second has its own wait
+        }
+    }
+
+    @Test
     fun aSecondWakeHasItsOwnTwoMinutes() {
         val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
         dispatcher.scheduler.advanceTimeBy(90_000)

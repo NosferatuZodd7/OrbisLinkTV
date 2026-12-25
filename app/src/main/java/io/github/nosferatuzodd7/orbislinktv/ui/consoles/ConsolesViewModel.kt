@@ -143,6 +143,8 @@ class ConsolesViewModel(
     private val oneProbe = Mutex()
     // The consoles being probed or in line for it: asking twice adds nothing.
     private val waiting = mutableSetOf<String>()
+    // The consoles just woken, by id: while its wait runs, one may still answer as asleep, and its card keeps Play.
+    private val waking = mutableMapOf<String, Job>()
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
@@ -231,27 +233,23 @@ class ConsolesViewModel(
 
     override fun wake() {
         val console = selectedConsole() ?: return
-        runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake() }) { s, _ ->
+        runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake(console.id) }) { s, _ ->
             s.copy(selected = s.selected?.copy(wakeSent = true))
         }
     }
 
-    /** While it runs, the console just woken may still answer as asleep: its card keeps Play. */
-    private var waking: Job? = null
-
-    private fun waitForTheWake() {
-        waking?.cancel()
-        waking = viewModelScope.launch {
+    private fun waitForTheWake(consoleId: String) {
+        val wait = viewModelScope.launch {
             delay(WAKING_MS)
-            waking = null
+            waking -= consoleId
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
+        waking.put(consoleId, wait)?.cancel()
     }
 
     /** The console was up since: it answers as asleep only when it went to rest again. */
-    private fun awake() {
-        waking?.cancel()
-        waking = null
+    private fun awake(consoleId: String) {
+        waking.remove(consoleId)?.cancel()
     }
 
     override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
@@ -273,10 +271,10 @@ class ConsolesViewModel(
         }
         val wakeSent = _state.value.selected?.wakeSent == true // its card still says asleep, from before the wake-up
         when (session) {
-            is SessionState.Streaming -> awake()
+            is SessionState.Streaming -> awake(session.console.id)
             is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout || wakeSent) lookQuietly()
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
-                awake()
+                awake(session.console.id)
                 lookQuietly(GOING_DOWN_MS)
             } else if (wakeSent) {
                 lookQuietly()
@@ -422,7 +420,7 @@ class ConsolesViewModel(
                             consoles = consoles, isSearching = false, searchError = null,
                             searchTold = s.searchTold && (asked || s.searchError == null),
                             found = if (asked) consoles.size - s.consoles.size else s.found,
-                        ).withoutSleepers(it, waking != null)
+                        ).withoutSleepers(it, waking.keys)
                     },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
                 ).answered()
@@ -541,7 +539,7 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it), waking != null) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it), waking.keys) },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -556,14 +554,14 @@ private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old 
 
 /**
  * A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken
- * again, unless it is still [waking]; one found awake has started.
+ * again, unless it is one still [waking]; one found awake has started.
  */
-private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Boolean): ConsolesUiState {
+private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Set<String>): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && (it.state == ConsoleState.Ready || (it.state == ConsoleState.Standby && !waking)) }),
+        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && (it.state == ConsoleState.Ready || (it.state == ConsoleState.Standby && it.id !in waking)) }),
     )
 }
 
