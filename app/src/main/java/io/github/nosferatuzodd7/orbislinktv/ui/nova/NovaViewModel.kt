@@ -247,7 +247,8 @@ class NovaViewModel(
     }
 
     private fun ended(job: NovaJob.Ended) {
-        val failure = job.failure?.failure
+        // Not asked for switches turned off again meanwhile: the answer would have nothing to write.
+        val failure = job.failure?.failure?.takeUnless { it == NovaSetupFailure.SettingsDiffer && job.settingsOnly && _state.value.choices.waiting.isEmpty() }
         begin = if (job.settingsOnly) ::writeWaiting else if (job.reconnect) ::sendKept else ::sendNewest
         val unopened = _state.value.step == NovaStep.Connecting // opened while the job ran, it has not looked for a NOVA
         _state.update { it.copy(stage = null, cancellable = false, cancelling = false, settingsDiffer = failure == NovaSetupFailure.SettingsDiffer) }
