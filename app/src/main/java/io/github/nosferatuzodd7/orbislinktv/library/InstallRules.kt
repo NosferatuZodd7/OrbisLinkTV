@@ -6,7 +6,7 @@ enum class Refusal {
     Installed,
     Queued,
 
-    /** The console has this version already, by the game itself or by a newer update, or a newer one is on its way or asked for as well. */
+    /** The console has a newer one, or one is on its way or goes with it. */
     Older,
 
     /** A PS5 package, for a PS4. */
@@ -31,13 +31,10 @@ data class InstallPlan(val goes: List<GroupPackage>, val refused: List<Pair<Grou
 fun whatGoes(asked: List<GroupPackage>, target: InstallTarget): InstallPlan {
     val goes = mutableListOf<GroupPackage>()
     val why = arrayOfNulls<Refusal>(asked.size)
-    // Of two updates of a game the newest goes, and the other is older than it.
-    val inOrder = asked.withIndex().sortedWith { a, b ->
-        val (x, y) = a.value.order to b.value.order
-        if (x == 1 && y == 1) compareVersions(b.value.version, a.value.version) else x - y
-    }
-    for ((i, one) in inOrder) {
-        why[i] = refusalOf(one, target.copy(queued = target.queued + goes)) // the same thing asked twice goes once
+    for ((i, one) in asked.withIndex().sortedBy { it.value.order }) {
+        val after = target.copy(queued = target.queued + goes) // the same thing asked twice goes once
+        // Of two versions of one thing the newest goes, unless something else is in its way.
+        why[i] = refusalOf(one, after) ?: Refusal.Older.takeIf { asked.any { it.isNewerThan(one) && refusalOf(it, after) == null } }
         if (why[i] == null) goes += one
     }
     val refused = asked.zip(why).mapNotNull { (one, refusal) -> refusal?.let { one to it } }
@@ -55,8 +52,11 @@ fun refusalOf(one: GroupPackage, target: InstallTarget, along: List<GroupPackage
     if (target.queued.any { it.sameAs(one) }) return Refusal.Queued
     if (one.kind == PackageKind.Update && one.version.isNotEmpty()) {
         // A game whose own version is as new needs no such update either.
-        if (there != null && there.version.isNotEmpty() && compareVersions(there.version, one.version) >= 0) return Refusal.Older
-        if (target.queued.any { it.kind == PackageKind.Update && sameId(it.titleId, one.titleId) && compareVersions(it.version, one.version) > 0 }) return Refusal.Older
+        val ahead = target.queued.filter { (it.kind == PackageKind.Update || it.isWhole) && sameId(it.titleId, one.titleId) }
+        for ((version, same) in listOfNotNull(there?.let { it.version to Refusal.Installed }) + ahead.map { it.version to Refusal.Queued }) {
+            val order = if (version.isEmpty()) -1 else compareVersions(version, one.version)
+            if (order >= 0) return if (order == 0) same else Refusal.Older
+        }
     }
     val hasGame = target.installed == null || there != null || (target.queued + along).any { it.isWhole && sameId(it.titleId, one.titleId) }
     return if (one.isExtra && !hasGame) Refusal.NoGame else null
@@ -83,3 +83,7 @@ private fun GroupPackage.sameAs(other: GroupPackage) = when {
     kind == PackageKind.Dlc -> if (label.isEmpty() || other.label.isEmpty()) title == other.title && size == other.size else label.equals(other.label, ignoreCase = true)
     else -> title == other.title && size == other.size // a theme often says no version
 }
+
+/** A newer version of the same thing. An update that says no version may be older than any other. */
+private fun GroupPackage.isNewerThan(other: GroupPackage) =
+    (if (kind == PackageKind.Update) other.kind == kind && sameId(titleId, other.titleId) else sameAs(other)) && compareVersions(version, other.version) > 0

@@ -16,7 +16,7 @@ class InstallRulesTest {
             val target = InstallTarget(kind == "ps5", installedOf(installed), packagesOf(queued), free.toLongOrNull())
             assertEquals(case, expected, said(whatGoes(packagesOf(asked), target)))
         }
-        assertEquals(36, rows.size)
+        assertEquals(65, rows.size)
     }
 
     /** One tried again by itself is held to its game too, which may be tried again with it. */
@@ -26,6 +26,7 @@ class InstallRulesTest {
         val empty = InstallTarget(isPs5 = false, installed = emptyList())
         assertEquals(Refusal.NoGame, refusalOf(both[1], empty))
         assertNull(refusalOf(both[1], empty, along = both))
+        assertEquals(Refusal.NoGame, refusalOf(both[1], empty, along = packagesOf("g2|game|CUSA00002|1.00||40|Other")))
         assertEquals(InstallPlan(emptyList(), emptyList(), null), whatGoes(emptyList(), empty))
     }
 
