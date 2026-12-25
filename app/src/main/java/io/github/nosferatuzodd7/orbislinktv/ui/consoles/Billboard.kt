@@ -1883,7 +1883,7 @@ internal fun Modifier.fillWindow(window: IntSize) = layout { measurable, constra
 
 /** Scrolls a focused control only as far as needed to keep it [top] and [bottom] px clear of the edges. */
 @OptIn(ExperimentalFoundationApi::class)
-private class MarginBringIntoView(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
+internal class MarginBringIntoView(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val start = offset - top
         val end = offset + size - (containerSize - bottom)

@@ -5,7 +5,9 @@ import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,6 +61,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.MarginBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.bleed
@@ -176,6 +181,7 @@ fun StorageRoute(viewModel: StorageViewModel) {
     StorageScreen(state, viewModel::choose, viewModel::lookAgain, viewModel::ask, viewModel::decline, viewModel::agree)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StorageScreen(
     state: StorageUiState,
@@ -214,13 +220,17 @@ fun StorageScreen(
                 return@Column
             }
             // One line, which scrolls: a second one would take the list's room. A focused chip grows past the page.
-            if (chips.isNotEmpty()) Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                chips.forEach { console ->
-                    key(console.id) {
-                        OrbisChip(
-                            console.name, console == state.chosen, { onChoose(console) },
-                            Modifier.onFocusChanged { if (it.isFocused) focusedChip = console.id else if (focusedChip == console.id) focusedChip = null },
-                        )
+            // Scrolled to with room for that: twice at the right, as Compose takes its size at rest from its grown left edge.
+            val grows = with(LocalDensity.current) { RowGrows.toPx() }
+            if (chips.isNotEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides remember(grows) { MarginBringIntoView(grows, grows * 2) }) {
+                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                    chips.forEach { console ->
+                        key(console.id) {
+                            OrbisChip(
+                                console.name, console == state.chosen, { onChoose(console) },
+                                Modifier.onFocusChanged { if (it.isFocused) focusedChip = console.id else if (focusedChip == console.id) focusedChip = null },
+                            )
+                        }
                     }
                 }
             }

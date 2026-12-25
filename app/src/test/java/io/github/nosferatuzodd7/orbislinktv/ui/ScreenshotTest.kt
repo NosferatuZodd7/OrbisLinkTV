@@ -1216,7 +1216,7 @@ class ScreenshotTest {
         val left = Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")
         val storage = StorageUiState(twins, left = Leftovers(listOf(left), whole = true))
         var screen by mutableStateOf<@Composable () -> Unit>({ StorageScreen(storage) })
-        shoot("twins-storage-$language", name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalTopInset provides 72.dp) { screen() } } }
+        shoot("twins-storage-$language", name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalTopInset provides 72.dp, LocalBringIntoViewSpec provides PivotBringIntoView) { screen() } } }
         fun shot(what: String, title: String = name, content: @Composable () -> Unit) {
             screen = content
             rule.waitForIdle()
@@ -1225,14 +1225,19 @@ class ScreenshotTest {
             assertAddressesWhole("twins-$what-$language")
         }
         fun under(content: @Composable () -> Unit) = @Composable { Box(Modifier.padding(top = 72.dp)) { content() } }
-        shot("storage", content = under { StorageScreen(storage) })
-        for (each in twins.map { it.name }) {
-            val chip = rule.onNode(androidx.compose.ui.test.hasText(each) and androidx.compose.ui.test.hasClickAction())
-            chip.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-            rule.mainClock.advanceTimeBy(500)
-            with(chip.fetchSemanticsNode()) { assertTrue("$each: cut", boundsInRoot.width >= this.size.width) }
+        for (base in listOf(found[0].name, "PlayStation 5 da sala")) {
+            val three = twins.map { it.copy(name = it.name.replace(found[0].name, base)) }
+            shot("storage-${base.length}", three[0].name, content = under { StorageScreen(storage.copy(consoles = three)) })
+            // To the last one and back.
+            for ((i, each) in (three + three.reversed()).withIndex()) {
+                val chip = rule.onNode(androidx.compose.ui.test.hasText(each.name) and androidx.compose.ui.test.hasClickAction())
+                chip.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+                rule.mainClock.advanceTimeBy(500)
+                rule.waitForIdle()
+                if (i == 2) save("twins-storage-${base.length}-last-$language", left.name)
+                with(chip.fetchSemanticsNode()) { assertTrue("${each.name}: cut, $boundsInRoot of ${this.size}", boundsInRoot.width >= this.size.width * 1.045f) } // it grows 5%
+            }
         }
-        save("twins-storage-last-$language", left.name)
         shot("storage-question", content = under { StorageScreen(storage.copy(asked = left)) })
         val store = StoreUiState(isPs5 = true, contents = ps5Contents())
         val app = ps5Contents().rows.first { it.titleId == "PPSA99999" }
