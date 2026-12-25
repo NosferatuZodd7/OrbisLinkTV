@@ -171,8 +171,8 @@ internal class StoreWork(
     }
 
     /**
-     * Starts the install and stays until the console has the whole package. True when it said so (or the task left its
-     * list, as the PC reads it); false when nothing moves any more and nothing says why: the console goes on by itself.
+     * Starts the install and stays until the console has the whole package. True when it said so, or has it; false when the
+     * task left its list without that, or nothing moves any more and nothing says why: the console goes on by itself.
      * However else it ends, the installer is told to stop.
      */
     private fun follow(installer: Installer, target: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
@@ -216,6 +216,8 @@ internal class StoreWork(
         var gone = 0
         var missed = 0 // polls in a row the console did not answer in any way
         var missedSince = 0L
+        var unclear = 0 // polls in a row its installer answered with something this app does not know
+        var unclearSince = 0L
 
         // An install takes hundreds of polls: one that gets no answer is not a console lost. Null then, or when refused.
         fun <T> look(block: () -> T): T? = try {
@@ -229,9 +231,12 @@ internal class StoreWork(
             control.check() // also when nobody can cancel: the app may be closing
             var answered = installer.stops
             val step = try {
-                installer.progress(task).also { if (answered) missed = 0 }
+                installer.progress(task).also { if (answered) missed = 0; unclear = 0 }
             } catch (e: StoreException) {
-                if (e.failure != installer.silent) throw e
+                if (e.failure == StoreFailure.InstallerChanged) {
+                    if (unclear++ == 0) unclearSince = now()
+                    if (unclear >= LOST_POLLS && now() - unclearSince >= LOST_MS) throw e
+                } else if (e.failure != installer.silent) throw e
                 // Closed meanwhile (the console downloads on without it), or the whole console went away.
                 answered = false
                 if (server != null) look { files.listOrNull(STAGING) }
@@ -247,7 +252,7 @@ internal class StoreWork(
             if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
             // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
             gone = if (step == null && (answered || seen >= size)) gone + 1 else 0
-            if (gone >= 3 && (server == null || seen >= size)) return true
+            if (gone >= 3 && (server == null || seen >= size)) return seen >= size
             if (seen > done) {
                 done = seen
                 moved = now()

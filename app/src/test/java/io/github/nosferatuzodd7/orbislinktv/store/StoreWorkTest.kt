@@ -384,6 +384,45 @@ class StoreWorkTest {
         }
     }
 
+    // One poll of hundreds says as little as one that is lost; half a minute of them, or the console's own error, ends it.
+    @Test
+    fun aPollThatIsNotUnderstoodDoesNotEndTheInstallButAnErrorDoes() {
+        web.body(url, pkg)
+        fun rpi(progress: (Int) -> Pair<Int, String>): Pair<Result<StoreOutcome>, Int> {
+            var polls = 0
+            val end = FakeInstallerPort { call, _ ->
+                if (call == "POST /api/get_task_progress") progress(++polls) else 200 to """{ "status": "success", "exists": "false", "task_id": 7 }"""
+            }.use { port -> runCatching { install(installer = RpiInstaller(ConsoleHttp("127.0.0.1", port.port))) } }
+            return end to polls
+        }
+        fun step(done: Int, error: String = "0") = 200 to """{ "status": "success", "error": $error, "length_total": ${pkg.size}, "transferred_total": $done }"""
+        assertEquals(R.string.hbstore_installed, rpi { if (it in listOf(2, 3, 5)) 500 to "busy" else step(if (it < 7) it else pkg.size) }.first.getOrThrow().message)
+        val (never, polls) = rpi { if (it == 1) step(1) else 500 to "busy" }
+        assertEquals(StoreFailure.InstallerChanged, (never.exceptionOrNull() as StoreException).failure)
+        assertEquals(32, polls)
+        val (refused, asked) = rpi { step(1, "0x80990086") }
+        assertEquals(StoreFailure.AlreadyDownloading to 1, (refused.exceptionOrNull() as StoreException).failure to asked)
+    }
+
+    // Taken off the queue there, or nexHEN started again: not seen done, it is installed only if the console has it.
+    @Test
+    fun anItemThatLeavesNexhensQueueIsInstalledOnlyIfTheConsoleHasIt() {
+        web.body(url, pkg)
+        for (whole in listOf(false, true)) {
+            var states = 0
+            FakeInstallerPort { call, _ ->
+                val item = if (call == "GET /state" && ++states == 2) """{"id":7,"target":"$OWN/$jobs/LAPY00000.pkg","state":"installing","pct":10.0}""" else ""
+                if (whole && states > 2) console.file("/user/app/LAPY00000/app.pkg", pkg)
+                200 to if (call == "POST /api/install") """{"status":"success"}""" else """{"items":[$item]}"""
+            }.use { port ->
+                val end = install(installer = NexhenInstaller(ConsoleHttp("127.0.0.1", port.port))).message
+                assertEquals(if (whole) R.string.hbstore_installed else R.string.hbstore_install_followed, end)
+            }
+            assertEquals(if (whole) emptyList() else listOf("LAPY00000.pkg"), staged())
+            console.files.clear()
+        }
+    }
+
     @Test
     fun anInstallWhoseAnswerIsLostMayHaveBegun() {
         web.body(url, pkg)
