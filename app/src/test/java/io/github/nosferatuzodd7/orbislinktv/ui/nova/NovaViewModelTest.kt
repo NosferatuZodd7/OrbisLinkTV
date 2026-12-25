@@ -314,6 +314,26 @@ class NovaViewModelTest {
         }
     }
 
+    // Regression: what failed before stays said, and hid that NOVA is full: Reconnect was offered beside it.
+    @Test
+    fun aNovaThatIsFullIsCheckedAgainAlsoAfterAnotherFailure() {
+        store.credential = pairing
+        bridge.down = silence
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        page.reconnect(lanAccepted = true); pass(1)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, NovaSetupFailure.Occupied.message)
+        assertFalse(page.state.value.panel.orReconnect)
+        bridge.down = null
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        bridge.down = silence
+        page.start(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
+    }
+
     // Kept for another console of the same type: on this one nobody was told yet.
     @Test
     fun reconnectingAlsoNeedsTheAnswerAboutTheNetwork() {
@@ -628,6 +648,23 @@ class NovaViewModelTest {
     private fun differs(then: () -> Unit) {
         disk.file(NovaConfig.PATH, """{"schema_version":2,"log":"old"}""").file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
         disk.loses = { disk.loses = { false }; then(); false }
+    }
+
+    // Regression: it was asked all the same, and no answer did anything.
+    @Test
+    fun theSettingsAreNotAskedAboutForASwitchTurnedOffMeanwhile() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        val page = page()
+        differs { assertTrue(page.state.value.busy); page.setDiskSpace(false) }
+        page.setDiskSpace(true); pass(1)
+        assertFalse(page.state.value.settingsDiffer)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        // On again, it is asked, and the answer does what it says.
+        page.setDiskSpace(true); pass(1)
+        assertTrue(page.state.value.settingsDiffer)
+        page.answer(NovaConfigChoice.BringBack); pass(1)
+        assertEquals("""{"schema_version":2,"log":"mine","features":{"disk_space":true}}""", config())
     }
 
     // Regression: the answer went on with the switches as they were when the job began, so NOVA started without the later ones.

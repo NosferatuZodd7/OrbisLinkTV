@@ -3,6 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
@@ -87,6 +89,52 @@ class ConsolesViewModelTest {
         assertNull(viewModel.state.value.selected?.ended)
     }
 
+    // Back while it works, and on to another console: what comes of it is the first one's.
+    @Test
+    fun whatIsDoneOnOneConsoleChangesNothingOnAnother() {
+        val register: ConsolesViewModel.() -> Unit = { register("12345678", "AQIDBAUGBwg=") }
+        val wake: ConsolesViewModel.() -> Unit = { wake() }
+        val forget: ConsolesViewModel.() -> Unit = { askForget(); forget() }
+        val wrongPin = RegistrationException.Rejected(RejectReason.WrongPin)
+        val jobs = listOf(register to wrongPin, register to RegistrationException.NotRegistered(Ps4.id), register to null, wake to RegistrationException.NoAnswer(Ps4.address), wake to null, forget to null)
+        for ((i, job) in jobs.withIndex()) {
+            val (begin, failure) = job
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5))).apply { registerFailure = failure; wakeFailure = failure }
+            val gates = listOf(Ps4, Ps5).associate { it.id to CompletableDeferred<Unit>() }
+            repository.callGates += gates
+            val viewModel = viewModel(repository)
+            viewModel.openConsole(Ps4.id)
+            viewModel.begin()
+            assertTrue("$i", viewModel.state.value.selected!!.isBusy)
+            viewModel.openConsole(Ps5.id)
+            assertFalse("$i", viewModel.state.value.selected!!.isBusy)
+            viewModel.wake()
+            viewModel.askForget() // a question of its own, open
+            val before = viewModel.state.value.selected!!
+            assertTrue("$i", before.isBusy)
+            gates.getValue(Ps4.id).complete(Unit)
+            assertEquals("$i", before, viewModel.state.value.selected)
+        }
+    }
+
+    @Test
+    fun aConsoleOpenedAgainWhileItRegistersIsStillBusyAndSaysHowItEnded() {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5))).apply {
+            registerFailure = RegistrationException.Rejected(RejectReason.WrongPin)
+            callGates[Ps5.id] = gate
+        }
+        val viewModel = viewModel(repository)
+        viewModel.openConsole(Ps5.id)
+        viewModel.register("12345678", "AQIDBAUGBwg=")
+        viewModel.openConsole(Ps4.id)
+        viewModel.openConsole(Ps5.id)
+        viewModel.register("12345678", "AQIDBAUGBwg=")
+        assertEquals(1, repository.registerCalls.size)
+        gate.complete(Unit)
+        assertEquals(SelectedConsole(Ps5.id, error = ConsolesError.WrongPin), viewModel.state.value.selected)
+    }
+
     @Test
     fun forgettingAConsoleDeletesItsLastScreen() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id }
@@ -98,6 +146,13 @@ class ConsolesViewModelTest {
         viewModel.askForget()
         viewModel.forget()
         assertFalse(previews.snapshot(Ps5.id).exists())
+    }
+
+    // Of two networks, addresses may end alike.
+    @Test
+    fun twoConsolesWithOneNameNeverHaveOneLabel() {
+        val state = ConsolesUiState(listOf(Ps5.copy(address = "sala.local"), Ps5.copy(id = "0A1B2C3D4E6F", address = "quarto.local"), Ps4))
+        assertEquals(listOf("${Ps5.name} (sala.local)", "${Ps5.name} (quarto.local)", Ps4.name), state.consoles.map(state::label))
     }
 
     @Test
@@ -452,6 +507,30 @@ class ConsolesViewModelTest {
             dispatcher.scheduler.advanceTimeBy(31_000)
             assertEquals("$i", ConsoleState.Ready, viewModel.state.value.consoles.first { it.id == Ps4.id }.state)
             assertEquals("$i", i == 2, viewModel.state.value.selected!!.wakeSent) // the second has its own wait
+        }
+    }
+
+    @Test
+    fun aConsoleJustWokenKeepsItsWakeWhenTheFocusPassesOverAnother() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5)))
+        val viewModel = woken(repository)
+        fun wakeSent(): Boolean {
+            viewModel.openConsole(Ps5.id)
+            assertFalse(viewModel.state.value.selected!!.wakeSent)
+            viewModel.openConsole(Ps4.id)
+            return viewModel.state.value.selected!!.wakeSent
+        }
+        assertTrue(wakeSent())
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertFalse(wakeSent()) // it never woke
+
+        // Awake meanwhile, and asleep again: the wake was for the first time.
+        viewModel.wake()
+        for (state in listOf(ConsoleState.Ready, ConsoleState.Standby)) {
+            viewModel.openConsole(Ps5.id)
+            repository.discovered = Result.success(listOf(Ps4.copy(state = state), Ps5))
+            viewModel.lookQuietly()
+            assertFalse("$state", wakeSent())
         }
     }
 

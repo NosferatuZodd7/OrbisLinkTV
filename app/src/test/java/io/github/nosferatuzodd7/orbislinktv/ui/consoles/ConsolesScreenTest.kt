@@ -278,9 +278,9 @@ class ConsolesScreenTest {
 
     // The hero and the tiles show the address; a question, a progress or a spoken name does not.
     @Test
-    fun oneOfTwoConsolesWithOneNameIsNamedWithTheEndOfItsAddress() {
+    fun oneOfTwoConsolesWithOneNameIsNamedWithItsAddress() {
         val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
-        val name = "${Ps5.name} (…2.20)"
+        val name = "${Ps5.name} (192.0.2.20)"
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5, twin))).apply { registered += Ps5.id })
         enter()
         press(Key.DirectionRight)
@@ -303,13 +303,13 @@ class ConsolesScreenTest {
                 )
             }
         }
-        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (…2.20)"))).assertExists()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (192.0.2.20)"))).assertExists()
     }
 
     @Test
     fun whatIsSaidOfOneOfTwoConsolesWithOneNameSaysWhich() {
         val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
-        val name = "${Ps5.name} (…2.20)"
+        val name = "${Ps5.name} (192.0.2.20)"
         var state by mutableStateOf(ConsolesUiState(listOf(Ps5, twin), selected = SelectedConsole(Ps5.id, error = ConsolesError.NoAnswer)))
         rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
         rule.onNodeWithText(string(R.string.consoles_no_answer, name)).assertExists()

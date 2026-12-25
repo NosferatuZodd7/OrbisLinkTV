@@ -864,8 +864,8 @@ class StoreScreenTest {
             assertTrue(shown(line))
             assertFalse(shown(string(StoreFailure.NoInstallerPs5.message))) // it matters once something can be installed here
         }
-        state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4 (…2.31)"), "Jogo de Exemplo", StoreStep.Stage.Removing))
-        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (…2.31)")))
+        state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4 (192.0.2.31)"), "Jogo de Exemplo", StoreStep.Stage.Removing))
+        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (192.0.2.31)")))
         state = state.copy(silent = null, sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
         assertEquals(string(R.string.sheet_close), focused())
         assertTrue(shown(string(R.string.hbstore_elsewhere_first)))

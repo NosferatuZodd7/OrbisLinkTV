@@ -118,7 +118,7 @@ data class NovaUiState(
     /** Paired without the notices' permission, though they are on here and may be on there. */
     private val lacksPermission get() = facts.paired && choices.notices && Scope.NOTIFY_CONSOLE !in granted && (!facts.session || notices?.runs == true)
 
-    val panel: NovaPanelView get() = novaPanelView(facts.copy(busy = busy, full = note?.text == R.string.nova_error_full, needsPermission = lacksPermission))
+    val panel: NovaPanelView get() = novaPanelView(facts.copy(busy = busy, needsPermission = lacksPermission))
 }
 
 /**
@@ -247,7 +247,8 @@ class NovaViewModel(
     }
 
     private fun ended(job: NovaJob.Ended) {
-        val failure = job.failure?.failure
+        // Not asked for switches turned off again meanwhile: the answer would have nothing to write.
+        val failure = job.failure?.failure?.takeUnless { it == NovaSetupFailure.SettingsDiffer && job.settingsOnly && _state.value.choices.waiting.isEmpty() }
         begin = if (job.settingsOnly) ::writeWaiting else if (job.reconnect) ::sendKept else ::sendNewest
         val unopened = _state.value.step == NovaStep.Connecting // opened while the job ran, it has not looked for a NOVA
         _state.update { it.copy(stage = null, cancellable = false, cancelling = false, settingsDiffer = failure == NovaSetupFailure.SettingsDiffer) }
@@ -376,7 +377,7 @@ class NovaViewModel(
     /** Looks for a NOVA on the console, and logs in when this TV is paired with it. [note] and [failed] are what came before. */
     private fun open(note: NovaNote? = null, failed: Boolean = false) = run(NovaStep.Connecting) {
         again = false
-        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false)) }
+        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false)) }
         talk()
     }
 
@@ -385,7 +386,7 @@ class NovaViewModel(
         val kept = type?.let(setup.releases::keptTag)
         _state.update { it.copy(granted = pairing?.grantedScopes.orEmpty(), facts = it.facts.copy(paired = pairing != null, kept = kept)) }
         val hello = client.connect()
-        _state.update { it.copy(facts = it.facts.copy(answers = true, running = hello.bridgeRelease, runningBase = hello.bridgeVersion)) }
+        _state.update { it.copy(facts = it.facts.copy(answers = true, full = false, running = hello.bridgeRelease, runningBase = hello.bridgeVersion)) }
         if (pairing == null) _state.update { it.copy(step = NovaStep.Unpaired) } else login()
     }
 
@@ -612,13 +613,14 @@ class NovaViewModel(
     /** An action that ended without its answer. A connection refused or closed is no failure of the login: no NOVA is there. */
     private fun fail(e: NovaException) = _state.update {
         val silent = e.code == NovaErrorCode.TRANSPORT_ERROR
+        val full = silent && e.retryAfterMs != null
         val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: when {
             e.code == NovaErrorCode.UNSUPPORTED_VERSION -> NovaNote(R.string.nova_error_version)
-            silent && e.retryAfterMs != null -> NovaNote(R.string.nova_error_full, e.seconds())
+            full -> NovaNote(R.string.nova_error_full, e.seconds())
             e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
             else -> NovaNote(R.string.nova_error_other)
         }
-        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent))
+        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = full))
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.
