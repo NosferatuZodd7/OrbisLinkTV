@@ -40,11 +40,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -762,18 +764,23 @@ class NovaViewModelTest {
         assertEquals(asked + 2, reads())
     }
 
-    // Its request has 10 s to be answered. The others are shown at once, and no number goes meanwhile.
+    // Its request has 10 s to be answered; the others take 0.2 s. They are shown as they come, and no number goes meanwhile.
     @Test
     fun aDiskThatDoesNotAnswerKeepsNoOtherFromShowing() {
         store.credential = pairing
         manifest[NovaFunction.SPACE] = ready
-        bridge.route = { method, id -> if (method == "storage.getSpace" && bridge.params.last().getString("disk") == "external") null else answer(method, id) }
+        bridge.route = { method, id ->
+            val says = answer(method, id)!!
+            if (method != "storage.getSpace") says else null.also {
+                if (bridge.params.last().getString("disk") != "external") scope.launch(clock) { delay(200); bridge.deliver(says) }
+            }
+        }
         val page = page()
-        page.shown(true); pass(100)
+        page.shown(true); pass(300)
         assertEquals(listOf(NovaDisk("internal", DiskSpace(40, 100)), NovaDisk("usb1", DiskSpace(40, 100))), page.state.value.disks)
         assertEquals(1, page.state.value.readings)
-        repeat(120) {
-            pass(500)
+        repeat(600) {
+            pass(100)
             assertEquals("after $it", DiskSpace(40, 100), page.space("internal")?.space)
         }
         assertEquals(NovaDisk("external", null, read = false), page.space("external"))
@@ -884,6 +891,20 @@ class NovaViewModelTest {
         val asked = bridge.methods.size
         page.readDetails(); pass(1)
         assertEquals(asked, bridge.methods.size)
+    }
+
+    // An exception that nobody catches would close the app: runTest fails for it.
+    @Test
+    fun theConsoleGoesWhileTheDetailsAreRead() = runTest(clock) {
+        store.credential = pairing
+        val page = page()
+        assertEquals("11.00", page.state.value.status.firmware)
+        bridge.route = { _, _ -> null }
+        page.readDetails(); pass(1)
+        bridge.down = silence
+        bridge.drop(); pass(1)
+        assertEquals(R.string.nova_error_unreachable, page.state.value.note?.text)
+        assertEquals("11.00", page.state.value.status.firmware)
     }
 
     @Test

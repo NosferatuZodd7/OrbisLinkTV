@@ -832,6 +832,7 @@ class ScreenshotTest {
     }
 
     // All a payload can do, with the longest text of one that has a page: every button keeps its word on one line and the D-pad reaches it.
+    // Then a long file name, both warnings and the longest text there is: only the text may be cut.
     @Test fun payloadActionsAtEverySizeEn() = payloadActionsAtEverySize("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -841,18 +842,28 @@ class ScreenshotTest {
         val known = PayloadLayout.KNOWN.filter { it.source.isNotEmpty() }.maxBy { it.text.length }
         val all = item("${known.keys.substringBefore('|')}_v1.3.3.elf", "/data/ps5_autoloader", 9021, known.text)
             .copy(version = "v1.3.3", source = known.source, critical = true, bootMechanism = AutoStart.LIST, onBoot = true)
+        val worst = all.copy(name = "titan-core_build_from_the_main_branch_with_symbols_v1.3.3.elf", port = null, description = PayloadLayout.KNOWN.maxBy { it.text.length }.text)
+        var shown by mutableStateOf(all)
         val problems = mutableListOf<String>()
-        atEverySize("payload-actions-$language", { Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(all), emptyList(), activator = Activator.NEXHEN)) } }) { case ->
+        fun check(case: String, buttons: List<Int>, texts: List<String>) {
             press(Key.DirectionCenter)
             save(case, string(R.string.payloads_view_on_phone))
-            val buttons = listOf(R.string.payloads_run, R.string.payloads_boot_off, R.string.payloads_view_on_phone, R.string.payloads_cancel).map { string(it) }
             val reached = mutableSetOf(focusedText())
             for (key in List(4) { Key.DirectionRight } + Key.DirectionDown + List(4) { Key.DirectionLeft } + Key.DirectionDown) { press(key); reached += focusedText() }
-            for (button in buttons) {
+            for (button in buttons.map { string(it) }) {
                 if (wholeLines(button) != 1) problems += "$case: $button cannot be read"
                 if (button !in reached) problems += "$case: $button cannot be reached"
             }
-            for (text in listOf(known.text, string(R.string.payloads_critical))) if (wholeLines(text) == null) problems += "$case: '$text' is cut"
+            for (text in texts) if (wholeLines(text) == null) problems += "$case: '$text' is cut"
+        }
+        atEverySize("payload-actions-$language", { key(shown) { Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(shown), emptyList(), activator = Activator.NEXHEN)) } } }) { case ->
+            val buttons = listOf(R.string.payloads_run, R.string.payloads_boot_off, R.string.payloads_view_on_phone, R.string.payloads_cancel)
+            check(case, buttons, listOf(known.text, string(R.string.payloads_critical)))
+            shown = worst
+            rule.waitForIdle()
+            check("$case-worst", buttons - R.string.payloads_run, listOf(string(R.string.payloads_critical), string(R.string.payloads_no_loader)))
+            shown = all
+            rule.waitForIdle()
         }
         assertEquals(emptyList<String>(), problems)
     }

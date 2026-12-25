@@ -153,7 +153,7 @@ class PayloadsEngineTest {
         assertTrue(other.stored.isEmpty())
     }
 
-    private fun engine(t: FakeTransport, loaderOk: Boolean) =
+    private fun engine(t: PayloadTransport, loaderOk: Boolean) =
         PayloadsEngine(Kind.PS5, host, t, FakeLoader(loaderOk))
 
     private fun item(name: String, path: String, port: Int? = 9021) = PayloadItem(
@@ -292,6 +292,49 @@ class PayloadsEngineTest {
         t.delete(list) // another app, or the person
         assertEquals(BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("outro.elf"), on = true))
         assertEquals("outro.elf\n", t.files[list]!!.decodeToString())
+        assertEquals(setOf(list), t.files.keys)
+    }
+
+    // A full disk, and one whose server says that all is well.
+    @Test
+    fun aListThatDidNotFitIsNotPutInPlace() {
+        for (reply in listOf("552 No space left", "226 Transfer complete")) {
+            val ftp = MockFtp(mlsd = true, live = true).apply { file(list, "kstuff.elf\n".toByteArray()); room = 12; fullReply = reply; start() }
+            try {
+                assertEquals(reply, BootResult.Failed, engine(FtpClient(FtpClient.Config("127.0.0.1", ftp.port)), loaderOk = true).setBoot(listed("websrv.elf"), on = true))
+                assertEquals(reply, "kstuff.elf\n", ftp.content(list)!!.decodeToString())
+                assertFalse(reply, ftp.has("$list.orbislink-new"))
+            } finally {
+                ftp.close()
+            }
+        }
+    }
+
+    @Test
+    fun whatAnotherAppWritesDuringABootChangeStays() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        t.dies = { if (it.startsWith("store")) t.text(list, "kstuff.elf\nfrom-the-pc.elf\n"); null }
+        assertEquals(BootResult.Failed, engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\nfrom-the-pc.elf\n", t.files[list]!!.decodeToString())
+    }
+
+    @Test
+    fun aBootChangeWhoseLastAnswerIsLostIsNotSaidToHaveFailed() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n"); blinks = true }
+        t.dies = { if (it.startsWith("rename")) true else null }
+        assertEquals(BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\na.elf\n", t.files[list]!!.decodeToString())
+    }
+
+    // The server takes no new file under the list's name, with the old one set aside or not: that one goes back at once.
+    @Test
+    fun aRefusedSecondRenamePutsTheListBack() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val refuses = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) = if (from.endsWith("-new")) throw FtpException("no", final = true) else t.rename(from, to)
+        }
+        assertEquals(BootResult.Failed, engine(refuses, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\n", t.files[list]?.decodeToString())
         assertEquals(setOf(list), t.files.keys)
     }
 
