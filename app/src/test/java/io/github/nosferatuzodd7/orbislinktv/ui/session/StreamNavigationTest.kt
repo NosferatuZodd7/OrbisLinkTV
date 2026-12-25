@@ -57,6 +57,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -791,6 +792,28 @@ class StreamNavigationTest {
         waitForTag(STREAM_SURFACE_TAG, present = false)
         val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
         assertTrue("$last, ended at $ended", last.endedAt <= ended)
+    }
+
+    // Nor is the time it takes to close: the TV may sleep in it.
+    @Test
+    fun aSessionEndsWhenItIsLeftNotOnceItHasClosed() {
+        val closing = CountDownLatch(1)
+        backend.closing = closing
+        openStream()
+        rule.mainClock.autoAdvance = false
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState() is SessionState.Stopping }
+        rule.mainClock.scheduler.runCurrent()
+        val left = System.currentTimeMillis()
+        Thread.sleep(50)
+        closing.countDown()
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState().isOver }
+        rule.mainClock.scheduler.runCurrent()
+        rule.mainClock.autoAdvance = true
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last, left at $left", last.endedAt <= left)
     }
 
     @Test

@@ -28,10 +28,12 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSurfaceView
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /* A session backend and one gamepad for the app's JVM tests: no native code, no console (Robolectric). */
 
-class FakeSession(val events: SessionEvents) : BackendSession {
+class FakeSession(val events: SessionEvents, private val closing: CountDownLatch? = null) : BackendSession {
     val input = CopyOnWriteArrayList<ControllerState>()
     @Volatile var closed = false
 
@@ -80,6 +82,7 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     }
 
     override fun close() {
+        closing?.await(5, TimeUnit.SECONDS)
         closed = true
     }
 }
@@ -88,10 +91,12 @@ class FakeBackend : RemotePlaySessionBackend {
     val sessions = CopyOnWriteArrayList<FakeSession>()
     /** The error the next opens fail with; null: they succeed. */
     @Volatile var failOpen: SessionError? = null
+    /** Its sessions take until then to close; null: they close at once. */
+    @Volatile var closing: CountDownLatch? = null
 
     override fun open(request: SessionRequest, events: SessionEvents): BackendSession {
         failOpen?.let { throw SessionStartException(it) }
-        return FakeSession(events).also { sessions += it }
+        return FakeSession(events, closing).also { sessions += it }
     }
 
     /** Whether this TV can decode HEVC. */
