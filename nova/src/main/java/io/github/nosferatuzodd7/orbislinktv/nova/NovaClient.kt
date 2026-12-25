@@ -70,8 +70,8 @@ class NovaClient(
     @Volatile private var pairingId: String? = null
     @Volatile private var pairingNonce: String? = null
 
-    // Set when the Bridge ends the session (SESSION_EXPIRED): the connection is spent and must be re-established.
-    @Volatile private var spent = false
+    // Why the connection ended, the first reason given: what a call on it says until the next connect.
+    @Volatile private var ended: NovaException? = null
 
     /** The server hello of the live connection, else null. */
     fun serverHello(): ServerHello? = hello
@@ -100,7 +100,7 @@ class NovaClient(
         generation.incrementAndGet()
         failAllPending(NovaException(NovaErrorCode.TRANSPORT_ERROR, "reconnecting", retryable = true))
         clearSession()
-        spent = false
+        ended = null
         seq.set(0)
         val gen = generation.get()
         val d = CompletableDeferred<ServerHello>()
@@ -218,7 +218,7 @@ class NovaClient(
             throw e
         }
         if (generation.get() != gen) {
-            throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "connection changed during login", retryable = true)
+            throw ended ?: NovaException(NovaErrorCode.TRANSPORT_ERROR, "connection changed during login", retryable = true)
         }
         val caps = parsed { result.optJSONArray("capabilities")?.let { NovaMessages.parseCapabilities(it) } ?: emptyList() }
         val scopes = NovaMessages.scopeSet(result, "granted_scopes")
@@ -236,14 +236,14 @@ class NovaClient(
      * A signed request (seq + mac, §4.3); requires [NovaState.Ready]. Returns the response `result` object.
      * shortcut: a non-object result (e.g. the `null` of games.getActive) comes back as an empty object; add a raw
      * variant when a scalar/null-returning method is needed.
-     * @throws NovaException [NovaErrorCode.SESSION_EXPIRED] without sending if the session is spent,
-     *   [NovaErrorCode.UNAUTHENTICATED] if not logged in.
+     * @throws NovaException without sending: why the connection ended, if it did ([NovaErrorCode.TRANSPORT_ERROR] when
+     *   nobody said), or [NovaErrorCode.UNAUTHENTICATED] if not logged in.
      */
     suspend fun call(method: String, params: JSONObject = JSONObject()): JSONObject {
         val id = nextId()
         val d = CompletableDeferred<JSONObject>()
         synchronized(sendLock) {
-            if (spent) throw NovaException(NovaErrorCode.SESSION_EXPIRED, "session expired; reconnect to continue")
+            ended?.let { throw it }
             val key = sessionKey ?: throw NovaException(NovaErrorCode.UNAUTHENTICATED, "not logged in")
             val text = NovaMessages.signed(id, method, params, seq.incrementAndGet(), key)
             pending[id] = d
@@ -314,8 +314,8 @@ class NovaClient(
     fun disconnect() {
         transport.close()
         generation.incrementAndGet()
-        spent = false
         val ex = NovaException(NovaErrorCode.TRANSPORT_ERROR, "client disconnected", retryable = true)
+        ended = ex
         helloDeferred?.let { if (!it.isCompleted) it.completeExceptionally(ex) }
         failAllPending(ex)
         clearSession()
@@ -355,10 +355,10 @@ class NovaClient(
             "success" -> d.complete(o.optJSONObject("result") ?: JSONObject())
             "error" -> {
                 val ex = NovaMessages.parseError(o.optJSONObject("error") ?: JSONObject())
-                // Mark the session spent and move to Failed before resuming the caller, so it observes the terminal
-                // state rather than racing it.
+                // End the session and move to Failed before resuming the caller, so it observes the terminal state rather
+                // than racing it.
                 if (ex.code == NovaErrorCode.SESSION_EXPIRED) {
-                    spent = true
+                    ended = ex
                     sessionKey = null
                     _state.value = NovaState.Failed(ex)
                 }
@@ -371,6 +371,7 @@ class NovaClient(
     override fun onClosed(code: Int, reason: String) {
         generation.incrementAndGet()
         val ex = NovaException(NovaErrorCode.TRANSPORT_ERROR, "connection closed ($code)", retryable = true)
+        ended = ended ?: ex
         helloDeferred?.let { if (!it.isCompleted) it.completeExceptionally(ex) }
         failAllPending(ex)
         clearSession()
@@ -390,8 +391,7 @@ class NovaClient(
         if (o.optString("status") != "error") return
         val ex = NovaMessages.parseError(o.optJSONObject("error") ?: JSONObject())
         when (ex.code) {
-            NovaErrorCode.SESSION_EXPIRED -> { spent = true; fail(ex) }
-            NovaErrorCode.UNAUTHENTICATED -> fail(ex)
+            NovaErrorCode.SESSION_EXPIRED, NovaErrorCode.UNAUTHENTICATED -> fail(ex)
             else -> Unit
         }
     }
@@ -428,6 +428,7 @@ class NovaClient(
 
     private fun fail(ex: NovaException) {
         generation.incrementAndGet()
+        ended = ended ?: ex
         helloDeferred?.let { if (!it.isCompleted) it.completeExceptionally(ex) }
         failAllPending(ex)
         clearSession()

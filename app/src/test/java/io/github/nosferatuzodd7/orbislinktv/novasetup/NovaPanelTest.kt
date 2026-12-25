@@ -45,6 +45,14 @@ class NovaPanelTest {
     }
 
     @Test
+    fun oneThatIsFullIsOnlyCheckedAgain() {
+        NovaPanelFacts(full = true).show(NotConnected, CheckAgain)
+        val paired = NovaPanelFacts(full = true, paired = true, kept = "v0.1.0-dev.3", newest = "v0.1.0-dev.4")
+        paired.show(NotConnected, CheckAgain)
+        paired.copy(needsPermission = true).show(NotConnected, CheckAgain)
+    }
+
+    @Test
     fun oneThatDoesNotSayItsVersionIsNotCalledOlder() {
         val on = NovaPanelFacts(answers = true, paired = true, session = true, runningBase = "0.1.0")
         on.show(Connected, CheckAgain, upToDev2 = true)
