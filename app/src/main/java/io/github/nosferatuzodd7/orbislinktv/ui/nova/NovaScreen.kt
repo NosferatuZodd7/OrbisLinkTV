@@ -305,7 +305,7 @@ private fun Page(
     val info = NovaButton(stringResource(R.string.nova_details)) { open(NovaSheet.Details) }
     val check = NovaButton(stringResource(R.string.nova_check_again), events::start)
     val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.Lan) }
-    val reconnect = NovaButton(stringResource(R.string.nova_reconnect), events::reconnect)
+    val reconnect = NovaButton(stringResource(R.string.nova_reconnect)) { if (settled.choices.lanAccepted) events.reconnect() else if (!live.busy) open(NovaSheet.Lan) }
     val newest = NovaButton(label) { wantsNewest = true }.takeIf { action == NovaPanelAction.InstallNewest && !wantsNewest }
     val notice = stringResource(R.string.nova_notice_test)
     val test = NovaButton(stringResource(R.string.nova_send_test)) { events.sendTestNotice(notice) }

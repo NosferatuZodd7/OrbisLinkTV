@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
@@ -110,6 +111,9 @@ class NovaClient(
             withTimeoutOrNull(requestTimeoutMs) { d.await() }
         } catch (e: NovaException) {
             transport.close(); fail(e); throw e
+        } catch (e: CancellationException) { // whoever wanted it is gone, perhaps before it was opened
+            if (generation.get() == gen) transport.close()
+            throw e
         } ?: run {
             val ex = NovaException(NovaErrorCode.TRANSPORT_ERROR, "no hello before timeout", retryable = true)
             transport.close(); fail(ex); throw ex

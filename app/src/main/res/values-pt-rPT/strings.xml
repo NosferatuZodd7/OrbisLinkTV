@@ -269,7 +269,7 @@
     <string name="nova_choices">Escolhas</string>
     <string name="nova_choice_space">Mostrar o espaço livre dos discos</string>
     <string name="nova_choice_notices">Avisar no ecrã da consola</string>
-    <string name="nova_choice_notices_what">Quando um envio ou uma instalação acabar. Quem vê a TV também vê o aviso.</string>
+    <string name="nova_choice_notices_what">Quando uma instalação feita por esta TV acabar. Quem vê a TV também vê o aviso.</string>
     <string name="nova_choice_restart">Ligar uma das escolhas aqui em baixo pede um reinício da consola.</string>
     <string name="nova_send_test">Enviar aviso de teste</string>
     <string name="nova_can">O que o OrbisLink TV pode fazer através da NOVA</string>
@@ -332,6 +332,7 @@
     <string name="nova_error_expired">O código expirou. Emparelha de novo para ter outro.</string>
     <string name="nova_error_unpaired">A consola já não aceita esta TV. Emparelha de novo.</string>
     <string name="nova_error_version">Esta versão da NOVA não é suportada por esta app.</string>
+    <string name="nova_error_full">A NOVA na consola já tem todas as ligações que aceita. Fecha outra app que a use, ou espera %1$d\u00A0s e verifica de novo.</string>
     <string name="nova_error_unreachable">A NOVA na consola não respondeu. Confirma que está a correr com o acesso pela rede local ligado, na mesma rede.</string>
     <string name="nova_error_other">A NOVA respondeu com um erro. Tenta de novo.</string>
     <string name="nova_stage_checking">A verificar o que está a correr na consola…</string>
@@ -840,10 +841,12 @@
     <string name="storage_row_other">Deixado por outra instalação do OrbisLink · %1$s · %2$s</string>
     <string name="storage_row_old">Deixado por uma versão anterior · %1$s · %2$s</string>
     <string name="storage_row_previous">Versão anterior da app · %1$s · %2$s</string>
+    <string name="storage_row_only">Cópia de uma app que não está instalada · %1$s · %2$s</string>
     <string name="storage_row_removed">App que removeste · %1$s · %2$s</string>
-    <string name="storage_ask_left">Se um PC ou uma TV ainda o estiver a enviar, o envio falha. A data não prova que já ninguém o usa.</string>
+    <string name="storage_ask_left">Se um PC ou uma TV ainda o estiver a enviar, o envio falha; se a consola o estiver a instalar, a instalação também. A data não prova que já ninguém o usa.</string>
     <string name="storage_ask_handed">Foi entregue à consola para instalar, e ela não diz quando acaba. Elimina-a só se o jogo já abre.</string>
     <string name="storage_ask_previous">Pode ter ficheiros teus que a versão nova não tem.</string>
+    <string name="storage_ask_only">A app não está no lugar dela na consola: esta pode ser a única cópia, com ficheiros teus.</string>
     <string name="storage_ask_removed">Pode ter ficheiros teus.</string>
     <string name="storage_changed">Já não é o que estava na lista, por isso pode estar a ser usado: nada foi eliminado. Procura de novo.</string>
     <string name="storage_explain">O que o OrbisLink deixou na consola: envios que pararam e cópias anteriores de apps, desta TV ou de outro aparelho. Nada disto desaparece sozinho.</string>
@@ -860,6 +863,7 @@
     </plurals>
     <string name="storage_question">Eliminar da consola?</string>
     <string name="storage_name">Nome</string>
+    <string name="storage_console">Consola</string>
     <string name="storage_size">Tamanho</string>
     <string name="storage_date">Data</string>
     <string name="storage_deleted">%1$s foi eliminado da consola.</string>

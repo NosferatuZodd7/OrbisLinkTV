@@ -1324,6 +1324,7 @@ class StoreWorkTest {
             .file("$KEPT-1/eboot.bin", "old").file("/data/orbislink/removed/PPSA00005-2/eboot.bin", "gone")
             .file("/mnt/usb1/orbislink/staging/ffffffff/8/PPSA00002/eboot.bin", "12").link("$STAGING_DIR/link")
         unfinished += CUT
+        console.file("$APP/eboot.bin", "new")
         fun rows() = work.leftovers().items.associate { it.path to Triple(it.kind, it.name, it.size) }
         val expected = mapOf(
             "$OWN/1" to Triple(Leftover.Kind.Handed, "LAPY00000.pkg", pkg.size.toLong()),
@@ -1362,6 +1363,78 @@ class StoreWorkTest {
         console.files.keys.removeAll { it.startsWith("/mnt/") }
         console.folders.removeAll { it.startsWith("/mnt/") }
         assertEquals(Leftovers(emptyList(), whole = true), work.leftovers())
+    }
+
+    @Test
+    fun theOnlyCopyOfAnAppIsNotCalledItsEarlierVersion() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+        console.loses = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+        assertEquals(StoreFailure.UpdateCut, failureOf { installFolder() })
+        console.gone = false
+        console.loses = { false }
+        assertEquals(emptySet<String>(), console.under(APP))
+        assertEquals(Leftover.Kind.Only, work.leftovers().items.single { it.path == MOVING }.kind)
+        // Nor when the console does not say whether it is in its place.
+        console.file("$APP/eboot.bin", "new")
+        assertEquals(Leftover.Kind.Previous, work.leftovers().items.single { it.path == MOVING }.kind)
+        console.refuses = { it == "list /data/homebrew" }
+        assertEquals(Leftover.Kind.Only, work.leftovers().items.single { it.path == MOVING }.kind)
+    }
+
+    @Test
+    fun oneDriveThatRefusesDoesNotHideTheOthers() {
+        console.file("$KEPT-1/eboot.bin", "old")
+        console.refuses = { it == "list /mnt/usb3/orbislink" }
+        val got = work.leftovers()
+        assertFalse(got.whole)
+        assertEquals(1, got.items.size)
+    }
+
+    @Test
+    fun aNameThatLeadsElsewhereIsNotListedAndALostAnswerIsNotTakenForALink() {
+        console.folder("$STAGING_DIR/..")
+        assertEquals(emptyList<Leftover>(), work.leftovers().items)
+        console.file("$STAGING_DIR/LAPY00001.pkg", "123")
+        val one = work.leftovers().items.single()
+        console.loses = { it == "rmdir $STAGING_DIR" }
+        assertEquals(StoreFailure.ConsoleLost, failureOf { work.removeLeftover(one) })
+    }
+
+    @Test
+    fun aListThatCannotBeWrittenNamesNothingToDelete() {
+        val file = File.createTempFile("staged", null).apply { deleteOnExit() }
+        val list = Unfinished(file)
+        list += CUT
+        assertEquals(setOf(CUT), list.all())
+        val inTheWay = File(file.path + ".part").apply { mkdir(); deleteOnExit() }
+        list -= CUT
+        assertEquals(emptySet<String>(), list.all())
+        inTheWay.delete()
+    }
+
+    @Test
+    fun anotherFileOfTheSameSizeIsNotTheOneThatWasListed() {
+        val path = "$STAGING_DIR/LAPY00001.pkg"
+        console.file(path, "123")
+        console.dates[path] = "20261224180000"
+        val one = work.leftovers().items.single()
+        console.file(path, "456")
+        console.dates[path] = "20261225180000"
+        assertEquals(StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(one) })
+        assertEquals("456", console.files[path]!!.decodeToString())
+    }
+
+    @Test
+    fun aToolThatIsInPlaceIsNotSaidToHaveFailed() {
+        val folder = "/data/etaHEN/payloads"
+        for (before in listOf(null, "old")) {
+            console.folder(folder)
+            if (before != null) console.file("$folder/titan.elf", before)
+            console.mutes = { it.startsWith("rename ") }
+            assertEquals(R.string.hbstore_tool_put, work.putTool(folder, "titan.elf") { byteArrayOf(1) }.message)
+            assertEquals(setOf("titan.elf"), console.under(folder))
+            assertEquals(1, console.files["$folder/titan.elf"]!!.size)
+        }
     }
 
     /** The PS5's servers list a link as the folder it leads to. */

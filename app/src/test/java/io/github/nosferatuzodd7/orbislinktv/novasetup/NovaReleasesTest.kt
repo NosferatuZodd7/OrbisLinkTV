@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole.Ps4
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole.Ps5
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure.*
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
+import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -232,6 +233,20 @@ class NovaReleasesTest {
         assertEquals(2, asked())
         assertNull(releases.newestTag(Ps4))
         assertEquals(0, hen.elvesAsked)
+    }
+
+    /** The page closed and opened again before GitHub answered. */
+    @Test
+    fun aSecondLookDuringTheFirstIsNotToldThatThereIsNone() {
+        lateinit var releases: NovaReleases
+        var first = true
+        var second: String? = null
+        releases = NovaReleases(temp.root, Downloader(allowedHosts = null, userAgent = "test", open = { url ->
+            if (first) { first = false; second = releases.newestTag(Ps5) }
+            hen.web.Answer(url)
+        }))
+        assertEquals(tag, releases.newestTag(Ps5))
+        assertEquals(tag, second)
     }
 
     @Test

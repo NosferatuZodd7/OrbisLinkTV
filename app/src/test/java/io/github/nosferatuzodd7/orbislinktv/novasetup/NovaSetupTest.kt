@@ -53,7 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
 
 /** A jailbreak's ELF loader on a real port: takes a payload whole, and [onPayload] is what running it does. */
-class FakeLoaderPort(private val size: Int, private val onPayload: (print: (String) -> Unit) -> Unit) : AutoCloseable {
+class FakeLoaderPort(private val size: Int, private val slowMs: Long = 0, private val onPayload: (print: (String) -> Unit) -> Unit) : AutoCloseable {
     private val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
     private val open = CopyOnWriteArrayList<Socket>()
     val port get() = server.localPort
@@ -64,6 +64,7 @@ class FakeLoaderPort(private val size: Int, private val onPayload: (print: (Stri
             while (true) {
                 val socket = try { server.accept() } catch (_: IOException) { break }
                 open += socket
+                Thread.sleep(slowMs)
                 received += socket.getInputStream().readNBytes(size)
                 onPayload { line -> socket.getOutputStream().write("$line\n".toByteArray()) }
             }
@@ -118,7 +119,7 @@ class NovaSetupTest {
     }
 
     private fun NovaSetup.connects(turnOn: Set<NovaSetting> = emptySet(), notices: Boolean = false, console: Console = ps5) = ended { connect(console, lanAccepted = true, turnOn, notices) }
-    private fun NovaSetup.reconnects(turnOn: Set<NovaSetting> = emptySet()) = ended { reconnect(ps5, turnOn) }
+    private fun NovaSetup.reconnects(turnOn: Set<NovaSetting> = emptySet()) = ended { reconnect(ps5, lanAccepted = true, turnOn) }
     private fun agree(dir: File = temp.root) = NovaReleases(dir, hen.web.downloader).run { agree(find(NovaConsole.Ps5)) }
     private fun pairedBefore(vararg scopes: Scope) { store.credential = DeviceCredential("dev-0", "f".repeat(64), scopes.toSet()) }
     private fun config() = JSONObject(disk.files[path]!!.decodeToString())
@@ -210,6 +211,15 @@ class NovaSetupTest {
         hen.web.down = true
         assertEquals("v0.1.0-dev.1", setup().connects().kept)
         assertEquals(2, loader.received.size)
+    }
+
+    // The wait for NOVA begins once the file is there: a slow network is not the wrong loader.
+    @Test
+    fun aFileThatTakesLongToGoIsWaitedFor() {
+        val big = PS5_ELF + ByteArray(24 shl 20) // more than the system takes in advance
+        hen.publish("0.1.0", 2, ps5 = big)
+        agree()
+        FakeLoaderPort(big.size, slowMs = 1_500) { print = it; runs() }.use { slow -> assertNull(setup(port = slow.port).connects().failure) }
     }
 
     @Test
@@ -308,7 +318,7 @@ class NovaSetupTest {
         val setup = setup()
         assertTrue(setup.connect(ps5, lanAccepted = true))
         assertFalse(setup.connect(ps5, lanAccepted = true))
-        assertFalse(setup.reconnect(ps5))
+        assertFalse(setup.reconnect(ps5, true))
         runBlocking { withTimeout(20_000) { setup.job.first { it is NovaJob.Ended } } }
         assertEquals(1, loader.received.size)
 
@@ -409,6 +419,16 @@ class NovaSetupTest {
         assertEquals(emptyList<String>(), hen.web.asked)
         assertEquals(writes, disk.log.size)
 
+        // LAN access that a PC's "Remove NOVA" turned off comes back with it: else it would run for the console alone, unseen from here.
+        disk.file(path, before)
+        bridge.down = silence
+        assertTrue(setup().reconnects().wrote)
+        assertTrue(config().getJSONObject("bridge").getBoolean("lan_enabled"))
+        val sent = loader.received.size
+        bridge.down = silence
+        assertEquals(LanNotConfirmed, setup().ended { reconnect(ps5, lanAccepted = false) }.failure!!.failure)
+        assertEquals(sent, loader.received.size)
+
         // Functions that wait are turned on with it; with no FTP they go on waiting and NOVA is sent all the same.
         bridge.down = silence
         assertTrue(setup().reconnects(setOf(NovaSetting.DiskSpace)).wrote)
@@ -416,14 +436,14 @@ class NovaSetupTest {
         bridge.down = silence
         disk.gone = true
         assertFalse(setup().reconnects(setOf(NovaSetting.Notices)).wrote)
-        assertEquals(4, loader.received.size)
+        assertEquals(5, loader.received.size)
 
         // Tampered with since: nothing is sent.
         disk.gone = false
         bridge.down = silence
         File(temp.root, temp.root.novaFiles().single()).writeBytes(PS5_ELF.copyOf().also { it[9] = 0 })
         assertEquals(NoKeptFile, setup().reconnects().failure!!.failure)
-        assertEquals(4, loader.received.size)
+        assertEquals(5, loader.received.size)
         store.credential = null
         assertEquals(Pairing, setup().reconnects().failure!!.failure)
     }
@@ -465,7 +485,7 @@ class NovaSetupTest {
     fun nothingOfItRunsWithTheSwitchOff() {
         novaEnabled = false
         val setup = setup()
-        for (call in listOf<() -> Boolean>({ setup.connect(ps5, true) }, { setup.reconnect(ps5) }, { setup.turnOn(ps5, setOf(NovaSetting.DiskSpace)) }))
+        for (call in listOf<() -> Boolean>({ setup.connect(ps5, true) }, { setup.reconnect(ps5, true) }, { setup.turnOn(ps5, setOf(NovaSetting.DiskSpace)) }))
             assertThrows(IllegalStateException::class.java) { call() }
         assertNull(setup.job.value)
         assertEquals(0, bridge.connections)

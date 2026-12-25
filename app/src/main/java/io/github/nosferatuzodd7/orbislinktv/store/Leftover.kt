@@ -16,6 +16,9 @@ data class Leftover(val kind: Kind, val path: String, val name: String, val fold
         Other(R.string.storage_row_other, R.string.storage_ask_left),
         OldNames(R.string.storage_row_old, R.string.storage_ask_left),
         Previous(R.string.storage_row_previous, R.string.storage_ask_previous),
+
+        /** The same, of an app that is not in its place: an update cut halfway leaves it so. */
+        Only(R.string.storage_row_only, R.string.storage_ask_only),
         Removed(R.string.storage_row_removed, R.string.storage_ask_removed),
     }
 }

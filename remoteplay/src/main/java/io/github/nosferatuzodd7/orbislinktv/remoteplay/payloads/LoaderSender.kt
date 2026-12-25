@@ -51,6 +51,10 @@ class LoaderSession(
 ) : Closeable {
     private val socket = Socket()
 
+    /** The payload went out whole: from here on it runs, or never will. */
+    @Volatile var sent = false
+        private set
+
     /** Why the payload did not go out whole; null while it is on its way and once it went. */
     @Volatile var error: String? = null
         private set
@@ -60,6 +64,7 @@ class LoaderSession(
             try {
                 socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
                 socket.getOutputStream().apply { write(bytes); flush() }
+                sent = true
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
                 return@thread

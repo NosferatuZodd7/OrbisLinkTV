@@ -87,7 +87,6 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
     fun newestTag(console: NovaConsole, again: Boolean = false): String? {
         val last = looked[console]
         if (last != null && !again && now() - last.first < 3_600_000) return last.second
-        looked[console] = now() to last?.second
         val tag = try {
             find(console).tag
         } catch (_: NovaSetupException) {

@@ -22,6 +22,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.Leftover
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
@@ -125,6 +126,17 @@ class StorageScreenTest {
         rule.onAllNodesWithText(string(R.string.storage_nothing)).assertCountEquals(0)
     }
 
+    @Test
+    fun theQuestionSaysOfWhichConsoleItIs() {
+        page(Ps5.copy(address = "192.0.2.10") to first, other.copy(name = Ps5.name, address = "192.0.2.24") to second)
+        settled()
+        rule.onNodeWithText("${Ps5.name} (…2.24)").assertIsDisplayed()
+        viewModel.ask(viewModel.state.value.left!!.items.first())
+        rule.waitForIdle()
+        rule.onAllNodesWithText("${Ps5.name} (…2.10)", substring = true).assertCountEquals(2)
+        assertEquals(other.name, label(other, listOf(Ps5, other)))
+    }
+
     // Its own transfer would be in the list, and a console's FTP server does not take kindly to two at once.
     @Test
     fun whileTheStoreWorksTheListWaits() {
@@ -138,6 +150,54 @@ class StorageScreenTest {
         settled()
         assertEquals(2, viewModel.state.value.left!!.items.size)
         assertFalse(jobs.state.value is StoreJob.Running)
+    }
+
+    // Only the Store's job says where it left the user's files, and a deletion here takes its place.
+    @Test
+    fun howTheStoresJobEndedIsSaidBeforeAnythingIsDeleted() {
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start("Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1/save.dat")) })
+        page(Ps5 to first)
+        until { it.waits }
+        viewModel.ask(Leftover(Leftover.Kind.Other, "/x", "x", false, 1, "")) // nothing is asked while it is busy
+        assertEquals(null, viewModel.state.value.asked)
+        gate.countDown()
+        settled()
+        rule.onNodeWithText("save.dat", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun oneConsoleIsReadAfterTheOther() {
+        val gate = CountDownLatch(1)
+        first.loses = { gate.await(); false }
+        var early = false
+        second.loses = { if (gate.count > 0) early = true; false }
+        page(Ps5 to first, other to second)
+        viewModel.choose(other)
+        rule.waitForIdle()
+        Thread.sleep(200)
+        gate.countDown()
+        settled()
+        assertFalse(early)
+        assertEquals(0, viewModel.state.value.left!!.items.size)
+    }
+
+    @Test
+    fun howADeletionEndedIsNotSaidUnderAnotherConsole() {
+        page(Ps5 to first, other to second)
+        settled()
+        val gate = CountDownLatch(1)
+        first.loses = { if (it.startsWith("delete ")) gate.await(); false }
+        viewModel.ask(viewModel.state.value.left!!.items.first())
+        viewModel.agree()
+        rule.waitForIdle()
+        viewModel.choose(other)
+        assertEquals(null, viewModel.state.value.left) // nor the other's list
+        rule.waitForIdle()
+        gate.countDown()
+        settled()
+        assertEquals(1, first.files.size)
+        assertEquals(other to null, viewModel.state.value.let { it.chosen to it.note })
     }
 
     @Test

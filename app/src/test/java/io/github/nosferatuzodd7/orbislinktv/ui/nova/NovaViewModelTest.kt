@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaErrorCode
+import io.github.nosferatuzodd7.orbislinktv.nova.NovaException
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.FakeLoaderPort
 import io.github.nosferatuzodd7.orbislinktv.novasetup.FakeNovaHen
@@ -241,6 +243,44 @@ class NovaViewModelTest {
         pass(1)
         page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
         assertNull(page.state.value.stage)
+    }
+
+    // Between the last answer of a login and the page saying so, the connection ends or the pairing is taken back.
+    @Test
+    fun aLoginThatEndsWhileItEntersIsNotShownAsConnected() {
+        store.credential = pairing
+        bridge.route = { method, id ->
+            if (method == "system.getHealth") { bridge.deliver(happyPath(method, id)); bridge.drop(); null } else answer(method, id)
+        }
+        page().shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        for (method in listOf("events.subscribe", "system.getInfo", "system.getStatus", "system.getHealth")) {
+            bridge.route = ::answer
+            errors.clear()
+            errors[method] = "UNAUTHENTICATED"
+            page().shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+        }
+    }
+
+    @Test
+    fun aNovaThatIsFullSaysSoAndHowLong() {
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        val page = page()
+        assertEquals(R.string.nova_error_full to 9L, page.state.value.note!!.let { it.text to it.arg })
+    }
+
+    // Kept for another console of the same type: on this one nobody was told yet.
+    @Test
+    fun reconnectingAlsoNeedsTheAnswerAboutTheNetwork() {
+        bridge.down = silence
+        store.credential = pairing
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
+        page.reconnect()
+        pass(1)
+        assertEquals(NovaSetupFailure.LanNotConfirmed.message, page.state.value.note?.text)
+        assertEquals("""{"schema_version":2}""", config())
     }
 
     // Another app loaded it: this TV pairs by the code on the screen, beside it, and sends nothing.
@@ -834,5 +874,27 @@ class NovaViewModelTest {
         pass(11_000)
         page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, R.string.nova_error_unreachable)
         assertEquals(NovaStage.entries.size, NovaStage.entries.map { it.message }.toSet().size)
+    }
+
+    // The page was closed and opened again while Connect ran: the question about the settings comes there, and so does its answer.
+    @Test
+    fun theAnswerOnAPageOpenedDuringConnectGoesOnWithIt() {
+        store.credential = pairing
+        bridge.down = silence
+        val before = """{"schema_version":2,"log":"old"}"""
+        disk.file(NovaConfig.PATH, before).file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
+        val setup = setup()
+        val asks = page(setup)
+        asks.connect(lanAccepted = true); clock.scheduler.runCurrent()
+        setup.releases.agree(asks.state.value.offer!!)
+        asks.viewModelScope.cancel()
+        val left = page(setup)
+        left.connect(lanAccepted = true)
+        assertTrue(setup.job.value is NovaJob.Running)
+        left.viewModelScope.cancel()
+        val page = page(setup)
+        assertTrue("${page.state.value}", page.state.value.settingsDiffer)
+        page.answer(NovaConfigChoice.KeepThere)
+        assertTrue("${page.state.value}", setup.job.value is NovaJob.Running)
     }
 }

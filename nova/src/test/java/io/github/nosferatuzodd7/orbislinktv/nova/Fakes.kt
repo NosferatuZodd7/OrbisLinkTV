@@ -44,7 +44,8 @@ class FakeTransport(
         return true
     }
 
-    override fun close() {}
+    var closed = 0
+    override fun close() { closed++ }
 
     fun deliver(text: String) = listener!!.onMessage(text)
     fun closeWith(code: Int, reason: String) = listener!!.onClosed(code, reason)

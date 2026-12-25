@@ -59,28 +59,33 @@ class NovaConfig(
         var before = "" // the last whole file seen there
         var failure = NovaConfigFailure.Failed
         var why = ""
-        var wrote = false
+        var brought = false // the saved ones went in: what changes after that is not undone
         var settled = false
         var tries = 0
         while (true) {
             val current = try {
-                read(PATH)
+                read(PATH).let { now ->
+                    // Another app may be halfway through it.
+                    if (tries > 0 && now != null && cut(now)) { pause(SETTLE_MS); read(PATH) } else now
+                }
             } catch (e: FtpException) {
                 throw NovaConfigException(if (tries == 0 && !e.final) NovaConfigFailure.NoAnswer else NovaConfigFailure.Failed, "could not read it: ${e.message}")
             }
             // Missing or empty: a change that stopped halfway leaves it so, and a copy is then the file.
-            val lost = current.isNullOrBlank() || (tries > 0 && parse(current) == null)
+            val lost = current.isNullOrBlank() || (tries > 0 && cut(current))
             if (!lost) before = current else if (tries == 0) before = copy()
-            val saved = if (lost) null else try {
+            val there = before // or what stands in for it: one set aside may be older than the backup, and then it is asked about too
+            val saved = if (lost && tries > 0) null else try {
                 read(BACKUP)
             } catch (e: FtpException) {
                 throw NovaConfigException(NovaConfigFailure.Failed, "could not read its backup: ${e.message}")
             }
-            val differs = saved != null && !lost && lacks(current, saved)
-            if (differs && choice == NovaConfigChoice.BringBack) before = saved
+            val differs = saved != null && lacks(there, saved)
+            if (differs && !brought && choice == NovaConfigChoice.BringBack) before = saved
             val merged = merge(before, settings)
             if (!lost && plain(parse(current)) == plain(parse(merged))) {
-                if (tries == 0 || settled) return wrote
+                if (tries == 0 || settled) return tries > 0 // a write whose answer was lost counts
+                brought = true
                 confirming()
                 pause(SETTLE_MS)
                 settled = true
@@ -92,8 +97,8 @@ class NovaConfig(
                 throw NovaConfigException(failure, why)
             }
             // Only a whole file replaces the backup, and one that lost what the backup has, only when the user keeps it.
-            if (!lost && saved != current && (!differs || (tries == 0 && choice == NovaConfigChoice.KeepThere))) try {
-                write(BACKUP, current, was = null)
+            if (if (differs) tries == 0 && choice == NovaConfigChoice.KeepThere else !lost && saved != current) try {
+                write(BACKUP, there, was = null)
             } catch (e: FtpException) {
                 throw NovaConfigException(NovaConfigFailure.Failed, "could not back it up: ${e.message}")
             }
@@ -101,7 +106,7 @@ class NovaConfig(
             settled = false
             try {
                 write(PATH, merged, was = current.orEmpty())
-                wrote = true
+                brought = true
                 failure = NovaConfigFailure.NotKept
                 why = "it did not keep what was sent"
             } catch (e: FtpException) {
@@ -114,8 +119,7 @@ class NovaConfig(
 
     /** What a lost file is made from: one an app that stopped between two renames set aside, this one's first, then a backup. */
     private fun copy(): String = try {
-        val aside = runCatching { files.listAll(PATH.substringBeforeLast('/')) }.getOrDefault(emptyList()) // not listed: the backups stand in
-            .filter { !it.isDirectory && it.path.startsWith("$PATH.orbislink-") && it.name.endsWith("-old") }
+        val aside = listed(PATH.substringBeforeLast('/')).filter { !it.isDirectory && it.name.matches(ASIDE) }
             .map { it.path }.sortedByDescending { it == aside(PATH) }
         (aside + BACKUP + TV_BACKUP).firstNotNullOfOrNull { path -> read(path)?.takeIf { parse(it) != null } }.orEmpty()
     } catch (e: FtpException) {
@@ -142,16 +146,15 @@ class NovaConfig(
         }
     }
 
-    /** Null when it is not listed. A folder that does not list counts as not there only when the one above lists without it. */
-    private fun listedSize(path: String): Long? {
-        val folder = path.substringBeforeLast('/')
-        val entries = try {
-            files.listAll(folder)
-        } catch (e: FtpException) {
-            if (files.listAll(folder.substringBeforeLast('/')).any { it.name == folder.substringAfterLast('/') }) throw e
-            return null
-        }
-        return entries.firstOrNull { it.name == path.substringAfterLast('/') }?.size
+    /** Null when it is not listed. */
+    private fun listedSize(path: String): Long? = listed(path.substringBeforeLast('/')).firstOrNull { it.name == path.substringAfterLast('/') }?.size
+
+    /** A folder that does not list counts as not there only when the one above lists without it. */
+    private fun listed(folder: String): List<FtpEntry> = try {
+        files.listAll(folder)
+    } catch (e: FtpException) {
+        if (files.listAll(folder.substringBeforeLast('/')).any { it.name == folder.substringAfterLast('/') }) throw e
+        emptyList()
     }
 
     /** Replaces [path] whole, or leaves it as it was; with [was], only while it still holds that text ("" for none). */
@@ -204,6 +207,9 @@ class NovaConfig(
         /** The one OrbisLink TV made of its own until 0.1.2. */
         internal const val TV_BACKUP = "$PATH.orbislink-tv-backup"
         internal const val SETTLE_MS = 5_000L
+
+        /** What an app of ours set aside: this one's or another device's (the PC numbers its later ones), or an earlier version's. Not the backup's own. */
+        private val ASIDE = Regex("config\\.json\\.orbislink-(tv-|[0-9a-f]{8}-(\\d+-)?)?old")
         private const val MAX_BYTES = 256 * 1024
         private const val MAX_DEPTH = 32
 
@@ -247,6 +253,15 @@ class NovaConfig(
             if (strict(text)) JSONObject(text).takeIf { json -> json.toString().let { it.toByteArray().decodeToString() == it } } else null
         } catch (_: JSONException) {
             null
+        }
+
+        /** Ends before its end, or is no JSON at all, as half an upload; not one that is whole and that only this app cannot write back. */
+        private fun cut(text: String): Boolean = try {
+            JsonReader(StringReader(text)).run { skipValue(); peek() != JsonToken.END_DOCUMENT }
+        } catch (_: IOException) {
+            true
+        } catch (_: NumberFormatException) {
+            false
         }
 
         private fun strict(text: String): Boolean {

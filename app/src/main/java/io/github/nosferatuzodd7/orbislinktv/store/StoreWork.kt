@@ -527,9 +527,9 @@ internal class StoreWork(
                 aside = left || fileName in names
                 if (fileName in names) {
                     if (left) files.delete(old)
-                    files.rename(target, old)
+                    move(target, old)
                 }
-                files.rename(part, target)
+                move(part, target)
             } catch (e: Exception) {
                 if (aside) runCatching { files.rename(old, target) }
                 runCatching { files.delete(part) }
@@ -560,15 +560,19 @@ internal class StoreWork(
             val called = name ?: if (entry.isDirectory) files.listAll(entry.path).minOfOrNull { it.name }?.removeSuffix(".orbislink-part") else null
             found += Leftover(kind, entry.path, called ?: entry.name, entry.isDirectory, sizeOf(entry), entry.modified)
         }
+        val inPlace = reading(emptyList()) { files.listOrNull(HOMEBREW).orEmpty() }.map { it.name }
         for (drive in listOf("/data") + (0..7).map { "/mnt/usb$it" } + (0..1).map { "/mnt/ext$it" }) {
-            val there = files.listOrNull("$drive/orbislink").orEmpty().map { it.name }
+            val there = reading(emptyList()) { files.listOrNull("$drive/orbislink").orEmpty() }.map { it.name }
             if ("staging" in there) for (entry in list("$drive/orbislink/staging")) when {
                 !entry.isDirectory || !entry.name.matches(INSTALLATION) -> add(Leftover.Kind.OldNames, entry, entry.name.takeIf { !it.matches(OLD_JOB) })
                 entry.path != own -> list(entry.path).forEach { add(Leftover.Kind.Other, it, null) }
                 else -> list(entry.path).forEach { add(if (it.path in unfinished.all()) Leftover.Kind.Mine else Leftover.Kind.Handed, it, null) }
             }
             for ((folder, kind) in listOf("previous" to Leftover.Kind.Previous, "removed" to Leftover.Kind.Removed)) {
-                if (folder in there) list("$drive/orbislink/$folder").forEach { add(kind, it, it.name.substringBefore('-')) }
+                if (folder in there) list("$drive/orbislink/$folder").forEach {
+                    val app = it.name.substringBefore('-')
+                    add(if (kind == Leftover.Kind.Previous && app !in inPlace) Leftover.Kind.Only else kind, it, app)
+                }
             }
         }
         Leftovers(found, whole)
@@ -584,7 +588,7 @@ internal class StoreWork(
     /** Deletes [one], if it is still what was listed: something that is being written to is not. */
     fun removeLeftover(one: Leftover): StoreOutcome {
         control.at(Stage.Removing, stoppable = false)
-        val same = onConsole { listed(one.path)?.let { it.isDirectory == one.folder && sizeOf(it) == one.size } }
+        val same = onConsole { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } }
         if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
         // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.
         var folder = one.path.substringBeforeLast('/')

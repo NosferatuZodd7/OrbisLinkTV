@@ -90,6 +90,7 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
     private val _state = MutableStateFlow(StorageUiState(stores.keys.toList()))
     val state: StateFlow<StorageUiState> = _state.asStateFlow()
     private var reading: Job? = null
+    private var deleting = false
 
     init { look() }
 
@@ -112,11 +113,10 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
         _state.update { it.copy(busy = true, error = null) }
         reading = viewModelScope.launch {
             before?.join()
-            if (jobs.state.value is StoreJob.Running) {
-                _state.update { it.copy(waits = true) }
-                jobs.state.first { it !is StoreJob.Running }
-            }
-            _state.update { it.copy(waits = false) }
+            if (jobs.state.value is StoreJob.Running) _state.update { it.copy(waits = true) }
+            val end = jobs.state.first { it !is StoreJob.Running }
+            // How a job of the Store's ended may say where files of the user's are, and a deletion here takes its place in [jobs].
+            _state.update { it.copy(waits = false, note = if (deleting || end == null) it.note else end) }
             val found = withContext(io) { runCatching { store.leftovers() } }
             val error = found.exceptionOrNull()
             if (error != null && error !is StoreException) throw error
@@ -134,10 +134,12 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
         _state.update { it.copy(asked = null, note = null) }
         if (!stores.getValue(s.chosen!!).removeLeftover(one)) return look() // a job began meanwhile
         _state.update { it.copy(busy = true) }
+        deleting = true
         viewModelScope.launch {
             val end = jobs.state.first { it !is StoreJob.Running }
             jobs.dismiss()
-            _state.update { it.copy(note = end) }
+            deleting = false
+            _state.update { if (it.chosen == s.chosen) it.copy(note = end) else it }
             look()
         }
     }
@@ -182,7 +184,7 @@ fun StorageScreen(
                 return@Column
             }
             if (state.consoles.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                state.consoles.forEach { console -> OrbisChip(console.name, console == state.chosen, { onChoose(console) }) }
+                state.consoles.forEach { console -> OrbisChip(label(console, state.consoles), console == state.chosen, { onChoose(console) }) }
             }
             OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again)) { Text(stringResource(R.string.storage_look_again)) }
             Column(Modifier.widthIn(max = TextWidth).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -231,6 +233,7 @@ fun StorageScreen(
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                 Column {
                     DetailLine(R.string.storage_name, asked.name)
+                    state.chosen?.let { DetailLine(R.string.storage_console, label(it, state.consoles)) }
                     DetailLine(R.string.storage_size, size(context, asked.size))
                     date(context, asked.modified).takeIf(String::isNotEmpty)?.let { DetailLine(R.string.storage_date, it) }
                 }
@@ -243,6 +246,10 @@ fun StorageScreen(
         }
     }
 }
+
+/** Two of the same name are told apart by how their addresses end. */
+internal fun label(console: Console, all: List<Console>) =
+    if (all.count { it.name == console.name } < 2) console.name else "${console.name} (…${console.address.takeLast(4)})"
 
 private fun size(context: Context, bytes: Long) = Formatter.formatShortFileSize(context, bytes)
 

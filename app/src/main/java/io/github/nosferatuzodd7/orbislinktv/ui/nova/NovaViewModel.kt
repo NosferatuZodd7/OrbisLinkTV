@@ -188,12 +188,10 @@ class NovaViewModel(
         start { choice -> with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) } }
     }
 
-    override fun reconnect() = start { choice -> setup.reconnect(console, _state.value.choices.waiting, choice) }
+    override fun reconnect() = start { choice -> with(_state.value.choices) { setup.reconnect(console, lanAccepted, waiting, choice) } }
 
     private fun start(job: (NovaConfigChoice) -> Unit) {
-        if (_state.value.busy) return
-        begin = job
-        job(NovaConfigChoice.Ask)
+        if (!_state.value.busy) job(NovaConfigChoice.Ask)
     }
 
     override fun answer(choice: NovaConfigChoice) {
@@ -251,8 +249,10 @@ class NovaViewModel(
                 _state.update { it.copy(offer = job.failure.offer) }
                 if (unopened) open()
             }
-            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer ->
+            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer -> {
+                begin = job.again
                 if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
+            }
             else -> open(
                 note = when {
                     failure != null -> NovaNote(failure.message, error = failure != NovaSetupFailure.Cancelled, stays = failure in HOLDS_AFTER_LOGIN)
@@ -375,17 +375,18 @@ class NovaViewModel(
 
     private suspend fun login() {
         val ready = try {
-            client.login()
+            client.login().also {
+                loggedInAt = now()
+                client.subscribe(listOf("*"))
+                readStatus()
+            }
         } catch (e: NovaException) {
             // The console no longer accepts this TV (revoked, or paired again elsewhere): pair again.
             if (e.code == NovaErrorCode.UNAUTHENTICATED) return refused()
             throw e
         }
-        loggedInAt = now()
-        client.subscribe(listOf("*"))
         val space = NovaFunction.of(ready.capabilities, NovaFunction.SPACE)
         val notices = NovaFunction.of(ready.capabilities, NovaFunction.NOTICES)
-        readStatus()
         choose { it.seen(space, notices) }
         _state.update {
             it.copy(
@@ -393,6 +394,7 @@ class NovaViewModel(
                 facts = it.facts.copy(session = true, failed = false, refused = false),
             )
         }
+        lost(client.state.value) // it may have ended before there was a session to lose
     }
 
     private fun refused() = _state.update {
@@ -562,7 +564,7 @@ class NovaViewModel(
     private suspend fun read(method: String): JSONObject? = try {
         client.call(method)
     } catch (e: NovaException) {
-        if (e.code == NovaErrorCode.SESSION_EXPIRED || e.code == NovaErrorCode.TRANSPORT_ERROR) throw e
+        if (e.code == NovaErrorCode.SESSION_EXPIRED || e.code == NovaErrorCode.TRANSPORT_ERROR || e.code == NovaErrorCode.UNAUTHENTICATED) throw e
         null
     }
 
@@ -576,13 +578,12 @@ class NovaViewModel(
     /** An action that ended without its answer. A connection refused or closed is no failure of the login: no NOVA is there. */
     private fun fail(e: NovaException) = _state.update {
         val silent = e.code == NovaErrorCode.TRANSPORT_ERROR
-        val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: NovaNote(
-            when (e.code) {
-                NovaErrorCode.UNSUPPORTED_VERSION -> R.string.nova_error_version
-                in SILENT -> R.string.nova_error_unreachable
-                else -> R.string.nova_error_other
-            },
-        )
+        val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: when {
+            e.code == NovaErrorCode.UNSUPPORTED_VERSION -> NovaNote(R.string.nova_error_version)
+            silent && e.retryAfterMs != null -> NovaNote(R.string.nova_error_full, e.seconds())
+            e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
+            else -> NovaNote(R.string.nova_error_other)
+        }
         it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent))
     }
 

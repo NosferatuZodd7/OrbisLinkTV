@@ -373,6 +373,18 @@ class NovaClientTest {
         assertEquals(NovaErrorCode.TRANSPORT_ERROR, asNova(runCatching { client.connect() }.exceptionOrNull()).code)
     }
 
+    // NOVA has few places: one that nobody waits for is given back.
+    @Test
+    fun aConnectionNobodyWaitsForIsClosed() = runTest {
+        val transport = FakeTransport(hello = null)
+        val connecting = launch { nova(transport).connect() }
+        testScheduler.runCurrent()
+        val before = transport.closed
+        connecting.cancel()
+        testScheduler.runCurrent()
+        assertEquals(before + 1, transport.closed)
+    }
+
     @Test
     fun noCompatibleProtocolIsUnsupportedVersion() = runTest {
         val client = nova(FakeTransport(hello = helloText(protocolVersions = """["2.0"]""")))

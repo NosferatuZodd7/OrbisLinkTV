@@ -46,6 +46,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DeviceCredential
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
@@ -424,6 +425,15 @@ class NovaScreenTest {
         asks(NovaExamples.permission, "pair")
         asks(NovaExamples.downloading, "cancel")
         asks(NovaExamples.sending, "done")
+
+        // Not told about the network on this console yet: the question first, as for Connect.
+        turnTo(NovaExamples.silent.copy(choices = NovaChoices()))
+        assertFocused(R.string.nova_reconnect)
+        asked.clear()
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), asked)
+        rule.onNodeWithText(string(R.string.nova_lan_question)).assertIsDisplayed()
     }
 
     // What had the focus goes, and the focus is never lost nor on another page's control.

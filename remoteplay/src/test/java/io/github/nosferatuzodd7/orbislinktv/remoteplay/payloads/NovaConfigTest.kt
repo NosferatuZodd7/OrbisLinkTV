@@ -129,14 +129,30 @@ class NovaConfigTest {
             same(mineOn, ftp.text())
             assertEquals(mine, ftp.text(backup))
         }
-        // An app stopped between its two renames: what it set aside is newer than any backup, this TV's own first.
+        // An app stopped between its two renames: what it set aside is the file, this TV's own first.
         val older = mine.replace("7711", "7700")
-        val another = "$path.orbislink-ffffffff-old"
-        for ((left, on) in listOf(mapOf(aside to mine, another to older) to mineOn, mapOf(another to mine) to mineOn, mapOf("$path.orbislink-old" to mine) to mineOn, mapOf(aside to mine.take(20)) to older.replace("false", "true"))) {
-            val ftp = console(null).apply { file(backup, older.toByteArray()); left.forEach { (at, text) -> file(at, text.toByteArray()) } }
+        val another = "$path.orbislink-00000000-old"
+        for (left in listOf(mapOf(aside to mine, another to older), mapOf(another to mine), mapOf("$path.orbislink-0a1b2c3d-2-old" to mine), mapOf("$path.orbislink-old" to mine), mapOf("$path.orbislink-tv-old" to mine), mapOf(aside to mine.take(20), another to mine), mapOf("$backup.orbislink-00000000-old" to older))) {
+            val ftp = console(null).apply { file(backup, mine.toByteArray()); left.forEach { (at, text) -> file(at, text.toByteArray()) } }
             assertTrue(ftp.turnOn())
-            same(on, ftp.text())
+            same(mineOn, ftp.text())
         }
+        // One that nobody cleaned up may be months older than the backup, or newer: only the user knows.
+        for ((choice, on) in listOf(NovaConfigChoice.KeepThere to older, NovaConfigChoice.BringBack to mine)) {
+            val ftp = console(null).apply { file(backup, mine.toByteArray()); file(another, older.toByteArray()) }
+            assertEquals(Differs, ftp.failure())
+            assertEquals(emptyList<String>(), ftp.stored())
+            assertTrue(ftp.turnOn(choice = choice))
+            same(on.replace("false", "true"), ftp.text())
+            assertEquals(on, ftp.text(backup))
+            assertFalse(ftp.turnOn()) // and it is not asked again
+        }
+        // A listing refused once is not a folder without one.
+        val shy = console(null).apply { file(backup, older.toByteArray()); file(aside, mine.toByteArray()) }
+        var lists = 0
+        shy.answers = { if (it == "LIST /data/nova" && lists++ == 1) "450 busy\r\n" else null }
+        assertEquals(Failed, shy.failure())
+        assertNull(shy.text())
         // The backup OrbisLink TV kept for itself until 0.1.2, also when the shared one holds what no parser takes, or what cannot be written back.
         for (shared in listOf(null, mine.take(20), """{"schema_version":2,"n":"\u00zz"}""", """{"schema_version":2,"n":"\ud800"}""")) {
             val ftp = console(null).apply { if (shared != null) file(backup, shared.toByteArray()); file(NovaConfig.TV_BACKUP, mine.toByteArray()) }
@@ -242,6 +258,64 @@ class NovaConfigTest {
         // On already: nothing to wait for.
         val on = console(mineOn)
         assertFalse(on.turnOn(waited = { throw AssertionError() }))
+    }
+
+    @Test
+    fun whatComesDuringTheWaitIsNeitherUndoneNorWrittenOver() {
+        // After "bring back" another app changes a value of its own: it stays.
+        val later = mineOn.replace("2.5", "9.5")
+        for (mute in listOf(false, true)) {
+            val back = console(mine.replace("7711", "7700")).apply { file(backup, mineOn.toByteArray()) }
+            var renames = 0
+            back.mutes = { mute && it == "RNTO $path" && renames++ == 0 }
+            var once = true
+            assertTrue(back.turnOn(choice = NovaConfigChoice.BringBack) { if (once) { once = false; back.file(path, later.replace("true", "false").toByteArray()) } })
+            same(later, back.text())
+        }
+        // "Bring back" refused once is still what was asked for.
+        val refused = console(mine.replace("7711", "7700")).apply { file(backup, mineOn.toByteArray()) }
+        var refusals = 1
+        refused.answers = { if (it == "STOR $part" && refusals-- > 0) "450 busy\r\n" else null }
+        assertTrue(refused.turnOn(choice = NovaConfigChoice.BringBack))
+        same(mineOn, refused.text())
+        // "Keep these": what comes after the answer does not take the place of the backup.
+        val kept = console(mine.replace("7711", "7700")).apply { file(backup, mineOn.toByteArray()) }
+        var first = true
+        assertTrue(kept.turnOn(choice = NovaConfigChoice.KeepThere) { if (first) { first = false; kept.file(path, """{"schema_version":2}""".toByteArray()) } })
+        same(mine.replace("7711", "7700"), kept.text(backup))
+
+        // One that is whole and that this app cannot write back is refused, as it is before the first change.
+        val strange = """{"schema_version":2,"big":18446744073709551615,"theirs":true}"""
+        val ftp = console()
+        assertEquals(Refused, ftp.failure { ftp.file(path, strange.toByteArray()) })
+        assertEquals(strange, ftp.text())
+        // Half of one: it is waited for, and only then taken for lost.
+        val slow = console()
+        var waits = 0
+        assertTrue(slow.turnOn { when (waits++) { 0 -> slow.file(path, later.take(20).toByteArray()); 1 -> slow.file(path, later.toByteArray()) } })
+        same(later, slow.text())
+        val dead = console()
+        waits = 0
+        assertTrue(dead.turnOn { if (waits++ == 0) dead.file(path, later.take(20).toByteArray()) })
+        same(mineOn, dead.text())
+        // Emptied every time: said, with the last whole one put back.
+        val emptied = console()
+        assertEquals(NotKept, emptied.failure { emptied.file(path, ByteArray(0)) })
+        same(mineOn, emptied.text())
+    }
+
+    @Test
+    fun aLostAnswerIsNotTakenForAnother() {
+        val ftp = console()
+        var renames = 0
+        ftp.mutes = { it == "RNTO $path" && renames++ == 0 }
+        assertTrue("written by this very call", ftp.turnOn())
+        // A server that will not rename over a file: neither one left in the way before nor this one's stays beside it.
+        val stiff = console().apply { file(aside, "{}".toByteArray()) }
+        stiff.answers = { if (it.startsWith("RNTO ") && stiff.has(it.removePrefix("RNTO "))) "550 File exists\r\n" else null }
+        assertTrue(stiff.turnOn())
+        same(mineOn, stiff.text())
+        assertEquals(emptyList<String>(), stiff.beside())
     }
 
     @Test

@@ -60,8 +60,8 @@ sealed interface NovaJob {
         val cancellable get() = !cancelling && (stage == NovaStage.Checking || stage == NovaStage.Downloading)
     }
 
-    /** [failure] null: it ended well. [settingsOnly]: NOVA's settings were what it was about, and [wrote] whether they changed. [kept]: the version this TV kept, sent because GitHub could not be reached. */
-    data class Ended(val failure: NovaSetupException? = null, val settingsOnly: Boolean = false, val wrote: Boolean = false, val kept: String? = null) : NovaJob
+    /** [failure] null: it ended well. [settingsOnly]: NOVA's settings were what it was about, and [wrote] whether they changed. [kept]: the version this TV kept, sent because GitHub could not be reached. [again]: the same job, with an answer about the settings: the page that began it may be gone. */
+    data class Ended(val failure: NovaSetupException? = null, val settingsOnly: Boolean = false, val wrote: Boolean = false, val kept: String? = null, val again: (NovaConfigChoice) -> Unit = {}) : NovaJob
 }
 
 /**
@@ -102,7 +102,7 @@ class NovaSetup internal constructor(
         turnOn: Set<NovaSetting> = emptySet(),
         notices: Boolean = false,
         choice: NovaConfigChoice = NovaConfigChoice.Ask,
-    ): Boolean = start(NovaStage.Checking) {
+    ): Boolean = start(NovaStage.Checking, { connect(console, lanAccepted, turnOn, notices, it) }) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
         bring(console, notices, settings = { change(console, turnOn + NovaSetting.LanAccess, choice) }) {
@@ -116,13 +116,22 @@ class NovaSetup internal constructor(
         }
     }
 
-    /** After the console restarted: the kept file again, without the internet nor a new pairing. */
-    fun reconnect(console: Console, turnOn: Set<NovaSetting> = emptySet(), choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean = start(NovaStage.Checking) {
+    /**
+     * After the console restarted: the kept file again, without the internet nor a new pairing. With LAN access, which
+     * "Remove NOVA" on a PC turns off: a NOVA without it starts for the console alone, and nobody here would see it.
+     */
+    fun reconnect(
+        console: Console,
+        lanAccepted: Boolean,
+        turnOn: Set<NovaSetting> = emptySet(),
+        choice: NovaConfigChoice = NovaConfigChoice.Ask,
+    ): Boolean = start(NovaStage.Checking, { reconnect(console, lanAccepted, turnOn, it) }) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
+        if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
         if (store.load() == null) fail(NovaSetupFailure.Pairing)
         bring(console, notices = false, settings = {
             try {
-                change(console, turnOn, choice)
+                change(console, turnOn + NovaSetting.LanAccess, choice)
             } catch (e: NovaSetupException) {
                 if (e.failure != NovaSetupFailure.JailbreakInactive) throw e // no FTP: they go on waiting
                 false
@@ -147,7 +156,7 @@ class NovaSetup internal constructor(
         _job.compareAndSet(ended, null)
     }
 
-    private fun start(stage: NovaStage, work: suspend () -> NovaJob.Ended): Boolean {
+    private fun start(stage: NovaStage, again: (NovaConfigChoice) -> Unit = {}, work: suspend () -> NovaJob.Ended): Boolean {
         check(novaOffered()) { "NOVA is for test builds" }
         while (true) {
             val current = _job.value
@@ -158,7 +167,7 @@ class NovaSetup internal constructor(
             val ended = try {
                 work()
             } catch (e: NovaSetupException) {
-                NovaJob.Ended(e, settingsOnly = stage == NovaStage.TurningOn)
+                NovaJob.Ended(e, settingsOnly = stage == NovaStage.TurningOn, again = again)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -230,6 +239,8 @@ class NovaSetup internal constructor(
     }
 
     private suspend fun awaitBridge(client: NovaClient, loader: LoaderSession, nova: NovaElf) {
+        // A slow network takes its time: only what does not move at all is given up.
+        withTimeoutOrNull(SENDING_MS) { while (!loader.sent && loader.error == null) delay(50) }
         at(NovaStage.Starting)
         var hello: ServerHello? = null
         withTimeoutOrNull(bridgeWaitMs) {
@@ -285,6 +296,7 @@ class NovaSetup internal constructor(
     }
 
     companion object {
+        private const val SENDING_MS = 120_000L
         private val CANCELLED = NovaJob.Ended(NovaSetupException(NovaSetupFailure.Cancelled))
         internal val NOTICE_SCOPES = Scope.TV_DEFAULTS + Scope.NOTIFY_CONSOLE
         private val CODE_LINE = Regex("NOVA pairing code for '${Regex.escape(NOVA_CLIENT_NAME)}': ([0-9]{6})\\s*$")
