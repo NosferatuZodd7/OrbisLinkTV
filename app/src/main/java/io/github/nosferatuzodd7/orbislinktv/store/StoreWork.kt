@@ -461,7 +461,7 @@ internal class StoreWork(
             val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
             if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
-            throw StoreException(StoreFailure.UpdateCut, last)
+            throw StoreException(StoreFailure.UpdateCut, if (copies.size > 1) PREVIOUS else last) // the user's files may be in any
         }
 
         var gone = false
@@ -493,12 +493,13 @@ internal class StoreWork(
     private fun numberedOrNot(copy: String, own: String): String {
         val seen = { runCatching { listed(copy) != null }.getOrNull() }
         if (seen() == null) return copy
-        try {
+        val refused = try {
             files.rename(copy, own)
+            false
         } catch (e: FtpException) {
-            if (e.final || seen() == true) return copy
+            e.final
         }
-        return own
+        return if (refused || seen() == true) copy else own
     }
 
     /**
@@ -550,14 +551,16 @@ internal class StoreWork(
         !again.final
     }
 
-    /** A rename whose answer was lost was done only if the new name is there and the old one is seen gone. */
+    /** A rename whose answer was lost was done only if the new name is there and the old one is seen gone; one said to be done, unless the old name is still there. */
     private fun move(from: String, to: String) {
         try {
             files.rename(from, to)
         } catch (e: FtpException) {
             val done = try { listed(to) != null && listed(from) == null } catch (_: FtpException) { false }
             if (e.final || !done) throw e
+            return
         }
+        if (runCatching { listed(from) }.getOrNull() != null) throw FtpException("not renamed", final = true)
     }
 
     private fun listed(path: String) = files.listAll(path.substringBeforeLast('/')).firstOrNull { it.name == path.substringAfterLast('/') }

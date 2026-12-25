@@ -41,6 +41,9 @@ class FakeConsole : ConsoleFiles {
     var loses: (String) -> Boolean = { false }
     var mutes: (String) -> Boolean = { false }
     var refuses: (String) -> Boolean = { false }
+
+    /** Whether this rename gets its yes without being done. */
+    var lies: (String) -> Boolean = { false }
     var chmod = true
     var renames = true
 
@@ -136,6 +139,7 @@ class FakeConsole : ConsoleFiles {
     }
 
     override fun rename(from: String, to: String): Unit = live("rename $from $to") {
+        if (lies("rename $from $to")) return@live
         @Suppress("NAME_SHADOWING") val from = real(from)
         @Suppress("NAME_SHADOWING") val to = real(to)
         if (!renames || (from !in folders && from !in files) || to in folders || to.substringBeforeLast('/') !in folders) throw FtpException("cannot rename", final = true)

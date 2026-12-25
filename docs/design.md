@@ -607,8 +607,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - The number is given last, after every copy was gone through, and to none when a newer "moving" copy is there by then:
     another device is updating and takes from the same copies. One still "moving" is said again by the next update.
   - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
-    is there and the old one is seen gone.
-  - An update that fails with the app or the user's files not back in place says which copy they are in, and that the
+    is there and the old one is seen gone; one answered yes, unless the old name is still listed.
+  - An update that fails with the app or the user's files not back in place says which copy they are in (with more than one,
+    the folder of all of them), and that the
     next install or update brings them back. So the version installed is offered again while a "moving" copy of its title is
     there, and only then.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.

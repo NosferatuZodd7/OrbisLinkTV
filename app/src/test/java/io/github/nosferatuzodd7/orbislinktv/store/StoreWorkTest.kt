@@ -1031,13 +1031,13 @@ class StoreWorkTest {
             assertEquals(emptySet<String>(), copies())
             console.refuses = { false }
         }
-        // The apps' folder is asked for several times: whichever is refused.
+        // The apps' folder is asked for several times: whichever is refused, up to the first rename.
         var time = 0
         do {
             clean()
             console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
             var asked = 0
-            console.refuses = { it == "list /data/homebrew" && asked++ == time }
+            console.refuses = { it == "list /data/homebrew" && MOVING !in console.folders && asked++ == time }
             val e = runCatching { installFolder() }.exceptionOrNull() as StoreException?
             if (asked > time) {
                 assertEquals("$time", StoreFailure.ConsoleWouldNotRead, e?.failure)
@@ -1246,6 +1246,51 @@ class StoreWorkTest {
         console.mutes = failing("rename ")
         assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
         assertEquals("mine", saves())
+    }
+
+    // It was said to be installed, removed or put when it was not, and a save stayed out of the app without a word.
+    @Test
+    fun aRenameTheConsoleOnlySaysItDidIsNotDone() {
+        val tools = "/data/etaHEN/payloads"
+        for (there in listOf(false, true)) for (rename in listOf("$OWN/", "$APP ")) {
+            clean()
+            if (there) console.file("$APP/eboot.bin", "old").file(SAVE, "mine") else if (rename != "$OWN/") continue
+            console.lies = failing("rename $rename")
+            assertEquals("$there $rename", StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
+            assertEquals("$there $rename", if (there) setOf("eboot.bin", "save.dat") else emptySet(), console.under(APP))
+            assertEquals(emptySet<String>(), copies())
+        }
+        console.lies = failing("rename $MOVING/save.dat ")
+        assertEquals(listOf("$KEPT-1/save.dat"), installFolder().left)
+        assertEquals("mine", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+
+        // A copy without its number is still said by the name it has.
+        clean()
+        console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
+        console.lies = failing("rename $MOVING $KEPT-1")
+        assertEquals(StoreOutcome(R.string.hbstore_installed_app, left = listOf("$MOVING/data"), copies = listOf("PPSA99999-moving-1")), installFolder())
+
+        console.lies = failing("rename $APP ")
+        assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { work.remove("PPSA99999") })
+        assertTrue("$APP/eboot.bin" in console.files)
+
+        for (before in listOf(null, "old")) {
+            clean()
+            console.folder(tools)
+            before?.let { console.file("$tools/titan.elf", it) }
+            console.lies = { it.startsWith("rename ") && it.endsWith(" $tools/titan.elf") && "-new " in it }
+            assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { work.putTool(tools, "titan.elf") { "new".toByteArray() } })
+            assertEquals(before, console.files["$tools/titan.elf"]?.decodeToString())
+        }
+    }
+
+    // The files of an update cut before are in its copy, not in the one this update was making.
+    @Test
+    fun anUpdateCutOverAnotherNamesTheFolderOfAllTheCopies() {
+        console.file("$APP/eboot.bin", "new").file("$MOVING/eboot.bin", "old").file("$MOVING/save.dat", "mine")
+        console.loses = { call -> call.startsWith("rename $APP ").also { if (it) console.gone = true } }
+        val cut = assertThrows(StoreException::class.java) { installFolder() }
+        assertEquals(StoreFailure.UpdateCut to StoreWork.PREVIOUS, cut.failure to cut.detail)
     }
 
     @Test
