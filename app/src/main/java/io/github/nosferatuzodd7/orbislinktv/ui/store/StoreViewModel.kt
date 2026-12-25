@@ -206,7 +206,9 @@ class StoreViewModel(
         val sheet = _state.value.sheet ?: return
         when (val step = sheet.step) {
             is StoreStep.ConfirmInstall -> {
-                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreedToReplace = step.source.pkg != null && step.source.newer) }
+                // What the question said.
+                val agreed = if (step.source.pkg != null) step.source.newer else sheet.row?.mayReplaceAnother(step.source) == true
+                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreed) }
             }
             StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, Stage.Removing) { store.remove(row) } }
             is StoreStep.ConfirmTool -> toolStep(step.offer.tool) {

@@ -104,6 +104,20 @@ class StoreRowsTest {
         assertNull(cut.installedAs ?: cut.doubt)
     }
 
+    // The one there may be the other app: its version says nothing, and only the question lets it be replaced, also when nobody knows what is there.
+    @Test
+    fun anAppWhoseIdAnotherOneUsesIsOfferedOverWhateverIsThereAndAsked() {
+        val app = folder("PPSA99999", version = "01.000.002").copy(sharesId = true)
+        for (there in listOf("01.000.001", "01.000.002", "02.000.000", "")) {
+            val row = storeRows(listOf(app), listOf(pkg("PPSA99999")), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true).single()
+            assertEquals(there, listOf(Origin.Catalogue), row.ready(true).map { it.origin })
+            assertTrue(there, row.mayReplaceAnother(row.sources[0]))
+        }
+        fun asked(installed: Installed?) = storeRows(listOf(app), listOf(pkg("PPSA99999")), installed, isPs5 = true).single().let { row -> row.sources.map(row::mayReplaceAnother) }
+        assertEquals(listOf(true, false), asked(null))
+        assertEquals(listOf(false, false), asked(Installed()))
+    }
+
     // The console lists it from the first moment of an install, maybe another device's: neither installed nor to be sent.
     @Test
     fun aPackageWhoseVersionCannotBeReadIsNotSaidToBeInstalledNorOffered() {

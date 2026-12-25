@@ -648,8 +648,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
   is there only for an app folder, a red line under the table, as is another store's Install. An update the console's installer cannot do has no button: a line says
-  to delete the app on the console first. An app that shares its title ID with another one asks more before it is
-  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. A long text
+  to delete the app on the console first. An app that shares its title ID with another one is offered whatever version is there, and asks more before it is
+  installed over an installed folder, or when what is there could not be read: the console keeps only one of the two, and both use the same saved data. A long text
   opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is

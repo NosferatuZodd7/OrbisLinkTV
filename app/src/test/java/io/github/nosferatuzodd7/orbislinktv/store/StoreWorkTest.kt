@@ -581,9 +581,9 @@ class StoreWorkTest {
 
     /** An update each time: newer than the archive's own param.json says. */
     private val folderUpdate = folderApp.copy(contentVersion = "01.000.003")
-    private fun installFolder(zip: ByteArray = good, sha256: String = hexOf("SHA-256", zip), app: CatalogueApp = folderUpdate): StoreOutcome {
+    private fun installFolder(zip: ByteArray = good, sha256: String = hexOf("SHA-256", zip), app: CatalogueApp = folderUpdate, agreed: Boolean = false): StoreOutcome {
         web.body(zipUrl, zip)
-        return work.installFolder(app, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader)
+        return work.installFolder(app, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader, agreed)
     }
 
     @Test
@@ -602,7 +602,7 @@ class StoreWorkTest {
     fun anAppWhoseIdHasItsOwnPrefixIsInstalledFoundAndRemovedLikeTheOthers() {
         val zip = zip("ANDL00000/eboot.bin" to eboot, "ANDL00000/sce_sys/param.json" to param("ANDL00000"))
         web.body(zipUrl, zip)
-        assertEquals(R.string.hbstore_installed_app, work.installFolder(folderApp.copy(titleId = "ANDL00000"), CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", zip), ""), web.downloader).message)
+        assertEquals(R.string.hbstore_installed_app, work.installFolder(folderApp.copy(titleId = "ANDL00000"), CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", zip), ""), web.downloader, false).message)
         assertEquals(mapOf("ANDL00000" to "01.000.002"), readInstalled(console, isPs5 = true, emptySet())!!.folders)
         assertEquals("/data/orbislink/removed/ANDL00000", work.remove("ANDL00000").detail)
         assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = true, emptySet())!!.folders)
@@ -730,6 +730,22 @@ class StoreWorkTest {
             assertEquals(there, failure, failureOf { install(installer = rpi, agreed = true) })
             assertEquals(emptyList<String>(), web.asked + console.log + rpi.calls)
         }
+    }
+
+    // What is there may be the other app: its version says nothing, and it goes only when the user said so.
+    @Test
+    fun anAppWhoseIdAnotherOneUsesTakesItsPlaceOnlyOnceAgreedAndWhateverTheVersions() {
+        val shared = folderApp.copy(sharesId = true)
+        for (there in listOf("01.000.001", "01.000.002", "02.000.000", "")) {
+            clean()
+            console.file("$APP/eboot.bin", "theirs").file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"$there"}""")
+            assertEquals(there, StoreFailure.AlreadyInstalled, failureOf { installFolder(app = shared) })
+            assertEquals("theirs", console.files["$APP/eboot.bin"]!!.decodeToString())
+            assertEquals(R.string.hbstore_installed_app, installFolder(app = shared, agreed = true).message)
+            assertTrue(there, console.files["$APP/eboot.bin"]!!.contentEquals(eboot))
+        }
+        clean()
+        assertEquals(R.string.hbstore_installed_app, installFolder(app = shared).message) // nothing there to ask about
     }
 
     // Nothing was being written: none of these is a full disk.
@@ -1406,7 +1422,7 @@ class StoreWorkTest {
 
         val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), unfinished, "0a1b2c3d")
         web.body(zipUrl, good)
-        assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader) })
+        assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader, false) })
         console.gone = false
         assertEquals("the installed one", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
     }

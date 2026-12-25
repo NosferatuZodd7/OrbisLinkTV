@@ -70,17 +70,17 @@ data class StoreRow(
     val downloads: Long = -1,
 ) {
     /**
-     * Whether installing takes the place of an app folder that may be another app's, with the same title ID: the console
-     * keeps only one, and both use the same saved data. The user is asked, as on the PC.
+     * Whether installing [source] takes the place of an app folder that may be another app's, with the same title ID: the
+     * console keeps only one, and both use the same saved data. The user is asked, as on the PC, and also when what is there is not known.
      */
-    val mayReplaceAnother get() = installedAs == InstalledAs.Folder && sources.any { it.folder?.sharesId == true }
+    fun mayReplaceAnother(source: StoreSource) = source.folder?.sharesId == true && (installedAs == InstalledAs.Folder || doubt == Doubt.NotRead)
 
     val update get() = sources.any { it.newer }
 
-    /** The stores it can come from onto this console now, of what is installed only a newer version, or the same to end an update that was cut; [replaces]: its installer removes an installed package itself. */
+    /** The stores it can come from onto this console now, of what is installed only a newer version, or the same to end an update that was cut, unless it may be another app; [replaces]: its installer removes an installed package itself. */
     fun ready(replaces: Boolean) = sources.filter {
         it.installable && when {
-            installedAs != null -> (it.newer || it.finishes) && (it.pkg == null || replaces)
+            installedAs != null -> (it.newer || it.finishes || mayReplaceAnother(it)) && (it.pkg == null || replaces)
             // An app folder's title may stay in the console's list without it: that is no package, and stands in no folder's way.
             doubt == Doubt.NoVersion -> it.pkg == null
             else -> doubt != Doubt.OnItsWay

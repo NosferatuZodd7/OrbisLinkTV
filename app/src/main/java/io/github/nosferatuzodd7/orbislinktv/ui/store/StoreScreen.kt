@@ -541,7 +541,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val name = row?.name.orEmpty()
                 val source = step.source
                 // Over what may be another app, its version says nothing of an update.
-                val another = row?.mayReplaceAnother == true
+                val another = row?.mayReplaceAnother(source) == true
                 val update = source.newer && source.version.isNotBlank() && !another
                 val size = source.size()
                 val explain = if (size.isBlank()) stringResource(R.string.hbstore_confirm_install_explain_no_size, consoleName, source.origin.label)
@@ -660,7 +660,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val why = when {
         row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
         // Over what may be another app, its version says nothing.
-        !row.mayReplaceAnother && row.sources.any { it.older } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
+        row.sources.any { it.older && !row.mayReplaceAnother(it) } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
         can.isNotEmpty() && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
         row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
         state.silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(state.silent.message)

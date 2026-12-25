@@ -514,6 +514,11 @@ class StoreScreenTest {
             assertEquals(warned || row.installedAs == null, shown(string(R.string.hbstore_confirm_install, row.name)))
             assertEquals(row.installedAs == InstalledAs.Folder, shown(string(R.string.hbstore_confirm_close_first)))
         }
+        // The other one's version is higher: this one is offered all the same, and nothing says that the console has a newer one.
+        val row = storeRows(listOf(app), emptyList(), Installed(folders = mapOf("PPSA99999" to "02.000.000")), isPs5 = true).single()
+        state = state.copy(sheet = StoreSheet(row, description = ""))
+        assertEquals(string(R.string.hbstore_install), focused())
+        assertFalse(shown(string(R.string.hbstore_error_newer_installed, row.name)))
     }
 
     // The files the message speaks of come back with an install of the version that is there: only then is that one offered.

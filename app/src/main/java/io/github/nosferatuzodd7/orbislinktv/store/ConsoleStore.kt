@@ -108,7 +108,7 @@ class ConsoleStore internal constructor(
     /** What a catalogue app's own signed file says about it. Blocking. */
     fun detail(app: CatalogueApp): CatalogueDetail = foreseen { catalogue.detail(app.titleId) }
 
-    /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified. */
+    /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified, or that what is there may be another app ([StoreRow.mayReplaceAnother]). */
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
         val titleId = source.folder?.titleId ?: source.pkg!!.titleId
@@ -117,7 +117,7 @@ class ConsoleStore internal constructor(
             if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)
             val outcome = if (source.folder != null) {
-                work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
+                work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb, agreedToReplace)
             } else {
                 val address = try {
                     InetAddress.getByName(console.address)

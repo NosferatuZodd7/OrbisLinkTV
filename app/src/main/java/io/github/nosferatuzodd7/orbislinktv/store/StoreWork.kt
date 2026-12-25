@@ -316,14 +316,15 @@ internal class StoreWork(
     /**
      * A catalogue app (PS5): its folder unpacked into staging as the archive streams by, moved to where ShadowMountPlus
      * looks only once the archive's SHA-256 is the signed one's. The copy it replaces is kept in [PREVIOUS], and what
-     * the user added to it goes on into the new one (`StoreInstaller::install` on the PC).
+     * the user added to it goes on into the new one (`StoreInstaller::install` on the PC). [agreedToReplace]: the user
+     * confirmed that it may take the place of another app with its title ID ([StoreRow.mayReplaceAnother]).
      */
-    fun installFolder(app: CatalogueApp, detail: CatalogueDetail, web: Downloader): StoreOutcome {
+    fun installFolder(app: CatalogueApp, detail: CatalogueDetail, web: Downloader, agreedToReplace: Boolean): StoreOutcome {
         control.at(Stage.Checking)
         val id = app.titleId
         requirePlain(id)
-        // The same version again ends an update that was cut.
-        val order = Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })
+        // The version there says nothing when it may be another app's; the same one again ends an update that was cut.
+        val order = if (app.sharesId) null else Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })
         if (order != null && (order != 0 || id !in onConsole { files.cutUpdates() })) refuseUnlessNewer(order)
         if (!Regex("[0-9a-f]{64}").matches(detail.sha256)) throw StoreException(StoreFailure.ArchiveHash)
         val size = online(StoreFailure.DownloadBroke) { web.body(detail.artifactUrl, "0-0").use { it.total } }
@@ -334,6 +335,7 @@ internal class StoreWork(
         }
         // As it is now: open on the console, the app may write while this goes on.
         val before = onConsole { contents(id) }
+        if (app.sharesId && !agreedToReplace && before.isNotEmpty()) throw StoreException(StoreFailure.AlreadyInstalled)
         val staging = startJob()
         try {
             onConsole { archive.folders.forEach { files.makeDir("$staging/$it") } }
