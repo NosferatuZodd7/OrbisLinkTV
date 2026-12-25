@@ -286,7 +286,8 @@ internal const val STEPS = 32
 
 /** The shape (0..255) of a dot on its [pitch] x [pitch] px, for each of [STEPS] lights: the brighter, the larger. */
 internal fun dotStamps(pitch: Int) = Array(STEPS + 1) { step ->
-    val radius = pitch * (0.27f + 0.16f * step / STEPS)
+    // Of 3 or 4 px a dot is mostly edge, which gives little light: a little larger, for the weakest name to read (ContrastTest).
+    val radius = pitch * ((if (pitch < 5) 0.32f else 0.27f) + 0.16f * step / STEPS)
     IntArray(pitch * pitch) { p ->
         val inside = (0 until 64).count { s ->
             val x = p % pitch + (s % 8 + 0.5f) / 8 - pitch / 2f

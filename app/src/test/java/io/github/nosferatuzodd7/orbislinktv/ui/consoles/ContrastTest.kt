@@ -338,8 +338,11 @@ internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = n
     val y1 = min(H - 1, ((bounds.bottom - 1) / cell).toInt())
     if (x1 < x0 || y1 < y0) return null
     val need = if (style.fontSize.value <= 20f && !passing) 7.0 else 4.5 // a light goes by in a moment
-    // A name in dots: what a letter's stroke gives on the whole, dark between the dots, in the weakest light.
-    val dots = if (LitBy in node.config) ConsoleState.entries.minOf { it.light() }.let { light -> dotStamps(5)[(light * 32).roundToInt()].map { Color(0xFFF4F3F0).copy(alpha = it / 255f * light) } } else null
+    // A name in dots: what a letter's stroke gives on the whole, dark between the dots, in the weakest light and at the
+    // weakest size of a dot (3 px at 720p to 12 at 4K).
+    val dots = if (LitBy in node.config) ConsoleState.entries.minOf { it.light() }.let { light ->
+        (3..12).map { pitch -> dotStamps(pitch)[(light * 32).roundToInt()].map { Color(0xFFF4F3F0).copy(alpha = it / 255f * light) } }.minBy { stroke -> stroke.map { luminance(over(listOf(0f, 0f, 0f), it)) }.average() }
+    } else null
     var worst = Double.MAX_VALUE
     for (y in y0..y1) for (x in x0..x1) {
         var bg = backdrop.pixels?.get(y * W + x)?.let { rgb(it).map { c -> c * (1 - backdrop.veil) } } ?: listOf(0f, 0f, 0f)
