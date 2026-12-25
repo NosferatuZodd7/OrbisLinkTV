@@ -120,7 +120,7 @@ data class StoreUiState(
     val toolFolder: String = "",
     /** The job under way on another console: until it ends nothing begins here. */
     val elsewhere: StoreJob.Running? = null,
-    /** The console is no longer unlocked: the page closes. */
+    /** The console is no longer unlocked: the page closes, once a [sheet] that is still open was closed. */
     val lost: Boolean = false,
 )
 
@@ -169,7 +169,8 @@ interface StoreEvents {
 @Composable
 fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(state.lost) { if (state.lost) onDone() }
+    val closes = state.lost && state.sheet == null
+    LaunchedEffect(closes) { if (closes) onDone() }
     // A TV that goes to sleep takes the download with it, its sheet open or closed.
     val view = LocalView.current
     val job by viewModel.job.collectAsState()

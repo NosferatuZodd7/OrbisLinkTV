@@ -196,6 +196,31 @@ class StoreViewModelTest {
         assertNull(jobs.state.value) // nor when it opens again
     }
 
+    // Where the user's files are, or that the installed version is gone, is known only to the job that ended.
+    @Test
+    fun whatAJobLeftOnTheConsoleIsSaidAlsoWhenTheConsoleIsLost() {
+        until { it.contents != null }
+        offered = false
+        for (error in listOf(StoreException(StoreFailure.UpdateCut, "/x"), StoreException(StoreFailure.RemovalCut, "/x"), StoreException(StoreFailure.ConsoleLost, oldRemoved = true))) {
+            jobs.start(Ps5, "Jogo de Exemplo") { throw error }
+            val said = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+            assertEquals(error.failure to error.oldRemoved, said.error.failure to said.error.oldRemoved)
+            assertFalse(said.canRetry)
+            assertTrue(viewModel.state.value.lost)
+            viewModel.back()
+            assertNull(viewModel.state.value.sheet)
+        }
+    }
+
+    @Test
+    fun howAJobEndedStaysWhenTheConsoleIsLostAfterIt() {
+        running = Unlock.Hen("HEN", null) // silent: asked again after the job
+        until { it.contents != null }
+        offered = false
+        jobs.start(Ps5, "Jogo de Exemplo") { StoreOutcome(R.string.hbstore_installed_app, left = listOf("/x")) }
+        assertTrue(until { it.lost }.sheet?.step is StoreStep.Done)
+    }
+
     // The app was closed in the middle of a replacement.
     @Test
     fun aReplacementThatNeverEndedIsSaidOnce() {
@@ -205,8 +230,10 @@ class StoreViewModelTest {
         assertFalse(failed.canRetry)
         until { !it.reading }
         viewModel.back()
+        console.refuses = { gate.await(); false }
         viewModel.readAgain()
         until { it.reading }
+        gate.countDown()
         until { !it.reading }
         assertNull(viewModel.state.value.sheet)
     }

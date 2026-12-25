@@ -658,6 +658,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends. The TV stays awake while a
   job runs, or waits for a reading to end, and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
+  An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 
 ## Trophy Vault (owner decisions, 2026-12-21)
 

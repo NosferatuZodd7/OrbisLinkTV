@@ -30,7 +30,8 @@ import kotlinx.coroutines.withContext
 /**
  * The Store page of one unlocked console. The job under way is the app's ([StoreJobs]), not the page's: a page opened
  * while one runs shows it, or says so in a line when it is on another console, and leaves its end to that one's page. Whenever something goes wrong the console is asked first whether it is still unlocked
- * ([stillOffered], with what it now runs); when it is not (null), the page closes ([StoreUiState.lost]) instead of showing the error.
+ * ([stillOffered], with what it now runs); when it is not (null), the page closes ([StoreUiState.lost]) instead of showing the error,
+ * unless that says what became of the user's app: then it closes after it.
  */
 class StoreViewModel(
     private val store: ConsoleStore,
@@ -105,7 +106,8 @@ class StoreViewModel(
     private suspend fun lost(): Boolean {
         val now = stillOffered()
         now?.let { store.unlock = it }
-        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = null) }
+        // How a job ended may be said nowhere else: it stays until the user closes it.
+        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = it.sheet?.takeIf { s -> s.step is StoreStep.Done || s.step is StoreStep.Failed }) }
         return now == null
     }
 
@@ -135,9 +137,10 @@ class StoreViewModel(
                 read(asks = true)
             }
             is StoreJob.Failed -> {
-                if (lost()) return
-                show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null))
-                if (job.error.oldRemoved || job.error.failure in LIST_IS_OLD) read()
+                val lost = lost()
+                if (lost && !job.error.oldRemoved && job.error.failure !in CUT) return
+                show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost))
+                if (!lost && (job.error.oldRemoved || job.error.failure in LIST_IS_OLD)) read()
             }
             else -> {
                 read()
@@ -263,8 +266,11 @@ class StoreViewModel(
     private fun close() = _state.update { it.copy(sheet = null) }
 
     private companion object {
+        /** The app may be out of its place, and only the error says where it is. */
+        val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut)
+
         /** The console is not as the list shows it. */
-        val LIST_IS_OLD = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut, StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled)
+        val LIST_IS_OLD = CUT + setOf(StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled)
         val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
     }
 }

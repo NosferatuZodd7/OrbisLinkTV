@@ -222,6 +222,19 @@ class StoreAppTest {
         rule.waitUntil(10_000) { !awake() }
     }
 
+    // What the job knew of the user's files is said before the page closes.
+    @Test
+    fun aRemovalCutByTheConsoleGoingAwaySaysWhereTheFilesAreBeforeThePageCloses() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        console.loses = { call -> call.startsWith("rename ").also { if (it) { console.gone = true; repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly } } }
+        openStore()
+        removeExample10()
+        rule.waitUntil(10_000) { shown("/data/orbislink/removed/LAPY00020") }
+        ok()
+        waitForFocus(string(R.string.hero_play))
+        assertTrue(shown(string(R.string.hbstore_lost_unlock)))
+    }
+
     @Test
     fun aConsoleThatLosesItsUnlockIsLeftForItsCardWithOneMessage() {
         openStore()
