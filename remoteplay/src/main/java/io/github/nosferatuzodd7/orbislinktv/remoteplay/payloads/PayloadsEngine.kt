@@ -93,25 +93,30 @@ class PayloadsEngine(
         val path = item.configPath
         // One character a byte, so that a line in any encoding goes back as it came; the item's own is written in UTF-8.
         fun raw(text: String) = String(text.toByteArray(), StandardCharsets.ISO_8859_1)
-        var wanted: ByteArray? = null
-        return try {
+        fun text(list: ByteArray?) = list?.toString(StandardCharsets.ISO_8859_1).orEmpty()
+        fun changed(text: String) = if (item.bootMechanism == AutoStart.LIST) {
+            PayloadLayout.autoloadSet(text, raw(item.name), on)
+        } else {
+            PayloadLayout.pluginSet(text, raw(item.path), on)
+        }
+        val before = try {
             // Not there, with both of these: a change that was cut between its two renames. The new one takes the place.
             if (fetched(path) == null && listed(path + OLD) && listed(path + NEW)) transport.rename(path + NEW, path)
-            val before = fetched(path)
-            val text = before?.toString(StandardCharsets.ISO_8859_1).orEmpty()
-            val changed = if (item.bootMechanism == AutoStart.LIST) {
-                PayloadLayout.autoloadSet(text, raw(item.name), on)
-            } else {
-                PayloadLayout.pluginSet(text, raw(item.path), on)
-            }
-            if (changed == text) return BootResult.Changed(on) // already as wanted
-            wanted = changed.toByteArray(StandardCharsets.ISO_8859_1)
-            replace(path, before, wanted)
-            BootResult.Changed(on)
+            fetched(path)
         } catch (e: FtpException) {
-            // Only the last answer may have been lost.
-            if (wanted != null && runCatching { fetched(path) }.getOrNull().contentEquals(wanted)) BootResult.Changed(on) else BootResult.Failed
+            return BootResult.Failed
         }
+        val wanted = changed(text(before))
+        if (wanted == text(before)) return BootResult.Changed(on) // already as wanted
+        val replaced = try {
+            replace(path, before, wanted.toByteArray(StandardCharsets.ISO_8859_1))
+            true
+        } catch (e: FtpException) {
+            false
+        }
+        // The list itself says it: only the last answer may have been lost, or another TV's upload was what got renamed.
+        val there = runCatching { fetched(path)?.let { changed(text(it)) == text(it) } ?: false }.getOrDefault(replaced)
+        return if (there) BootResult.Changed(on) else BootResult.Failed
     }
 
     /** Null when there is none; any other failure to read it must not pass for an empty one. */
@@ -131,7 +136,8 @@ class PayloadsEngine(
      * Puts [text] in the place of [was] (null: no file) whole, or leaves that: uploaded beside it, read back, renamed over
      * it, as [NovaConfig] does. What is set aside for a server that does not rename over a file is only ever put back here,
      * never read later: it has the lines the person took out.
-     * shortcut: two TVs that change the same list in the same second use the same name beside it; one of them fails.
+     * shortcut: two TVs that change the same list in the same second use the same name beside it, and one change may be lost
+     * ([config] then says that it failed); where the server does not rename over a file, other lines too. FTP has no lock.
      */
     private fun replace(path: String, was: ByteArray?, text: ByteArray) {
         val part = path + NEW

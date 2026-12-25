@@ -3,6 +3,9 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -336,6 +339,39 @@ class PayloadsEngineTest {
         assertEquals(BootResult.Failed, engine(refuses, loaderOk = true).setBoot(listed("a.elf"), on = true))
         assertEquals("kstuff.elf\n", t.files[list]?.decodeToString())
         assertEquals(setOf(list), t.files.keys)
+    }
+
+    // Both upload under the same name: the first to rename puts the other's list in the place.
+    @Test
+    fun ofTwoTvsThatChangeAListAtOnceOnlyTheOneWhoseChangeIsThereSaysSo() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val firstIsReady = CountDownLatch(1)
+        val secondStored = CountDownLatch(1)
+        val firstRenamed = CountDownLatch(1)
+        val first = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) { firstIsReady.countDown(); secondStored.await(5, TimeUnit.SECONDS); t.rename(from, to) }
+        }
+        val second = object : PayloadTransport by t {
+            override fun store(path: String, bytes: ByteArray) { firstIsReady.await(5, TimeUnit.SECONDS); t.store(path, bytes); secondStored.countDown(); firstRenamed.await(5, TimeUnit.SECONDS) }
+        }
+        var secondSaid: BootResult? = null
+        val other = thread { secondSaid = engine(second, loaderOk = true).setBoot(listed("b.elf"), on = true) }
+        val firstSaid = engine(first, loaderOk = true).setBoot(listed("a.elf"), on = true)
+        firstRenamed.countDown()
+        other.join()
+        assertEquals("kstuff.elf\nb.elf\n", t.files[list]!!.decodeToString())
+        assertEquals(BootResult.Failed to BootResult.Changed(true), firstSaid to secondSaid)
+        assertEquals(setOf(list), t.files.keys)
+    }
+
+    // Another TV adds a line to the new list right after: the change is there all the same.
+    @Test
+    fun aBootChangeThatAnotherOneFollowsAtOnceIsDone() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val followed = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) { t.rename(from, to); t.text(list, "kstuff.elf\na.elf\nb.elf\n") }
+        }
+        assertEquals(BootResult.Changed(true), engine(followed, loaderOk = true).setBoot(listed("a.elf"), on = true))
     }
 
     // The owner's scope rule for the TV: start-at-boot only orders files already on the console. It writes an empty

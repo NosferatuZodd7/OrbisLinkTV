@@ -388,7 +388,9 @@ contrast, the D-pad order unchanged.
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
   returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
-  A boot list is replaced whole or left as it was (uploaded beside it, read back, renamed over it), and its other lines keep every byte.
+  A boot list is replaced whole or left as it was (uploaded beside it, read back, renamed over it). On a server that does
+  not rename over a file the old one is set aside first: cut between those two renames, there is no list until the next
+  change finishes it. What its other lines say keeps every byte; line ends of two kinds come back as one.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after Payloads).
   A full-height page like Consoles, on the scene: the top bar shows only while it has the focus, whatever the size (the
