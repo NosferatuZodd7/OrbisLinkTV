@@ -340,7 +340,8 @@ internal class StoreWork(
         }
         // As it is now: open on the console, the app may write while this goes on.
         val before = onConsole { contents(id) }
-        if (app.sharesId && !agreedToReplace && before.isNotEmpty()) throw StoreException(StoreFailure.AlreadyInstalled)
+        // One that was cut is only ended, and the copy it began to replace is kept.
+        if (app.sharesId && !agreedToReplace && before.isNotEmpty() && id !in onConsole { files.cutUpdates() }) throw StoreException(StoreFailure.AlreadyInstalled)
         val staging = startJob()
         try {
             onConsole { archive.folders.forEach { files.makeDir("$staging/$it") } }

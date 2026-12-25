@@ -1293,6 +1293,21 @@ class StoreWorkTest {
         assertEquals(StoreFailure.UpdateCut to StoreWork.PREVIOUS, cut.failure to cut.detail)
     }
 
+    // Nothing was in its place, so nothing was asked, until the cut left the new folder there: it is this app's, and its files are still out of it.
+    @Test
+    fun anAppThatSharesItsIdEndsAnUpdateThatWasCutWithoutBeingAskedAbout() {
+        console.file("$MOVING/eboot.bin", "old").file("$MOVING/save.dat", "mine")
+        console.mutes = { call -> call.startsWith("rename $STAGING_DIR").also { if (it) console.gone = true } }
+        val shared = folderApp.copy(sharesId = true)
+        assertEquals(StoreFailure.UpdateCut, failureOf { installFolder(app = shared) })
+        console.gone = false
+        console.mutes = { false }
+        assertTrue(APP in console.folders)
+        assertEquals(R.string.hbstore_installed_app, installFolder(app = shared).message)
+        assertEquals("mine", saves())
+        assertEquals(StoreFailure.AlreadyInstalled, failureOf { installFolder(app = shared) }) // ended: from here on it is asked
+    }
+
     @Test
     fun theInstalledAppGoesBackWhenTheNewOneCannotTakeItsPlace() {
         console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
