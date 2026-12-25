@@ -646,7 +646,7 @@ internal class StoreWork(
             control.check()
             block()
         } catch (e: FtpException) {
-            if (!e.final) throw e
+            if (!e.final && isGone()) throw e // else only that folder, on a drive with a fault
             whole = false
             otherwise
         }
@@ -658,7 +658,12 @@ internal class StoreWork(
         }
         val inPlace = reading(emptyList()) { files.listOrNull(HOMEBREW).orEmpty() }.map { it.name }
         for (drive in listOf("/data") + (0..7).map { "/mnt/usb$it" } + (0..1).map { "/mnt/ext$it" }) {
-            val there = reading(emptyList()) { files.listOrNull("$drive/orbislink").orEmpty() }.map { it.name }
+            val there = reading(emptyList()) {
+                files.listOrNull("$drive/orbislink") ?: emptyList<FtpEntry>().also {
+                    // Its drive lists it: it is there, and could not be opened.
+                    if (files.listOrNull(drive).orEmpty().any { it.name == "orbislink" && it.isDirectory }) whole = false
+                }
+            }.map { it.name }
             if ("staging" in there) for (entry in list("$drive/orbislink/staging")) when {
                 !entry.isDirectory || !entry.name.matches(INSTALLATION) -> add(Leftover.Kind.OldNames, entry, entry.name.takeIf { !it.matches(OLD_JOB) })
                 entry.path != own -> list(entry.path).forEach { add(Leftover.Kind.Other, it, null) }
@@ -684,10 +689,10 @@ internal class StoreWork(
         }
     }
 
-    /** Deletes [one], if it is still what was listed: something that is being written to is not. */
+    /** Deletes [one], if it is still what was listed and asked about: something that is being written to is not. */
     fun removeLeftover(one: Leftover): StoreOutcome {
         control.at(Stage.Removing, stoppable = false)
-        val same = onConsole(StoreFailure.ConsoleWouldNotRead) { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } }
+        val same = onConsole(StoreFailure.ConsoleWouldNotRead) { ifThere { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } } }
         if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
         // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.
         var folder = one.path.substringBeforeLast('/')
@@ -696,6 +701,8 @@ internal class StoreWork(
             if (!real) throw StoreException(StoreFailure.DeleteUnsure, folder, deleted = false)
             folder = folder.substringBeforeLast('/')
         }
+        // Asked about as the earlier copy of an app that is there: without the app, or in doubt, it may be the only one.
+        if (one.kind == Leftover.Kind.Previous && onConsole { given { files.list(HOMEBREW) } }.orEmpty().none { it.name == one.name }) throw StoreException(StoreFailure.LeftoverChanged)
         removeTree(one.path)
         unfinished -= one.path
         if (one.path.startsWith("$own/")) runCatching { files.removeDir(own) }

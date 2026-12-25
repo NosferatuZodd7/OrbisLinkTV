@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.store
 import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -1718,6 +1719,74 @@ class StoreWorkTest {
         val got = work.leftovers()
         assertFalse(got.whole)
         assertEquals(1, got.items.size)
+    }
+
+    // Unplugged halfway or with a bad disk: its listing does not finish, or its folder is there and cannot be gone into.
+    @Test
+    fun aDriveWithAFaultHidesOnlyItselfAndIsSaid() {
+        val usb = "/mnt/usb3/orbislink"
+        fun set() { clean(); console.file("$KEPT-1/eboot.bin", "old").file("$usb/staging/ffffffff/7/a/b.pkg", "12").file("/mnt/usb5/orbislink/staging/ffffffff/8/c.pkg", "123") }
+        for (at in listOf(usb, "$usb/staging", "$usb/staging/ffffffff", "$usb/staging/ffffffff/7", "$usb/staging/ffffffff/7/a")) {
+            set()
+            console.loses = { it == "list $at" }
+            val got = work.leftovers()
+            assertEquals(at, setOf("$KEPT-1", "/mnt/usb5/orbislink/staging/ffffffff/8"), got.items.map { it.path }.toSet())
+            assertFalse(at, got.whole)
+        }
+        // The servers say the same 550 of a folder they could not open as of one that is not there.
+        console.loses = { if (it == "list $usb") throw FtpException("no such folder", final = true, missing = true) else false }
+        work.leftovers().let { assertEquals(2 to false, it.items.size to it.whole) }
+        console.loses = { false }
+        console.folder("/mnt/usb4") // plugged in, with nothing of ours
+        work.leftovers().let { assertEquals(3 to true, it.items.size to it.whole) }
+        // Gone for good, it is the console and not one folder.
+        console.loses = { call -> (call == "list $usb/staging").also { if (it) console.gone = true } }
+        assertEquals(StoreFailure.ConsoleLost, failureOf { work.leftovers() })
+        console.gone = false
+    }
+
+    // Its question said that the app is there: a copy that is the only one by now has another.
+    @Test
+    fun aCopyThatBecameTheOnlyOneIsNotDeletedWithTheOldQuestion() {
+        val goes = { console.files -= "$APP/eboot.bin"; console.folders -= APP; false }
+        for (meanwhile in listOf(false, true)) {
+            clean()
+            console.file("$APP/eboot.bin", "new").file("$KEPT-1/save.dat", "mine")
+            val one = work.leftovers().items.single()
+            assertEquals(Leftover.Kind.Previous, one.kind)
+            if (meanwhile) console.refuses = { if (it == "rmdir ${StoreWork.PREVIOUS}") goes() else false } else goes()
+            assertEquals("$meanwhile", StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(one) })
+            console.refuses = { it == "list /data/homebrew" } // nor when it is not known
+            assertEquals(StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(one) })
+            console.refuses = { false }
+            assertEquals("mine", console.files["$KEPT-1/save.dat"]!!.decodeToString())
+            assertEquals(R.string.storage_deleted, work.removeLeftover(work.leftovers().items.single()).message) // asked about as what it is
+        }
+    }
+
+    // Nothing was being written: gone it is no longer what was listed, and unread it is not a disk that is full.
+    @Test
+    fun aLeftoverThatIsGoneOrCannotBeReadIsSaidAsThat() {
+        val folder = "$STAGING_DIR/ffffffff/7"
+        fun listed(): Leftover { clean(); console.file("$folder/a/Jogo.pkg", "1234"); return work.leftovers().items.single() }
+        for (gone in listOf(folder, "$STAGING_DIR/ffffffff", STAGING_DIR)) {
+            val one = listed()
+            console.files.clear()
+            console.folders.removeAll { it == gone || it.startsWith("$gone/") }
+            assertEquals(gone, StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(one) })
+        }
+        val one = listed()
+        for (at in listOf("$STAGING_DIR/ffffffff", folder, "$folder/a")) {
+            console.loses = { if (it == "list $at") throw FtpException("no such folder", final = true, missing = true) else false }
+            assertEquals(at, StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(one) })
+            console.loses = { it == "list $at" }
+            assertEquals(at, StoreFailure.ConsoleLost, failureOf { work.removeLeftover(one) })
+            console.loses = { false }
+            console.refuses = { it == "list $at" }
+            assertEquals(at, StoreFailure.ConsoleWouldNotRead, failureOf { work.removeLeftover(one) })
+            console.refuses = { false }
+        }
+        assertEquals(setOf("a/Jogo.pkg"), console.under(folder))
     }
 
     @Test
