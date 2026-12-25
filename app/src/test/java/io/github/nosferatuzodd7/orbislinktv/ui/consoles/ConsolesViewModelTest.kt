@@ -534,6 +534,23 @@ class ConsolesViewModelTest {
         }
     }
 
+    // Regression: seen again within the two minutes, its card said it was waking beside the button that registers this TV.
+    @Test
+    fun aConsoleForgottenWhileItWakesIsNoLongerSaidToBeWaking() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5)))
+        val viewModel = woken(repository)
+        viewModel.askForget()
+        viewModel.forget()
+        viewModel.openConsole(Ps5.id)
+        viewModel.openConsole(Ps4.id)
+        assertFalse(viewModel.state.value.isRegistered(Ps4.id))
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        // It is still starting: what it is by then is looked at all the same.
+        repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), Ps5))
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.first { it.id == Ps4.id }.state)
+    }
+
     @Test
     fun aSecondWakeHasItsOwnTwoMinutes() {
         val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
