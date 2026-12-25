@@ -39,18 +39,29 @@ data class StoreOutcome(@param:StringRes val message: Int, val detail: String = 
 internal class StoreCancelled : Exception()
 
 /**
- * What this TV is sending to one console, one staging folder a line in [file]: a later run may delete these. One that was
- * given to an installer to read is not here any more, and only the user deletes it (Storage).
+ * What this TV has under way on one console, a line each in [file], for when the app is closed before its end. A staging
+ * folder it is sending: a later run may delete these. One that was given to an installer to read is not here any more, and
+ * only the user deletes it (Storage). And a title ID whose installed version is removed for a new one.
  */
 internal class Unfinished(private val file: File) {
-    fun all(): Set<String> = runCatching { file.readLines().toSet() }.getOrDefault(emptySet())
+    private fun lines(): Set<String> = runCatching { file.readLines().toSet() }.getOrDefault(emptySet())
 
-    operator fun plusAssign(path: String) = write(all() + path)
-    operator fun minusAssign(path: String) = write(all() - path)
+    fun all(): Set<String> = lines().filterTo(HashSet()) { it.startsWith("/") }
 
-    private fun write(paths: Set<String>) {
+    operator fun plusAssign(path: String) = write(lines() + path)
+    operator fun minusAssign(path: String) = write(lines() - path)
+
+    fun replacing(): List<String> = lines().filter { it.startsWith(REPLACING) }.map { it.removePrefix(REPLACING) }
+    fun replace(titleId: String) = write(lines() + (REPLACING + titleId))
+    fun replaced(titleId: String) = write(lines() - (REPLACING + titleId))
+
+    private fun write(lines: Set<String>) {
         // Lost, they stay on the console: never one here that is not to be deleted.
-        runCatching { file.replaceWith(paths.joinToString("\n").toByteArray()) }.onFailure { file.delete() }
+        runCatching { file.replaceWith(lines.joinToString("\n").toByteArray()) }.onFailure { file.delete() }
+    }
+
+    private companion object {
+        const val REPLACING = "replacing "
     }
 }
 
@@ -126,15 +137,17 @@ internal class StoreWork(
     private fun replace(titleId: String, installer: Installer, install: () -> Boolean): Boolean {
         control.at(Stage.Replacing, stoppable = false)
         control.check() // the last look: no stop is taken from the line above on
+        unfinished.replace(titleId) // until an end that says how it went: the app may be closed before
         var removed = false
         try {
             talking(installer) { uninstall(titleId) }
             removed = true
-            return install()
+            return install().also { unfinished.replaced(titleId) }
         } catch (e: Exception) {
             // It may have been done and only its answer lost.
             if (!removed) removed = runCatching { files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
             if (!removed) throw e
+            unfinished.replaced(titleId)
             val failed = e as? StoreException ?: StoreException(if (e is StoreCancelled) StoreFailure.Stopped else StoreFailure.Unexpected)
             throw StoreException(failed.failure, failed.detail, oldRemoved = true)
         }

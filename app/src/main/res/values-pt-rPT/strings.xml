@@ -47,7 +47,7 @@
     <string name="hbstore_update">Atualizar</string>
     <string name="hbstore_remove">Remover da consola</string>
     <string name="hbstore_confirm_install">Instalar %1$s?</string>
-    <string name="hbstore_confirm_install_explain">Vai para a consola %1$s: %2$s de %3$s, transferidos através desta TV. Deixa a TV ligada até acabar.</string>
+    <string name="hbstore_confirm_install_explain">Vai para a consola %1$s: %2$s de %3$s, transferidos através desta TV. Deixa a TV ligada, nesta app, até acabar.</string>
     <string name="hbstore_confirm_remove">Remover %1$s?</string>
     <string name="hbstore_confirm_remove_explain">Sai da consola %1$s. A pasta é movida para %2$s, não apagada, por isso os dados guardados ficam.</string>
     <string name="hbstore_stage_checking">A verificar o pacote</string>
@@ -83,6 +83,7 @@
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Voltam com a próxima instalação ou atualização feita aqui.</string>
     <string name="hbstore_error_app_changed">%1$s mudou na consola entretanto. Não foi substituído nada. Fecha a app na consola e tenta de novo.</string>
     <string name="hbstore_error_removal_cut">A remoção de %1$s não chegou ao fim. Se a app já não estiver na pasta do ecrã inicial, os ficheiros estão na consola, em %2$s.</string>
+    <string name="hbstore_error_replace_cut">A versão instalada de %1$s foi removida e a instalação da nova não chegou ao fim.</string>
     <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>
     <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 no etaHEN (DPI_v2=1 no config.ini) e tenta de novo.</string>
     <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Vem ligado de origem: volta a ligá-lo no nexHEN e tenta de novo.</string>
@@ -160,7 +161,7 @@
     <string name="hbstore_on_its_way_explain">A consola já a tem para instalar. Acompanha nas notificações dela. Se não aparecer lá, volta a ver aqui mais tarde.</string>
     <string name="hbstore_install_from">Instalar de %1$s</string>
     <string name="hbstore_delete_to_update">Para a atualizares, apaga-a primeiro na consola.</string>
-    <string name="hbstore_confirm_install_explain_no_size">Vai para a consola %1$s, de %2$s, através desta TV. Deixa a TV ligada até acabar.</string>
+    <string name="hbstore_confirm_install_explain_no_size">Vai para a consola %1$s, de %2$s, através desta TV. Deixa a TV ligada, nesta app, até acabar.</string>
     <string name="hbstore_confirm_update">Atualizar %1$s para %2$s?</string>
     <string name="hbstore_confirm_stop">Parar a instalação de %1$s?</string>
     <string name="hbstore_confirm_stop_explain">O que já foi transferido perde-se.</string>

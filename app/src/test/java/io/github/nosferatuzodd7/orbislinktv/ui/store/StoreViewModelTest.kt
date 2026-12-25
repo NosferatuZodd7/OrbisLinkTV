@@ -16,9 +16,11 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
@@ -192,6 +194,21 @@ class StoreViewModelTest {
         assertNull(state.sheet)
         assertTrue(seen.none { it is StoreStep.Failed })
         assertNull(jobs.state.value) // nor when it opens again
+    }
+
+    // The app was closed in the middle of a replacement.
+    @Test
+    fun aReplacementThatNeverEndedIsSaidOnce() {
+        Unfinished(File(temp.root, "staged-${Ps5.id}")).replace("LAPY00000")
+        val failed = until { it.sheet != null }.sheet!!.step as StoreStep.Failed
+        assertEquals("Jogo de Exemplo" to StoreFailure.ReplaceCut, failed.name to failed.error.failure)
+        assertFalse(failed.canRetry)
+        until { !it.reading }
+        viewModel.back()
+        viewModel.readAgain()
+        until { it.reading }
+        until { !it.reading }
+        assertNull(viewModel.state.value.sheet)
     }
 
     @Test

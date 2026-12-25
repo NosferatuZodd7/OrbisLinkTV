@@ -4,6 +4,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
@@ -176,6 +177,49 @@ class StoreJobsTest {
         assertEquals(InstalledAs.Package, row().installedAs)
         console.folders -= "/user/app/LAPY00000" // deleted there since
         assertEquals(null to 1, offered())
+    }
+
+    // The app is closed once the installed version is gone: its next start says so, until that was shown.
+    @Test
+    fun aReplacementThatNeverEndedIsKnownAtTheNextStart() {
+        val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+        val console = FakeConsole().file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
+        fun store(jobs: StoreJobs) = ConsoleStore(
+            Ps4.copy(address = "127.0.0.1"), Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi), jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader,
+            packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "version" to "1.0", "package" to "https://api.pkg-zone.com/x")) }, answering = { PackageInstaller.Rpi },
+            installer = {
+                object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+                    override val takesPath = true
+                    override val uninstalls = true
+                    override fun check() = Unit
+                    override fun uninstall(titleId: String) { console.folders -= "/user/app/$titleId" }
+                    override fun install(target: String) = "7".also { started.countDown(); gate.await() }
+                    override fun progress(task: String) = InstallStep(true)
+                }
+            },
+        )
+        val store = store(jobs)
+        store.install(store.refresh().rows.single().sources.single(), agreedToReplace = true)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val next = store(StoreJobs(scope))
+        assertEquals(listOf("LAPY00000"), next.refresh().cut)
+        console.refuses = { it == "list /user/app" }
+        assertEquals(emptyList<String>(), next.refresh().cut) // not known
+        console.refuses = { false }
+        assertEquals(listOf("LAPY00000"), next.refresh().cut)
+        next.told("LAPY00000")
+        assertEquals(emptyList<String>(), next.refresh().cut)
+
+        // One that ended says it itself, and one whose app is there needs nothing said, then or later.
+        Unfinished(File(temp.root, "staged-${Ps4.id}")).replace("LAPY00000")
+        gate.countDown()
+        ended(StoreJob.Done::class.java)
+        assertEquals(emptyList<String>(), next.refresh().cut)
+        Unfinished(File(temp.root, "staged-${Ps4.id}")).replace("LAPY00000")
+        console.folder("/user/app/LAPY00000")
+        assertEquals(emptyList<String>(), next.refresh().cut)
+        console.folders -= "/user/app/LAPY00000"
+        assertEquals(emptyList<String>(), next.refresh().cut)
     }
 
     // Each console has its own list of what this TV was still sending; what an installer was given is in none.

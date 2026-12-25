@@ -50,7 +50,7 @@
     <string name="hbstore_update">Update</string>
     <string name="hbstore_remove">Remove from the console</string>
     <string name="hbstore_confirm_install">Install %1$s?</string>
-    <string name="hbstore_confirm_install_explain">It goes on the console %1$s: %2$s from %3$s, downloaded through this TV. Keep the TV on until it finishes.</string>
+    <string name="hbstore_confirm_install_explain">It goes on the console %1$s: %2$s from %3$s, downloaded through this TV. Keep the TV on, in this app, until it finishes.</string>
     <string name="hbstore_confirm_remove">Remove %1$s?</string>
     <string name="hbstore_confirm_remove_explain">It leaves the console %1$s. Its folder is moved to %2$s, not deleted, so its saved data stays.</string>
     <string name="hbstore_stage_checking">Checking the package</string>
@@ -86,6 +86,7 @@
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. The next install or update from here brings them back.</string>
     <string name="hbstore_error_app_changed">%1$s changed on the console meanwhile. Nothing was replaced. Close the app there and try again.</string>
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
+    <string name="hbstore_error_replace_cut">The installed version of %1$s was removed, and the install of the new one did not finish.</string>
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
     <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
     <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). It is on by default: turn it on again in nexHEN, then try again.</string>
@@ -163,7 +164,7 @@
     <string name="hbstore_on_its_way_explain">The console already has it to install. Follow it in the console\'s notifications. If it does not appear there, look here again later.</string>
     <string name="hbstore_install_from">Install from %1$s</string>
     <string name="hbstore_delete_to_update">To update it, delete it on the console first.</string>
-    <string name="hbstore_confirm_install_explain_no_size">It goes on the console %1$s, from %2$s, downloaded through this TV. Keep the TV on until it finishes.</string>
+    <string name="hbstore_confirm_install_explain_no_size">It goes on the console %1$s, from %2$s, downloaded through this TV. Keep the TV on, in this app, until it finishes.</string>
     <string name="hbstore_confirm_update">Update %1$s to %2$s?</string>
     <string name="hbstore_confirm_stop">Stop installing %1$s?</string>
     <string name="hbstore_confirm_stop_explain">What was already downloaded is lost.</string>

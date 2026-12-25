@@ -21,8 +21,11 @@ private object NoControl : JobControl {
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) = Unit
 }
 
-/** The Store's list for one console; an error is one store's, the other's apps still show. */
-data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>) {
+/**
+ * The Store's list for one console; an error is one store's, the other's apps still show. [cut]: the title IDs whose
+ * installed version was removed for a new one that did not get there, and nobody was told.
+ */
+data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>, val cut: List<String> = emptyList()) {
     /** What the console has could not be read. */
     val unread get() = rows.any { it.doubt == Doubt.NotRead }
 }
@@ -60,6 +63,8 @@ class ConsoleStore internal constructor(
     /** What the console's last probe found; whoever probes it again while the Store is open says so here. */
     @Volatile var unlock: Unlock.Hen = unlock
 
+    private val unfinished = Unfinished(File(dir, "staged-${console.id}"))
+
     val isPs5 get() = console.isPs5
 
     /** Whether the installer removes an installed package itself; the others need it deleted on the console first. */
@@ -74,16 +79,23 @@ class ConsoleStore internal constructor(
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, Unfinished(File(dir, "staged-${console.id}")), installation)
+    /** The user was told of one of [StoreContents.cut]. */
+    fun told(titleId: String) = unfinished.replaced(titleId)
+
+    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, unfinished, installation)
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents {
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
-        val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId }).toSet())
+        val replacing = unfinished.replacing()
+        val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId } + replacing).toSet())
+        // One the console has with its version is there, the old or the new; without it, it may be what came of the new one.
+        val (cut, there) = if (installed == null) emptyList<String>() to emptyList() else replacing.partition { installed.packages[it].isNullOrEmpty() }
+        there.forEach(::told)
         installed?.packages?.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
         val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known(), onItsWay = { jobs.isOnItsWay(console, it) })
-        return StoreContents(rows.inStoreOrder(), folders, pkgs)
+        return StoreContents(rows.inStoreOrder(), folders, pkgs, cut)
     }
 
     /**

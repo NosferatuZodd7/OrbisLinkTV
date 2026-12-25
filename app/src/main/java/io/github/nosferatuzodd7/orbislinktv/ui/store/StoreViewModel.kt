@@ -91,6 +91,10 @@ class StoreViewModel(
                 _state.update { s ->
                     s.copy(contents = contents, reading = false, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
                 }
+                contents.cut.firstOrNull()?.takeIf { _state.value.sheet == null }?.let { cut ->
+                    show(StoreStep.Failed(contents.rows.firstOrNull { it.titleId == cut }?.name ?: cut, StoreException(StoreFailure.ReplaceCut), canRetry = false))
+                    withContext(io) { store.told(cut) }
+                }
                 if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
             } catch (e: StoreException) {
                 if (!lost()) _state.update { it.copy(error = said(e), reading = false) }
