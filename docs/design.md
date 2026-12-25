@@ -181,7 +181,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   at 14%, quieter than a panel: a projector turns the panel tone near white. One slow light band sweeps across them every 1.6 s, none with the system's
   animations or the app's Animated background off; never a spinner. They take no focus (TalkBack reads them as the
   search under way), so the focus stays on the top bar and moves to the primary slot once the consoles answer; they
-  cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
+  cross-fade to the real content in 150 ms. A later Search again keeps the real hero: its tile
+  says "Searching…", then what came of it, until the focus moves on; TalkBack hears both.
   Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, stream-settings,
   forget-confirm, long-name-large, en-xa-large, font-scale-115, no-controller, connect-error-long-large) and
   `register-account-medium-1080p.png`.
@@ -226,7 +227,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
   Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
-- Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
+- Unlocked: after each discovery (one that nobody asked for skips the consoles already told) the app asks every ready
+  console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
   not asked again, a PS5's two are asked together). No answer from either is "Remote Play only"; an installer that answers
@@ -309,8 +311,8 @@ contrast, the D-pad order unchanged.
   commit that added them). Choices: Orbit palette (chips with the video's own background and rod colours) and Animated
   background Video / Still / Off (Off: night only). A muted `MediaPlayer` loops into a `TextureView` cropped to fill a
   screen that is not 16:9; the still shows until the first frame and instead of the video with Still, with the
-  system's "Remove animations", while a session streams (the player is released once it does and nothing is drawn
-  under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
+  system's "Remove animations", under a last screen played, while a session streams (the player is released once it does
+  and nothing is drawn under the stream), and once the video failed, gave no first frame within 2.5 s or fell behind.
   The player is released when the app stops and made again when it comes back. Background intensity is a night veil
   over it, Low 0.78 / Medium 0.74 / High 0.70: at 0.70, over the brightest pixel of either video, text keeps 6:1 and
   the muted tone, `#C5C9E2` with Orbit instead of `#8E94B8`, 4.5:1. Theme colours of its own (buttons, text) come
@@ -448,7 +450,7 @@ contrast, the D-pad order unchanged.
   Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
-  the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
+  the system keyboard only on OK, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
   `docs/screenshots/login-pin-*`.
 - Motion follows the system's animation scale, so "Remove animations" turns it off, Orbit's video included.
 

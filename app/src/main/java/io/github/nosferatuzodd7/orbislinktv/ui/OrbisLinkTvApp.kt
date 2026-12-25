@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
@@ -67,6 +69,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -113,6 +118,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.label
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
@@ -267,7 +273,8 @@ fun OrbisLinkTvApp(
             // A screen puts the focus back on the control that opened the page itself (rememberOpeners), a frame after
             // it is composed; one without (Consoles) is entered at its own entry point.
             if (backFromSubRoute) repeat(3) { withFrameNanos {} }
-            if (!backFromSubRoute || !(screenHasFocus || screenFocus.requestFocus())) tabFocus[selected.ordinal].requestFocus()
+            // Twice: from the page, the bar gives the first one to the tab it remembers, which would open that tab again.
+            if (!backFromSubRoute || !(screenHasFocus || screenFocus.requestFocus())) repeat(2) { tabFocus[selected.ordinal].requestFocus() }
         }
     }
 
@@ -319,6 +326,19 @@ fun OrbisLinkTvApp(
     // A key pressed on the stream while the launch's cover still hides it (Back opens the menu): the cover goes at once.
     val keyDuringReveal = remember { BooleanArray(1) }
 
+    // Back in front (Home, sleep), a console may have gone to rest or changed its address: they are looked for again.
+    val consolesInApp = remember { arrayOfNulls<ConsolesViewModel>(1) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var away = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START && away) consolesInApp[0]?.lookQuietly()
+            away = event == Lifecycle.Event.ON_STOP
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     // Gamepad shoulder buttons: L1/R1 open the previous/next tab at once; read with the pad's layout, as MainActivity
     // reads Cross and Circle. Never printed on screen.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
@@ -332,8 +352,8 @@ fun OrbisLinkTvApp(
             else -> return@onPreviewKeyEvent false
         }
         if (launch != null) return@onPreviewKeyEvent true // the launch grows from the hero's tile: no other tab meanwhile
-        // An app going to the console asks before it is stopped: a stray press does not leave it.
-        if (route == STORE_ROUTE && topBar.covered) return@onPreviewKeyEvent true
+        // The next page would open under the sheet, with no focus; and an app going to the console asks before it is stopped.
+        if (topBar.covered) return@onPreviewKeyEvent true
         // From the nav controller, not `selected`: a second press can come before the recomposition.
         val current = topLevelOf(navController.currentDestination?.route)
         if (event.type == KeyEventType.KeyDown) TopLevel.entries.getOrNull(current.ordinal + step)?.let(::open)
@@ -349,7 +369,8 @@ fun OrbisLinkTvApp(
         // Orbit's video needs a decoder: it plays on while connecting and through a cancel or a failure (nothing changes
         // behind the user), and stops once the session streams, before the stream's surface attaches. Over the launch's
         // cover it stays still, so the cover's edge never crosses a frozen frame; it is not drawn under the stream at all.
-        val videoAllowed = !(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null
+        // Nor under a last screen played, which covers it whole.
+        val videoAllowed = (!(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null) && !topBar.hidesBackdrop
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route || route == NOVA_ROUTE)
         if (!fullScreen) Scrims()
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
@@ -392,8 +413,11 @@ fun OrbisLinkTvApp(
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
                         val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
+                        SideEffect { consolesInApp[0] = consoles }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
+                        // The pages say the console's name without its address.
+                        fun Console.named() = copy(name = consoles.state.value.label(this))
                         ConsolesRoute(
                             consoles,
                             session = session,
@@ -406,7 +430,7 @@ fun OrbisLinkTvApp(
                             onPlay = { console, from, art ->
                                 microphone.beforeStream { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (coordinator.start(console, streamSettings.load())) {
+                                    if (coordinator.start(console.named(), streamSettings.load())) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }
@@ -421,20 +445,20 @@ fun OrbisLinkTvApp(
                             controllerConnected = controllers.controllers.collectAsState().value.isNotEmpty(),
                             onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
                             onOpenPayloads = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(PAYLOADS_ROUTE)
                             },
                             onOpenNova = if (nova) { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
                             onOpenStore = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(STORE_ROUTE)
                             },
                             onOpenTrophies = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(TROPHIES_ROUTE)
                             },
                         )
@@ -589,7 +613,7 @@ fun OrbisLinkTvApp(
                         StorageRoute(
                             viewModel {
                                 val now = consoles.state.value
-                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
+                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associate { it.copy(name = now.label(it)) to consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
                                 StorageViewModel(stores, RemotePlaySession.storeJobs())
                             },
                         )

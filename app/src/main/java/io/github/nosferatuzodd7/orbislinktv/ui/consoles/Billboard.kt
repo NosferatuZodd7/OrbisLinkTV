@@ -216,6 +216,7 @@ import androidx.tv.material3.Surface
 
 /** How long a tile keeps the focus before the hero follows it: passing over tiles swaps nothing. */
 internal const val HERO_DEBOUNCE_MS = 250L
+private const val HERO_SHOT_FADE_MS = 300
 
 /** The billboard's focus targets that other parts of the screen send the focus back to. */
 @Stable
@@ -315,7 +316,7 @@ internal fun Billboard(
     val scroll = rememberScrollState()
     ReportScroll(scroll)
     val bar = LocalTopBar.current
-    DisposableEffect(bar) { onDispose { bar.hideBelow = null } }
+    DisposableEffect(bar) { onDispose { bar.hideBelow = null; bar.hidesBackdrop = false } }
     val density = LocalDensity.current
     val overscan = overscanPadding()
     val edge = overscan.calculateLeftPadding(LayoutDirection.Ltr)
@@ -375,7 +376,11 @@ internal fun Billboard(
     ) {
         // The hero's last screen played, when kept: under a black veil, the grade and the scrims again, up to the top.
         val heroShot = rememberPreview(hero?.let { previews?.snapshot(it.id) }, state.previews)
-        Crossfade(heroShot, Modifier.matchParentSize(), animationSpec = tween(300), label = "hero snapshot") { shot ->
+        LaunchedEffect(heroShot != null) {
+            if (heroShot != null) delay(HERO_SHOT_FADE_MS.toLong())
+            bar.hidesBackdrop = heroShot != null
+        }
+        Crossfade(heroShot, Modifier.matchParentSize(), animationSpec = tween(HERO_SHOT_FADE_MS), label = "hero snapshot") { shot ->
             if (shot != null) Box(Modifier.fillMaxSize().growUp(overscanTop)) {
                 Image(shot, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(
@@ -458,13 +463,14 @@ internal fun Billboard(
                         previews = previews,
                         onTileFocus = { id, focused ->
                             if (focused) {
+                                events.searchSeen()
                                 focusedTile = id
                                 pendingHero = id // a utility tile (null) cancels a console passed over on the way
                             } else if (focusedTile == id) {
                                 focusedTile = null
                             }
                         },
-                        onRowLeft = { pendingHero = null },
+                        onRowLeft = { pendingHero = null; events.searchSeen() },
                         onOpen = { console ->
                             if (console.id != hero?.id) events.openConsole(console.id)
                             // The hero's row restores its last focus (More) on a request from outside; the second lands.
@@ -524,7 +530,8 @@ private fun HeroText(
     val busy = launch != null
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    StateAnnouncer(hero)
+    StateAnnouncer(hero, hero?.let(state::label))
+    SearchAnnouncer(searchTold(state))
     AnimatedContent(
         targetState = hero?.id,
         transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null },
@@ -576,7 +583,7 @@ private fun HeroText(
                 }
                 ConnectingLine(launch, noController)
                 if (ended == null && !busy) when {
-                    selected?.error != null -> ErrorText(selected.error.message(address = console.name))
+                    selected?.error != null -> ErrorText(selected.error.message(address = state.label(console)))
                     selected?.wakeSent == true -> Text(
                         stringResource(R.string.console_wake_sent),
                         Modifier.widthIn(max = 560.dp),
@@ -716,17 +723,37 @@ private val ShimmerLight = Color.White.copy(alpha = 0.06f)
  * state changes (it woke, it went to rest), never because the hero swapped to another console.
  */
 @Composable
-private fun StateAnnouncer(hero: Console?) {
+private fun StateAnnouncer(hero: Console?, name: String?) {
     val label = hero?.let { stringResource(it.state.labelRes()) }
     var announced by remember { mutableStateOf("") }
     var last by remember { mutableStateOf<Pair<String, ConsoleState>?>(null) }
     LaunchedEffect(hero?.id, hero?.state) {
         val now = hero?.let { it.id to it.state }
-        if (now != null && last?.first == now.first && last?.second != now.second) announced = "${hero.name}, $label"
+        if (now != null && last?.first == now.first && last?.second != now.second) announced = "$name, $label"
         last = now
     }
     Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (announced.isNotEmpty()) contentDescription = announced; this[StateAnnouncement] = announced })
 }
+
+/** How the search the person asked for goes, or what came of it, in a few words; null when there is none to tell of. */
+@Composable
+private fun searchTold(state: ConsolesUiState): String? = when {
+    !state.searchTold -> null
+    state.isSearching -> stringResource(R.string.search_running)
+    state.searchError != null -> stringResource(R.string.search_failed)
+    state.found == 0 -> stringResource(R.string.search_nothing_new)
+    else -> pluralStringResource(R.plurals.search_found, state.found, state.found)
+}
+
+/** [searchTold], for TalkBack. */
+@Composable
+private fun SearchAnnouncer(told: String?) =
+    Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (told != null) contentDescription = told; this[SearchAnnouncement] = told.orEmpty() })
+
+internal val SearchAnnouncement = SemanticsPropertyKey<String>("SearchAnnouncement")
+
+/** The pictogram of one of the row's own tiles, for tests. */
+internal val TileIcon = SemanticsPropertyKey<ImageVector>("TileIcon")
 
 /** What the hero's live region last said, for tests. */
 internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement")
@@ -901,7 +928,7 @@ private fun HeroActions(
             val trophies = onOpenTrophies?.takeIf { state.trophiesOffered(hero) }
             if (trophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { trophies(hero) }))
             // With this many actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
-            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = trophies != null))
+            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, state.label(hero)), iconOnly = trophies != null))
         }
     }
     // A row this long reaches past the left scrim, over the backdrop's bright part: opaque there, as the sheet.
@@ -927,7 +954,7 @@ private fun HeroActions(
     val progress = when {
         hero == null || !busy -> null
         launch?.cancelling == true -> stringResource(R.string.session_cancelling)
-        else -> stringResource(R.string.session_connecting, hero.name)
+        else -> stringResource(R.string.session_connecting, state.label(hero))
     }
     val busyT by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "busy")
     // Six actions at Large with the system's larger text would squeeze the last one out of the row (the English words,
@@ -1150,8 +1177,8 @@ private fun TileRow(
             }
             item(key = "search") {
                 UtilityTile(
-                    OrbisIcons.Refresh,
-                    stringResource(R.string.consoles_search_again),
+                    if (state.searchTold && !state.isSearching && state.searchError != null) OrbisIcons.Alert else OrbisIcons.Refresh,
+                    searchTold(state) ?: stringResource(R.string.consoles_search_again),
                     words = wordsAlpha,
                     onClick = onSearch,
                     modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.searchTile).onFocusChanged {
@@ -1258,11 +1285,11 @@ private val PillFill = Color.Black.copy(alpha = 0.8f)
 private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OrbisCard(onClick = onClick, modifier = modifier, color = OrbisTheme.colors.glass) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 3.dp), // two lines fit at the Large size with 1.3 text
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(32.dp))
+            Icon(icon, contentDescription = null, Modifier.size(32.dp).semantics { this[TileIcon] = icon })
             Text(label, Modifier.graphicsLayer { alpha = words() }, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
@@ -1328,7 +1355,7 @@ private fun Modifier.growUp(px: Float) = layout { measurable, constraints ->
 @Composable
 private fun rememberPreview(file: File?, version: Int): ImageBitmap? {
     val picture by produceState<ImageBitmap?>(null, file, version) {
-        value = file?.let { f -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
+        value = file?.let { f -> withContext(Dispatchers.IO) { runCatching { if (f.exists()) BitmapFactory.decodeFile(f.path)?.asImageBitmap() else null }.getOrNull() } }
     }
     return picture
 }
@@ -1409,7 +1436,7 @@ internal fun ConsoleSheet(
             listOf(SheetAction(stringResource(R.string.controllers_done), onClick = onCloseStream))
         } else if (confirming) {
             sheetConfirm(
-                stringResource(R.string.forget_question, console.name),
+                stringResource(R.string.forget_question, state.label(console)),
                 stringResource(R.string.console_forget_explain),
                 stringResource(R.string.console_forget),
                 focus.sheetCancel,

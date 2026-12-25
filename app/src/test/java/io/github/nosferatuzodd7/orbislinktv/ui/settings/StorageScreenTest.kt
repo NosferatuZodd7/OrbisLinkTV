@@ -128,13 +128,11 @@ class StorageScreenTest {
 
     @Test
     fun theQuestionSaysOfWhichConsoleItIs() {
-        page(Ps5.copy(address = "192.0.2.10") to first, other.copy(name = Ps5.name, address = "192.0.2.24") to second)
+        page(Ps5 to first, other to second)
         settled()
-        rule.onNodeWithText("${Ps5.name} (…2.24)").assertIsDisplayed()
         viewModel.ask(viewModel.state.value.left!!.items.first())
         rule.waitForIdle()
-        rule.onAllNodesWithText("${Ps5.name} (…2.10)", substring = true).assertCountEquals(2)
-        assertEquals(other.name, label(other, listOf(Ps5, other)))
+        rule.onAllNodesWithText(Ps5.name).assertCountEquals(2) // its chip, and the question
     }
 
     // Its own transfer would be in the list, and a console's FTP server does not take kindly to two at once.

@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,7 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -89,5 +94,11 @@ class UiSizeTest {
         assertEquals(UiSize.Small, UiSizeStore(prefs).load())
         prefs.edit().putString("ui_size", "Huge").commit()
         assertEquals(UiSize.Medium, store.load())
+    }
+
+    @Test
+    fun theChosenChipSaysThatItIsForTalkBack() {
+        rule.setContent { OrbisLinkTvTheme { Row { UiSize.entries.forEach { OrbisChip(it.name, it == UiSize.Large, {}) } } } }
+        UiSize.entries.forEach { rule.onNodeWithText(it.name).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, it == UiSize.Large)) }
     }
 }

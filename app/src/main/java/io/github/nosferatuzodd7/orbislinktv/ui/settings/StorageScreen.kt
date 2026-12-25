@@ -184,7 +184,7 @@ fun StorageScreen(
                 return@Column
             }
             if (state.consoles.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                state.consoles.forEach { console -> OrbisChip(label(console, state.consoles), console == state.chosen, { onChoose(console) }) }
+                state.consoles.forEach { console -> OrbisChip(console.name, console == state.chosen, { onChoose(console) }) }
             }
             OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again)) { Text(stringResource(R.string.storage_look_again)) }
             Column(Modifier.widthIn(max = TextWidth).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
@@ -233,7 +233,7 @@ fun StorageScreen(
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                 Column {
                     DetailLine(R.string.storage_name, asked.name)
-                    state.chosen?.let { DetailLine(R.string.storage_console, label(it, state.consoles)) }
+                    state.chosen?.let { DetailLine(R.string.storage_console, it.name) }
                     DetailLine(R.string.storage_size, size(context, asked.size))
                     date(context, asked.modified).takeIf(String::isNotEmpty)?.let { DetailLine(R.string.storage_date, it) }
                 }
@@ -246,10 +246,6 @@ fun StorageScreen(
         }
     }
 }
-
-/** Two of the same name are told apart by how their addresses end. */
-internal fun label(console: Console, all: List<Console>) =
-    if (all.count { it.name == console.name } < 2) console.name else "${console.name} (…${console.address.takeLast(4)})"
 
 private fun size(context: Context, bytes: Long) = Formatter.formatShortFileSize(context, bytes)
 

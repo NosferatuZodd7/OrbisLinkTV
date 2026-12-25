@@ -284,6 +284,148 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun aQuietSearchSaysNothingUnlessThePersonAsksMeanwhile() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        val before = viewModel.state.value
+        repository.discoveryGate = CompletableDeferred()
+        repository.discovered = Result.failure(IllegalStateException("no network"))
+        viewModel.lookQuietly()
+        assertEquals(before, viewModel.state.value)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(before, viewModel.state.value) // it failed
+
+        repository.discoveryGate = CompletableDeferred()
+        viewModel.lookQuietly()
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.isSearching)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(3, repository.discoverCalls)
+        assertEquals(ConsolesError.DiscoveryFailed, viewModel.state.value.searchError)
+
+        // A console known to be unlocked is not asked again: its FTP server may be busy with a Store job.
+        repository.discovered = Result.success(listOf(Ps5, Ps5.copy(id = "0A1B2C3D4E6F")))
+        viewModel.lookQuietly()
+        assertEquals(2, viewModel.state.value.consoles.size)
+        assertEquals(listOf(Ps5.id, "0A1B2C3D4E6F"), repository.unlockCalls)
+    }
+
+    // It may have begun before the console changed.
+    @Test
+    fun aQuietSearchAskedForDuringAnotherIsMadeAfterIt() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
+        val viewModel = viewModel(repository)
+        viewModel.lookQuietly()
+        assertEquals(1, repository.discoverCalls)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(2, repository.discoverCalls)
+    }
+
+    // The TV wakes and its network is not up yet.
+    @Test
+    fun aQuietSearchThatFindsNobodyIsMadeOnceMore() {
+        for (nobody in listOf(Result.failure(IllegalStateException("no network")), Result.success(emptyList<Console>()))) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+            val viewModel = viewModel(repository)
+            repository.discovered = nobody
+            viewModel.lookQuietly()
+            assertEquals(2, repository.discoverCalls)
+            dispatcher.scheduler.advanceTimeBy(600_000)
+            assertEquals(3, repository.discoverCalls)
+
+            repository.discovered = Result.success(listOf(Ps5))
+            viewModel.lookQuietly()
+            dispatcher.scheduler.advanceTimeBy(600_000)
+            assertEquals(4, repository.discoverCalls)
+        }
+    }
+
+    // A lost unlock is noticed by asking the console again.
+    @Test
+    fun searchAgainWhileAQuietSearchAsksANewConsoleAsksTheKnownOnesToo() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F")
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        repository.discovered = Result.success(listOf(Ps5, twin))
+        repository.unlockGate = CompletableDeferred()
+        viewModel.lookQuietly()
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.searchAgain()
+        repository.unlockGate!!.complete(Unit)
+        assertEquals(listOf(Ps5.id, twin.id, Ps5.id), repository.unlockCalls)
+        assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps5.id])
+        assertFalse(repository.probesOverlapped)
+        viewModel.lookQuietly()
+        assertEquals(4, repository.unlockCalls.size) // the twin, which did not say; the known one is left alone again
+    }
+
+    @Test
+    fun aQuietSearchLeavesWhatCameOfThePersonsOwnUnlessItIsNoLongerTrue() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        val viewModel = viewModel(repository)
+        fun told() = viewModel.state.value.run { searchTold to found }
+        repository.discovered = Result.success(listOf(Ps5, Ps4))
+        viewModel.searchAgain()
+        assertEquals(true to 1, told())
+        viewModel.lookQuietly()
+        assertEquals(true to 1, told())
+
+        repository.discovered = Result.failure(IllegalStateException("no network"))
+        viewModel.searchAgain()
+        viewModel.lookQuietly()
+        assertTrue(viewModel.state.value.searchTold)
+        assertEquals(ConsolesError.DiscoveryFailed, viewModel.state.value.searchError)
+        repository.discovered = Result.success(listOf(Ps5, Ps4))
+        viewModel.lookQuietly()
+        assertFalse(viewModel.state.value.searchTold) // the network is back: neither "failed" nor "no new consoles"
+        assertNull(viewModel.state.value.searchError)
+    }
+
+    private fun woken(repository: FakeRemotePlayRepository) = viewModel(repository.apply { registered += Ps4.id }).apply {
+        openConsole(Ps4.id)
+        wake()
+        assertTrue(state.value.selected!!.wakeSent)
+    }
+
+    // A console that is starting still answers as asleep.
+    @Test
+    fun aWakeJustSentIsKeptWhileTheConsoleStartsAndForgottenWhenItNeverWoke() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        viewModel.lookQuietly()
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        viewModel.lookQuietly()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        assertEquals(4, repository.discoverCalls)
+        dispatcher.scheduler.advanceTimeBy(600_000)
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
+    }
+
+    @Test
+    fun aConsoleWokenBeforeAndAsleepAgainCanBeWokenAgain() {
+        for (up in listOf(SessionState.Streaming(Ps4), SessionState.Disconnected(Ps4, EndReason.RestMode), SessionState.Disconnected(Ps4, EndReason.ConsoleShutDown))) {
+            val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
+            viewModel.sessionChanged(SessionState.Connecting(Ps4))
+            viewModel.sessionChanged(up)
+            viewModel.lookQuietly()
+            assertFalse("$up", viewModel.state.value.selected!!.wakeSent)
+        }
+    }
+
+    // Playing: nothing to look for.
+    @Test
+    fun aSessionEndsTheWaitForTheWake() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        viewModel.sessionChanged(SessionState.Streaming(Ps4))
+        dispatcher.scheduler.advanceTimeBy(600_000)
+        assertEquals(1, repository.discoverCalls)
+    }
+
+    @Test
     fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
         val viewModel = viewModel(repository)

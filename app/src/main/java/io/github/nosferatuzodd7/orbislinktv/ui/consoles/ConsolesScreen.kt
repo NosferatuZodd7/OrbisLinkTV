@@ -56,6 +56,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -84,6 +86,8 @@ import androidx.compose.ui.unit.LayoutDirection
 /** What the Consoles screen asks for; [ConsolesViewModel] does it. Defaults do nothing, for previews. */
 interface ConsolesEvents {
     fun searchAgain() {}
+    /** The focus moved on: what came of a search that has ended is no longer told. */
+    fun searchSeen() {}
     fun openAddForm() {}
     fun closeAddForm() {}
     fun submitAddress(input: String) {}
@@ -501,7 +505,8 @@ private fun AddConsoleFormContent(
     val address = rememberTextFieldState(form.address)
     val submit = { onSubmit(address.text.toString()) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.consoles_address_label))
+        val label = stringResource(R.string.consoles_address_label)
+        Text(label)
         RemoteTextField(
             address,
             keyboardType = KeyboardType.Uri,
@@ -509,7 +514,7 @@ private fun AddConsoleFormContent(
             focusRequester = fieldFocus,
             onSubmit = submit,
             // Down from the wide field goes to Add, not to whichever button is nearer its centre.
-            modifier = Modifier.focusProperties { down = confirmFocus },
+            modifier = Modifier.focusProperties { down = confirmFocus }.semantics { contentDescription = label },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             // Stays enabled while adding: a disabled button would drop the focus; the view model ignores a second submit.
@@ -524,8 +529,9 @@ private fun AddConsoleFormContent(
 }
 
 /**
- * Single-line field for the remote: only Center (or a gamepad's A) opens the system keyboard, focus alone does not; Up
- * and Down always leave the field, Left and Right move the cursor. The keyboard's Done calls [onSubmit]; with no [onSubmit] it shows Next.
+ * Single-line field for the remote: only OK (Center, a gamepad's A, or the Enter some remotes send) opens the system
+ * keyboard, focus alone does not; Up and Down always leave the field, Left and Right move the cursor. The keyboard's Done
+ * calls [onSubmit]; with no [onSubmit] it shows Next.
  */
 @Composable
 internal fun RemoteTextField(
@@ -539,8 +545,13 @@ internal fun RemoteTextField(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
-    // Set by Center; the field starts its input session (and the keyboard) only once it is set, and focus loss clears it.
+    // Set by OK; the field starts its input session (and the keyboard) only once it is set, and focus loss clears it.
     var typing by remember { mutableStateOf(false) }
+    // Whether the Enter now held is one that opens the keyboard: its repeats and its release are not Done.
+    var opening by remember { mutableStateOf(false) }
+    // The text last sent and still here: it was refused, so the next Enter opens the keyboard to correct it.
+    var sent by remember { mutableStateOf<String?>(null) }
+    val open = { if (typing) keyboard?.show() else typing = true }
     val shape = MaterialTheme.shapes.small
     BasicTextField(
         state = state,
@@ -549,11 +560,19 @@ internal fun RemoteTextField(
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused; if (!it.isFocused) typing = false }
             .onPreviewKeyEvent { event ->
+                if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        opening = !typing || state.text.toString() == sent
+                        sent = null
+                        if (opening) open()
+                    }
+                    return@onPreviewKeyEvent opening
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
                     Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                    Key.DirectionCenter -> true.also { if (typing) keyboard?.show() else typing = true }
+                    Key.DirectionCenter -> true.also { open() }
                     else -> false
                 }
             },
@@ -565,10 +584,10 @@ internal fun RemoteTextField(
             autoCorrectEnabled = false,
             keyboardType = keyboardType,
             imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Next,
-            // Focus alone must not pop the system keyboard over the screen (seen on a TV): only Center opens it.
+            // Focus alone must not pop the system keyboard over the screen (seen on a TV): only OK opens it.
             showKeyboardOnFocus = typing,
         ),
-        onKeyboardAction = onSubmit?.let { submit -> { submit() } },
+        onKeyboardAction = onSubmit?.let { submit -> { sent = state.text.toString(); submit() } },
         decorator = { inner ->
             Box(
                 Modifier

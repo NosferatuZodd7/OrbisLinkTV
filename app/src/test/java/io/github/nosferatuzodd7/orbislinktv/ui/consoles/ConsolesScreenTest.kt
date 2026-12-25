@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.AppearanceStore
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,15 +15,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -38,9 +42,11 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
@@ -51,8 +57,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.VideoCodec
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
+import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
+import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -266,6 +276,48 @@ class ConsolesScreenTest {
         assertFocused(R.string.hero_register)
     }
 
+    // The hero and the tiles show the address; a question, a progress or a spoken name does not.
+    @Test
+    fun oneOfTwoConsolesWithOneNameIsNamedWithTheEndOfItsAddress() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        val name = "${Ps5.name} (…2.20)"
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, twin))).apply { registered += Ps5.id })
+        enter()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, name)))
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.forget_question, name)).assertExists()
+    }
+
+    @Test
+    fun connectingToOneOfTwoConsolesWithOneNameSaysWhich() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        rule.setContent {
+            OrbisLinkTvTheme {
+                ConsolesScreen(
+                    ConsolesUiState(listOf(Ps5, twin), registeredIds = setOf(Ps5.id), selected = SelectedConsole(Ps5.id)), object : ConsolesEvents {},
+                    launching = Launching(Ps5.id),
+                )
+            }
+        }
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (…2.20)"))).assertExists()
+    }
+
+    @Test
+    fun whatIsSaidOfOneOfTwoConsolesWithOneNameSaysWhich() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        val name = "${Ps5.name} (…2.20)"
+        var state by mutableStateOf(ConsolesUiState(listOf(Ps5, twin), selected = SelectedConsole(Ps5.id, error = ConsolesError.NoAnswer)))
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        rule.onNodeWithText(string(R.string.consoles_no_answer, name)).assertExists()
+        state = state.copy(consoles = listOf(Ps5.copy(state = ConsoleState.Standby), twin))
+        rule.waitForIdle()
+        rule.onNode(SemanticsMatcher.expectValue(StateAnnouncement, "$name, ${string(R.string.console_standby)}")).assertExists()
+    }
+
     @Test
     fun startOrMenuOpensTheSheetOfTheFocusedConsole() {
         show(registeredThree)
@@ -378,6 +430,56 @@ class ConsolesScreenTest {
         repository.discoveryGate!!.complete(Unit)
     }
 
+    // With a console on screen the hero says nothing of a search: its tile does, and TalkBack hears it.
+    @Test
+    fun theSearchAgainTileSaysThatItSearchesThenWhatCameOfIt() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        show(repository)
+        enter()
+        press(Key.DirectionDown)
+        repeat(4) { if (rule.onAllNodes(isFocused() and hasText(string(R.string.consoles_search_again))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionRight) }
+        val announced = { rule.onNode(SemanticsMatcher.keyIsDefined(SearchAnnouncement)).fetchSemanticsNode().config[SearchAnnouncement] }
+        assertEquals("", announced()) // nobody asked for the first one
+
+        fun search(answer: Result<List<Console>>, outcome: String) {
+            repository.discovered = answer
+            repository.discoveryGate = CompletableDeferred()
+            press(Key.DirectionCenter)
+            assertFocused(R.string.search_running)
+            assertEquals(string(R.string.search_running), announced())
+            repository.discoveryGate!!.complete(Unit)
+            rule.waitForIdle()
+            rule.onNode(isFocused()).assert(hasText(outcome))
+            assertEquals(outcome, announced())
+        }
+        fun alerts() = rule.onAllNodes(SemanticsMatcher.expectValue(TileIcon, OrbisIcons.Alert), useUnmergedTree = true).fetchSemanticsNodes().size
+        search(Result.failure(IllegalStateException("no network")), string(R.string.search_failed))
+        assertEquals(1, alerts())
+        search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
+        assertEquals(0, alerts())
+        search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
+
+        press(Key.DirectionLeft) // read, and left behind
+        press(Key.DirectionRight)
+        assertFocused(R.string.consoles_search_again)
+        assertEquals("", announced())
+    }
+
+    // "Procurar novamente", at the largest size with the system's larger text: these tests' text does not wrap as a TV's does.
+    @Test
+    fun theRowsOwnTilesHaveRoomForTwoLines() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                OrbisLinkTvTheme(UiSize.Large) { ConsolesScreen(ConsolesUiState(listOf(Ps5)), object : ConsolesEvents {}) }
+            }
+        }
+        val layout = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText(string(R.string.consoles_search_again)) and hasAnySibling(SemanticsMatcher.keyIsDefined(TileIcon)), useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        val (style, density, room) = layout.single().layoutInput.let { Triple(it.style, it.density, it.constraints.maxHeight) }
+        val lines = with(density) { 2 * style.lineHeight.toPx() }
+        assertTrue("$room px for $lines", room >= lines)
+    }
+
     private fun tipCard() = rule.onAllNodes(hasContentDescription(string(R.string.promo_pc_card_description))).fetchSemanticsNodes()
 
     @Test
@@ -479,7 +581,8 @@ class ConsolesScreenTest {
         rule.mainClock.advanceTimeBy(500)
         assertEquals("${Ps4.name}, ${string(R.string.console_ready)}", announced())
         rule.onNodeWithText(string(R.string.unlock_remote_play_only), useUnmergedTree = true).assertExists()
-        assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
+        // and no other live region has anything to say
+        assertEquals(1, rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).fetchSemanticsNodes().size)
     }
 
     // The card's name and the sheet's follow the one decision, with both folders left on the PS4.
@@ -561,25 +664,60 @@ class ConsolesScreenTest {
         assertFocused(R.string.consoles_add_by_address)
     }
 
-    private fun softInputVisible(): Boolean {
-        val imm = rule.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-        rule.waitForIdle()
-        return org.robolectric.Shadows.shadowOf(imm).isSoftInputVisible
-    }
-
     // Regression (seen on a TV): focusing the field popped the system keyboard by itself. Only Center opens it, and it
     // is gone once a submit from its Done moves the focus on, so it never sits over the registration keypad.
     @Test
     fun theSystemKeyboardOpensOnlyOnCenterAndClosesOnSubmit() {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers = mapOf(Ps5.address to Ps5)))
         openAddFormFromTheRow()
-        assertEquals(false, softInputVisible())
+        assertEquals(false, rule.softInputVisible())
         press(Key.DirectionCenter)
-        assertEquals(true, softInputVisible())
+        assertEquals(true, rule.softInputVisible())
         rule.onNode(isFocused()).performTextReplacement(Ps5.address)
         rule.onNode(isFocused()).performImeAction()
         assertFocused(R.string.consoles_add_by_address) // back on the tile that opened the form
-        assertEquals(false, softInputVisible())
+        assertEquals(false, rule.softInputVisible())
+    }
+
+    // A remote whose OK sends Enter, as in NumericKeypadTest: in a field that is Done, and it sent the empty address.
+    @Test
+    fun okThatArrivesAsEnterOpensTheKeyboardAndTheNextEnterSubmits() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5))))
+        openAddFormFromTheRow()
+        val invalid = string(R.string.consoles_address_invalid)
+        rule.onNode(isFocused()).performKeyInput { keyDown(Key.Enter); advanceEventTime(2_000); keyUp(Key.Enter) } // held: it repeats
+        assertEquals(true, rule.softInputVisible())
+        rule.onNodeWithText(invalid).assertDoesNotExist()
+        press(Key.Enter)
+        rule.onNodeWithText(invalid).assertExists()
+    }
+
+    // Refused, the address is there to be corrected: OK opens the keyboard again, it does not send the same one.
+    @Test
+    fun afterARefusedAddressOkOpensTheKeyboardAgain() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        show(repository)
+        openAddFormFromTheRow()
+        for ((i, ok) in listOf(Key.Enter, Key.DirectionCenter, Key.Enter).withIndex()) {
+            press(ok)
+            assertEquals("$ok", true, rule.softInputVisible())
+            assertEquals(i, repository.addCalls.size)
+            rule.onNode(isFocused()).performTextReplacement("192.0.2.9$i")
+            rule.onNode(isFocused()).performImeAction()
+            rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.9$i")).assertExists()
+            rule.hideSoftInput()
+        }
+        // Corrected, Enter sends it at once.
+        rule.onNode(isFocused()).performTextReplacement("192.0.2.93")
+        press(Key.Enter)
+        assertEquals("192.0.2.93", repository.addCalls.last())
+    }
+
+    @Test
+    fun theAddressFieldHasANameForTalkBack() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5))))
+        openAddFormFromTheRow()
+        rule.onNode(isFocused()).assertContentDescriptionEquals(string(R.string.consoles_address_label))
     }
 
     @Test

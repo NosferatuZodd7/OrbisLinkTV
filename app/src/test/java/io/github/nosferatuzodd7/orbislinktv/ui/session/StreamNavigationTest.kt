@@ -23,11 +23,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
@@ -61,10 +63,11 @@ import java.time.Duration
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class StreamNavigationTest {
     private val backend = FakeBackend()
+    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id }
 
     init {
         RemotePlaySession.reset()
-        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        remotePlayRepositoryFactory = { repository }
         sessionBackendFactory = { backend }
         inputDevicesFactory = { OnePad() }
         // The AOSP Sony layout (Cross = BUTTON_A), chosen in Settings: no calibration is asked for.
@@ -116,6 +119,127 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
         assertTrue(rule.onAllNodesWithTag(STREAM_SURFACE_TAG).fetchSemanticsNodes().isEmpty())
+    }
+
+    private val asleep = Result.success(listOf(Ps5.copy(state = ConsoleState.Standby)))
+
+    private fun waitForWake(discoveries: Int) {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+        assertEquals(discoveries, repository.discoverCalls)
+    }
+
+    // "Wake it again from its card", says the menu: the console is looked for once more when it has had time to go down.
+    @Test
+    fun afterRestModeTheCardOffersWake() {
+        openStream()
+        rule.runOnUiThread { assertTrue(RemotePlaySession.coordinator(rule.activity).gotoBed()) }
+        waitForText(string(R.string.session_ended_rest))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals(1, repository.discoverCalls) // still going down: it would answer as awake
+        repository.discovered = asleep
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        waitForWake(discoveries = 2)
+        waitForText(string(R.string.session_ended_rest))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(10))
+        assertEquals(2, repository.discoverCalls) // once, not on a timer
+    }
+
+    @Test
+    fun afterAShutDownTheCardOffersWakeOnceItAnswersAsAsleep() {
+        openStream()
+        backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
+        waitForText(string(R.string.session_ended_console))
+        repository.discovered = asleep
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        waitForWake(discoveries = 2)
+    }
+
+    /** Asleep since the app was last in front: its card offers Wake, and it is pressed. */
+    private fun wake() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        repository.discovered = asleep
+        awayAndBack()
+        waitForWake(discoveries = 2)
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.console_wake_sent))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+    }
+
+    private fun awayAndBack() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    private fun idle(seconds: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        rule.waitForIdle()
+    }
+
+    // A console that is starting still answers as asleep: its card keeps Play, and what was said of the wake-up.
+    @Test
+    fun wakePlayTooSoonThenPlayAgain() {
+        wake()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 1 }
+        backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
+        waitForText(string(R.string.session_error_unreachable))
+        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
+        idle(5)
+        repository.discovered = Result.success(listOf(Ps5))
+        idle(60)
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 2 }
+        assertEquals(1, repository.wakeCalls.size)
+    }
+
+    @Test
+    fun wakeThenHomeAndBackKeepsPlayUntilItIsClearThatItNeverWoke() {
+        wake()
+        awayAndBack()
+        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
+        idle(60)
+        assertEquals(string(R.string.hero_play), rule.focusedLabel())
+        waitForText(string(R.string.console_wake_sent))
+        idle(120)
+        waitForWake(discoveries = 4)
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+    }
+
+    // The TV wakes with the app in front and its network is not up yet.
+    @Test
+    fun theAppBackInFrontBeforeTheNetworkLooksOnceMore() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        repository.discovered = Result.failure(java.io.IOException("no network"))
+        awayAndBack()
+        rule.waitUntil(5_000) { repository.discoverCalls == 2 }
+        idle(2)
+        repository.discovered = asleep
+        idle(600)
+        waitForWake(discoveries = 3)
+    }
+
+    @Test
+    fun playThatFindsNobodyLooksForTheConsolesAgain() {
+        openStreamConnecting()
+        repository.discovered = asleep
+        backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
+        waitForText(string(R.string.session_error_unreachable))
+        waitForWake(discoveries = 2)
+    }
+
+    // The next evening, with the app still in memory; on another tab too.
+    @Test
+    fun theAppBackInFrontLooksForTheConsolesAgain() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.settings_controllers)).fetchSemanticsNodes().isNotEmpty() }
+        repository.discovered = asleep
+        awayAndBack()
+        rule.waitUntil(5_000) { repository.discoverCalls == 2 }
+        press(Key.DirectionLeft)
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.console_wake)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     // The console asks for its sign-in passcode: on the billboard (no stream yet), the keypad opens on "1", the digits are
