@@ -540,6 +540,42 @@ class StoreScreenTest {
         assertFalse(shown(said))
     }
 
+    // Its line and a store's own left the first card less room than it takes at Large.
+    @Test
+    fun aJobOnAnotherConsoleGivesWayToAStoresNoticeAtLarge() {
+        var size by mutableStateOf(UiSize.Large)
+        val elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing)
+        val line = string(R.string.hbstore_elsewhere, "Jogo de Exemplo", "Bedroom PS4")
+        val silent = StoreException(StoreFailure.PackagesSilent)
+        val kept = StoreList(ExamplePs5Packages, offline = true, error = silent, keptAt = 1_700_000_000_000)
+        state = StoreUiState(ps5Contents(), elsewhere = elsewhere)
+        rule.setContent { OrbisLinkTvTheme(size) { StoreScreen("Quarto PS5", state, events, onDone = {}) } }
+        val refused = string(R.string.hbstore_source_refused, "prosperostore.net")
+        for ((contents, notice) in listOf(
+            ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)) to refused,
+            ps5Contents(kept, StoreList(ExampleFolders, offline = true, error = silent)) to string(R.string.hbstore_no_new_lists, "PKG-Zone", "prosperostore.net"),
+            ps5Contents(kept) to null, // the quiet line's place is the job's
+            ps5Contents() to null,
+        )) {
+            size = UiSize.Large
+            state = state.copy(contents = contents)
+            rule.waitForIdle()
+            assertEquals(notice == null, shown(line))
+            notice?.let { assertTrue(shown(it)) }
+            size = UiSize.Medium
+            rule.waitForIdle()
+            assertTrue(shown(line))
+        }
+        // Nothing of a store is said while it is read, or while the installer is silent: then the job is.
+        size = UiSize.Large
+        for (page in listOf(state.copy(reading = true), state.copy(silent = StoreFailure.NoInstallerPs5))) {
+            state = page.copy(contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
+            rule.waitForIdle()
+            assertFalse(shown(refused))
+            assertTrue(shown(line))
+        }
+    }
+
     /** Where the sheet's title is, above its top when the sheet has scrolled past it; the page's card has the name too. */
     private fun titleTop(name: String) = rule.onAllNodesWithText(name).fetchSemanticsNodes().last().positionInRoot.y
 
@@ -701,6 +737,13 @@ class StoreScreenTest {
         assertEquals(0, listOf(R.string.hbstore_update, R.string.hbstore_remove).sumOf { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().size })
         state = state.copy(elsewhere = null)
         assertEquals(string(R.string.hbstore_update), focused())
+        // With nothing newer, or something older, it is Remove that is missing.
+        for (there in listOf("01.000.001", "01.000.002")) {
+            val row = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true).first { it.titleId == "PPSA99999" }
+            state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing), sheet = StoreSheet(row, description = ""))
+            assertTrue(there, shown(string(R.string.hbstore_elsewhere_first)))
+            assertFalse(there, shown(string(R.string.hbstore_remove)))
+        }
     }
 
     // The other store's version is not newer than what is there: the card and the question say the newer one's, or nothing.

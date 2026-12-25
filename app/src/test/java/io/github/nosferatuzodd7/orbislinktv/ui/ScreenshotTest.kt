@@ -1567,6 +1567,11 @@ class ScreenshotTest {
         shot("ps5-one-unreadable", "prosperostore.net")
         shot("ps5-one-refused", string(R.string.hbstore_source_refused, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
         shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        state = state.copy(elsewhere = StoreJob.Running(SampleConsoles[0], long.name, StoreStep.Stage.Installing))
+        shot("ps5-elsewhere-refused", "prosperostore.net", contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
+        shot("ps5-elsewhere-both-kept", "PKG-Zone", contents = kept)
+        shot("ps5-elsewhere-kept", console, contents = kept.copy(catalogue = ps5Contents().catalogue))
+        state = state.copy(elsewhere = null, contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
         shot("ps5-tools", "TITAN-CORE")
         val folder = ps5Contents().rows.first { it.titleId == "PPSA99999" }

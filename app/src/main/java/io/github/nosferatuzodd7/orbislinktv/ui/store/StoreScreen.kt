@@ -216,8 +216,8 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             // An installer that does not answer matters again once something can be installed here.
             val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
             val unread = contents?.unread == true && !state.reading
-            val noted = unread || contents != null && contents.rows.isNotEmpty() && state.error != null
-            state.elsewhere?.takeUnless { noted && tight() }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
+            // Where room is short the list says it, if there is any left.
+            state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
@@ -241,6 +241,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                     StoreList(
                         state,
                         contents,
+                        consoleName,
                         returnTo,
                         lastCard,
                         takesFocus = sheet == null,
@@ -339,6 +340,7 @@ private fun kindLabel(kind: String): String = when (kind) {
 private fun StoreList(
     state: StoreUiState,
     contents: StoreContents,
+    consoleName: String,
     returnTo: String?,
     lastCard: Array<String>,
     takesFocus: Boolean,
@@ -362,13 +364,14 @@ private fun StoreList(
         else -> refused
     }
     when {
-        state.elsewhere != null && tight -> null // its own line is over this one
+        // A notice, of the console or of a store, goes first.
+        state.elsewhere != null && tight -> state.elsewhere.elsewhere(consoleName).takeIf { unread.isEmpty() && state.error == null && (!contents.unread || state.reading) }
         state.reading -> stringResource(R.string.hbstore_reading)
         state.error != null || both || (state.silent != null || contents.unread) && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint).takeIf { state.elsewhere == null }
-    }?.let { Text(it, style = small, color = muted) }
+    }?.let { Text(it, style = small, color = muted, maxLines = if (state.elsewhere != null && tight) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
 
     val filters = buildList {
         add(ALL)
@@ -659,9 +662,9 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
         row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
+        (can.isNotEmpty() || row.installedAs == InstalledAs.Folder) && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
         // Over what may be another app, its version says nothing.
         row.sources.any { it.older && !row.mayReplaceAnother(it) } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
-        can.isNotEmpty() && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
         row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
         state.silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(state.silent.message)
         ready.isNotEmpty() -> null
