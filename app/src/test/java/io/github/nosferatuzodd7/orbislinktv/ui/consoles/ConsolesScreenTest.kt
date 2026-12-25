@@ -430,6 +430,20 @@ class ConsolesScreenTest {
         repository.discoveryGate!!.complete(Unit)
     }
 
+    // At the largest size with the system's larger text both do not fit under the top bar.
+    @Test
+    fun theLastSessionGivesRoomToTheWakeUp() {
+        LastSessionStore.create(rule.activity).save(Ps4.id, LastSession(System.currentTimeMillis(), 72 * 60_000L, 1080, 60))
+        val played = string(R.string.hero_last_played, "").trim()
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id })
+        enter()
+        rule.onNodeWithText(played, substring = true).assertIsDisplayed()
+        assertFocused(R.string.console_wake)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        rule.onNodeWithText(played, substring = true).assertDoesNotExist()
+    }
+
     // With a console on screen the hero says nothing of a search: its tile does, and TalkBack hears it.
     @Test
     fun theSearchAgainTileSaysThatItSearchesThenWhatCameOfIt() {

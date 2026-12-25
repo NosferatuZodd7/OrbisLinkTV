@@ -563,7 +563,7 @@ private fun HeroText(
                 // How the last session ended: the latest thing that happened, so it comes before the other messages.
                 val ended = selected?.ended?.takeIf { !busy }
                 val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
-                val message = ended != null || closed != null || (!busy && selected?.error != null)
+                val message = ended != null || closed != null || (!busy && (selected?.error != null || selected?.wakeSent == true))
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 HeroName(console.name)
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
