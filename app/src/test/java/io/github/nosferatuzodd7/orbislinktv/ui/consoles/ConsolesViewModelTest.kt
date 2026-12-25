@@ -616,7 +616,7 @@ class ConsolesViewModelTest {
 
     @Test
     fun aConsoleWokenAndPlayedIsLookedForWhenTheSessionEnds() {
-        for (end in listOf(SessionState.Disconnected(Ps4, EndReason.UserStopped), SessionState.Failed(Ps4, SessionError.ConnectionLost))) {
+        for (end in listOf(SessionState.Disconnected(Ps4, EndReason.UserStopped), SessionState.Failed(Ps4, SessionError.InUse))) {
             val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
             val viewModel = woken(repository)
             viewModel.sessionChanged(SessionState.Streaming(Ps4))
@@ -656,10 +656,12 @@ class ConsolesViewModelTest {
     // Added by its address, where no search reaches it: nothing else would say that it is on.
     @Test
     fun aConsoleThatStreamedIsOnAlsoWhenNoSearchFindsIt() {
-        val repository = FakeRemotePlayRepository(answers = mapOf(Ps4.address to Ps4))
+        val answers = mutableMapOf(Ps4.address to Ps4)
+        val repository = FakeRemotePlayRepository(answers = answers)
         val viewModel = viewModel(repository)
         viewModel.openAddForm()
         viewModel.submitAddress(Ps4.address)
+        answers.clear()
         viewModel.openConsole(Ps4.id)
         viewModel.wake()
         viewModel.sessionChanged(SessionState.Streaming(Ps4))
@@ -672,6 +674,74 @@ class ConsolesViewModelTest {
         viewModel.sessionChanged(SessionState.Disconnected(Ps4, EndReason.RestMode))
         dispatcher.scheduler.advanceTimeBy(60_000)
         assertEquals(ConsoleState.Standby, viewModel.state.value.consoles.single().state)
+    }
+
+    private val everyEnd = EndReason.entries.map { SessionState.Disconnected(Ps5, it) } +
+        listOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused).map { SessionState.Failed(Ps5, it) }
+
+    /** Added by its address ([answers]), no search finds it; played, and then [end], from when it answers as [after] (null: not at all). */
+    private fun farConsolePlayed(answers: MutableMap<String, Console>, end: SessionState, after: ConsoleState?) = viewModel(FakeRemotePlayRepository(answers = answers).apply { registered += Ps5.id }).apply {
+        answers[Ps5.address] = Ps5
+        openAddForm()
+        submitAddress(Ps5.address)
+        openConsole(Ps5.id)
+        sessionChanged(SessionState.Streaming(Ps5))
+        if (after == null) answers.clear() else answers[Ps5.address] = Ps5.copy(state = after)
+        sessionChanged(end)
+    }
+
+    // Regression: it said Play for ever once it slept, with no way to wake it from its card.
+    @Test
+    fun aConsoleNoSearchFindsIsAskedAtItsAddressHoweverItsSessionEnded() {
+        for (end in everyEnd) for (after in listOf(ConsoleState.Standby, ConsoleState.Ready)) {
+            val answers = mutableMapOf<String, Console>()
+            val viewModel = farConsolePlayed(answers, end, after)
+            fun state() = viewModel.state.value.consoles.single().state
+            viewModel.lookQuietly() // the app back in front, the TV on again
+            dispatcher.scheduler.advanceTimeBy(60_000)
+            assertEquals("$end", after, state())
+
+            // Woken by hand, or asleep on its own.
+            val later = if (after == ConsoleState.Ready) ConsoleState.Standby else ConsoleState.Ready
+            answers[Ps5.address] = Ps5.copy(state = later)
+            viewModel.lookQuietly()
+            assertEquals("$end", later, state())
+        }
+    }
+
+    // With nobody to say how it is: asleep when it said that it went to sleep, not known when it was lost.
+    @Test
+    fun aConsoleThatAnswersNothingIsTakenForWhatItsSessionSaid() {
+        for (end in everyEnd) {
+            val viewModel = farConsolePlayed(mutableMapOf(), end, after = null)
+            fun state() = viewModel.state.value.consoles.single().state
+            dispatcher.scheduler.advanceTimeBy(60_000)
+            val expected = when {
+                end is SessionState.Failed -> ConsoleState.Unknown
+                (end as SessionState.Disconnected).reason in setOf(EndReason.RestMode, EndReason.ConsoleShutDown) -> ConsoleState.Standby
+                else -> ConsoleState.Ready
+            }
+            assertEquals("$end", expected, state())
+            viewModel.lookQuietly()
+            viewModel.searchAgain()
+            assertEquals("$end", expected, state())
+
+            // Played again: what the last session said is over.
+            viewModel.sessionChanged(SessionState.Streaming(Ps5))
+            viewModel.sessionChanged(SessionState.Disconnected(Ps5, EndReason.UserStopped))
+            viewModel.lookQuietly()
+            assertEquals("$end", ConsoleState.Ready, state())
+        }
+    }
+
+    // Woken by hand and played before the look that its rest asked for.
+    @Test
+    fun aConsolePlayedAgainRightAfterItsRestIsOn() {
+        val viewModel = farConsolePlayed(mutableMapOf(), SessionState.Disconnected(Ps5, EndReason.RestMode), after = null)
+        dispatcher.scheduler.advanceTimeBy(5_000)
+        viewModel.sessionChanged(SessionState.Streaming(Ps5))
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
     }
 
     @Test

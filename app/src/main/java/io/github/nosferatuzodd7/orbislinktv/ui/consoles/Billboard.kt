@@ -1444,7 +1444,7 @@ internal fun ConsoleSheet(
     val confirming = state.selected?.confirmingForget == true
     val title = type.displaySmall // Archivo, 32 sp
     // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
-    SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)) {
+    SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Ready), focus.sheet)) {
         if (streamLevel) {
             StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange)
             listOf(SheetAction(stringResource(R.string.controllers_done), onClick = onCloseStream))
@@ -1484,7 +1484,8 @@ internal fun ConsoleSheet(
             // level), else Close.
             val first = when {
                 !registered -> SheetAction(stringResource(R.string.hero_register), focus.sheet, onClick = onRegister)
-                console.state == ConsoleState.Standby -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
+                // Also one not known to sleep: its primary slot is Play.
+                console.state != ConsoleState.Ready -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
                 else -> null
             }
             if (registered) {

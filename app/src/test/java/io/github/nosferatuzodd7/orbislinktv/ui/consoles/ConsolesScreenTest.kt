@@ -333,6 +333,21 @@ class ConsolesScreenTest {
         rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
     }
 
+    // Nobody said whether it sleeps: its card has both, Play in its slot and Wake in More.
+    @Test
+    fun aConsoleNotKnownToBeOnCanBePlayedAndWoken() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5.copy(state = ConsoleState.Unknown)))).apply { registered += Ps5.id }
+        show(repository)
+        enter()
+        assertFocused(R.string.hero_play)
+        press(Key.Menu)
+        assertFocused(R.string.console_wake)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(Ps5.id), repository.wakeCalls)
+        rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.hero_play)).assertExists()
+    }
+
     // The step down to 44 and 36 sp needs real text measuring: ScreenshotTest (native graphics) checks it.
     @Test
     fun aLongNameIsAHeadingOfAtMostTwoLinesReadInFull() {
