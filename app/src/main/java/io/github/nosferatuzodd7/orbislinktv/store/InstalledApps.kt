@@ -57,6 +57,8 @@ internal fun param(bytes: ByteArray): JSONObject? = try {
     JSONObject(bytes.decodeToString().removePrefix("\uFEFF"))
 } catch (_: JSONException) {
     null
+} catch (_: StackOverflowError) { // hundreds of thousands of arrays, one in another
+    null
 }
 
 /** The version a param.sfo gives: APP_VER (a patch raises it), or VERSION when that one is newer; "" when unreadable. */

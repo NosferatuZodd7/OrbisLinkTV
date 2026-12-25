@@ -79,6 +79,22 @@ class StoreJobsTest {
         ended(StoreJob.Cancelled::class.java) // never left "running"
     }
 
+    // Reaching the thread's handler ends the app on Android.
+    @Test
+    fun aJobThatBreaksInAnUnforeseenWayIsAFailure() {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        var caught: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> caught = e }
+        try {
+            jobs.start(Ps5, "um") { throw IllegalStateException() }
+            assertEquals(StoreFailure.Unexpected, (ended(StoreJob::class.java) as StoreJob.Failed).error.failure)
+            Thread.sleep(200)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+        assertNull(caught)
+    }
+
     @Test
     fun pastThePointOfNoReturnACancelIsNotTaken() {
         jobs.start(Ps5, "um") { it.at(Stage.HomeScreen, stoppable = false); started.countDown(); gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }

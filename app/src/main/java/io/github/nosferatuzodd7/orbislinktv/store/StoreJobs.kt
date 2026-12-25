@@ -70,14 +70,14 @@ class StoreJobs(
         }
         scope.launch(io) {
             _state.value = try {
-                StoreJob.Done(console, name, work(Control { isActive }))
+                StoreJob.Done(console, name, foreseen { work(Control { isActive }) })
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {
                 StoreJob.Failed(console, name, e)
             }
         }.invokeOnCompletion { end ->
-            // Never left running: the scope ended before the work began, or the work broke in a way nobody foresaw.
+            // Never left running: the scope ended, maybe before the work began.
             if (end != null) _state.value = StoreJob.Cancelled(console, name)
         }
         return true

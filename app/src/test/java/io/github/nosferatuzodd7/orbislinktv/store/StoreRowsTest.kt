@@ -134,6 +134,10 @@ class StoreRowsTest {
         assertEquals("01.10", sfoVersion(sfo("APP_VER" to "01.05", "VERSION" to "01.10")))
         assertEquals("", sfoVersion(byteArrayOf(1, 2, 3)))
 
+        // Nested without end: a version not known.
+        console.file("/data/homebrew/PPSA99999/sce_sys/param.json", "{\"a\":" + "[".repeat(500_000))
+        assertEquals("", readInstalled(console, isPs5 = true, offered = emptySet())!!.folders["PPSA99999"])
+
         // Every console has /user/app: one that does not open it said nothing of what it has. An app folder's may not be there yet.
         for (refused in listOf("/user/app", "/data/homebrew")) {
             console.refuses = { it == "list $refused" }

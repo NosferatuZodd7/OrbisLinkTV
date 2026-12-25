@@ -13,6 +13,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.foreseen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -182,7 +183,7 @@ class StoreViewModel(
             // Where it goes follows what runs now.
             if (lost()) return@toolStep
             if (store.toolFolder == null) throw StoreException(StoreFailure.ToolNoFolder)
-            show(StoreStep.ConfirmTool(withContext(io) { tools.find(tool) }))
+            show(StoreStep.ConfirmTool(withContext(io) { foreseen { tools.find(tool) } }))
         }
     }
 
@@ -209,7 +210,7 @@ class StoreViewModel(
             }
             StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, Stage.Removing) { store.remove(row) } }
             is StoreStep.ConfirmTool -> toolStep(step.offer.tool) {
-                withContext(io) { tools.agree(step.offer) }
+                withContext(io) { foreseen { tools.agree(step.offer) } }
                 start(step.offer.tool.label) { store.putTool(tools, step.offer) }
             }
             is StoreStep.ConfirmStop -> if (running() != null) {

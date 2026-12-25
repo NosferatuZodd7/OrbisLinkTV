@@ -85,7 +85,7 @@ class ConsoleStore internal constructor(
     private fun work(control: JobControl) = StoreWork(files(unlock.port), control, unfinished, installation)
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
-    fun refresh(): StoreContents {
+    fun refresh(): StoreContents = foreseen {
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
         val replacing = unfinished.replacing()
@@ -95,7 +95,7 @@ class ConsoleStore internal constructor(
         there.forEach(::told)
         installed?.packages?.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
         val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known(), onItsWay = { jobs.isOnItsWay(console, it) })
-        return StoreContents(rows.inStoreOrder(), folders, pkgs, cut)
+        StoreContents(rows.inStoreOrder(), folders, pkgs, cut)
     }
 
     /**
@@ -105,7 +105,7 @@ class ConsoleStore internal constructor(
     suspend fun count(contents: StoreContents) = withContext(Dispatchers.IO) { counts.update(contents.packages.apps.map { it.titleId }) }
 
     /** What a catalogue app's own signed file says about it. Blocking. */
-    fun detail(app: CatalogueApp): CatalogueDetail = catalogue.detail(app.titleId)
+    fun detail(app: CatalogueApp): CatalogueDetail = foreseen { catalogue.detail(app.titleId) }
 
     /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified. */
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
@@ -136,7 +136,7 @@ class ConsoleStore internal constructor(
     fun remove(row: StoreRow): Boolean = jobs.start(console, row.name, Stage.Removing) { work(it).remove(row.titleId) }
 
     /** What was left on the console's drives. Not while a job runs. Blocking. */
-    fun leftovers(): Leftovers = work(NoControl).leftovers()
+    fun leftovers(): Leftovers = foreseen { work(NoControl).leftovers() }
 
     fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Removing) { work(it).removeLeftover(one) }
 

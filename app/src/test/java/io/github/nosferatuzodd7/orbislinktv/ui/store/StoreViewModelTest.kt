@@ -221,6 +221,15 @@ class StoreViewModelTest {
         assertTrue(until { it.lost }.sheet?.step is StoreStep.Done)
     }
 
+    @Test
+    fun aReadingThatBreaksInAnUnforeseenWayIsAnError() {
+        console.refuses = { throw IllegalStateException() }
+        assertEquals(StoreFailure.Unexpected, until { it.error != null }.error!!.failure)
+        console.refuses = { false }
+        viewModel.readAgain()
+        until { it.contents != null }
+    }
+
     // The app was closed in the middle of a replacement.
     @Test
     fun aReplacementThatNeverEndedIsSaidOnce() {

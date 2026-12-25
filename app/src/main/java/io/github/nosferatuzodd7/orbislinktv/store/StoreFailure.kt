@@ -125,3 +125,10 @@ class StoreException(val failure: StoreFailure, val detail: String = "", val old
         if (oldRemoved) context.getString(R.string.hbstore_old_removed) else null,
     ).joinToString(" ")
 }
+
+/** What nobody foresaw in [block] ends as a failure with its sentence, not as the end of the app. */
+internal fun <T> foreseen(block: () -> T): T = try {
+    block()
+} catch (e: Exception) {
+    throw if (e is StoreException || e is StoreCancelled) e else StoreException(StoreFailure.Unexpected).apply { initCause(e) }
+}
