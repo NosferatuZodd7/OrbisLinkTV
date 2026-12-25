@@ -314,6 +314,26 @@ class NovaViewModelTest {
         }
     }
 
+    // Regression: what failed before stays said, and hid that NOVA is full: Reconnect was offered beside it.
+    @Test
+    fun aNovaThatIsFullIsCheckedAgainAlsoAfterAnotherFailure() {
+        store.credential = pairing
+        bridge.down = silence
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        page.reconnect(lanAccepted = true); pass(1)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, NovaSetupFailure.Occupied.message)
+        assertFalse(page.state.value.panel.orReconnect)
+        bridge.down = null
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        bridge.down = silence
+        page.start(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
+    }
+
     // Kept for another console of the same type: on this one nobody was told yet.
     @Test
     fun reconnectingAlsoNeedsTheAnswerAboutTheNetwork() {
