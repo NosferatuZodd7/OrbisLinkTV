@@ -119,8 +119,8 @@ class MicRouteLegacyTest {
         shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
         val patient = MicRoute(app, scoWaitMs = MicRoute.SCO_SETTLE_MS * 3)
         app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED) // up for another client: the platform says nothing new
+        val start = System.nanoTime() // before begin(), which the settle time counts from
         assertNull(patient.begin())
-        val start = System.nanoTime()
         assertNull(patient.awaitReady { true })
         assertTrue((System.nanoTime() - start) / 1_000_000 >= MicRoute.SCO_SETTLE_MS)
         assertFalse(patient.lost())
