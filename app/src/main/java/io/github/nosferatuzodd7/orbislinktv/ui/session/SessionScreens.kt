@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -179,15 +180,16 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).
     val lastSessions = remember { LastSessionStore.create(context.applicationContext) }
     val streamed = remember { arrayOfNulls<Pair<String, Long>>(1) }
-    val lastStats = rememberUpdatedState(stats)
+    val lastStats = remember { arrayOfNulls<StreamStats>(1) }
+    SideEffect { stats?.let { lastStats[0] = it } } // none any more once the session is over
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
-    DisposableEffect(Unit) {
-        onDispose {
-            val (id, start) = streamed[0] ?: return@onDispose
-            val now = System.currentTimeMillis()
-            lastSessions.save(id, LastSession(now, now - start, lastStats.value?.height ?: 0, lastStats.value?.fps?.roundToInt() ?: 0))
-        }
+    fun saveSession() {
+        val (id, start) = streamed[0] ?: return
+        streamed[0] = null
+        val now = System.currentTimeMillis()
+        lastSessions.save(id, LastSession(now, now - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
     }
+    DisposableEffect(Unit) { onDispose { saveSession() } }
     // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session
     // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
     val previews = remember { PreviewStore.create(context.applicationContext) }
@@ -206,6 +208,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     LaunchedEffect(state.isOver) {
         if (state.isOver) {
             keepLastScreen()
+            saveSession() // before the Consoles screen comes back and reads it
             onEnded()
         }
     }

@@ -35,6 +35,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
@@ -750,6 +751,17 @@ class StreamNavigationTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         disconnect()
         assertTrue(lastScreenKept())
+    }
+
+    @Test
+    fun theBillboardSaysThePictureTheLastSessionHad() {
+        openStream()
+        showPicture()
+        disconnect()
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertEquals(StreamSettings().resolution.height, last.height)
+        assertTrue("$last", last.fps > 0)
+        waitForText(rule.activity.getString(R.string.picture_lines_fps, last.height, last.fps))
     }
 
     @Test
