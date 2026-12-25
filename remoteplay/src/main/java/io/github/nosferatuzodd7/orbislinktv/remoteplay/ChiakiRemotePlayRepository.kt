@@ -121,7 +121,7 @@ class ChiakiRemotePlayRepository internal constructor(
     override suspend fun forgetAllRegistrations(): Result<Unit> = registrationCall { store.reset() }
 
     override suspend fun wakeConsole(console: Console): Result<Unit> = registrationCall {
-        val registered = store.all().firstOrNull { it.hostId.equals(console.id, ignoreCase = true) }
+        val registered = store.all().lastOrNull { it.hostId.equals(console.id, ignoreCase = true) }
             ?: throw RegistrationException.NotRegistered(console.id)
         val result = try {
             registration.wakeup(console.address, registered.registKey, registered.isPs5)

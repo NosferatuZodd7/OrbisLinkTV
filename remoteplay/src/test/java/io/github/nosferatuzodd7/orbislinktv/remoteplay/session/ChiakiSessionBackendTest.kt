@@ -42,4 +42,12 @@ class ChiakiSessionBackendTest {
         val e = assertThrows(SessionStartException::class.java) { registrationFor("000000000000", stored) }
         assertEquals(SessionError.NotRegistered, e.error)
     }
+
+    // CredentialStore.save puts the newest last, and the console's card shows that account.
+    @Test
+    fun withTwoAccountsOnAConsoleTheNewestRegistrationIsUsed() {
+        fun reg(id: String, account: String) = RegisteredConsole(id, "PS5", account, true, 1000100, ByteArray(16), ByteArray(16), 0)
+        val stored = listOf(reg("A1B2C3D4E5F6", "AAAAAAAAAAA="), reg("A1B2C3D4E5F6", "AQIDBAUGBwg="), reg("0A1B2C3D4E5F", "CAcGBQQDAgE="))
+        assertEquals("AQIDBAUGBwg=", registrationFor("A1B2C3D4E5F6", stored).accountId)
+    }
 }
