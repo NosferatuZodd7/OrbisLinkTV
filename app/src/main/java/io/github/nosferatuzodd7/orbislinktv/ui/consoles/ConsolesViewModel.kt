@@ -300,6 +300,8 @@ class ConsolesViewModel(
         }
         _state.update { s ->
             s.copy(
+                // It streams, so it is on, also when no search finds it: its card would go on offering Wake.
+                consoles = if (session is SessionState.Streaming) s.consoles.map { if (it.id == session.console.id) it.copy(state = ConsoleState.Ready) else it } else s.consoles,
                 selected = s.selected?.let { selected ->
                     when {
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)

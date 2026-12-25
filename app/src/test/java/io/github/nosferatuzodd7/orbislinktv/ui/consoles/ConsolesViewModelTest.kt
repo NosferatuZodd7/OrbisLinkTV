@@ -628,6 +628,27 @@ class ConsolesViewModelTest {
         assertEquals(1, repository.discoverCalls)
     }
 
+    // Added by its address, where no search reaches it: nothing else would say that it is on.
+    @Test
+    fun aConsoleThatStreamedIsOnAlsoWhenNoSearchFindsIt() {
+        val repository = FakeRemotePlayRepository(answers = mapOf(Ps4.address to Ps4))
+        val viewModel = viewModel(repository)
+        viewModel.openAddForm()
+        viewModel.submitAddress(Ps4.address)
+        viewModel.openConsole(Ps4.id)
+        viewModel.wake()
+        viewModel.sessionChanged(SessionState.Streaming(Ps4))
+        viewModel.sessionChanged(SessionState.Disconnected(Ps4, EndReason.UserStopped))
+        assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
+
+        // Sent to rest, it is asleep when a search says so.
+        repository.discovered = Result.success(listOf(Ps4))
+        viewModel.sessionChanged(SessionState.Streaming(Ps4))
+        viewModel.sessionChanged(SessionState.Disconnected(Ps4, EndReason.RestMode))
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        assertEquals(ConsoleState.Standby, viewModel.state.value.consoles.single().state)
+    }
+
     @Test
     fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
