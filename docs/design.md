@@ -443,7 +443,7 @@ contrast, the D-pad order unchanged.
   Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
-  the system keyboard only on Center, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
+  the system keyboard only on OK, not on focus. Screenshots: `docs/screenshots/register-pin-*`,
   `docs/screenshots/login-pin-*`.
 - Motion follows the system's animation scale, so "Remove animations" turns it off, Orbit's video included.
 

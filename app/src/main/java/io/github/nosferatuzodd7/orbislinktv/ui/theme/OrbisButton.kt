@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.focus.onFocusChanged
@@ -163,7 +164,7 @@ fun OrbisButton(
 
 /**
  * A pill for one of a few choices (interface size, accent, backdrop): glass at rest, white with black content while
- * focused; the chosen one carries a check mark, not a tint. [swatch] shows a preset's own colours before the label.
+ * focused; the chosen one carries a check mark, not a tint, and says so to TalkBack. [swatch] shows a preset's own colours before the label.
  */
 @Composable
 fun OrbisChip(
@@ -177,7 +178,7 @@ fun OrbisChip(
     val focused = rememberFocused()
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = FocusTargetHeight).focusLook(focused, 1.05f, resting = c.glass),
+        modifier = modifier.semantics { this.selected = selected }.heightIn(min = FocusTargetHeight).focusLook(focused, 1.05f, resting = c.glass),
         shape = ClickableSurfaceDefaults.shape(PillShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (focused.value) c.focus else c.glass,

@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -610,6 +611,26 @@ class ConsolesScreenTest {
         rule.onNode(isFocused()).performImeAction()
         assertFocused(R.string.consoles_add_by_address) // back on the tile that opened the form
         assertEquals(false, softInputVisible())
+    }
+
+    // A remote whose OK sends Enter, as in NumericKeypadTest: in a field that is Done, and it sent the empty address.
+    @Test
+    fun okThatArrivesAsEnterOpensTheKeyboardAndTheNextEnterSubmits() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5))))
+        openAddFormFromTheRow()
+        val invalid = string(R.string.consoles_address_invalid)
+        rule.onNode(isFocused()).performKeyInput { keyDown(Key.Enter); advanceEventTime(2_000); keyUp(Key.Enter) } // held: it repeats
+        assertEquals(true, softInputVisible())
+        rule.onNodeWithText(invalid).assertDoesNotExist()
+        press(Key.Enter)
+        rule.onNodeWithText(invalid).assertExists()
+    }
+
+    @Test
+    fun theAddressFieldHasANameForTalkBack() {
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5))))
+        openAddFormFromTheRow()
+        rule.onNode(isFocused()).assertContentDescriptionEquals(string(R.string.consoles_address_label))
     }
 
     @Test
