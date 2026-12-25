@@ -3,13 +3,17 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 import android.view.KeyEvent
 import android.view.ViewGroup
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -114,6 +118,33 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertFalse(shown(string(R.string.hbstore_lost_unlock)))
+    }
+
+    @Test
+    fun aPageOfOneOfTwoConsolesWithOneNameSaysWhichItIs() {
+        waitForFocus(string(R.string.hero_play))
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        repository.unlocks[twin.id] = repository.unlocks.getValue(Ps5.id)
+        repository.discovered = Result.success(listOf(Ps5, twin))
+        rule.onNodeWithText(string(R.string.consoles_search_again)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("192.0.2.24", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val name = "${Ps5.name} (…2.20)"
+        openStore()
+        assertTrue(shown(string(R.string.hbstore_title, name)))
+        back()
+        waitForFocus(string(R.string.console_store))
+        press(Key.DirectionLeft)
+        assertEquals(string(R.string.console_payloads), focused())
+        ok()
+        rule.waitUntil(5_000) { shown(string(R.string.payloads_title, name)) }
+        back()
+        waitForFocus(string(R.string.console_payloads))
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.settings_storage)) }
+        rule.onNodeWithText(string(R.string.settings_storage)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { shown(string(R.string.storage_look_again)) }
+        assertTrue(shown(name) && shown("${Ps5.name} (…2.24)")) // both unlocked: a choice of two
     }
 
     // Shown on its card all the same, it says how to turn the installer on; Try again finds it, and the card has its name.

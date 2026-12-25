@@ -96,6 +96,10 @@ data class ConsolesUiState(
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
 internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = registeredIds.any { it.equals(consoleId, ignoreCase = true) }
 
+/** [console]'s name where its address is not beside it: two of the same name are told apart by how their addresses end. */
+internal fun ConsolesUiState.label(console: Console): String =
+    if (consoles.count { it.name == console.name } < 2) console.name else "${console.name} (…${console.address.takeLast(4)})"
+
 /** Only while [console] is awake and unlocked by the last probe, as its Store. */
 internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
     trophiesReachable(console, unlocks[console.id]) && console.id in trophies

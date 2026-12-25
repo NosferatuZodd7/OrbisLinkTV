@@ -524,7 +524,7 @@ private fun HeroText(
     val busy = launch != null
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
-    StateAnnouncer(hero)
+    StateAnnouncer(hero, hero?.let(state::label))
     AnimatedContent(
         targetState = hero?.id,
         transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null },
@@ -576,7 +576,7 @@ private fun HeroText(
                 }
                 ConnectingLine(launch, noController)
                 if (ended == null && !busy) when {
-                    selected?.error != null -> ErrorText(selected.error.message(address = console.name))
+                    selected?.error != null -> ErrorText(selected.error.message(address = state.label(console)))
                     selected?.wakeSent == true -> Text(
                         stringResource(R.string.console_wake_sent),
                         Modifier.widthIn(max = 560.dp),
@@ -716,13 +716,13 @@ private val ShimmerLight = Color.White.copy(alpha = 0.06f)
  * state changes (it woke, it went to rest), never because the hero swapped to another console.
  */
 @Composable
-private fun StateAnnouncer(hero: Console?) {
+private fun StateAnnouncer(hero: Console?, name: String?) {
     val label = hero?.let { stringResource(it.state.labelRes()) }
     var announced by remember { mutableStateOf("") }
     var last by remember { mutableStateOf<Pair<String, ConsoleState>?>(null) }
     LaunchedEffect(hero?.id, hero?.state) {
         val now = hero?.let { it.id to it.state }
-        if (now != null && last?.first == now.first && last?.second != now.second) announced = "${hero.name}, $label"
+        if (now != null && last?.first == now.first && last?.second != now.second) announced = "$name, $label"
         last = now
     }
     Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (announced.isNotEmpty()) contentDescription = announced; this[StateAnnouncement] = announced })
@@ -901,7 +901,7 @@ private fun HeroActions(
             val trophies = onOpenTrophies?.takeIf { state.trophiesOffered(hero) }
             if (trophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { trophies(hero) }))
             // With this many actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
-            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, hero.name), iconOnly = trophies != null))
+            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, state.label(hero)), iconOnly = trophies != null))
         }
     }
     // A row this long reaches past the left scrim, over the backdrop's bright part: opaque there, as the sheet.
@@ -927,7 +927,7 @@ private fun HeroActions(
     val progress = when {
         hero == null || !busy -> null
         launch?.cancelling == true -> stringResource(R.string.session_cancelling)
-        else -> stringResource(R.string.session_connecting, hero.name)
+        else -> stringResource(R.string.session_connecting, state.label(hero))
     }
     val busyT by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "busy")
     // Six actions at Large with the system's larger text would squeeze the last one out of the row (the English words,
@@ -1409,7 +1409,7 @@ internal fun ConsoleSheet(
             listOf(SheetAction(stringResource(R.string.controllers_done), onClick = onCloseStream))
         } else if (confirming) {
             sheetConfirm(
-                stringResource(R.string.forget_question, console.name),
+                stringResource(R.string.forget_question, state.label(console)),
                 stringResource(R.string.console_forget_explain),
                 stringResource(R.string.console_forget),
                 focus.sheetCancel,

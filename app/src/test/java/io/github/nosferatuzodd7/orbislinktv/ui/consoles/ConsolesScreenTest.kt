@@ -266,6 +266,36 @@ class ConsolesScreenTest {
         assertFocused(R.string.hero_register)
     }
 
+    // The hero and the tiles show the address; a question, a progress or a spoken name does not.
+    @Test
+    fun oneOfTwoConsolesWithOneNameIsNamedWithTheEndOfItsAddress() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        val name = "${Ps5.name} (…2.20)"
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps5, twin))).apply { registered += Ps5.id })
+        enter()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        rule.onNode(isFocused()).assert(hasContentDescription(string(R.string.hero_more_for, name)))
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.forget_question, name)).assertExists()
+    }
+
+    @Test
+    fun connectingToOneOfTwoConsolesWithOneNameSaysWhich() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        rule.setContent {
+            OrbisLinkTvTheme {
+                ConsolesScreen(
+                    ConsolesUiState(listOf(Ps5, twin), registeredIds = setOf(Ps5.id), selected = SelectedConsole(Ps5.id)), object : ConsolesEvents {},
+                    launching = Launching(Ps5.id),
+                )
+            }
+        }
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (…2.20)"))).assertExists()
+    }
+
     @Test
     fun startOrMenuOpensTheSheetOfTheFocusedConsole() {
         show(registeredThree)

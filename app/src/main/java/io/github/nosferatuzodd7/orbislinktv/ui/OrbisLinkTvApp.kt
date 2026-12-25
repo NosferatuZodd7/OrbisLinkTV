@@ -113,6 +113,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.about.noticesText
 import io.github.nosferatuzodd7.orbislinktv.ui.about.LicenseScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.label
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
@@ -394,6 +395,8 @@ fun OrbisLinkTvApp(
                         val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
+                        // The pages say the console's name without its address.
+                        fun Console.named() = copy(name = consoles.state.value.label(this))
                         ConsolesRoute(
                             consoles,
                             session = session,
@@ -406,7 +409,7 @@ fun OrbisLinkTvApp(
                             onPlay = { console, from, art ->
                                 microphone.beforeStream { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (coordinator.start(console, streamSettings.load())) {
+                                    if (coordinator.start(console.named(), streamSettings.load())) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }
@@ -421,20 +424,20 @@ fun OrbisLinkTvApp(
                             controllerConnected = controllers.controllers.collectAsState().value.isNotEmpty(),
                             onReceiveFromPc = if (transfer) ({ navController.navigate(RECEIVE_ROUTE) }) else null,
                             onOpenPayloads = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(PAYLOADS_ROUTE)
                             },
                             onOpenNova = if (nova) { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
                             onOpenStore = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(STORE_ROUTE)
                             },
                             onOpenTrophies = { console ->
-                                RemotePlaySession.target = console
+                                RemotePlaySession.target = console.named()
                                 navController.navigate(TROPHIES_ROUTE)
                             },
                         )
@@ -589,7 +592,7 @@ fun OrbisLinkTvApp(
                         StorageRoute(
                             viewModel {
                                 val now = consoles.state.value
-                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
+                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associate { it.copy(name = now.label(it)) to consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
                                 StorageViewModel(stores, RemotePlaySession.storeJobs())
                             },
                         )
