@@ -508,6 +508,15 @@ class NovaSetupTest {
         assertEquals(0, loader.received.size)
     }
 
+    // No download and no connection come before the change: only the question at the start stands before another's settings.
+    @Test
+    fun theSettingsOfAnotherConsoleAreNotChanged() {
+        val ended = setup(isStill = { false }).ended { turnOn(ps5, setOf(NovaSetting.LanAccess)) }
+        nothingTouched()
+        assertEquals(JailbreakInactive, ended.failure!!.failure)
+        assertTrue(ended.settingsOnly)
+    }
+
     @Test
     fun nothingOfItRunsWithTheSwitchOff() {
         novaEnabled = false

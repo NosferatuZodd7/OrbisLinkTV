@@ -23,6 +23,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -149,6 +151,8 @@ class ConsolesViewModel(
     private val waiting = mutableSetOf<String>()
     // The consoles just woken, by id: while its wait runs, one may still answer as asleep, and its card keeps Play.
     private val waking = mutableMapOf<String, Job>()
+    // What a console is once nobody answers for it, by id, as its last session ended: asleep, or not known.
+    private val ifSilent = mutableMapOf<String, ConsoleState>()
     // The consoles being registered, woken or forgotten, by id: also while the card of another is open.
     private val busy = mutableSetOf<String>()
     // What went wrong on a console while the card of another was open, by id: its own says it when it is opened.
@@ -291,10 +295,17 @@ class ConsolesViewModel(
         }
         val wakeSent = _state.value.selected?.wakeSent == true // its card still says asleep, from before the wake-up
         when (session) {
-            is SessionState.Streaming -> awake(session.console.id)
-            is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout || wakeSent) lookQuietly()
+            is SessionState.Streaming -> {
+                awake(session.console.id)
+                ifSilent -= session.console.id
+            }
+            is SessionState.Failed -> {
+                if (session.error in MAY_BE_OFF) ifSilent[session.console.id] = ConsoleState.Unknown
+                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly()
+            }
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
                 awake(session.console.id)
+                ifSilent[session.console.id] = ConsoleState.Standby
                 lookQuietly(GOING_DOWN_MS)
             } else if (wakeSent) {
                 lookQuietly()
@@ -434,14 +445,21 @@ class ConsolesViewModel(
         if (search?.isActive == true) return
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
+            val seen = result.getOrDefault(emptyList())
+            // One added by its address may be where no search reaches: it is asked there.
+            val answered = seen + _state.value.consoles.filter { c -> seen.none { it.id == c.id || it.address == c.address } }
+                .map { async(ioDispatcher) { repository.addConsole(it.address).getOrNull() } }.awaitAll().filterNotNull()
             discoveryAnswered = true
-            nobody = result.getOrNull().isNullOrEmpty()
+            nobody = answered.isEmpty()
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
-            result.getOrNull()?.forEach(::found)
+            answered.forEach(::found)
             _state.update { s ->
+                val consoles = merge(s.consoles, answered).map { c ->
+                    val silent = ifSilent[c.id].takeIf { c.state == ConsoleState.Ready && answered.none { it.id == c.id } }
+                    if (silent != null) c.copy(state = silent) else c
+                }
                 result.fold(
                     onSuccess = {
-                        val consoles = merge(s.consoles, it)
                         // One that nobody asked for leaves what the person's own is telling, but for a failure, now over.
                         s.copy(
                             consoles = consoles, isSearching = false, searchError = null,
@@ -449,7 +467,7 @@ class ConsolesViewModel(
                             found = if (asked) consoles.size - s.consoles.size else s.found,
                         )
                     },
-                    onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
+                    onFailure = { s.copy(consoles = consoles, isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
                 ).withoutSleepers(waking.keys).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
@@ -601,6 +619,9 @@ private fun ConsolesUiState.withoutSleepers(waking: Set<String>): ConsolesUiStat
         selected = selected?.copy(wakeSent = selected.wakeSent && selected.consoleId in waking),
     )
 }
+
+/** What a console that is off or asleep gives too: one that does not even refuse the connection ends as refused. */
+private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused)
 
 // shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
 private const val GOING_DOWN_MS = 20_000L
