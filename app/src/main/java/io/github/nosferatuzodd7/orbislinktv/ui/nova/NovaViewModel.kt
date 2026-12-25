@@ -153,7 +153,7 @@ class NovaViewModel(
     @Volatile private var written = emptySet<NovaSetting>()
     @Volatile private var writeFailed = false
 
-    // The job under way or just ended, to be begun again with an answer about the settings.
+    // The job that just ended, to be begun again with an answer about the settings.
     @Volatile private var begin: (NovaConfigChoice) -> Unit = {}
 
     init {
@@ -210,7 +210,10 @@ class NovaViewModel(
     override fun answer(choice: NovaConfigChoice) {
         if (!_state.value.settingsDiffer) return
         _state.update { it.copy(settingsDiffer = false) }
-        if (choice != NovaConfigChoice.Ask) begin(choice)
+        if (choice != NovaConfigChoice.Ask) viewModelScope.launch {
+            action?.join() // a page that was still looking for a NOVA
+            begin(choice)
+        }
     }
 
     /** Yes to the version asked about, on with it. */
@@ -245,11 +248,13 @@ class NovaViewModel(
 
     private fun ended(job: NovaJob.Ended) {
         val failure = job.failure?.failure
+        begin = if (job.settingsOnly) ::writeWaiting else if (job.reconnect) ::sendKept else ::sendNewest
         val unopened = _state.value.step == NovaStep.Connecting // opened while the job ran, it has not looked for a NOVA
         _state.update { it.copy(stage = null, cancellable = false, cancelling = false, settingsDiffer = failure == NovaSetupFailure.SettingsDiffer) }
         when {
             job.settingsOnly -> {
                 writeFailed = failure != null
+                if (failure == NovaSetupFailure.SettingsDiffer) written = _state.value.choices.waiting // its answer is for them all
                 val waits = _state.value.choices.waiting.isNotEmpty() // else turned off again meanwhile
                 val note = failure?.let { NovaNote(it.message, stays = true) }
                     ?: NovaNote(if (job.wrote) R.string.nova_settings_saved else R.string.nova_settings_already, error = false, stays = true).takeIf { waits }
@@ -262,10 +267,8 @@ class NovaViewModel(
                 _state.update { it.copy(offer = job.failure.offer) }
                 if (unopened) open()
             }
-            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer -> {
-                begin = if (job.reconnect) ::sendKept else ::sendNewest
+            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer ->
                 if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
-            }
             else -> open(
                 note = when {
                     failure != null -> NovaNote(failure.message, error = failure != NovaSetupFailure.Cancelled, stays = failure in HOLDS_AFTER_LOGIN)
@@ -453,10 +456,12 @@ class NovaViewModel(
     /** What was turned on goes to the console's settings while a NOVA answers there; else with the next Connect or Reconnect. */
     private fun writeChoices() {
         val s = _state.value
-        val waiting = s.choices.waiting
-        if (s.busy || !s.facts.answers || (waiting - written).isEmpty()) return
-        begin = { choice -> if (setup.turnOn(console, waiting, choice)) written = waiting }
-        begin(NovaConfigChoice.Ask)
+        if (!s.busy && s.facts.answers && (s.choices.waiting - written).isNotEmpty()) writeWaiting(NovaConfigChoice.Ask)
+    }
+
+    private fun writeWaiting(choice: NovaConfigChoice) {
+        val waiting = _state.value.choices.waiting
+        if (setup.turnOn(console, waiting, choice)) written = waiting
     }
 
     /** [text]: the fixed sentence of a test, in the app's language. */

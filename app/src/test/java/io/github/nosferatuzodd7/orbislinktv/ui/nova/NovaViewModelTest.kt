@@ -409,6 +409,51 @@ class NovaViewModelTest {
         assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
     }
 
+    // Regression: until that page had found a NOVA, the answer was taken and nothing was done with it.
+    @Test
+    fun anAnswerGivenBeforeThePageFoundANovaIsNotIgnored() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        val held = mutableListOf<String>()
+        fun opened(): NovaViewModel {
+            NovaChoiceStore.create(context).save(Ps5.id, NovaChoices())
+            bridge.route = ::answer
+            bridge.down = null
+            val setup = setup()
+            val left = page(setup)
+            differs { left.viewModelScope.cancel() }
+            left.setDiskSpace(true)
+            bridge.route = { method, id -> if (method == "auth.login") null.also { held += id } else answer(method, id) }
+            return page(setup)
+        }
+        fun found() { bridge.route = ::answer; bridge.deliver(answer("auth.login", held.last())!!); pass(1) }
+        // Still looking: the answer waits for that, and what came of it is said.
+        val page = opened()
+        assertTrue(page.state.value.settingsDiffer && page.state.value.busy)
+        page.answer(NovaConfigChoice.KeepThere); pass(1)
+        found()
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_saved)
+
+        // A "not now" is an answer too: said, and asked again only by Check again.
+        val no = opened()
+        no.answer(NovaConfigChoice.Ask); pass(1)
+        found()
+        assertFalse(no.state.value.settingsDiffer)
+        no.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, NovaSetupFailure.SettingsDiffer.message)
+        no.start(); pass(1)
+        assertTrue(no.state.value.settingsDiffer)
+
+        // It looked, and none is there.
+        val none = opened()
+        bridge.down = silence
+        bridge.drop(); pass(1)
+        assertTrue(none.state.value.settingsDiffer && !none.state.value.busy)
+        none.answer(NovaConfigChoice.KeepThere); pass(1)
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+        none.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_settings_saved)
+    }
+
     // Regression: opened while only the settings were being written, the page stayed on "Not connected" beside a NOVA that runs.
     @Test
     fun aPageOpenedDuringAJobLooksForNovaWhenThatIsAllItDid() {
@@ -1101,7 +1146,7 @@ class NovaViewModelTest {
         left.viewModelScope.cancel()
         val page = page(setup)
         assertTrue("${page.state.value}", page.state.value.settingsDiffer)
-        page.answer(NovaConfigChoice.KeepThere)
+        page.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
         assertTrue("${page.state.value}", setup.job.value is NovaJob.Running)
     }
 }
