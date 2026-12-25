@@ -276,8 +276,8 @@ class OtherConsoleTest {
                 override val takesPath = true
                 override val uninstalls = true
                 override fun check() = Unit
-                override fun uninstall(titleId: String) { calls += "${lan[address]!!.console.name} uninstall"; lan[address]!!.disk.folders -= "/user/app/$titleId" }
-                override fun install(target: String) = "7".also { calls += "${lan[address]!!.console.name} install" }
+                override fun uninstall(titleId: String) { http.opened(); calls += "${lan[address]!!.console.name} uninstall"; lan[address]!!.disk.folders -= "/user/app/$titleId" }
+                override fun install(target: String) = "7".also { http.opened(); calls += "${lan[address]!!.console.name} install" }
                 override fun progress(task: String) = InstallStep(true)
             }
         }
@@ -426,13 +426,14 @@ class OtherConsoleTest {
         override fun openToAll(path: String) = change("open", path).openToAll(path)
 
         val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
-            private fun box() = next() ?: throw StoreException(silent)
+            private fun box() = now().also { if (it != null) http.opened() }.let { next() } ?: throw StoreException(silent)
             override val takesPath = true
             override val uninstalls = true
             override fun check() { box() }
-            override fun uninstall(titleId: String) { changing("uninstall"); box().run { done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
-            override fun install(target: String) = "7".also { changing("install"); box().run { done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
-            override fun progress(task: String) = InstallStep(box().run { polls++ > 2 })
+            override fun uninstall(titleId: String) { box().run { changing("uninstall"); done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
+            override fun install(target: String) = "7".also { box().run { changing("install"); done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
+            // The other one has a task of the same number, which failed.
+            override fun progress(task: String) = if (box() == a) InstallStep(polls++ > 2) else throw StoreException(StoreFailure.Refused)
             override fun stop(task: String) = box().done.add("stop")
             private var polls = 0
         }

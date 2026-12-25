@@ -309,6 +309,8 @@ class ConsolesViewModel(
                 lookQuietly(GOING_DOWN_MS)
             } else if (wakeSent) {
                 lookQuietly()
+            } else if (session.console.id !in _state.value.unlocks) {
+                lookAgain(session.console.id) // nobody answered for it before it streamed: its unlock was forgotten
             }
             else -> Unit
         }

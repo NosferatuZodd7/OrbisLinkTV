@@ -745,6 +745,24 @@ class ConsolesViewModelTest {
         assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
     }
 
+    // The silence after a lost stream takes what was known of its unlock with it, and no search is made when it is left.
+    @Test
+    fun theStoreIsBackOnceTheConsoleIsPlayedAgainAfterItsStreamWasLost() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.Hen("etaHEN", null) }
+        val viewModel = viewModel(repository)
+        viewModel.sessionChanged(SessionState.Streaming(Ps5))
+        repository.discovered = Result.success(emptyList())
+        viewModel.sessionChanged(SessionState.Failed(Ps5, SessionError.ConnectionLost))
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        assertEquals(emptyMap<String, Unlock>(), viewModel.state.value.unlocks)
+        repeat(2) {
+            viewModel.sessionChanged(SessionState.Streaming(Ps5))
+            viewModel.sessionChanged(SessionState.Disconnected(Ps5, EndReason.UserStopped))
+            assertEquals(setOf(Ps5.id), viewModel.state.value.unlocks.keys)
+        }
+        assertEquals(2, repository.unlockCalls.size) // known again: not asked each time it is left
+    }
+
     @Test
     fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
