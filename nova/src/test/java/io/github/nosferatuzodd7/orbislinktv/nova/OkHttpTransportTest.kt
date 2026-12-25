@@ -1,6 +1,11 @@
 package io.github.nosferatuzodd7.orbislinktv.nova
 
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -49,6 +54,28 @@ class OkHttpTransportTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (thread.isAlive && thread.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(1)
         assertEquals(Thread.State.BLOCKED, thread.state)
+    }
+
+    // Regression: with the plug pulled nothing closes the connection, and the page went on saying "Connected".
+    @Test
+    fun aConsoleThatIsGoneWithoutAWordIsNoticed() = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+        thread(isDaemon = true) {
+            val socket = server.accept()
+            val request = socket.getInputStream().bufferedReader()
+            val key = generateSequence(request::readLine).takeWhile(String::isNotEmpty).first { it.startsWith("Sec-WebSocket-Key: ") }.substringAfter(": ")
+            val accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()))
+            socket.getOutputStream().write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray())
+        }
+        val events = LinkedBlockingQueue<String>()
+        OkHttpTransport("ws://127.0.0.1:${server.localPort}/nova/v1", novaHttp(pingMs = 200)).connect(object : NovaTransport.Listener {
+            override fun onOpen() { events += "open" }
+            override fun onMessage(text: String) = Unit
+            override fun onClosed(code: Int, reason: String) { events += "closed" }
+            override fun onFailure(error: Throwable) { events += "failed" }
+        })
+        assertEquals("open", events.poll(10, TimeUnit.SECONDS))
+        assertEquals("failed", events.poll(10, TimeUnit.SECONDS))
+        assertEquals(15_000, novaHttp().pingIntervalMillis)
     }
 
     // The Bridge ends a session with a notice and then a close; an app that logs in again at the notice races the close.

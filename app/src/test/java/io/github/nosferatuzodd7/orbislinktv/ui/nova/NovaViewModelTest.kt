@@ -14,6 +14,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoiceStore
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaJob
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelAction
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
@@ -45,6 +46,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -121,11 +123,12 @@ class NovaViewModelTest {
     }
 
     /** On the test's clock; nothing is sent from it. */
-    private fun page(): NovaViewModel {
+    private fun page(setup: NovaSetup = setup()): NovaViewModel {
         Dispatchers.setMain(clock)
-        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, io = clock, settle = {})
         return novaViewModel(context, bridge, store, clock, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
+
+    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, io = clock, settle = {})
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
     private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
@@ -322,6 +325,47 @@ class NovaViewModelTest {
         assertEquals(NovaStep.EnterCode, page.state.value.step)
         pass(1_000)
         page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_error_expired)
+    }
+
+    // The question about the settings stays on a page opened during the job that asks it, which looks for NOVA too.
+    @Test
+    fun aPageOpenedDuringTheJobAsksAboutTheSettings() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        disk.file(NovaConfig.PATH, """{"schema_version":2,"log":"old"}""").file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
+        val setup = setup()
+        page(setup).run { setDiskSpace(true); viewModelScope.cancel() }
+        val page = page(setup)
+        assertTrue(page.state.value.settingsDiffer)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_setup_settings_differ)
+        page.answer(NovaConfigChoice.KeepThere); pass(1)
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+    }
+
+    // Regression: opened while only the settings were being written, the page stayed on "Not connected" beside a NOVA that runs.
+    @Test
+    fun aPageOpenedDuringAJobLooksForNovaWhenThatIsAllItDid() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        val setup = setup()
+        val left = page(setup)
+        left.setDiskSpace(true)
+        assertTrue(setup.job.value is NovaJob.Running)
+        left.viewModelScope.cancel()
+        page(setup).shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_already)
+        assertEquals("""{"schema_version":2,"features":{"disk_space":true}}""", config())
+
+        // The same when it ends in a question: the page knows its pairing, and the answer goes on from there.
+        bridge.down = silence
+        bridge.drop()
+        val gone = setup()
+        page(gone).run { connect(lanAccepted = true); viewModelScope.cancel() }
+        val asked = page(gone)
+        assertEquals("v0.1.0-dev.3", asked.state.value.offer?.tag)
+        asked.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        asked.agree()
+        clock.scheduler.runCurrent()
+        assertNotNull(asked.state.value.stage)
     }
 
     @Test
@@ -702,6 +746,7 @@ class NovaViewModelTest {
         pass(600_000)
         assertEquals(3, logins())
         page.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+        assertEquals(emptyList<NovaDisk>(), page.state.value.disks)
 
         // The same for someone who turned the free space on themselves: the choice outlives the refusal, the asking does not.
         page.shown(false)
@@ -715,6 +760,44 @@ class NovaViewModelTest {
         assertTrue(chosen.state.value.spaceOn)
         assertEquals(5, logins())
         chosen.shows(NovaPanelState.Failed, NovaPanelAction.Pair, R.string.nova_error_unpaired)
+    }
+
+    @Test
+    fun aConsoleThatTakesTheConnectionAndSaysNoMoreIsNoAnswer() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val page = page()
+        page.shown(true); pass(100)
+        bridge.route = { method, id -> if (method == "auth.login") null else answer(method, id) }
+        bridge.drop(); pass(1_000)
+        while (logins() < 2) pass(500)
+        pass(11_000)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+    }
+
+    // Regression: it asked for a login every 5 s, with no pairing to log in with.
+    @Test
+    fun withoutAPairingTheFreeSpaceIsNotLookedFor() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val page = page()
+        page.shown(true); pass(100)
+        page.forget(); pass(1)
+        val connections = bridge.connections
+        page.setDiskSpace(true); pass(60_000)
+        assertEquals(connections, bridge.connections)
+    }
+
+    // Regression: a yes given while the page was at something else, begun by itself, did nothing and said nothing.
+    @Test
+    fun forgettingWaitsForWhatIsUnderWay() {
+        store.credential = pairing
+        val page = page()
+        page.start()
+        assertTrue(page.state.value.busy)
+        page.forget(); pass(1)
+        assertNull(store.credential)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.Pair, R.string.nova_forgotten)
     }
 
     @Test
