@@ -146,6 +146,23 @@ class NovaSetupTest {
         assertEquals(1, temp.root.novaFiles().size)
     }
 
+    // The loader's output may still have a code from before, this app's name on it too: another TV's, say.
+    @Test
+    fun onlyACodeGivenAfterItWasAskedForIsSent() {
+        agree()
+        runs = {
+            print("NOVA pairing code for '$NOVA_CLIENT_NAME': 111111")
+            Thread.sleep(500) // it is read before the console answers
+            bridge.down = null
+        }
+        bridge.route = { method, id ->
+            if (method == "auth.pair.begin") thread(isDaemon = true) { Thread.sleep(500); print("NOVA pairing code for '$NOVA_CLIENT_NAME': $code") }
+            happyPath(method, id)
+        }
+        assertNull(setup().connects().failure)
+        assertEquals(NovaCrypto.pairingProof(code, "p-1", bridge.params[0].getString("client_nonce")), bridge.params[1].getString("proof"))
+    }
+
     @Test
     fun theCodeAndTheSecretAreInNoLogStateNorNote() {
         ShadowLog.clear()

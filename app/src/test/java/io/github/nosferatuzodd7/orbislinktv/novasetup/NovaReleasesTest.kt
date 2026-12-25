@@ -291,6 +291,17 @@ class NovaReleasesTest {
         assertNull(releases.keptTag(Ps5))
     }
 
+    // One that goes on past its size is left there: it would fill the memory before the hash could say no.
+    @Test
+    fun aDownloadLargerThanItsSizeIsCutWhereItPassesIt() {
+        val releases = releases().agreed()
+        hen.web.sized = false
+        hen.web.body(hen.at("v0.1.0-dev.1", "nova-hen-ps5.elf"), PS5_ELF + ByteArray(4 shl 20))
+        var blocks = 0
+        assertEquals(HashMismatch, setupFailureOf { releases.newest(Ps5) { blocks++ } })
+        assertTrue("$blocks", blocks <= 3)
+    }
+
     // As the official tools: a release build has NOVA only by the property a stable tag refuses.
     @Test
     fun aStableBuildHasNoneOfIt() {

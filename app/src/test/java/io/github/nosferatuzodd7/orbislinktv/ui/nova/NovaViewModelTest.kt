@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.nova
 
 import android.content.Context
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -32,6 +33,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,9 +128,9 @@ class NovaViewModelTest {
     }
 
     /** On the test's clock; nothing is sent from it. */
-    private fun page(setup: NovaSetup = setup()): NovaViewModel {
+    private fun page(setup: NovaSetup = setup(), io: CoroutineDispatcher = clock): NovaViewModel {
         Dispatchers.setMain(clock)
-        return novaViewModel(context, bridge, store, clock, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
+        return novaViewModel(context, bridge, store, io, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
 
     private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, io = clock, settle = {})
@@ -775,6 +778,86 @@ class NovaViewModelTest {
         }
         assertEquals(NovaDisk("external", null, read = false), page.space("external"))
         assertEquals(1, logins())
+    }
+
+    // One conversation at a time: an action waits for the login the free space began by itself, and takes nothing from it.
+    @Test
+    fun anActionWaitsForTheFreeSpacesOwnLogin() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        manifest[NovaFunction.NOTICES] = off
+        val page = page()
+        page.shown(true); pass(100)
+        val held = mutableListOf<String>()
+        bridge.route = { method, id -> if (method == "auth.login") null.also { held += id } else answer(method, id) }
+        bridge.drop(); pass(1)
+        page.setNotices(true) // for when a NOVA answers
+        while (held.isEmpty()) pass(500)
+        val connections = bridge.connections
+        page.start(); pass(1)
+        assertEquals(connections, bridge.connections)
+        bridge.route = ::answer
+        held.toList().forEach { bridge.deliver(answer("auth.login", it)!!) }
+        pass(10_000)
+        assertEquals(NovaPanelState.Connected, page.state.value.panel.state)
+        assertEquals("""{"schema_version":2,"features":{"notify":true}}""", config())
+    }
+
+    // The free space's turn may come only once a code is on the console's screen: a login then would throw the pairing away.
+    @Test
+    fun aReadingWhoseTurnComesDuringThePairingLeavesItAlone() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val late = mutableListOf<Runnable>()
+        var busy = false // the threads are all taken: what comes waits
+        val threads = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { if (busy) late += block else clock.dispatch(context, block) }
+        }
+        val page = page(io = threads)
+        page.shown(true); pass(100)
+        busy = true
+        while (late.isEmpty()) pass(500)
+        busy = false
+        page.pair(); pass(1)
+        assertEquals(NovaStep.EnterCode, page.state.value.step)
+        val connections = bridge.connections
+        late.forEach { clock.dispatch(clock, it) }; pass(1)
+        assertEquals(connections, bridge.connections)
+        page.submitCode("482913"); pass(1)
+        assertEquals("dev-1", store.credential!!.deviceId)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+    }
+
+    // The page was opened with the question already there, and is still looking for a NOVA when the yes comes.
+    @Test
+    fun aYesWhileThePageLooksForANovaIsNotLost() {
+        bridge.down = silence
+        val setup = setup()
+        val left = page(setup)
+        left.connect(lanAccepted = true)
+        left.viewModelScope.cancel()
+        clock.scheduler.runCurrent()
+        bridge.down = null
+        store.credential = pairing
+        bridge.route = { method, id -> if (method == "auth.login") null else answer(method, id) }
+        val page = page(setup)
+        assertTrue(page.state.value.busy)
+        assertEquals("v0.1.0-dev.3", page.state.value.offer?.tag)
+        page.agree(); pass(1)
+        bridge.route = ::answer
+        pass(11_000)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_connected)
+    }
+
+    // A NOVA takes only a few connections: one kept by a page that is gone is one less for the others.
+    @Test
+    fun aPageThatIsGoneLeavesNoConnection() {
+        store.credential = pairing
+        val pages = ViewModelStore()
+        pages.put("nova", page())
+        assertTrue(bridge.open)
+        pages.clear()
+        assertFalse(bridge.open)
     }
 
     // They were as old as the session, up to an hour, and shown as of now.

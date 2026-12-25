@@ -38,11 +38,13 @@ class FakeNovaTransport(var route: (method: String, id: String) -> String? = ::h
     @Volatile var version = "1.2.3"
     @Volatile var release: String? = null
     @Volatile var connections = 0
+    @Volatile var open = false
 
     override fun connect(listener: NovaTransport.Listener) {
         this.listener = listener
         connections++
         down?.let { return listener.onFailure(it) }
+        open = true
         listener.onOpen()
         val says = release?.let { ""","bridge_release":"$it"""" }.orEmpty()
         listener.onMessage(event("hello", "e-hello", """{"server_nonce":"0f0e0d0c0b0a09080706050403020100","bridge_version":"$version","protocol_versions":["1.0"],"provider":"nova"$says}"""))
@@ -57,7 +59,7 @@ class FakeNovaTransport(var route: (method: String, id: String) -> String? = ::h
         return true
     }
 
-    override fun close() {}
+    override fun close() { open = false }
 
     fun deliver(text: String) = listener!!.onMessage(text)
     fun drop() = listener!!.onClosed(1006, "gone")
