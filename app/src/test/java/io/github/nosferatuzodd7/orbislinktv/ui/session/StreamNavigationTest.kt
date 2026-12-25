@@ -764,6 +764,18 @@ class StreamNavigationTest {
         waitForText(rule.activity.getString(R.string.picture_lines_fps, last.height, last.fps))
     }
 
+    // A stream that stalls says 0 fps for some seconds before it is lost.
+    @Test
+    fun theFramesThatStoppedBeforeTheEndAreNotThePictureItHad() {
+        openStream()
+        showPicture()
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.fps == 0.0 }
+        rule.waitForIdle()
+        disconnect()
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last", last.fps > 0)
+    }
+
     // The TV turned off mid-game ends the session at once, and the page says so only when it is seen again.
     @Test
     fun theHoursAwayAreNotHoursPlayed() {
