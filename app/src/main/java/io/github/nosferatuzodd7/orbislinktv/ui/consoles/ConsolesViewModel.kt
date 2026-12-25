@@ -113,6 +113,10 @@ internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
 /** They are read over FTP: a package installer that answers alone is not enough. */
 private fun trophiesReachable(console: Console, unlock: Unlock?) = console.state == ConsoleState.Ready && unlock is Unlock.Hen && !unlock.ftpSilent
 
+/** What came of a job or a question of [consoleId]: only its own card says it, not one opened meanwhile. */
+private fun ConsolesUiState.onCard(consoleId: String, change: (SelectedConsole) -> SelectedConsole) =
+    if (selected?.consoleId == consoleId) copy(selected = change(selected)) else this
+
 internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
 /**
@@ -145,6 +149,8 @@ class ConsolesViewModel(
     private val waiting = mutableSetOf<String>()
     // The consoles just woken, by id: while its wait runs, one may still answer as asleep, and its card keeps Play.
     private val waking = mutableMapOf<String, Job>()
+    // The consoles being registered, woken or forgotten, by id: also while the card of another is open.
+    private val busy = mutableSetOf<String>()
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
@@ -188,7 +194,7 @@ class ConsolesViewModel(
     }
 
     override fun openConsole(consoleId: String) {
-        _state.update { it.copy(selected = SelectedConsole(consoleId)) }
+        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy)) }
         loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
         lookAgain(consoleId)
     }
@@ -234,7 +240,7 @@ class ConsolesViewModel(
     override fun wake() {
         val console = selectedConsole() ?: return
         runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake(console.id) }) { s, _ ->
-            s.copy(selected = s.selected?.copy(wakeSent = true))
+            s.onCard(console.id) { it.copy(wakeSent = true) }
         }
     }
 
@@ -342,7 +348,7 @@ class ConsolesViewModel(
 
     /**
      * Runs [call] for the open console, [onSuccessIo] (off the main thread) and then [onSuccess]; failures go to the
-     * store banner or to the console's error.
+     * store banner or to the console's own card.
      */
     private fun <T> runOnSelected(
         console: Console,
@@ -350,12 +356,14 @@ class ConsolesViewModel(
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
+        busy += console.id
         _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, closed = null, ended = null)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
+            busy -= console.id
             _state.update { s ->
-                val done = s.copy(selected = s.selected?.copy(isBusy = false))
+                val done = s.onCard(console.id) { it.copy(isBusy = false) }
                 result.fold(
                     onSuccess = { onSuccess(done, it) },
                     onFailure = { e ->
@@ -365,9 +373,8 @@ class ConsolesViewModel(
                             // Our list was stale: show the registration form again.
                             e is RegistrationException.NotRegistered -> done.copy(
                                 registeredIds = done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
-                                selected = done.selected?.copy(error = ConsolesError.NotRegistered),
-                            )
-                            else -> done.copy(selected = done.selected?.copy(error = e.registrationError()))
+                            ).onCard(console.id) { it.copy(error = ConsolesError.NotRegistered) }
+                            else -> done.onCard(console.id) { it.copy(error = e.registrationError()) }
                         }
                     },
                 )
@@ -515,7 +522,7 @@ class ConsolesViewModel(
         val now = _state.value
         if (now.consoles.firstOrNull { it.id == consoleId }?.let { offered(it, now.unlocks[it.id]) } == true) return true
         val why = if ((now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true) R.string.hbstore_error_ftp_silent else closed
-        _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(closed = why, wakeSent = false, error = null) else it }) }
+        _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }
         return false
     }
 
