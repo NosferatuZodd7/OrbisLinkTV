@@ -186,12 +186,21 @@ class NovaViewModel(
     /** Connect, Update and Install: the newest NOVA. [lanAccepted], also of [reconnect]: the user was told, now, that its traffic is not encrypted. */
     override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
-        start { choice -> with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) } }
+        start(::sendNewest)
     }
 
     override fun reconnect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
-        start { choice -> with(_state.value.choices) { setup.reconnect(console, this.lanAccepted, waiting, choice) } }
+        start(::sendKept)
+    }
+
+    // With the switches as they are when it begins, also with the answer to a question of an earlier try.
+    private fun sendNewest(choice: NovaConfigChoice) {
+        with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) }
+    }
+
+    private fun sendKept(choice: NovaConfigChoice) {
+        with(_state.value.choices) { setup.reconnect(console, lanAccepted, waiting, choice) }
     }
 
     private fun start(job: (NovaConfigChoice) -> Unit) {
@@ -254,7 +263,7 @@ class NovaViewModel(
                 if (unopened) open()
             }
             failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer -> {
-                begin = job.again
+                begin = if (job.reconnect) ::sendKept else ::sendNewest
                 if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
             }
             else -> open(

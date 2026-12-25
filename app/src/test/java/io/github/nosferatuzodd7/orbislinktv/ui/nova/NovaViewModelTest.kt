@@ -554,6 +554,43 @@ class NovaViewModelTest {
         assertEquals("""{"schema_version":2,"log":"mine","features":{"disk_space":true}}""", config())
     }
 
+    /** Its settings differ from the last saved ones, and [then] is done once while the job looks at them. */
+    private fun differs(then: () -> Unit) {
+        disk.file(NovaConfig.PATH, """{"schema_version":2,"log":"old"}""").file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
+        disk.loses = { disk.loses = { false }; then(); false }
+    }
+
+    // Regression: the answer went on with the switches as they were when the job began, so NOVA started without the later ones.
+    @Test
+    fun theAnswerAboutTheSettingsGoesWithTheSwitchesAsTheyAreThen() {
+        store.credential = pairing
+        bridge.down = silence
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        for (send in listOf<() -> Unit>({ page.reconnect(lanAccepted = true) }, { page.connect(lanAccepted = true) })) {
+            page.setDiskSpace(false)
+            differs { assertTrue(page.state.value.busy); page.setDiskSpace(true) }
+            send(); clock.scheduler.runCurrent()
+            assertTrue(page.state.value.settingsDiffer)
+            page.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
+            assertEquals(NovaStage.Sending, page.state.value.stage)
+            for (part in listOf(""""log":"old"""", """"lan_enabled":true""", """"disk_space":true""")) assertTrue(config(), part in config())
+            pass(200_000)
+            assertFalse(page.state.value.busy)
+        }
+
+        // Reconnect goes on as Reconnect on the page opened after that one was left: the kept file, and GitHub is asked nothing more.
+        differs { page.viewModelScope.cancel() }
+        page.reconnect()
+        val next = page(setup)
+        assertTrue(next.state.value.settingsDiffer)
+        val asked = hen.web.asked.size
+        next.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
+        assertEquals(NovaStage.Sending, next.state.value.stage)
+        assertEquals(asked, hen.web.asked.size)
+    }
+
     @Test
     fun aSwitchTurnedOnWhileNoNovaAnswersIsWrittenOnceOneDoes() {
         store.credential = pairing
