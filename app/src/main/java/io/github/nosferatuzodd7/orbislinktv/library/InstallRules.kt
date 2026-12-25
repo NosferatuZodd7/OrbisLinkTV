@@ -58,6 +58,7 @@ fun refusalOf(one: GroupPackage, target: InstallTarget, along: List<GroupPackage
             if (order >= 0) return if (order == 0) same else Refusal.Older
         }
     }
+    if (target.queued.any { it.isNewerThan(one) }) return Refusal.Older // one without a version, after another that says it
     val hasGame = target.installed == null || there != null || (target.queued + along).any { it.isWhole && sameId(it.titleId, one.titleId) }
     return if (one.isExtra && !hasGame) Refusal.NoGame else null
 }
