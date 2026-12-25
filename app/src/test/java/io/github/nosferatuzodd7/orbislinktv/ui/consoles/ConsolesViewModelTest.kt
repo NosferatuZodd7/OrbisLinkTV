@@ -148,6 +148,13 @@ class ConsolesViewModelTest {
         assertFalse(previews.snapshot(Ps5.id).exists())
     }
 
+    // Of two networks, addresses may end alike.
+    @Test
+    fun twoConsolesWithOneNameNeverHaveOneLabel() {
+        val state = ConsolesUiState(listOf(Ps5.copy(address = "sala.local"), Ps5.copy(id = "0A1B2C3D4E6F", address = "quarto.local"), Ps4))
+        assertEquals(listOf("${Ps5.name} (sala.local)", "${Ps5.name} (quarto.local)", Ps4.name), state.consoles.map(state::label))
+    }
+
     @Test
     fun discoversOnceWhenCreated() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4)))

@@ -124,7 +124,7 @@ class StoreAppTest {
     @Test
     fun aPageOfOneOfTwoConsolesWithOneNameSaysWhichItIs() {
         findTwin()
-        val name = "${Ps5.name} (…2.20)"
+        val name = "${Ps5.name} (192.0.2.20)"
         openStore()
         assertTrue(shown(string(R.string.hbstore_title, name)))
         back()
@@ -136,7 +136,7 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_payloads))
         openStorage()
-        assertTrue(shown(name) && shown("${Ps5.name} (…2.24)")) // both unlocked: a choice of two
+        assertTrue(shown(name) && shown("${Ps5.name} (192.0.2.24)")) // both unlocked: a choice of two
     }
 
     /** A second console of the same name, unlocked too. */
@@ -182,8 +182,8 @@ class StoreAppTest {
         repeat(4) { if (focused() != string(R.string.console_store)) press(Key.DirectionRight) }
         ok()
         waitForFocus("Exemplo 0")
-        assertTrue(shown(string(R.string.hbstore_title, "${Ps5.name} (…2.24)")))
-        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "PPSA99999", "${Ps5.name} (…2.20)")))
+        assertTrue(shown(string(R.string.hbstore_title, "${Ps5.name} (192.0.2.24)")))
+        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "PPSA99999", "${Ps5.name} (192.0.2.20)")))
         gate.countDown()
     }
 

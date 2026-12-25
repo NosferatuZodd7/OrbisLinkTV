@@ -262,7 +262,7 @@ private fun PageTitle(console: Console) {
             Modifier.weight(1f, fill = false).semantics { heading() },
             style = MaterialTheme.typography.headlineMedium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.MiddleEllipsis, // the end tells two consoles of one name apart
         )
         Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.warn)
     }
@@ -541,7 +541,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         Column(Modifier.semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }) {
             if (tight < 2) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val style = type.bodyLarge.copy(lineHeight = 24.sp)
-                Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 if (settled.facts.answers) version(settled)?.let { Text(it, style = style.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, maxLines = 1) }
                 Text(stringResource(R.string.nova_experimental), style = style, color = OrbisTheme.colors.warn, maxLines = 1)
             }
