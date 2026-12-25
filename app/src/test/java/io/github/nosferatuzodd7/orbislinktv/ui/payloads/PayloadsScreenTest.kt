@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.IntSize
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
@@ -30,6 +31,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,9 +64,9 @@ class PayloadsScreenTest {
 
     private fun string(@StringRes id: Int) = rule.activity.getString(id)
 
-    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin)) {
+    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin), size: UiSize = UiSize.Medium) {
         rule.setContent {
-            OrbisLinkTvTheme {
+            OrbisLinkTvTheme(size) {
                 PayloadsScreen(
                     consoleName = "PS4",
                     state = PayloadsState.Ready(items, emptyList(), activator = Activator.NEXHEN),
@@ -199,6 +201,17 @@ class PayloadsScreenTest {
         rule.waitForIdle()
         assertTrue(!dialogOpen())
         assertCardFocused(Linked)
+    }
+
+    // 8 dp is 13.6 px at Small: a module takes 13 px, and the QR has its 41 of them whole.
+    @Test
+    fun aQrModuleIsAWholeNumberOfPixelsAtEverySize() {
+        show(listOf(Linked), UiSize.Small)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        val size = rule.onNode(hasContentDescription(rule.activity.getString(R.string.payloads_qr_description, Linked.name))).fetchSemanticsNode().size
+        assertEquals(IntSize(41 * 13, 41 * 13), size)
     }
 
     // Payloads named only (jailbreaks and the like) and unknown ones have no page: no View on phone, no QR.

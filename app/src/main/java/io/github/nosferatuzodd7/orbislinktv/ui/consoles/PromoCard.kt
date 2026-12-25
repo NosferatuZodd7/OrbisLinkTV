@@ -43,7 +43,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
 
 /**
  * The tip about OrbisLink for PC, the same author's computer app: one card under the console row, the PC app's mark
@@ -65,7 +67,7 @@ internal fun PcTipCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * The tip's details, a side sheet like a console's: the mark and name, what the PC app does and how to get it, a
- * screenshot of it (made with a fake console), the releases page as a QR code (1 px per module, drawn unfiltered) with
+ * screenshot of it (made with a fake console), the releases page as a QR code (drawn unfiltered) with
  * its address, then Close, focused first, and Don't show again, which turns the tip off (Settings > Appearance).
  */
 @Composable
@@ -97,16 +99,19 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                 .focusGroup(),
         ) {
             Column(
-                Modifier.weight(1f).padding(start = 48.dp, end = 48.dp, top = overscan.calculateTopPadding() + 16.dp),
+                Modifier.weight(1f).padding(start = 48.dp, end = 48.dp, top = overscan.calculateTopPadding() + 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.orbislink_pc_mark_56dp), contentDescription = null, Modifier.size(56.dp))
                     Text(stringResource(R.string.promo_pc_name), Modifier.padding(start = 16.dp).semantics { heading() }, style = type.displaySmall)
                 }
-                Text(stringResource(R.string.promo_pc_details), style = type.bodyMedium, color = colors.textMuted)
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Image(
+                // Large text leaves the QR no height under the details: it stands beside them then, in the screenshot's place.
+                val beside = largest()
+                if (!beside) Text(stringResource(R.string.promo_pc_details), style = type.bodyMedium, color = colors.textMuted)
+                Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    if (beside) Text(stringResource(R.string.promo_pc_details), Modifier.weight(1f), style = type.bodyMedium, color = colors.textMuted)
+                    else Image(
                         painterResource(R.drawable.promo_pc_screenshot),
                         stringResource(R.string.promo_pc_screenshot_description),
                         Modifier.width(262.dp).height(QrSize).clip(MaterialTheme.shapes.medium),
@@ -116,7 +121,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                     Image(
                         qr,
                         qrDescription,
-                        Modifier.size(QrSize).background(QrTile, MaterialTheme.shapes.extraSmall),
+                        Modifier.qrSize(qr, if (beside) 126.dp else QrSize).background(QrTile, MaterialTheme.shapes.extraSmall),
                         filterQuality = FilterQuality.None,
                     )
                 }
@@ -128,5 +133,5 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
 }
 
 private val TipSheetWidth = 640.dp
-private val QrSize = 164.dp // 41 modules, 4 dp each
+private val QrSize = 164.dp // 41 modules, up to 4 dp each
 private val QrTile = Color.White.copy(alpha = 0.72f)

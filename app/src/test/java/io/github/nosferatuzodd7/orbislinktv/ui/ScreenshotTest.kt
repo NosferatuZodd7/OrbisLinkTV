@@ -52,8 +52,11 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
@@ -71,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
@@ -790,6 +794,98 @@ class ScreenshotTest {
         press(Key.DirectionCenter)
         assertEquals(string(R.string.sheet_close), focusedText())
         save("payloads-view-on-phone-qr-$language", "github.com/Pharaoh2k/ps5debug-NG")
+    }
+
+    /** [content] at the three interface sizes with the system's text at 1 and 1.3, each saved as [name]-<size>[-font130], then checked with [check]. */
+    private fun atEverySize(name: String, content: @Composable () -> Unit, check: (String) -> Unit) {
+        var case by mutableStateOf(UiSize.Medium to 1f)
+        rule.setContent {
+            key(case) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, case.second)) {
+                    OrbisLinkTvTheme(case.first) { Surface { Box(Modifier.fillMaxSize().padding(overscanPadding())) { content() } } }
+                }
+            }
+        }
+        for (size in UiSize.entries) for (scale in listOf(1f, 1.3f)) {
+            case = size to scale
+            rule.waitForIdle()
+            check("$name-${size.name.lowercase()}${if (scale > 1f) "-font130" else ""}")
+        }
+    }
+
+    /** The lines [text] takes (on what is on top), or null when a part of it cannot be read: cut, squeezed or outside of what is shown. */
+    private fun wholeLines(text: String): Int? {
+        val node = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().last()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val seen = node.boundsInRoot
+        val whole = node.size.height > 1 && node.size.width > 1 && layouts.none { it.hasVisualOverflow } &&
+            seen.width >= node.size.width - 1 && seen.height >= node.size.height - 1
+        return layouts[0].lineCount.takeIf { whole }
+    }
+
+    /** Whether the QR called [description] is square, whole on screen, and 41 modules of one same whole number of pixels, no fewer than [atLeast]. */
+    private fun wholeQr(description: String, atLeast: Int): Boolean {
+        val node = rule.onNodeWithContentDescription(description, useUnmergedTree = true).fetchSemanticsNode()
+        val side = node.size.width
+        return node.size.height == side && side % 41 == 0 && side >= 41 * atLeast && node.boundsInRoot.height == side.toFloat()
+    }
+
+    // All a payload can do, with the longest text of one that has a page: every button keeps its word on one line and the D-pad reaches it.
+    @Test fun payloadActionsAtEverySizeEn() = payloadActionsAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun payloadActionsAtEverySizePt() = payloadActionsAtEverySize("pt")
+
+    private fun payloadActionsAtEverySize(language: String) {
+        val known = PayloadLayout.KNOWN.filter { it.source.isNotEmpty() }.maxBy { it.text.length }
+        val all = item("${known.keys.substringBefore('|')}_v1.3.3.elf", "/data/ps5_autoloader", 9021, known.text)
+            .copy(version = "v1.3.3", source = known.source, critical = true, bootMechanism = AutoStart.LIST, onBoot = true)
+        val problems = mutableListOf<String>()
+        atEverySize("payload-actions-$language", { Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(all), emptyList(), activator = Activator.NEXHEN)) } }) { case ->
+            press(Key.DirectionCenter)
+            save(case, string(R.string.payloads_view_on_phone))
+            val buttons = listOf(R.string.payloads_run, R.string.payloads_boot_off, R.string.payloads_view_on_phone, R.string.payloads_cancel).map { string(it) }
+            val reached = mutableSetOf(focusedText())
+            for (key in List(4) { Key.DirectionRight } + Key.DirectionDown + List(4) { Key.DirectionLeft } + Key.DirectionDown) { press(key); reached += focusedText() }
+            for (button in buttons) {
+                if (wholeLines(button) != 1) problems += "$case: $button cannot be read"
+                if (button !in reached) problems += "$case: $button cannot be reached"
+            }
+            for (text in listOf(known.text, string(R.string.payloads_critical))) if (wholeLines(text) == null) problems += "$case: '$text' is cut"
+        }
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    // A QR keeps its address under it, and each of its modules is a whole number of pixels.
+    @Test fun qrAddressesAtEverySizeEn() = qrAddressesAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun qrAddressesAtEverySizePt() = qrAddressesAtEverySize("pt")
+
+    private fun qrAddressesAtEverySize(language: String) {
+        val file = "ps5debug-NG_v1.3.3.elf"
+        val linked = item(file, "/data/ps5_autoloader", 9021, "").copy(source = PayloadLayout.knownPayload(file)!!.source)
+        var tip by mutableStateOf(false)
+        val problems = mutableListOf<String>()
+        atEverySize("payload-qr-$language", {
+            val close = remember { FocusRequester() }
+            if (tip) PcTipSheet(close, {}, {})
+            else Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(linked), emptyList(), activator = Activator.NEXHEN)) }
+        }) { case ->
+            press(Key.DirectionCenter)
+            rule.onNodeWithText(string(R.string.payloads_view_on_phone)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            save(case, string(R.string.sheet_close))
+            if (wholeLines(linked.source.removePrefix("https://")) == null) problems += "$case: the address cannot be read"
+            if (!wholeQr(string(R.string.payloads_qr_description, file), atLeast = 12)) problems += "$case: the QR"
+            tip = true
+            save(case.replace("payload", "tip"), string(R.string.sheet_close))
+            for (text in listOf(R.string.promo_pc_url, R.string.promo_pc_details)) if (wholeLines(string(text)) == null) problems += "$case: the tip's '${string(text)}' is cut"
+            if (!wholeQr(string(R.string.promo_pc_qr_description), atLeast = 6)) problems += "$case: the tip's QR"
+            tip = false
+            rule.waitForIdle()
+        }
+        assertEquals(emptyList<String>(), problems)
     }
 
     @Composable

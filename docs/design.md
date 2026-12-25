@@ -215,9 +215,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   tile reaches it; Up and Back return to the tile focused
   last (so does the card going away while focused), Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
   console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
-  made with a fake console, the releases page as a 164 dp QR code (1 px per module from
-  `scripts/make-promo-assets.py`, drawn unfiltered on a 72% white tile, so it is never the focus white) with
-  `github.com/NosferatuZodd7/OrbisLink/releases` under it, and at the foot Close (focused first) and Don't show again. Back closes
+  made with a fake console, the releases page as a QR code of up to 164 dp (1 px per module from
+  `scripts/make-promo-assets.py`, drawn unfiltered, a whole number of pixels a module, on a 72% white tile, so it is never the focus white) with
+  `github.com/NosferatuZodd7/OrbisLink/releases` under it, always whole (at Large with large system text the QR stands beside the text, without the screenshot), and at the foot Close (focused first) and Don't show again. Back closes
   it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
   Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
