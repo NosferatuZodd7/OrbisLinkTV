@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleHttp
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.Doubt
@@ -21,13 +22,19 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
+import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.sfo
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.KeyPairGenerator
+import java.security.Signature
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,6 +76,9 @@ class StoreViewModelTest {
     private val web = FakeStoreWeb()
     private val tools by lazy { OfficialTools(temp.root, web.downloader, enabled = true) }
 
+    /** Whose signature the catalogue takes. */
+    private var signer = emptyList<ByteArray>()
+
     // Null, no installer answers.
     private var installer: Installer? = null
     private val installerCalls = CopyOnWriteArrayList<String>()
@@ -86,7 +96,7 @@ class StoreViewModelTest {
     private val viewModel by lazy {
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! })
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, catalogue = Catalogue(temp.root, web.downloader, signer), packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! })
         StoreViewModel(store, jobs, tools, { probes++; running.takeIf { offered } })
     }
 
@@ -131,6 +141,41 @@ class StoreViewModelTest {
         installFromItsSheet()
         until { it.sheet?.step is StoreStep.Done }
         assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
+    }
+
+    /** The catalogue has PPSA99999 1.0, whose title ID another app of its uses too. */
+    private fun sharedId() {
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        signer = listOf(pair.public.encoded.takeLast(32).toByteArray())
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip -> for ((name, text) in listOf("eboot.bin" to "new", "sce_sys/param.json" to "{}")) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()) } }
+        }.toByteArray()
+        val index = """{"schema":3,"apps":[{"titleid":"PPSA99999","status":"available","name":"Outro Jogo","format":"zip","size":5,"version":"1.0","content_version":"01.000.002","conflicts_with":["outra"]}]}"""
+        val detail = """{"titleid":"PPSA99999","artifact_url":"https://files.example.com/a.zip","sha256":"${hexOf("SHA-256", zip)}"}"""
+        val manifest = """{"files":{"index.json":"${hexOf("SHA-256", index.toByteArray())}","apps/PPSA99999.json":"${hexOf("SHA-256", detail.toByteArray())}"},"sequence":1}"""
+        val base = Catalogue.BASES[0]
+        web.body(base + "manifest.json", manifest).body(base + "index.json", index).body(base + "apps/PPSA99999.json", detail).body("https://files.example.com/a.zip", zip)
+            .body(base + "manifest.sig", Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
+    }
+
+    // Without the yes such an app is refused for ever; with one nobody gave, another app goes unasked.
+    @Test
+    fun aYesToAnAppThatSharesItsIdReachesTheJobAndOnlyAYes() {
+        sharedId()
+        val eboot = "/data/homebrew/PPSA99999/eboot.bin"
+        fun install(there: Boolean): StoreStep {
+            val row = until { s -> !s.reading && s.contents?.rows?.any { it.titleId == "PPSA99999" && (it.installedAs != null) == there } == true }.contents!!.rows.single { it.titleId == "PPSA99999" }
+            viewModel.open(row)
+            viewModel.askInstall(row.ready(false).single())
+            console.file(eboot, "theirs") // by now, if not before
+            viewModel.confirm()
+            return until { it.sheet?.step is StoreStep.Done || it.sheet?.step is StoreStep.Failed }.sheet!!.step
+        }
+        assertEquals(StoreFailure.AlreadyInstalled, (install(there = false) as StoreStep.Failed).error.failure) // nothing was asked
+        assertEquals("theirs", console.files[eboot]!!.decodeToString())
+        viewModel.back()
+        assertTrue(install(there = true) is StoreStep.Done)
+        assertEquals("new", console.files[eboot]!!.decodeToString())
     }
 
     // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
