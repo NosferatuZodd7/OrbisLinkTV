@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
@@ -28,6 +30,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -80,7 +83,14 @@ class StorageScreenTest {
     private fun page(vararg consoles: Pair<io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, FakeConsole>) {
         val stores = consoles.associate { (console, files) -> console to store(console) { files } }
         viewModel = StorageViewModel(stores, jobs, { now ?: stores })
-        rule.setContent { OrbisLinkTvTheme { StorageRoute(viewModel) } }
+        rule.setContent {
+            OrbisLinkTvTheme {
+                Column {
+                    OrbisButton(onClick = {}) { Text("Tab") } // where the window hands a focus that is lost
+                    StorageRoute(viewModel)
+                }
+            }
+        }
         rule.waitForIdle()
     }
 
@@ -132,6 +142,51 @@ class StorageScreenTest {
         settled()
         assertEquals(StoreFailure.ConsoleLost, viewModel.state.value.error!!.failure)
         rule.onAllNodesWithText(string(R.string.storage_nothing)).assertCountEquals(0)
+    }
+
+    /** A Store job holds the new look, the focus goes up to the second console's chip, and then the consoles are as in [now]. */
+    private fun lookAgainWithTheFocusOnTheSecondChip() {
+        settled()
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        press(Key.DirectionCenter)
+        until { it.waits }
+        press(Key.DirectionUp); press(Key.DirectionRight)
+        gate.countDown()
+        settled()
+    }
+
+    @Test
+    fun aChipThatGoesWithTheFocusGivesItToLookAgain() {
+        now = mapOf(Ps5 to store(Ps5) { first })
+        page(Ps5 to first, other to second)
+        lookAgainWithTheFocusOnTheSecondChip()
+        assertEquals(listOf(Ps5), viewModel.state.value.consoles)
+        assertFocused(string(R.string.storage_look_again))
+    }
+
+    @Test
+    fun oneOfThreeConsolesThatGoesWithTheFocusGivesItToLookAgain() {
+        val third = Ps5.copy(id = "0A1B2C3D4E70", name = "Sala PS5")
+        now = mapOf(Ps5 to store(Ps5) { first }, third to store(third) { second })
+        page(Ps5 to first, other to second, third to second)
+        lookAgainWithTheFocusOnTheSecondChip()
+        assertEquals(listOf(Ps5, third), viewModel.state.value.consoles)
+        assertFocused(string(R.string.storage_look_again))
+    }
+
+    // The one looked at is no longer unlocked, and one more is by now.
+    @Test
+    fun theFocusStaysOnItsConsoleWhenTheOthersChange() {
+        val third = Ps5.copy(id = "0A1B2C3D4E70", name = "Sala PS5")
+        now = mapOf(other to store(other) { second }, third to store(third) { second })
+        page(Ps5 to first, other to second)
+        lookAgainWithTheFocusOnTheSecondChip()
+        assertFocused(other.name)
+        assertEquals(listOf(Ps5, other, third), viewModel.state.value.consoles)
+        press(Key.DirectionCenter)
+        settled()
+        assertEquals(other, viewModel.state.value.chosen)
     }
 
     @Test

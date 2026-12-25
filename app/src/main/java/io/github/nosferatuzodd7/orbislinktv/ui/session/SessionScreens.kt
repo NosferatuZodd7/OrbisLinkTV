@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,9 +155,17 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
+    // Both are drawn over the passcode prompt, which needs the focus.
+    val asked = state is SessionState.AwaitingLoginPin
+    LaunchedEffect(asked) {
+        if (!asked) return@LaunchedEffect
+        menu = false
+        if (adjusting) endAdjust()
+    }
+
     // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
     // one releases everything.
-    val controls = menu || adjusting || state is SessionState.AwaitingLoginPin
+    val controls = menu || adjusting || asked
     DisposableEffect(controls) {
         val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
@@ -171,40 +180,35 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).
     val lastSessions = remember { LastSessionStore.create(context.applicationContext) }
     val streamed = remember { arrayOfNulls<Pair<String, Long>>(1) }
-    val lastStats = rememberUpdatedState(stats)
+    val lastStats = remember { arrayOfNulls<StreamStats>(1) }
+    SideEffect { stats?.let { lastStats[0] = it } } // none any more once the session is over
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
-    DisposableEffect(Unit) {
-        onDispose {
-            val (id, start) = streamed[0] ?: return@onDispose
-            val now = System.currentTimeMillis()
-            lastSessions.save(id, LastSession(now, now - start, lastStats.value?.height ?: 0, lastStats.value?.fps?.roundToInt() ?: 0))
-        }
+    fun saveSession() {
+        val (id, start) = streamed[0] ?: return
+        streamed[0] = null
+        val now = System.currentTimeMillis()
+        lastSessions.save(id, LastSession(now, now - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
     }
+    DisposableEffect(Unit) { onDispose { saveSession() } }
     // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session
     // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
     val previews = remember { PreviewStore.create(context.applicationContext) }
     val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
-    val blocked = remember { booleanArrayOf(false) }
-    val blockedAt = remember { arrayOfNulls<Long>(1) }
-    // Null with no stream, or one with no picture yet: the surface still holds what the console last said it was.
-    val blockedNow = stats?.takeIf { it.contentBlocked || (it.fps ?: 0.0) > 0 }?.contentBlocked
-    LaunchedEffect(blockedNow) {
-        if (blockedNow == null) return@LaunchedEffect
-        if (blocked[0]) blockedAt[0] = SystemClock.elapsedRealtime()
-        blocked[0] = blockedNow
-    }
     val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
     suspend fun keepLastScreen() {
         val id = streamed[0]?.first ?: return
         val view = surfaceView[0] ?: return
-        if (!keepScreens || !mayKeepFrame(blocked[0], blockedAt[0], SystemClock.elapsedRealtime())) return
+        fun mayKeep() = mayKeepFrame(coordinator.pictureProtected, coordinator.lastProtectedAt, SystemClock.elapsedRealtime())
+        if (!keepScreens || !mayKeep()) return
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
+        if (!mayKeep()) return // told during the copy
         withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
     }
     LaunchedEffect(menu) { if (menu) keepLastScreen() }
     LaunchedEffect(state.isOver) {
         if (state.isOver) {
             keepLastScreen()
+            saveSession() // before the Consoles screen comes back and reads it
             onEnded()
         }
     }
@@ -246,7 +250,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        BlockedBanner(blockedNow == true)
+        BlockedBanner(stats?.contentBlocked == true)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,

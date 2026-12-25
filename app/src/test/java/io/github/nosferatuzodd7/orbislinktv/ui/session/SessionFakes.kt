@@ -139,13 +139,17 @@ internal class SurfaceThere : ShadowSurfaceView() {
     }
 }
 
-/** Every copy of the surface succeeds. */
+/** Every copy of the surface succeeds, after [during]. */
 @Implements(PixelCopy::class)
 internal class CopyWorks {
     companion object {
+        var during: () -> Unit = {}
+
         @JvmStatic
         @Implementation
-        fun request(source: SurfaceView, dest: Bitmap, listener: PixelCopy.OnPixelCopyFinishedListener, handler: Handler) =
+        fun request(source: SurfaceView, dest: Bitmap, listener: PixelCopy.OnPixelCopyFinishedListener, handler: Handler) {
+            during()
             listener.onPixelCopyFinished(PixelCopy.SUCCESS)
+        }
     }
 }

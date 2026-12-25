@@ -430,6 +430,20 @@ class ConsolesScreenTest {
         repository.discoveryGate!!.complete(Unit)
     }
 
+    // At the largest size with the system's larger text both do not fit under the top bar.
+    @Test
+    fun theLastSessionGivesRoomToTheWakeUp() {
+        LastSessionStore.create(rule.activity).save(Ps4.id, LastSession(System.currentTimeMillis(), 72 * 60_000L, 1080, 60))
+        val played = string(R.string.hero_last_played, "").trim()
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id })
+        enter()
+        rule.onNodeWithText(played, substring = true).assertIsDisplayed()
+        assertFocused(R.string.console_wake)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        rule.onNodeWithText(played, substring = true).assertDoesNotExist()
+    }
+
     // With a console on screen the hero says nothing of a search: its tile does, and TalkBack hears it.
     @Test
     fun theSearchAgainTileSaysThatItSearchesThenWhatCameOfIt() {
@@ -458,6 +472,9 @@ class ConsolesScreenTest {
         search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
         assertEquals(0, alerts())
         search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
+        // The new consoles come before it in the row: it is brought back whole.
+        val tile = rule.onNode(isFocused()).fetchSemanticsNode()
+        assertTrue("${tile.boundsInRoot} of ${tile.size}", tile.boundsInRoot.width >= tile.size.width)
 
         press(Key.DirectionLeft) // read, and left behind
         press(Key.DirectionRight)

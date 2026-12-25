@@ -100,6 +100,16 @@ class SessionCoordinator(
     private var watchdog: Job? = null
     @Volatile private var contentBlocked = false
 
+    /** A protected picture of a session that is over: the surface goes on holding it until the next one's runs. */
+    @Volatile private var protectedLeft = false
+
+    /** Whether the picture on the surface is one the console said cannot be shown; told at once, before any [stats]. */
+    val pictureProtected: Boolean get() = contentBlocked || protectedLeft
+
+    /** When [pictureProtected] last ended, by the coordinator's clock (elapsedRealtime); null when it never did. */
+    @Volatile var lastProtectedAt: Long? = null
+        private set
+
     /** Whether the current session has connected; when it ends, [ownEnd] remembers it. */
     private var connected = false
 
@@ -214,7 +224,8 @@ class SessionCoordinator(
         val request = request ?: return
         pinAttempt = PinAttempt.None // each opened session answers login-PIN requests from scratch
         val gen = ++generation
-        contentBlocked = false // the last one may have told it while it closed
+        protectedLeft = pictureProtected // the last one may have told it while it closed
+        contentBlocked = false
         _state.value = if (attempt == 0) SessionState.Connecting(request.console) else
             (_state.value as? SessionState.Reconnecting ?: SessionState.Reconnecting(request.console, attempt, SessionError.ConnectionLost))
         val opened = try {
@@ -370,7 +381,6 @@ class SessionCoordinator(
         timer?.cancel()
         watchdog?.cancel()
         _stats.value = null
-        contentBlocked = false
         val closing = synchronized(lock) { session.also { session = null } } ?: return
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
@@ -394,7 +404,11 @@ class SessionCoordinator(
                 val raw = synchronized(lock) { session?.stats() } ?: return@launch
                 val fps = if (lastFrames < 0) null else (raw.framesDecoded - lastFrames) * 1000.0 / timeouts.statsIntervalMs
                 stalledMs = if (raw.framesDecoded == lastFrames) stalledMs + timeouts.statsIntervalMs else 0
-                if (fps != null && fps > 0) events.send(Event.PictureRuns(gen)) // between two reads: one frame alone is not a picture
+                if (fps != null && fps > 0) { // between two reads: one frame alone is not a picture
+                    events.send(Event.PictureRuns(gen))
+                    if (protectedLeft) lastProtectedAt = clock()
+                    protectedLeft = false
+                }
                 lastFrames = raw.framesDecoded
                 _stats.update { // reads the flag again when onContentBlocked changed it meanwhile
                     StreamStats(
@@ -433,6 +447,7 @@ class SessionCoordinator(
 
         override fun onContentBlocked(blocked: Boolean) {
             if (gen != generation) return
+            if (contentBlocked && !blocked) lastProtectedAt = clock()
             contentBlocked = blocked
             _stats.update { it?.copy(contentBlocked = blocked) } // at once: the screen may be about to keep the picture
         }
