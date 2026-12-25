@@ -74,7 +74,8 @@ import kotlin.math.sin
  */
 @Composable
 internal fun TransferMeter(look: TransferLook, fraction: Float?, stopping: Boolean, name: String, moves: Boolean = lightMoves(covered = false)) {
-    val info = Modifier.semantics { progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate }
+    // Merged, for the figure's own node not to take its place as a stop of a screen reader.
+    val info = Modifier.semantics(mergeDescendants = true) { progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate }
     if (look == TransferLook.Original) return Bar(fraction, info)
     BoxWithConstraints(info) {
         val density = LocalDensity.current

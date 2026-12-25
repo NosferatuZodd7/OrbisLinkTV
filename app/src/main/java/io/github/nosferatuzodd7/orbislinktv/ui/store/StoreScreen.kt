@@ -83,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
@@ -589,7 +590,12 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 Text(stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
                 // How much is only known while bytes move.
                 val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
-                TransferMeter(OrbisTheme.appearance.transfer, if (known) job.doneBytes.toFloat() / job.totalBytes else null, job.cancelling, job.name)
+                val look = OrbisTheme.appearance.transfer
+                // A large figure in the width of the words over it needs more air than the other lines, as much as the page has room for.
+                val air = if (!known || look != TransferLook.Letters) 0.dp else if (largest()) Spacing.Small else Spacing.Large
+                Box(Modifier.padding(vertical = air)) {
+                    TransferMeter(look, if (known) job.doneBytes.toFloat() / job.totalBytes else null, job.cancelling, job.name)
+                }
                 if (known) {
                     Text(
                         stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
