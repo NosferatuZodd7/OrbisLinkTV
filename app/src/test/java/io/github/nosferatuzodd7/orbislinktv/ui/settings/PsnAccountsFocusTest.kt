@@ -97,7 +97,7 @@ class PsnAccountsFocusTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f), LocalBringIntoViewSpec provides PivotBringIntoView) {
                 OrbisLinkTvTheme(UiSize.Large) {
-                    Box(Modifier.padding(overscanPadding()).height(200.dp).clipToBounds()) {
+                    Box(Modifier.padding(overscanPadding()).height(90.dp).clipToBounds()) {
                         PsnAccountsScreen(state, onSubmit = { _, _ -> state = state.copy(form = AccountForm(accountError = AccountIdError.OpenPsid)) })
                     }
                 }
