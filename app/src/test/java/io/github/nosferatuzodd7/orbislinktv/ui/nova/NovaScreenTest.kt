@@ -108,6 +108,7 @@ class NovaScreenTest {
         override fun decline() { asked += "decline"; state = state.copy(offer = null) }
         override fun answer(choice: NovaConfigChoice) { asked += "$choice"; state = state.copy(settingsDiffer = false) }
         override fun cancel() { asked += "cancel" }
+        override fun readDetails() { asked += "details" }
         override fun pair() { asked += "pair" }
         override fun cancelPairing() { asked += "cancelPairing" }
         override fun forget() { asked += "forget" }
@@ -549,11 +550,23 @@ class NovaScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         rule.waitForIdle()
-        assertEquals(listOf("forget"), asked)
+        assertEquals(listOf("details", "details", "forget"), asked)
         turnTo(NovaExamples.unpaired)
         assertFocused(R.string.nova_pair)
         openDetails()
         absent(R.string.nova_forget)
+    }
+
+    @Test
+    fun theDetailsAreReadAgainEachTimeTheyAreOpened() {
+        page(NovaExamples.connected)
+        repeat(2) {
+            assertEquals(it, asked.size)
+            openDetails()
+            back()
+            assertFocused(R.string.nova_details)
+        }
+        assertEquals(listOf("details", "details"), asked)
     }
 
     // Regression: the code came under the details, and closing them left nothing with the focus.

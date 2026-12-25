@@ -29,6 +29,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -478,10 +479,10 @@ class NovaViewModel(
             else if (!s.busy && s.step != NovaStep.EnterCode && time >= next && reading?.isActive != true) reading = launch(io) {
                 val failure = readDisks(readAt)
                 failures = if (failure == null) 0 else failures + 1
-                next = now() + when {
-                    failure == null -> DISKS_EVERY_MS
-                    failure.code in SILENT -> maxOf(minOf(DISKS_EVERY_MS shl minOf(failures - 1, 4), DISKS_LONGEST_MS), failure.retryAfterMs ?: 0)
-                    else -> maxOf(DISKS_LONGEST_MS, failure.retryAfterMs ?: 0) // a refusal is not taken back in seconds
+                next = when {
+                    failure == null -> time + DISKS_EVERY_MS // from its start: with a disk that is slow to fail, the others would grow too old
+                    failure.code in SILENT -> now() + maxOf(minOf(DISKS_EVERY_MS shl minOf(failures - 1, 4), DISKS_LONGEST_MS), failure.retryAfterMs ?: 0)
+                    else -> now() + maxOf(DISKS_LONGEST_MS, failure.retryAfterMs ?: 0) // a refusal is not taken back in seconds
                 }
             }
             delay(DISKS_TICK_MS)
@@ -490,7 +491,7 @@ class NovaViewModel(
 
     private fun NovaDisk.stale(readAt: Map<String, Long>, time: Long) = space != null && time - (readAt[name] ?: 0) > DISKS_OLDEST_MS - DISKS_TICK_MS
 
-    /** Null when the console answered, whatever each disk came to. */
+    /** Null when the console answered, whatever each disk came to. Each is shown as it answers. */
     private suspend fun readDisks(readAt: MutableMap<String, Long>): NovaException? = talking.withLock {
         if (_state.value.step == NovaStep.EnterCode) return null // the pairing began while this waited for its turn
         try {
@@ -500,33 +501,49 @@ class NovaViewModel(
             }
             if (!_state.value.facts.session) return null // refused: said, and not asked again
             val time = now()
-            val answers = coroutineScope {
+            val answered = AtomicBoolean()
+            val errors = coroutineScope {
                 NovaClient.DISKS.map { name ->
                     async {
-                        name to try {
-                            Result.success(client.diskSpace(name))
+                        val answer = try {
+                            Result.success(client.diskSpace(name)).also { readAt[name] = time }
                         } catch (e: NovaException) {
                             Result.failure(e)
                         }
+                        show(name, answer, first = answer.isSuccess && answered.compareAndSet(false, true))
+                        answer.exceptionOrNull() as NovaException?
                     }
-                }.awaitAll()
-            }
-            val errors = answers.mapNotNull { it.second.exceptionOrNull() as NovaException? }
-            answers.forEach { (name, answer) -> if (answer.isSuccess) readAt[name] = time }
-            _state.update { s ->
-                val before = s.disks.associateBy(NovaDisk::name)
-                s.copy(readings = s.readings + if (answers.any { it.second.isSuccess }) 1 else 0, disks = if (!s.spaceOn) emptyList() else answers.mapNotNull { (name, answer) ->
-                    // One failure is not worth a flicker: what it said stays for its 15 s. A USB place that is empty, or got no answer at all, is no news.
-                    if (answer.isFailure) before[name] ?: NovaDisk(name, null, read = false).takeUnless { "usb" in name && (answer.exceptionOrNull() as NovaException).code in SILENT }
-                    else NovaDisk(name, answer.getOrNull()).takeUnless { it.space == null && "usb" in name }
-                })
+                }.awaitAll().filterNotNull()
             }
             // The connection's end is every disk's; else one that fails is only its own, as long as another answers.
             errors.firstOrNull { it.code == NovaErrorCode.TRANSPORT_ERROR || it.code == NovaErrorCode.SESSION_EXPIRED }
-                ?: errors.takeIf { it.size == answers.size }?.firstOrNull { it.code in SILENT || it.code in REFUSALS }
+                ?: errors.takeIf { !answered.get() }?.firstOrNull { it.code in SILENT || it.code in REFUSALS }
         } catch (e: NovaException) {
             _state.update { it.copy(facts = it.facts.copy(answers = it.facts.answers && it.facts.session)) }
             e
+        }
+    }
+
+    /** What one disk came to, in its place among the others. [first]: the console's first answer of this reading. */
+    private fun show(name: String, answer: Result<DiskSpace?>, first: Boolean) = _state.update { s ->
+        // One failure is not worth a flicker: what it said stays for its 15 s. A USB place that is empty, or got no answer at all, is no news.
+        val disk = if (answer.isFailure) s.disks.firstOrNull { it.name == name } ?: NovaDisk(name, null, read = false).takeUnless { "usb" in name && (answer.exceptionOrNull() as NovaException).code in SILENT }
+        else NovaDisk(name, answer.getOrNull()).takeUnless { it.space == null && "usb" in name }
+        s.copy(
+            readings = s.readings + if (first) 1 else 0,
+            disks = if (!s.spaceOn) emptyList() else (s.disks.filter { it.name != name } + listOfNotNull(disk)).sortedBy { NovaClient.DISKS.indexOf(it.name) },
+        )
+    }
+
+    /** What the Details say of the console, as it is now: they are being opened. */
+    override fun readDetails() {
+        if (!_state.value.facts.session) return
+        viewModelScope.launch(io) {
+            try {
+                readStatus()
+            } catch (_: NovaException) {
+                // The connection ended, and [lost] says so.
+            }
         }
     }
 

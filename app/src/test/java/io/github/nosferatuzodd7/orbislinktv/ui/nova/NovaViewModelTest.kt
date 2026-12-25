@@ -759,6 +759,50 @@ class NovaViewModelTest {
         assertEquals(asked + 2, reads())
     }
 
+    // Its request has 10 s to be answered. The others are shown at once, and no number goes meanwhile.
+    @Test
+    fun aDiskThatDoesNotAnswerKeepsNoOtherFromShowing() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        bridge.route = { method, id -> if (method == "storage.getSpace" && bridge.params.last().getString("disk") == "external") null else answer(method, id) }
+        val page = page()
+        page.shown(true); pass(100)
+        assertEquals(listOf(NovaDisk("internal", DiskSpace(40, 100)), NovaDisk("usb1", DiskSpace(40, 100))), page.state.value.disks)
+        assertEquals(1, page.state.value.readings)
+        repeat(120) {
+            pass(500)
+            assertEquals("after $it", DiskSpace(40, 100), page.space("internal")?.space)
+        }
+        assertEquals(NovaDisk("external", null, read = false), page.space("external"))
+        assertEquals(1, logins())
+    }
+
+    // They were as old as the session, up to an hour, and shown as of now.
+    @Test
+    fun theDetailsAreReadAgainWhenOpened() {
+        store.credential = pairing
+        val page = page()
+        assertEquals(5_400_000L, page.state.value.status.uptimeMs)
+        bridge.route = { method, id -> if (method == "system.getStatus") success(id, """{"uptime_ms":9000000,"connections":1}""") else answer(method, id) }
+        page.readDetails(); pass(1)
+        assertEquals(9_000_000L to 1, page.state.value.status.run { uptimeMs to connections })
+        // Without an answer what is not known is not shown, and the page goes on.
+        bridge.route = { method, id -> if (method == "system.getStatus") null else answer(method, id) }
+        page.readDetails(); pass(1)
+        assertFalse(page.state.value.busy)
+        pass(11_000)
+        assertNull(page.state.value.status.uptimeMs)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        // Closed meanwhile: said by the page itself, and with no NOVA there nothing is asked.
+        page.readDetails(); pass(1)
+        bridge.down = silence
+        bridge.drop(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_error_unreachable)
+        val asked = bridge.methods.size
+        page.readDetails(); pass(1)
+        assertEquals(asked, bridge.methods.size)
+    }
+
     @Test
     fun whileTheConsoleIsSilentItAsksLessAndLessAndLogsInAgainByItself() {
         store.credential = pairing

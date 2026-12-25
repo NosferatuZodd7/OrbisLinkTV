@@ -146,6 +146,7 @@ interface NovaEvents {
     /** Which of NOVA's settings stay ([NovaUiState.settingsDiffer]); Ask is neither, for now. */
     fun answer(choice: NovaConfigChoice) {}
     fun cancel() {}
+    fun readDetails() {}
     fun pair() {}
     fun submitCode(code: String) {}
     fun cancelPairing() {}
@@ -224,6 +225,7 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
             } else {
                 Page(console, state, events, window, main, details, typed[0], onBar && sheet == null, sheet != null, onDone) {
                     back[0] = if (it == NovaSheet.Details) details else main
+                    if (it == NovaSheet.Details) events.readDetails()
                     opened = it
                 }
             }
