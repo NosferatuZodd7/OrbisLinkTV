@@ -41,6 +41,18 @@ class DownloadCountsTest {
         assertEquals(mapOf("LAPY00000" to 5L), counts().known()) // what it did say is kept
     }
 
+    // Only an order: whatever comes in its place is a refusal, never the app's end.
+    @Test
+    fun anAnswerNobodyForesawIsARefusal() = runTest {
+        web.body(url(ids[0]), """{"number_of_downloads":"5"}""").breaks = ids[1]
+        counts().update(ids)
+        assertEquals(mapOf("LAPY00000" to 5L), counts().known())
+        web.breaks = null
+        web.body(url(ids[1]), """{"a":""" + "[".repeat(60_000))
+        counts().update(ids)
+        assertEquals(mapOf("LAPY00000" to 5L), counts().known())
+    }
+
     @Test
     fun theMostDownloadedComeFirstFromEitherStoreThenByName() {
         fun pkg(id: String, name: String) = PackageApp(id, name, "", "", "1.0", "", "", "", "", "https://api.pkg-zone.com/x", "", "", "", "")

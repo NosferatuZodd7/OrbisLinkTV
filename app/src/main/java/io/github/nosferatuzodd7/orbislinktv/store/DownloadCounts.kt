@@ -2,7 +2,6 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
-import io.github.nosferatuzodd7.orbislinktv.updater.UpdateException
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.delay
@@ -48,13 +47,9 @@ internal class DownloadCounts(
     }
 
     private fun ask(id: String): Long? = try {
-        val answer = web.text("${PackageStore.BASE}/download.php?tid=$id&check=true", limit = 64 shl 10)
-        JSONObject(answer).text("number_of_downloads").takeIf { Regex("[0-9]{1,15}").matches(it) }?.toLong()
-    } catch (_: UpdateException) {
-        null
-    } catch (_: IOException) {
-        null
-    } catch (_: JSONException) {
+        val answer = foreseen { web.text("${PackageStore.BASE}/download.php?tid=$id&check=true", limit = 64 shl 10) }
+        param(answer.toByteArray())?.text("number_of_downloads")?.takeIf { Regex("[0-9]{1,15}").matches(it) }?.toLong()
+    } catch (_: StoreException) {
         null
     }
 
