@@ -360,6 +360,20 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun aQuietSearchDoesNotCutShortWhatThePersonsOwnAsks() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F")
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, twin)))
+        for (console in listOf(Ps5, twin)) repository.unlocks[console.id] = Unlock.RemotePlayOnly
+        val viewModel = viewModel(repository)
+        repository.unlockGate = CompletableDeferred()
+        viewModel.searchAgain()
+        viewModel.lookQuietly()
+        repository.unlockGate!!.complete(Unit)
+        assertEquals(listOf(Ps5.id, twin.id, Ps5.id, twin.id), repository.unlockCalls)
+        assertFalse(repository.probesOverlapped)
+    }
+
+    @Test
     fun aQuietSearchLeavesWhatCameOfThePersonsOwnUnlessItIsNoLongerTrue() {
         val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
         val viewModel = viewModel(repository)
@@ -402,6 +416,58 @@ class ConsolesViewModelTest {
         dispatcher.scheduler.advanceTimeBy(600_000)
         assertFalse(viewModel.state.value.selected!!.wakeSent)
         assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
+    }
+
+    @Test
+    fun aSecondWakeHasItsOwnTwoMinutes() {
+        val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
+        dispatcher.scheduler.advanceTimeBy(90_000)
+        viewModel.askForget()
+        viewModel.cancelForget()
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        viewModel.wake()
+        dispatcher.scheduler.advanceTimeBy(60_000) // 150 s after the first
+        viewModel.lookQuietly()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        dispatcher.scheduler.advanceTimeBy(61_000)
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+    }
+
+    @Test
+    fun aConsoleAddedByAddressWhileItStartsKeepsItsWake() {
+        val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers = mapOf(Ps4.address to Ps4)))
+        viewModel.openAddForm()
+        viewModel.submitAddress(Ps4.address)
+        assertNull(viewModel.state.value.addForm)
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+    }
+
+    // The card then says Ready: that it "can take a few seconds to start" is no longer true.
+    @Test
+    fun aConsoleFoundAwakeIsNoLongerSaidToBeStarting() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready)))
+        viewModel.lookQuietly()
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+    }
+
+    @Test
+    fun aConsoleWokenAndPlayedIsLookedForWhenTheSessionEnds() {
+        for (end in listOf(SessionState.Disconnected(Ps4, EndReason.UserStopped), SessionState.Failed(Ps4, SessionError.ConnectionLost))) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+            val viewModel = woken(repository)
+            viewModel.sessionChanged(SessionState.Streaming(Ps4))
+            repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready)))
+            viewModel.sessionChanged(end)
+            assertFalse("$end", viewModel.state.value.selected!!.wakeSent)
+            assertEquals("$end", ConsoleState.Ready, viewModel.state.value.consoles.single().state)
+            assertEquals(2, repository.discoverCalls)
+
+            viewModel.sessionChanged(SessionState.Streaming(Ps4))
+            viewModel.sessionChanged(end)
+            assertEquals("$end", 2, repository.discoverCalls) // its card has nothing to settle
+        }
     }
 
     @Test

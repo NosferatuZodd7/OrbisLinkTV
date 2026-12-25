@@ -206,6 +206,28 @@ class StreamNavigationTest {
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }
 
+    @Test
+    fun foundAwakeAtTheEndOfTheWaitTheCardNoLongerSaysThatItIsStarting() {
+        wake()
+        repository.discovered = Result.success(listOf(Ps5))
+        idle(300)
+        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
+        waitForText(string(R.string.console_ready))
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun wokenPlayedAndLeftTheCardSaysThatItIsReady() {
+        wake()
+        repository.discovered = Result.success(listOf(Ps5))
+        openStream()
+        rule.runOnUiThread { RemotePlaySession.coordinator(rule.activity).stop() }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        idle(5)
+        waitForText(string(R.string.console_ready))
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+    }
+
     // The TV wakes with the app in front and its network is not up yet.
     @Test
     fun theAppBackInFrontBeforeTheNetworkLooksOnceMore() {

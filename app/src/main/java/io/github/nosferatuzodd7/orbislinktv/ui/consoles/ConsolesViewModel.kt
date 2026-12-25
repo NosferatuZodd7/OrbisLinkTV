@@ -271,12 +271,15 @@ class ConsolesViewModel(
             is SessionState.Disconnected -> session.takeIf { it.reason != EndReason.UserStopped } to session.console.id
             else -> null to null
         }
+        val wakeSent = _state.value.selected?.wakeSent == true // its card still says asleep, from before the wake-up
         when (session) {
             is SessionState.Streaming -> awake()
-            is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout) lookQuietly()
+            is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout || wakeSent) lookQuietly()
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
                 awake()
                 lookQuietly(GOING_DOWN_MS)
+            } else if (wakeSent) {
+                lookQuietly()
             }
             else -> Unit
         }
@@ -553,14 +556,14 @@ private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old 
 
 /**
  * A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken
- * again, unless it is still [waking].
+ * again, unless it is still [waking]; one found awake has started.
  */
 private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Boolean): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && (waking || found.none { it.id == selected.consoleId && it.state == ConsoleState.Standby })),
+        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && (it.state == ConsoleState.Ready || (it.state == ConsoleState.Standby && !waking)) }),
     )
 }
 
