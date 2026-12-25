@@ -214,6 +214,7 @@ class SessionCoordinator(
         val request = request ?: return
         pinAttempt = PinAttempt.None // each opened session answers login-PIN requests from scratch
         val gen = ++generation
+        contentBlocked = false // the last one may have told it while it closed
         _state.value = if (attempt == 0) SessionState.Connecting(request.console) else
             (_state.value as? SessionState.Reconnecting ?: SessionState.Reconnecting(request.console, attempt, SessionError.ConnectionLost))
         val opened = try {

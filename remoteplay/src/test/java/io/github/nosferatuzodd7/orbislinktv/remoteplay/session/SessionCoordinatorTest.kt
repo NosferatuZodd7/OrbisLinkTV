@@ -35,6 +35,8 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     var storedPin: String? = null
     /** Each answer the coordinator sent to the console. */
     val submittedPins = mutableListOf<String>()
+    /** What the console still says while the session closes. */
+    var onClose: () -> Unit = {}
 
     override fun storedPasscode(): CharArray? = storedPin?.toCharArray()
 
@@ -66,6 +68,7 @@ class FakeSession(val events: SessionEvents) : BackendSession {
     }
 
     override fun close() {
+        onClose()
         closed = true
     }
 }
@@ -702,6 +705,22 @@ class SessionCoordinatorTest {
         advanceTimeBy(1_001)
         first.events.onContentBlocked(true)
         advanceTimeBy(1_000)
+        assertFalse(c.stats.value!!.contentBlocked)
+    }
+
+    @Test
+    fun protectedContentToldWhileASessionClosesDoesNotReachTheNext() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val first = backend.last
+        first.onClose = { first.events.onContentBlocked(true) }
+        c.stop()
+        runCurrent()
+        assertTrue(first.closed)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        backend.last.events.onConnected()
+        advanceTimeBy(1_001)
         assertFalse(c.stats.value!!.contentBlocked)
     }
 
