@@ -33,6 +33,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
@@ -50,6 +51,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -386,6 +389,77 @@ class StreamNavigationTest {
         waitForTag(LOGIN_PIN_TAG, present = false)
         tap(KeyEvent.KEYCODE_BUTTON_B) // and the pad is the game's again
         assertTrue(again.input.any { it.buttons == ControllerState.MOON })
+    }
+
+    private fun lastScreenKept() = PreviewStore.create(RuntimeEnvironment.getApplication()).snapshot(Ps5.id).exists()
+
+    private fun showBlocked(blocked: Boolean) {
+        backend.sessions.single().events.onContentBlocked(blocked)
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.contentBlocked == blocked }
+        rule.waitForIdle()
+    }
+
+    private fun disconnect() {
+        RemotePlaySession.coordinator(rule.activity).stop()
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+    }
+
+    // The console says it cannot show this, and still does when the user leaves, minutes later.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentStillThereAtTheEndIsNotKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    // The surface goes on holding what it had while the stream is down.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThereWhenTheStreamDroppedIsNotKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentStaysUntilTheNextSessionShowsAPicture() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        backend.sessions.last().events.onConnected() // and no frame
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.contentBlocked == false }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatEndedLongAgoLetsTheLastScreenBeKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showBlocked(false)
+        rule.waitUntil(5_000) { backend.sessions.single().frames++; (RemotePlaySession.coordinator(rule.activity).stats.value?.fps ?: 0.0) > 0 }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        disconnect()
+        assertTrue(lastScreenKept())
     }
 
     @Test
