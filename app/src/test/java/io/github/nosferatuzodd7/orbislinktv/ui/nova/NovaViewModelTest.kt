@@ -289,6 +289,31 @@ class NovaViewModelTest {
         assertEquals(R.string.nova_error_full to 9L, page.state.value.note!!.let { it.text to it.arg })
     }
 
+    // Regression: it said to check again, with Connect or Reconnect in that button's place, which send nothing beside a NOVA that is there.
+    @Test
+    fun aNovaThatIsFullIsCheckedAgain() {
+        val full = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        for ((credential, then) in listOf(null to NovaPanelAction.Pair, pairing to NovaPanelAction.CheckAgain)) {
+            store.credential = credential
+            bridge.down = full
+            val page = page(setup)
+            page.shows(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_full)
+            assertFalse(page.state.value.panel.orReconnect)
+            page.start(); pass(1)
+            page.shows(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_full)
+            // It went: what sends one is offered again.
+            bridge.down = silence
+            page.start(); pass(1)
+            assertEquals(if (credential == null) NovaPanelAction.Connect else NovaPanelAction.Reconnect, page.state.value.panel.action)
+            bridge.down = null
+            page.start(); pass(1)
+            assertEquals(then, page.state.value.panel.action)
+            assertNull(page.state.value.note)
+        }
+    }
+
     // Kept for another console of the same type: on this one nobody was told yet.
     @Test
     fun reconnectingAlsoNeedsTheAnswerAboutTheNetwork() {

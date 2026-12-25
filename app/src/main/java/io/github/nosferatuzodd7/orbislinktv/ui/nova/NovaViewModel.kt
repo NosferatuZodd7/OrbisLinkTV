@@ -118,7 +118,7 @@ data class NovaUiState(
     /** Paired without the notices' permission, though they are on here and may be on there. */
     private val lacksPermission get() = facts.paired && choices.notices && Scope.NOTIFY_CONSOLE !in granted && (!facts.session || notices?.runs == true)
 
-    val panel: NovaPanelView get() = novaPanelView(facts.copy(busy = busy, needsPermission = lacksPermission))
+    val panel: NovaPanelView get() = novaPanelView(facts.copy(busy = busy, full = note?.text == R.string.nova_error_full, needsPermission = lacksPermission))
 }
 
 /**

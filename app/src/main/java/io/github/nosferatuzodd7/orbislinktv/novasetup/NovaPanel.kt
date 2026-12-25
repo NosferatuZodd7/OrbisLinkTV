@@ -49,6 +49,8 @@ data class NovaPanelFacts(
     val failed: Boolean = false,
     /** And so because the console no longer knows this TV. */
     val refused: Boolean = false,
+    /** One is there and has no connection left for this TV: nothing is sent beside it. */
+    val full: Boolean = false,
     /** The notices are on and this TV's pairing lacks their permission: only pairing again gets it, or Connect. */
     val needsPermission: Boolean = false,
     /** The hello's bridge_release; null when it does not say. */
@@ -77,6 +79,7 @@ fun novaPanelView(facts: NovaPanelFacts): NovaPanelView {
     if (facts.busy) return NovaPanelView(NovaPanelState.Working, NovaPanelAction.None, upToDev2 = upToDev2)
     var state = NovaPanelState.NotConnected
     val action = when {
+        facts.full -> NovaPanelAction.CheckAgain
         facts.answers && (!facts.paired || (facts.failed && facts.refused)) -> NovaPanelAction.Pair
         facts.answers && !facts.session && !facts.failed -> NovaPanelAction.CheckAgain
         facts.answers -> {
@@ -103,7 +106,7 @@ fun novaPanelView(facts: NovaPanelFacts): NovaPanelView {
     return NovaPanelView(
         state = if (facts.failed && !facts.session) NovaPanelState.Failed else state,
         action = action,
-        orReconnect = !facts.answers && facts.paired && facts.kept != null && action != NovaPanelAction.Reconnect,
+        orReconnect = !facts.answers && !facts.full && facts.paired && facts.kept != null && action != NovaPanelAction.Reconnect,
         restartFirst = facts.answers && (action == NovaPanelAction.Update || action == NovaPanelAction.InstallNewest),
         upToDev2 = upToDev2,
     )

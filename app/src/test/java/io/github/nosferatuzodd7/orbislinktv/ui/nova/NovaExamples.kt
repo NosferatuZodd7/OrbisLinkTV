@@ -93,6 +93,8 @@ internal object NovaExamples {
     val noScreen = unpaired.copy(note = NovaNote(R.string.nova_pair_no_screen, stays = true))
     val refused = connected.copy(step = NovaStep.Unpaired, note = NovaNote(R.string.nova_error_unpaired), facts = session.copy(session = false, failed = true, refused = true), space = null, notices = null, disks = emptyList())
     val failed = silent.copy(note = NovaNote(NovaSetupFailure.PortClosed.message), facts = paired.copy(failed = true))
+    val full = silent.copy(note = NovaNote(R.string.nova_error_full, 60L), disks = emptyList())
+    val fullUnpaired = notConnected.copy(note = full.note)
     val asking = connected.copy(acting = true)
     val opening = NovaUiState(acting = true)
     val writing = waiting.copy(note = null, stage = NovaStage.TurningOn)
@@ -149,6 +151,8 @@ internal object NovaExamples {
             Triple("silentNewer", silentNewer, listOf(R.string.nova_update, reconnect, details)),
             Triple("cancelled", cancelled, listOf(reconnect, details)),
             Triple("failed", failed, listOf(reconnect, details)),
+            Triple("full", full, listOf(again, details)),
+            Triple("fullUnpaired", fullUnpaired, listOf(again, details)),
             Triple("notConnected", notConnected, listOf(R.string.nova_connect, details)),
             Triple("opening", opening, listOf(details)),
             Triple("downloading", downloading, listOf(R.string.consoles_add_cancel, details)),
