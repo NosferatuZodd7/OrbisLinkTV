@@ -1352,7 +1352,7 @@ private fun Modifier.growUp(px: Float) = layout { measurable, constraints ->
 @Composable
 private fun rememberPreview(file: File?, version: Int): ImageBitmap? {
     val picture by produceState<ImageBitmap?>(null, file, version) {
-        value = file?.let { f -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
+        value = file?.let { f -> withContext(Dispatchers.IO) { runCatching { if (f.exists()) BitmapFactory.decodeFile(f.path)?.asImageBitmap() else null }.getOrNull() } }
     }
     return picture
 }

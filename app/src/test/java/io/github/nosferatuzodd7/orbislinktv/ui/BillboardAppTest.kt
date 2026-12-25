@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
@@ -20,6 +21,7 @@ import androidx.core.view.children
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -32,7 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowBitmapFactory
 
 /** The app as it starts: on the billboard's primary slot, focused and shown as focused, with a top bar that behaves the same however a control is reached. */
 @OptIn(ExperimentalTestApi::class)
@@ -137,12 +138,12 @@ class BillboardAppTest {
     @Test
     fun theOrbitVideoStopsWhileTheLastScreenPlayedCoversIt() {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
-        waitForVideos(0) // Robolectric decodes a picture even from no file
+        waitForVideos(1)
+        PreviewStore.create(rule.activity).saveSnapshot(Ps5.id, Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888))
+        shoulder(KeyEvent.KEYCODE_BUTTON_R1)
+        shoulder(KeyEvent.KEYCODE_BUTTON_L1)
+        waitForVideos(0)
         shoulder(KeyEvent.KEYCODE_BUTTON_R1)
         waitForVideos(1)
-        ShadowBitmapFactory.setAllowInvalidImageData(false) // none from here on
-        shoulder(KeyEvent.KEYCODE_BUTTON_L1)
-        rule.waitUntil(5_000) { !settingsShown() }
-        assertEquals(1, videos())
     }
 }
