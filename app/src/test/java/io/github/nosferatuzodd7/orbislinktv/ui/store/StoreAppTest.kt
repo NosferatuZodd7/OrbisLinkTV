@@ -219,7 +219,7 @@ class StoreAppTest {
         repeat(2) { press(Key.DirectionUp) }
         assertEquals(string(R.string.payloads_retry), focused())
         ok()
-        rule.waitUntil(10_000) { shown(string(R.string.hbstore_lost_unlock)) }
+        rule.waitUntil(10_000) { shown(string(R.string.session_error_unreachable)) }
         assertTrue(shown("192.0.2.77"))
     }
 
@@ -337,7 +337,7 @@ class StoreAppTest {
         waitForFocus(string(R.string.hero_play))
         rule.mainClock.advanceTimeBy(2_000)
         assertTrue(shown(string(R.string.hbstore_lost_unlock)))
-        assertFalse(shown(string(R.string.hbstore_error_console_lost)))
+        assertFalse(shown(string(R.string.session_error_unreachable)))
         assertTrue(rule.onAllNodesWithText(string(R.string.console_store), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertEquals(string(R.string.hero_play), focused())
     }

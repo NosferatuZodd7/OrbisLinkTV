@@ -137,13 +137,13 @@ class NovaViewModelTest {
         return novaViewModel(context, bridge, store, io, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
 
-    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { !moved }, { listOf(disk) }, { false }, io = clock, settle = {})
+    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { listOf(disk) }, { false }, io = clock, settle = {})
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
     private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
         loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
     }
 
     private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }

@@ -392,7 +392,7 @@ class NovaViewModel(
 
     /** Neither another console's NOVA is shown as this one's, nor paired with in its place. */
     private suspend fun connected() =
-        if (setup.isStill(console)) client.connect() else throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "another console has its address")
+        if (setup.isStill(console, false)) client.connect() else throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "another console has its address")
 
     private suspend fun login() {
         val ready = try {

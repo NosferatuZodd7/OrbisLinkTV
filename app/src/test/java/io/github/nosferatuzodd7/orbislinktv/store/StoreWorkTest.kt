@@ -2332,12 +2332,12 @@ class StoreWorkTest {
 class FakeControl(var cancelAt: (Stage, Long) -> Boolean = { _, _ -> false }) : JobControl {
     val stages = CopyOnWriteArrayList<Stage>()
     var stoppable = true
-    var still: () -> Boolean = { true }
+    var still: (sure: Boolean) -> Boolean = { true }
     private var cancelled = false
     fun reset() { cancelled = false }
     fun cancel() { cancelled = true }
     override fun check() { if (cancelled) throw StoreCancelled() }
-    override fun isStill() = still()
+    override fun isStill(sure: Boolean) = still(sure)
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
         if (stages.lastOrNull() != stage) stages += stage
         this.stoppable = stoppable

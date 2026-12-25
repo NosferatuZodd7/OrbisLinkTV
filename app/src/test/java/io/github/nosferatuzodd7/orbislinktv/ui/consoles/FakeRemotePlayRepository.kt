@@ -41,7 +41,7 @@ class FakeRemotePlayRepository(
     /** The consoles whose address another one has now. */
     val moved = mutableSetOf<String>()
 
-    override suspend fun isStill(console: Console) = console.id !in moved
+    override suspend fun isStill(console: Console, sure: Boolean) = console.id !in moved
 
     /** Console ids this fake is registered on. */
     val registered = mutableSetOf<String>()

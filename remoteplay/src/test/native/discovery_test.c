@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 typedef struct
@@ -21,6 +22,7 @@ typedef struct
 	int socket;
 	uint16_t port;
 	const char *response;
+	int loses; // the first requests, as a network that drops them
 	char last_request[1024];
 	pthread_t thread;
 } FakeConsole;
@@ -32,7 +34,10 @@ static void *fake_console_loop(void *user)
 	char buffer[1024];
 	struct sockaddr_in from;
 	socklen_t from_len = sizeof(from);
-	const ssize_t n = recvfrom(console->socket, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&from, &from_len);
+	ssize_t n;
+	do
+		n = recvfrom(console->socket, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&from, &from_len);
+	while(n > 0 && console->loses-- > 0);
 	if(n <= 0)
 		return NULL;
 	buffer[n] = '\0';
@@ -132,6 +137,26 @@ static void tells_apart_a_console_in_rest_mode(ChiakiLog *log)
 	oltv_discovery_result_fini(&result);
 }
 
+static void asks_again_after_a_lost_packet(ChiakiLog *log)
+{
+	FakeConsole console;
+	fake_console_open(&console, ready);
+	console.loses = 2;
+	const struct timeval patience = { 3, 0 }; // past the probe's own: one that asks only once must not hang the test
+	setsockopt(console.socket, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
+	fake_console_start(&console);
+	OltvDiscoveryResult result;
+	oltv_discovery_result_init(&result);
+	struct timespec began, ended;
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	CHECK(oltv_discovery_probe(log, "127.0.0.1", 2000, console.port, &result) == CHIAKI_ERR_SUCCESS);
+	clock_gettime(CLOCK_MONOTONIC, &ended);
+	fake_console_finish(&console);
+	CHECK(result.count == 1);
+	CHECK(ended.tv_sec - began.tv_sec < 3); // within the time it was given
+	oltv_discovery_result_fini(&result);
+}
+
 static void with_nobody_answering_it_times_out_empty(ChiakiLog *log)
 {
 	FakeConsole console;
@@ -198,6 +223,7 @@ int main(void)
 	chiaki_log_init(&log, CHIAKI_LOG_ALL, quiet, NULL);
 	reads_a_ready_console(&log);
 	tells_apart_a_console_in_rest_mode(&log);
+	asks_again_after_a_lost_packet(&log);
 	with_nobody_answering_it_times_out_empty(&log);
 	an_unresolvable_address_is_refused(&log);
 	scan_sweeps_the_targets(&log);

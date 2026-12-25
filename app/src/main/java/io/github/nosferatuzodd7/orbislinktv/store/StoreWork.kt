@@ -79,8 +79,8 @@ internal interface JobControl {
     /** [stoppable] false: past the point where cancelling still does something. */
     fun at(stage: Stage, done: Long = 0, total: Long = 0, stoppable: Boolean = true)
 
-    /** False when another console has the job's address by now; asks the network. */
-    fun isStill(): Boolean = true
+    /** [io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill] of the job's console; asks the network. */
+    fun isStill(sure: Boolean): Boolean = true
 }
 
 /**
@@ -98,6 +98,9 @@ internal class StoreWork(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val own = "$STAGING/$installation"
+
+    /** Ends the name of a tool on its way into its folder. */
+    private val arriving = ".orbislink-$installation-new"
 
     private val files: ConsoleFiles = SameConsole(disk)
 
@@ -160,7 +163,7 @@ internal class StoreWork(
         unfinished.replace(titleId) // until it is installed or the user was told ([ConsoleStore.told]): the app may be closed before
         var removed = false
         try {
-            talking(installer) { uninstall(titleId) }
+            talking(installer, sure = true) { uninstall(titleId) }
             removed = true
             return install().also { unfinished.replaced(titleId) }
         } catch (e: Exception) {
@@ -231,8 +234,8 @@ internal class StoreWork(
      */
     private fun follow(installer: Installer, target: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
         control.at(Stage.Installing, 0, size, stoppable = installer.stops)
-        inUse = installer.takesPath
-        val task = talking(installer) {
+        val task = talking(installer, sure = true) {
+            inUse = takesPath
             try {
                 install(target)
             } catch (e: StoreException) {
@@ -322,17 +325,17 @@ internal class StoreWork(
     }
 
     /** As another console's silence, for whoever asks this one: it is not there. */
-    private fun requireStill() { if (!control.isStill()) throw FtpException("another console has its address") }
+    private fun requireStill(sure: Boolean = false) { if (!control.isStill(sure)) throw FtpException("the console did not say that it is still there") }
 
     /**
      * Every request of a job is a connection of its own, to an address that may be another console's by now: it is asked
      * who answers there before each. What is in [own] only once refused, as no other console has a job's folder; so the
-     * folders are made as the rest.
+     * folders are made as the rest. What changes anything else needs an answer, but for clearing up [own] and the file at a name that is only [arriving].
      * shortcut: one that answers FTP and is silent when asked who it is costs 2 s a request; ask less often if one does.
      */
     private inner class SameConsole(private val files: ConsoleFiles) : ConsoleFiles {
-        private fun <T> at(path: String, request: () -> T): T {
-            if (!path.startsWith("$own/")) return requireStill().let { request() }
+        private fun <T> at(path: String, changes: Boolean = false, request: () -> T): T {
+            if (!path.startsWith("$own/")) return requireStill(sure = changes && path != own && !path.endsWith(arriving)).let { request() }
             return try { request() } catch (e: FtpException) { if (e.final) requireStill(); throw e }
         }
 
@@ -341,21 +344,21 @@ internal class StoreWork(
         override fun fetch(path: String, maxBytes: Int) = at(path) { files.fetch(path, maxBytes) }
         override fun size(path: String) = at(path) { files.size(path) }
         override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = at(path) { files.copyRange(path, offset, length, sink) }
-        override fun store(path: String, bytes: ByteArray) = at(path) { files.store(path, bytes) }
-        override fun upload(path: String, write: (OutputStream) -> Unit) = at(path) { files.upload(path, write) }
-        override fun delete(path: String) = at(path) { files.delete(path) }
-        override fun rename(from: String, to: String) = at(to) { files.rename(from, to) }
+        override fun store(path: String, bytes: ByteArray) = at(path, changes = true) { files.store(path, bytes) }
+        override fun upload(path: String, write: (OutputStream) -> Unit) = at(path, changes = true) { files.upload(path, write) }
+        override fun delete(path: String) = at(path, changes = true) { files.delete(path) }
+        override fun rename(from: String, to: String) = at(to, changes = true) { files.rename(from, to) }
         override fun makeDir(path: String) = requireStill().let { files.makeDir(path) }
-        override fun removeDir(path: String) = at(path) { files.removeDir(path) }
-        override fun openToAll(path: String) = at(path) { files.openToAll(path) }
+        override fun removeDir(path: String) = at(path, changes = true) { files.removeDir(path) }
+        override fun openToAll(path: String) = at(path, changes = true) { files.openToAll(path) }
     }
 
-    /** As [SameConsole], for the installer's calls. */
-    private fun <T> Installer.here(call: Installer.() -> T): T = onConsole { requireStill() }.let { call() }
+    /** As [SameConsole], for the installer's calls. [sure]: those that remove or install. */
+    private fun <T> Installer.here(sure: Boolean = false, call: Installer.() -> T): T = onConsole { requireStill(sure) }.let { call() }
 
     /** Runs an installer's call; when it does not answer, whether that is the installer or the whole console. */
-    private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {
-        installer.here(call)
+    private fun <T> talking(installer: Installer, sure: Boolean = false, call: Installer.() -> T): T = try {
+        installer.here(sure, call)
     } catch (e: StoreException) {
         if (e.failure == installer.silent) stillThere()
         throw e
@@ -623,10 +626,10 @@ internal class StoreWork(
         return left
     }
 
-    /** After an answer that never came: whether it was the console going away, not that one answer lost. */
+    /** After an answer that never came: whether it was the console going away, or silent when asked who it is, not that one answer lost. */
     private fun isGone() = try {
         files.listAll(PREVIOUS)
-        false
+        !control.isStill(sure = true)
     } catch (again: FtpException) {
         !again.final
     }
@@ -686,7 +689,7 @@ internal class StoreWork(
             files.makeDir(folder)
             val target = "$folder/$fileName"
             // Not names the payload menus list, and no other device's.
-            val part = "$target.orbislink-$installation-new"
+            val part = "$target$arriving"
             val old = "$target.orbislink-$installation-old" // the earlier one, set aside
             val there = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(folder) }.associateBy { it.name }
             if (there[fileName]?.isDirectory == true) throw StoreException(StoreFailure.ToolIsFolder, target)
@@ -782,6 +785,7 @@ internal class StoreWork(
         }
         // Asked about as the earlier copy of an app that is there: without the app, or in doubt, it may be the only one.
         if (one.kind == Leftover.Kind.Previous && onConsole { given { files.list(HOMEBREW) } }.orEmpty().none { it.name == one.name }) throw StoreException(StoreFailure.LeftoverChanged)
+        onConsole { requireStill(sure = true) } // what is in [own] too, which [SameConsole] leaves to a refusal
         removeTree(one.path)
         unfinished -= one.path
         if (one.path.startsWith("$own/")) runCatching { files.removeDir(own) }

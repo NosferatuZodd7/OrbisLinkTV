@@ -288,7 +288,8 @@ class ConsolesViewModelTest {
         viewModel.openStore(Ps5) { throw AssertionError("opened at ${it.address}") }
         assertEquals(searched + 1, repository.discoverCalls)
         assertEquals(ConsoleState.Unknown to emptySet<String>(), viewModel.state.value.run { consoles.single().state to unlocks.keys })
-        assertEquals(R.string.hbstore_lost_unlock, viewModel.state.value.selected!!.closed)
+        // Nothing is known of its unlock: it is only not there.
+        assertEquals(R.string.session_error_unreachable, viewModel.state.value.selected!!.closed)
 
         repository.moved.clear()
         repository.discovered = Result.success(listOf(Ps5.copy(address = "192.0.2.77")))

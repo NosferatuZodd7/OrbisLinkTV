@@ -565,8 +565,13 @@ class ConsolesViewModel(
         probe(consoleId)
         val now = _state.value
         // At the address its page talks to, which another console may have when it was found at a new one.
-        if (now.consoles.firstOrNull { it.id == consoleId && it.address == console.address }?.let { offered(it, now.unlocks[it.id]) } == true) return true
-        val why = if ((now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true) R.string.hbstore_error_ftp_silent else closed
+        val there = now.consoles.firstOrNull { it.id == consoleId && it.address == console.address }
+        if (there != null && offered(there, now.unlocks[consoleId])) return true
+        val why = when {
+            there == null || there.state == ConsoleState.Unknown -> R.string.session_error_unreachable // nothing says that it lost its unlock
+            (now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true -> R.string.hbstore_error_ftp_silent
+            else -> closed
+        }
         _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }
         return false
     }

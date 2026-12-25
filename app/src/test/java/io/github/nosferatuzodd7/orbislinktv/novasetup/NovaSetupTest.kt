@@ -108,8 +108,8 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, isStill: () -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
-        NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { isStill() }, files = { listOf(console) }, listens = listens,
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+        NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { _, sure -> isStill(sure) }, files = { listOf(console) }, listens = listens,
         io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
     )
 
@@ -151,9 +151,23 @@ class NovaSetupTest {
     fun aConsoleThatLostItsAddressDuringTheDownloadGetsNothing() {
         agree()
         val setup = setup(isStill = { temp.root.novaFiles().isEmpty() })
-        assertEquals(JailbreakInactive, setup.connects().failure!!.failure)
+        assertEquals(ConsoleSilent, setup.connects().failure!!.failure)
         assertEquals(1, temp.root.novaFiles().size)
         nothingTouched()
+    }
+
+    // A console that does not say who it is may be another one: no settings are written there and NOVA is not sent.
+    @Test
+    fun aConsoleThatIsSilentWhenAskedWhoItIsGetsNothing() {
+        agree()
+        assertEquals(ConsoleSilent, setup(isStill = { sure -> !sure }).connects().failure!!.failure)
+        nothingTouched()
+        // Silent only after the settings: they were written, and NOVA is not sent.
+        assertEquals(ConsoleSilent, setup(isStill = { sure -> !sure || disk.files[path]!!.decodeToString() == before }).connects().failure!!.failure)
+        assertEquals(0, loader.received.size)
+        // It answers again.
+        assertNull(setup().connects().failure)
+        assertEquals(1, loader.received.size)
     }
 
     // The loader's output may still have a code from before, this app's name on it too: another TV's, say.
@@ -513,7 +527,7 @@ class NovaSetupTest {
     fun theSettingsOfAnotherConsoleAreNotChanged() {
         val ended = setup(isStill = { false }).ended { turnOn(ps5, setOf(NovaSetting.LanAccess)) }
         nothingTouched()
-        assertEquals(JailbreakInactive, ended.failure!!.failure)
+        assertEquals(ConsoleSilent, ended.failure!!.failure)
         assertTrue(ended.settingsOnly)
     }
 

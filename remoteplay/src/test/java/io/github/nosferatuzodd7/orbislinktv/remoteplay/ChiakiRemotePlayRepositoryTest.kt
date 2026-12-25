@@ -70,6 +70,32 @@ class ChiakiRemotePlayRepositoryTest {
         assertEquals(emptyList<Console>(), discoveryRepository(FakeNative()).discoverConsoles().getOrThrow())
     }
 
+    // Before a step that cannot be undone a silent console is asked once more, and then it is a no.
+    @Test
+    fun `a silent console is still itself, unless it must be sure`() = runBlocking {
+        val console = Console("1122334455aa", "Sala", "192.0.2.20", ConsoleState.Ready, isPs5 = true, systemVersion = "09000000")
+        val other = console.copy(id = "000000000001")
+        fun repository(vararg answers: Array<ByteArray?>) = answers.toMutableList().let { left -> discoveryRepository(FakeNative(probe = { left.removeAt(0) })) to left }
+        val silence = emptyArray<ByteArray?>()
+        for ((answers, one, sure, expected) in listOf(
+            Case(listOf(silence), console, false, true), Case(listOf(silence, silence), console, true, false), Case(listOf(silence, ps5), console, true, true),
+            Case(listOf(ps5), console, false, true), Case(listOf(ps5), console, true, true),
+            Case(listOf(ps5), other, false, false), Case(listOf(ps5), other, true, false), Case(listOf(silence, ps5), other, true, false),
+        )) {
+            val (repository, left) = repository(*answers.toTypedArray())
+            assertEquals(expected to 0, repository.isStill(one, sure) to left.size)
+        }
+        // Never remembered: the next one is asked anew.
+        for (sure in listOf(true, false)) {
+            val (repository, left) = repository(ps5, ps5, silence, silence, ps5)
+            assertEquals(listOf(true, false), listOf(console, other).map { repository.isStill(it, sure) })
+            assertEquals(!sure, repository.isStill(console, sure))
+            if (sure) assertEquals(true to 0, repository.isStill(console, sure) to left.size)
+        }
+    }
+
+    private data class Case(val answers: List<Array<ByteArray?>>, val console: Console, val sure: Boolean, val expected: Boolean)
+
     @Test
     fun `native calls never run on the caller's thread`() = runBlocking {
         val native = FakeNative()

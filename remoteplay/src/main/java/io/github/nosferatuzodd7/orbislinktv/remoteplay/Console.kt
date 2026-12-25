@@ -36,10 +36,16 @@ interface RemotePlayRepository {
     suspend fun addConsole(address: String): Result<Console>
 
     /**
-     * False only when another console answers at [console]'s address now, as after the router gave it away: asked before
-     * anything is done on a console, so that it is the one on the screen. With no answer, what is done says so itself.
+     * Whether the console at [console]'s address is still that one, asked anew each time: the router may have given the
+     * address to another. A silent one passes, as what is done next says so itself, unless [sure]: then it must have said
+     * who it is just now, and silence, once asked again, is a no. [sure] goes before each step that cannot be undone or
+     * that puts something live on it.
      */
-    suspend fun isStill(console: Console): Boolean = addConsole(console.address).getOrNull()?.id?.equals(console.id, ignoreCase = true) != false
+    suspend fun isStill(console: Console, sure: Boolean = false): Boolean {
+        suspend fun who() = addConsole(console.address).getOrNull()?.id
+        val id = who() ?: (if (sure) who() else null) ?: return !sure
+        return id.equals(console.id, ignoreCase = true)
+    }
 
     // Registration and wake-up (decision D9). Defaults keep existing fakes compiling. Besides
     // RegistrationException, these fail with the store's typed errors: CredentialsUnreadableException

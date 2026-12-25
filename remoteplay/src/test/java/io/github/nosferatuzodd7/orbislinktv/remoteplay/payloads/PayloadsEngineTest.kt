@@ -389,6 +389,20 @@ class PayloadsEngineTest {
         assertEquals(BootResult.Changed(true), engine(followed, loaderOk = true).setBoot(listed("a.elf"), on = true))
     }
 
+    // Asked before each change, on a server that does not rename over a file: from the one it is silent at, nothing more is changed, and the next try ends it.
+    @Test
+    fun aConsoleThatIsSilentWhenAskedWhoItIsKeepsTheLinesOfItsList() {
+        for (at in 1..5) {
+            val t = FakeTransport().apply { text(list, "other.elf\n"); refusesOver = true }
+            var asked = 0
+            val silent = PayloadsEngine(Kind.PS5, host, t, FakeLoader(true), isStill = { ++asked < at }).setBoot(listed("a.elf"), on = true)
+            assertEquals("$at", if (at == 5) BootResult.Changed(true) else BootResult.Failed, silent) // the last is only what was set aside
+            assertTrue("$at: ${t.files.keys}", t.files.values.any { "other.elf" in it.decodeToString() })
+            assertEquals("$at", BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
+            assertEquals("$at", "other.elf\na.elf\n", t.files[list]!!.decodeToString())
+        }
+    }
+
     // The owner's scope rule for the TV: start-at-boot only orders files already on the console. It writes an empty
     // marker or the activator's own list/ini naming that file; it never sends a payload's bytes, never touches the
     // payload itself and never reads anything but the config it edits.
