@@ -273,7 +273,8 @@ fun OrbisLinkTvApp(
             // A screen puts the focus back on the control that opened the page itself (rememberOpeners), a frame after
             // it is composed; one without (Consoles) is entered at its own entry point.
             if (backFromSubRoute) repeat(3) { withFrameNanos {} }
-            if (!backFromSubRoute || !(screenHasFocus || screenFocus.requestFocus())) tabFocus[selected.ordinal].requestFocus()
+            // Twice: from the page, the bar gives the first one to the tab it remembers, which would open that tab again.
+            if (!backFromSubRoute || !(screenHasFocus || screenFocus.requestFocus())) repeat(2) { tabFocus[selected.ordinal].requestFocus() }
         }
     }
 
@@ -351,8 +352,8 @@ fun OrbisLinkTvApp(
             else -> return@onPreviewKeyEvent false
         }
         if (launch != null) return@onPreviewKeyEvent true // the launch grows from the hero's tile: no other tab meanwhile
-        // An app going to the console asks before it is stopped: a stray press does not leave it.
-        if (route == STORE_ROUTE && topBar.covered) return@onPreviewKeyEvent true
+        // The next page would open under the sheet, with no focus; and an app going to the console asks before it is stopped.
+        if (topBar.covered) return@onPreviewKeyEvent true
         // From the nav controller, not `selected`: a second press can come before the recomposition.
         val current = topLevelOf(navController.currentDestination?.route)
         if (event.type == KeyEventType.KeyDown) TopLevel.entries.getOrNull(current.ordinal + step)?.let(::open)
