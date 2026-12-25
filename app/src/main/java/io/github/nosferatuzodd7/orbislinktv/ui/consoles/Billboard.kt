@@ -81,6 +81,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1165,6 +1167,7 @@ private fun TileRow(
             }
             item(key = "add") {
                 UtilityTile(
+                    state.consoles.size,
                     OrbisIcons.Plus,
                     stringResource(R.string.consoles_add_by_address),
                     words = wordsAlpha,
@@ -1177,6 +1180,7 @@ private fun TileRow(
             }
             item(key = "search") {
                 UtilityTile(
+                    state.consoles.size,
                     if (state.searchTold && !state.isSearching && state.searchError != null) OrbisIcons.Alert else OrbisIcons.Refresh,
                     searchTold(state) ?: stringResource(R.string.consoles_search_again),
                     words = wordsAlpha,
@@ -1189,6 +1193,7 @@ private fun TileRow(
             }
             if (onReceiveFromPc != null) item(key = "receive") {
                 UtilityTile(
+                    state.consoles.size,
                     OrbisIcons.Laptop,
                     stringResource(R.string.receive_from_pc),
                     words = wordsAlpha,
@@ -1280,10 +1285,16 @@ private fun CornerPill(content: @Composable RowScope.() -> Unit) {
 
 private val PillFill = Color.Black.copy(alpha = 0.8f)
 
-/** A plain glass tile with a 32 dp pictogram and a label: the row's own actions. Two lines, never cut. */
+/**
+ * A plain glass tile with a 32 dp pictogram and a label: the row's own actions. Two lines, never cut. The [consoles] come
+ * before it: more of them push it along, and the one with the focus comes back into view.
+ */
 @Composable
-private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OrbisCard(onClick = onClick, modifier = modifier, color = OrbisTheme.colors.glass) {
+private fun UtilityTile(consoles: Int, icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val view = remember { BringIntoViewRequester() }
+    val focused = remember { booleanArrayOf(false) }
+    LaunchedEffect(consoles) { if (focused[0]) view.bringIntoView() }
+    OrbisCard(onClick = onClick, modifier = modifier.onFocusChanged { focused[0] = it.isFocused }.bringIntoViewRequester(view), color = OrbisTheme.colors.glass) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 3.dp), // two lines fit at the Large size with 1.3 text
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),

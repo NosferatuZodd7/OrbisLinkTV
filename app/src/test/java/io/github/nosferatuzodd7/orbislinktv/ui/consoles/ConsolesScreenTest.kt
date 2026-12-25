@@ -458,6 +458,9 @@ class ConsolesScreenTest {
         search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
         assertEquals(0, alerts())
         search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
+        // The new consoles come before it in the row: it is brought back whole.
+        val tile = rule.onNode(isFocused()).fetchSemanticsNode()
+        assertTrue("${tile.boundsInRoot} of ${tile.size}", tile.boundsInRoot.width >= tile.size.width)
 
         press(Key.DirectionLeft) // read, and left behind
         press(Key.DirectionRight)
