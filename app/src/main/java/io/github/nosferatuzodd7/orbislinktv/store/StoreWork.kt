@@ -139,7 +139,10 @@ internal class StoreWork(
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
                 }
                 // Looked at again, as the download takes long: another device may have put a newer version there meanwhile.
-                if (replaces()) replace(app.titleId, installer, install) else install()
+                if (replaces()) replace(app.titleId, installer, install) else {
+                    control.check() // that look may have taken long too, and not every installer can be stopped
+                    install()
+                }
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {

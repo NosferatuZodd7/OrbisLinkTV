@@ -348,6 +348,17 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
+    /** etaHEN's installer cannot be stopped once it has it. */
+    @Test
+    fun aStopDuringTheLookAfterTheDownloadIsTakenBeforeTheInstall() {
+        web.body(url, pkg)
+        console.loses = { if (it == "list /user/app" && Stage.Sending in control.stages) control.cancel(); false }
+        val dpi = TestInstaller(stops = false)
+        assertThrows(StoreCancelled::class.java) { install(installer = dpi) }
+        assertEquals(emptyList<String>(), dpi.calls)
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
     @Test
     fun aStalledDownloadIsCancelledBetweenItsTries() {
         web.cuts += List(8) { 0 }
