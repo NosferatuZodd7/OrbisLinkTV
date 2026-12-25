@@ -3,8 +3,8 @@ package io.github.nosferatuzodd7.orbislinktv.library
 
 import java.math.BigInteger
 
-/** What a package brings, as its header says; [Other] (a disc, a theme) is an entry of its own. */
-enum class PackageKind { Game, Update, Dlc, Other }
+/** What a package brings, as its header says. [Disc] (one that the PC makes into a game) and [Other] (a theme) are entries of their own. */
+enum class PackageKind { Game, Disc, Update, Dlc, Other }
 
 /** A package that can be installed. [id]: the caller's. [title]: a DLC's is its own name, not the game's. [label]: a DLC's, from its content ID. */
 data class GroupPackage(val id: String, val kind: PackageKind, val titleId: String, val title: String, val version: String, val label: String = "", val size: Long = 0)
@@ -66,7 +66,7 @@ data class TitleGroup(
  */
 fun groupTitles(packages: List<GroupPackage>, installed: List<InstalledTitle>?): List<TitleGroup> {
     val onConsole = installed.orEmpty().asReversed().associateBy { it.titleId.lowercase() } // of two alike the first counts
-    return packages.groupByTo(LinkedHashMap()) { if (it.titleId.isEmpty() || it.kind == PackageKind.Other) Any() else it.titleId.lowercase() }
+    return packages.groupByTo(LinkedHashMap()) { if (it.titleId.isEmpty() || it.kind == PackageKind.Disc || it.kind == PackageKind.Other) Any() else it.titleId.lowercase() }
         .map { (key, own) -> if (key is String) together(own, onConsole[key], known = installed != null) else own.first().alone() }
 }
 

@@ -9,16 +9,16 @@ import org.junit.Test
 class TitleGroupsTest {
     @Test
     fun everyCaseEndsAsTheTableSays() {
-        val lines = javaClass.getResource("/title_groups.tsv")!!.readText().lines().filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.split('\t') }
-        for ((case, packages, installed, expected) in lines.drop(1)) {
-            assertEquals(case, expected, groupTitles(packages.split(" ; ").map(::packageOf), installedOf(installed)).joinToString(" / ", transform = ::said))
+        val rows = tableOfCases("title_groups")
+        for ((case, packages, installed, expected) in rows) {
+            assertEquals(case, expected, groupTitles(packagesOf(packages), installedOf(installed)).joinToString(" / ", transform = ::said))
         }
-        assertEquals(43, lines.size - 1)
+        assertEquals(43, rows.size)
     }
 
     @Test
     fun installsInTheOrderThatWorks() {
-        val group = groupTitles(listOf("d|dlc|CUSA00001|1.00|EXTRA1|1|Extra", "u|update|CUSA00001|1.02||2|Game", "g|game|CUSA00001|1.00||3|Game").map(::packageOf), null).single()
+        val group = groupTitles(packagesOf("d|dlc|CUSA00001|1.00|EXTRA1|1|Extra ; u|update|CUSA00001|1.02||2|Game ; g|game|CUSA00001|1.00||3|Game"), null).single()
         assertEquals(listOf("g", "u", "d"), group.chosen)
         assertEquals(emptyList<TitleGroup>(), groupTitles(emptyList(), null))
     }
@@ -36,7 +36,7 @@ class TitleGroupsTest {
             updates = listOf(GroupPart("u", "Game", "1.08", "", 2, chosen = true)),
             dlc = emptyList(),
         )
-        assertEquals(listOf(expected), groupTitles(listOf(packageOf("u|update|CUSA00001|1.08||2|Game")), installed))
+        assertEquals(listOf(expected), groupTitles(packagesOf("u|update|CUSA00001|1.08||2|Game"), installed))
     }
 
     /** Not the Store's comparison, for which a version without numbers is equal to any other. */
@@ -49,30 +49,10 @@ class TitleGroupsTest {
         assertTrue(compareVersions("1.99999999999999999999", "1.2") > 0)
     }
 
-    private fun packageOf(text: String): GroupPackage {
-        val (id, kind, titleId, version, label) = text.split('|')
-        val (size, title) = text.split('|').drop(5)
-        return GroupPackage(id, PACKAGES[kind] ?: PackageKind.Other, titleId, title, version, label, size.toLong())
-    }
-
-    private fun installedOf(text: String): List<InstalledTitle>? = when (text) {
-        "?" -> null
-        "-" -> emptyList()
-        else -> text.split('|').let { (titleId, version, title, parts) ->
-            listOf(InstalledTitle(titleId, title, version, parts.split(',').filter { it.isNotEmpty() }.map { it.split(':') }.map { (kind, what) ->
-                if (kind == "addon") InstalledPart(PartKind.Addon, label = what) else InstalledPart(if (kind == "app") PartKind.App else PartKind.Patch, size = what.toLong())
-            }))
-        }
-    }
-
     private fun said(group: TitleGroup): String = "${group.titleId.ifEmpty { "-" }} ${group.title} ${group.state.name.replaceFirstChar { it.lowercase() }}:" +
         said("game", group.games) + said("update", group.updates) + said("dlc", group.dlc)
 
     private fun said(what: String, parts: List<GroupPart>) = if (parts.isEmpty()) "" else parts.joinToString("", " $what") {
         " " + it.id.ifEmpty { "-" + it.label.ifEmpty { it.version } } + (if (it.chosen) "+" else "") + if (it.installed) "!" else ""
-    }
-
-    private companion object {
-        val PACKAGES = mapOf("game" to PackageKind.Game, "update" to PackageKind.Update, "dlc" to PackageKind.Dlc)
     }
 }
