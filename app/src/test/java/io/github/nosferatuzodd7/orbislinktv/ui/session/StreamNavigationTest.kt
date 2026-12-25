@@ -444,6 +444,11 @@ class StreamNavigationTest {
         rule.waitForIdle()
     }
 
+    private fun showPicture() {
+        rule.waitUntil(5_000) { backend.sessions.last().frames++; (RemotePlaySession.coordinator(rule.activity).stats.value?.fps ?: 0.0) > 0 }
+        rule.waitForIdle()
+    }
+
     private fun disconnect() {
         RemotePlaySession.coordinator(rule.activity).stop()
         waitForTag(STREAM_SURFACE_TAG, present = false)
@@ -458,6 +463,22 @@ class StreamNavigationTest {
         showBlocked(true)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
         disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    // Back pressed before the stream's numbers are read again.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatJustBeganIsNotKeptWhenTheMenuOpens() {
+        openStream()
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(true)
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        repeat(20) { // the copy is saved off the main thread
+            rule.waitForIdle()
+            Thread.sleep(10)
+        }
         assertFalse(lastScreenKept())
     }
 
@@ -500,8 +521,7 @@ class StreamNavigationTest {
         showBlocked(true)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
         showBlocked(false)
-        rule.waitUntil(5_000) { backend.sessions.single().frames++; (RemotePlaySession.coordinator(rule.activity).stats.value?.fps ?: 0.0) > 0 }
-        rule.waitForIdle()
+        showPicture()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         disconnect()
         assertTrue(lastScreenKept())

@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -394,10 +395,12 @@ class SessionCoordinator(
                 stalledMs = if (raw.framesDecoded == lastFrames) stalledMs + timeouts.statsIntervalMs else 0
                 if (fps != null && fps > 0) events.send(Event.PictureRuns(gen)) // between two reads: one frame alone is not a picture
                 lastFrames = raw.framesDecoded
-                _stats.value = StreamStats(
-                    settings.resolution.width, settings.resolution.height, fps,
-                    raw.bitrateMbps, raw.packetLoss, raw.connectRttMs, contentBlocked,
-                )
+                _stats.update { // reads the flag again when onContentBlocked changed it meanwhile
+                    StreamStats(
+                        settings.resolution.width, settings.resolution.height, fps,
+                        raw.bitrateMbps, raw.packetLoss, raw.connectRttMs, contentBlocked,
+                    )
+                }
                 if (stalledMs >= timeouts.stallMs) {
                     events.send(Event.Stalled(gen))
                     return@launch
@@ -428,7 +431,9 @@ class SessionCoordinator(
         }
 
         override fun onContentBlocked(blocked: Boolean) {
+            if (gen != generation) return
             contentBlocked = blocked
+            _stats.update { it?.copy(contentBlocked = blocked) } // at once: the screen may be about to keep the picture
         }
     }
 }

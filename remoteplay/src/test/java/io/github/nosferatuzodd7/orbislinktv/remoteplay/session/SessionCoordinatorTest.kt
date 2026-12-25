@@ -680,6 +680,31 @@ class SessionCoordinatorTest {
         assertNull(c.stats.value)
     }
 
+    // The last screen is refused by it, so it does not wait for the next read; one from a session that is over says nothing.
+    @Test
+    fun protectedContentIsToldAtOnceAndOnlyByTheSessionThatRuns() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val first = backend.last
+        first.events.onContentBlocked(false)
+        assertNull(c.stats.value) // no numbers yet
+        advanceTimeBy(1_001)
+        first.events.onContentBlocked(true)
+        assertTrue(c.stats.value!!.contentBlocked)
+        advanceTimeBy(1_000)
+        assertTrue(c.stats.value!!.contentBlocked)
+        first.events.onContentBlocked(false)
+        assertFalse(c.stats.value!!.contentBlocked)
+
+        first.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        advanceTimeBy(5_000)
+        backend.last.events.onConnected()
+        advanceTimeBy(1_001)
+        first.events.onContentBlocked(true)
+        advanceTimeBy(1_000)
+        assertFalse(c.stats.value!!.contentBlocked)
+    }
+
     /** What one session does before it ends, from the moment it was opened. */
     private enum class Fate { NoAnswer, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
 
