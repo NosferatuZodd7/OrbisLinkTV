@@ -10,6 +10,8 @@
 #include <sys/socket.h>
 #include <time.h>
 
+#define PROBE_TRIES 4 // UDP is lossy: every 500 ms of the usual 2 s, as chiaki's own apps ask
+
 static char *copy(const char *text)
 {
 	return text ? strdup(text) : NULL;
@@ -125,16 +127,18 @@ ChiakiErrorCode oltv_discovery_probe(ChiakiLog *log, const char *address, int ti
 		return err;
 	}
 
-	send_srch(&discovery, &addr, addr_len, ps4_port ? ps4_port : CHIAKI_DISCOVERY_PORT_PS4,
-		CHIAKI_DISCOVERY_PROTOCOL_VERSION_PS4);
-	if(!ps4_port)
-		send_srch(&discovery, &addr, addr_len, CHIAKI_DISCOVERY_PORT_PS5, CHIAKI_DISCOVERY_PROTOCOL_VERSION_PS5);
-
 	// Not chiaki_thread_timedjoin: on Android it leaves a helper thread joining
 	// after a timeout, and the stop below would then join the same thread twice.
 	chiaki_mutex_lock(&result->mutex);
-	chiaki_cond_timedwait_pred(&result->answered, &result->mutex, (uint64_t)(timeout_ms > 0 ? timeout_ms : 2000),
-		has_answer, result);
+	for(int i = 0; i < PROBE_TRIES && !has_answer(result); i++)
+	{
+		send_srch(&discovery, &addr, addr_len, ps4_port ? ps4_port : CHIAKI_DISCOVERY_PORT_PS4,
+			CHIAKI_DISCOVERY_PROTOCOL_VERSION_PS4);
+		if(!ps4_port)
+			send_srch(&discovery, &addr, addr_len, CHIAKI_DISCOVERY_PORT_PS5, CHIAKI_DISCOVERY_PROTOCOL_VERSION_PS5);
+		chiaki_cond_timedwait_pred(&result->answered, &result->mutex,
+			(uint64_t)(timeout_ms > 0 ? timeout_ms : 2000) / PROBE_TRIES, has_answer, result);
+	}
 	chiaki_mutex_unlock(&result->mutex);
 	chiaki_discovery_thread_stop(&thread);
 	chiaki_discovery_fini(&discovery);
