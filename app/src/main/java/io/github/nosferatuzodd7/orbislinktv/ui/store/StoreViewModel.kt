@@ -56,8 +56,8 @@ class StoreViewModel(
     private val _waiting = MutableStateFlow<StoreJob.Running?>(null)
     val waiting: StateFlow<StoreJob.Running?> = _waiting.asStateFlow()
     private var again: (() -> Unit)? = null
-    // The sheet of a job nobody can stop was closed: its progress stays out of the way until it ends.
-    private var hidden = false
+    // The sheet, closed, of a job nobody could stop: its progress stays out of the way until it ends or can be stopped again.
+    private var hidden: StoreSheet? = null
     // The title whose installed version the open sheet says is gone: noted on this TV until the user has answered it, as the page may not be in view.
     private var telling: String? = null
     private val told = HashSet<String>()
@@ -131,11 +131,12 @@ class StoreViewModel(
 
     private suspend fun jobChanged(job: StoreJob) {
         if (job is StoreJob.Running) {
-            if (hidden) return
+            if (hidden != null && !job.stoppable) return
+            unhide()
             val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable
             return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
         }
-        hidden = false
+        unhide()
         jobs.dismiss() // taken: the next job may end just like this one
         when (job) {
             is StoreJob.Done -> {
@@ -154,6 +155,11 @@ class StoreViewModel(
                 stopped()
             }
         }
+    }
+
+    private fun unhide() {
+        _state.update { it.copy(sheet = it.sheet ?: hidden) }
+        hidden = null
     }
 
     private fun stopped() = _state.update { s -> s.copy(sheet = s.sheet?.takeIf { it.row != null }?.copy(step = StoreStep.Details)) }
@@ -177,7 +183,7 @@ class StoreViewModel(
 
     private fun showRunning(): Boolean {
         val running = running() ?: waiting.value ?: return false
-        hidden = false
+        unhide()
         show(StoreStep.Working(running))
         return true
     }
@@ -262,7 +268,7 @@ class StoreViewModel(
                 step.job.cancelling -> Unit
                 step.job.stoppable -> show(StoreStep.ConfirmStop(step.job))
                 else -> {
-                    hidden = true
+                    hidden = _state.value.sheet
                     close()
                 }
             }

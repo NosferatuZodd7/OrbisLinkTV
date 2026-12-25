@@ -223,6 +223,27 @@ class StoreViewModelTest {
         until { it.sheet?.step is StoreStep.Done }
     }
 
+    // Closed in the seconds when the installed version goes: minutes of installing follow, which can be stopped.
+    @Test
+    fun aJobThatCanBeStoppedAgainIsShownAgainWithItsApp() {
+        val row = until { it.contents != null }.contents!!.rows.single()
+        viewModel.open(row)
+        jobs.start(Ps5, "Jogo de Exemplo") { control ->
+            var done = 0L
+            while (gate.count > 0) { control.at(Stage.Replacing, ++done, 1_000_000, stoppable = false); Thread.sleep(5) }
+            control.at(Stage.Installing, 1, 10)
+            while (true) { control.check(); Thread.sleep(5) }
+            @Suppress("UNREACHABLE_CODE") StoreOutcome(R.string.hbstore_installed)
+        }
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Replacing }
+        viewModel.back()
+        Thread.sleep(500) // it is told five times a second
+        assertNull(step())
+        gate.countDown()
+        val sheet = until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Installing }.sheet!!
+        assertEquals("LAPY00000", sheet.row?.titleId) // the question before a stop goes by it
+    }
+
     @Test
     fun aRemovalSaysSoFromItsFirstMomentAndCannotBeStopped() {
         console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
