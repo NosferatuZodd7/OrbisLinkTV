@@ -63,6 +63,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     AlreadyDownloading(R.string.hbstore_error_downloading),
     DiscInstalled(R.string.hbstore_error_disc),
     AlreadyInstalled(R.string.hbstore_error_installed),
+    NewerInstalled(R.string.hbstore_error_newer_installed),
     Running(R.string.hbstore_error_running),
 
     // Official tools (test builds).

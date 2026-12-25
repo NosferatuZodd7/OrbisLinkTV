@@ -76,7 +76,7 @@ class ConsoleStore internal constructor(
     fun refresh(): StoreContents {
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
-        val installed = readInstalled(files(unlock.port), console.isPs5, pkgs.apps.mapTo(HashSet()) { it.titleId })
+        val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId }).toSet())
         val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known())
         return StoreContents(rows.inStoreOrder(), folders, pkgs)
     }

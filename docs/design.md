@@ -541,6 +541,10 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
+- **What the console has is not offered**, nor what it has newer: only a store with a newer version than the one installed the same
+  way (package or app folder) gives Update, in that store's own version. The work reads the console again and refuses the
+  same or an older version before anything is downloaded. A title the console lists without a version is "Maybe installed" and its
+  package is not offered: a console may still be installing it.
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
@@ -591,8 +595,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     another device is updating and takes from the same copies. One still "moving" is said again by the next update.
   - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
     is there and the old one is seen gone.
-  - An update that fails with the app or the user's files not back in place says which copy they are in, and that
-    installing again brings them back.
+  - An update that fails with the app or the user's files not back in place says which copy they are in, and that the
+    next install or update brings them back.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So whatever is listed as a folder, the top one
@@ -641,7 +645,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
-  first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
+  first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
   is there only for an app folder, a red line under the table, as is another store's Install. An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one asks more before it is
   installed over an installed folder: the console keeps only one of the two, and both use the same saved data. A long text

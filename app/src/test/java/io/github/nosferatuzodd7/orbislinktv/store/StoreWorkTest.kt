@@ -142,6 +142,7 @@ class StoreWorkTest {
 
     @Test
     fun theInstalledVersionGoesOnlyOnceTheNewOneIsVerifiedAndTheUserAgreed() {
+        console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90"))
         console.folder("/user/app/LAPY00000")
         web.body(url, pkg)
         val rpi = TestInstaller(uninstalls = true)
@@ -490,9 +491,12 @@ class StoreWorkTest {
 
     private val good = zip("LICENCE.txt" to "x".toByteArray(), "rel/PPSA99999/eboot.bin" to eboot, "rel/PPSA99999/sce_sys/param.json" to param(), "rel/PPSA99999/data/levels/1.dat" to byteArrayOf(1, 2, 3), "rel/other.bin" to eboot)
     private val folderApp = CatalogueApp("PPSA99999", "Jogo de Exemplo", "app", "", "1.0", "01.000.002", true, true, good.size.toLong(), "")
-    private fun installFolder(zip: ByteArray = good, sha256: String = hexOf("SHA-256", zip)): StoreOutcome {
+
+    /** An update each time: newer than the archive's own param.json says. */
+    private val folderUpdate = folderApp.copy(contentVersion = "01.000.003")
+    private fun installFolder(zip: ByteArray = good, sha256: String = hexOf("SHA-256", zip), app: CatalogueApp = folderUpdate): StoreOutcome {
         web.body(zipUrl, zip)
-        return work.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader)
+        return work.installFolder(app, CatalogueDetail("", "", "", zipUrl, sha256, ""), web.downloader)
     }
 
     @Test
@@ -621,6 +625,24 @@ class StoreWorkTest {
         console.loses = { false }
         assertEquals(listOf("$KEPT-1/data"), installFolder().left) // it never ended: the next one goes on with them
         assertEquals(setOf("PPSA99999-1", "PPSA99999-2", "PPSA99999-3"), copies())
+    }
+
+    // Asked for all the same (a list read before, another device meanwhile): refused before anything is downloaded.
+    @Test
+    fun neitherTheSameNorAnOlderVersionIsInstalledAgain() {
+        for ((there, failure) in listOf("01.000.002" to StoreFailure.AlreadyInstalled, "01.000.003" to StoreFailure.NewerInstalled)) {
+            clean()
+            console.file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"$there"}""")
+            assertEquals(there, failure, failureOf { installFolder(app = folderApp) })
+            assertEquals(emptyList<String>(), web.asked + console.log)
+        }
+        web.body(url, pkg)
+        for ((there, failure) in listOf("1.0" to StoreFailure.AlreadyInstalled, "01.50" to StoreFailure.NewerInstalled, "" to StoreFailure.AlreadyInstalled)) {
+            console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to there))
+            val rpi = TestInstaller(uninstalls = true)
+            assertEquals(there, failure, failureOf { install(installer = rpi, agreed = true) })
+            assertEquals(emptyList<String>(), web.asked + console.log + rpi.calls)
+        }
     }
 
     private fun saves() = console.files[SAVE]?.decodeToString()

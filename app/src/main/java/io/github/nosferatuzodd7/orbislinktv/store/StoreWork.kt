@@ -90,9 +90,14 @@ internal class StoreWork(
         control.at(Stage.Checking)
         requirePlain(app.titleId)
         talking(installer) { check() }
-        val installed = onConsole { files.listOrNull(APPS) }.orEmpty().any { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }
+        val there = onConsole {
+            files.listOrNull(APPS).orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+        }
+        val installed = there != null
+        if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
         if (installed && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
-        if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
+        // One whose version is not known may be this one: it is not removed for it.
+        if (installed && (!agreedToReplace || there.isEmpty())) throw StoreException(StoreFailure.AlreadyInstalled)
 
         val job = startJob()
         val staged = "$job/${app.titleId}.pkg"
@@ -114,6 +119,11 @@ internal class StoreWork(
         } finally {
             if (!inUse) endJob(job)
         }
+    }
+
+    /** What the console has, or has newer, is not installed again. [order]: the new version against the one there. */
+    private fun refuseUnlessNewer(order: Int) {
+        if (order <= 0) throw StoreException(if (order == 0) StoreFailure.AlreadyInstalled else StoreFailure.NewerInstalled)
     }
 
     /** A stalled download is cancelled between its tries. */
@@ -268,6 +278,7 @@ internal class StoreWork(
         control.at(Stage.Checking)
         val id = app.titleId
         requirePlain(id)
+        Catalogue.compareContentVersions(app.contentVersion, onConsole { files.folderVersion(id) })?.let(::refuseUnlessNewer)
         if (!Regex("[0-9a-f]{64}").matches(detail.sha256)) throw StoreException(StoreFailure.ArchiveHash)
         val size = online(StoreFailure.DownloadBroke) { web.body(detail.artifactUrl, "0-0").use { it.total } }
         val archive = AppArchive.open(size, id) { offset, length ->

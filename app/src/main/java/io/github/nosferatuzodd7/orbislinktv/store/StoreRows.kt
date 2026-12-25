@@ -24,7 +24,11 @@ data class StoreSource(
     val pkg: PackageApp? = null,
     val note: StoreNote? = null,
     val noteDetail: String = "",
+    /** Its version against the one installed the same way: above, equal to or below zero; null when there is none, or either does not say. */
+    val order: Int? = null,
 ) {
+    val newer get() = (order ?: 0) > 0
+    val older get() = (order ?: 0) < 0
     val origin get() = if (folder != null) Origin.Catalogue else Origin.Packages
     val installable get() = note == null
     val version get() = folder?.version ?: pkg!!.version
@@ -33,6 +37,12 @@ data class StoreSource(
 }
 
 enum class InstalledAs { Folder, Package }
+
+/** Why a title is neither said to be installed nor not to be: in [brief] for a card, and in full. */
+enum class Doubt(@param:StringRes val brief: Int, @param:StringRes val text: Int) {
+    /** The console lists it and gives no version: it may still be installing it. */
+    NoVersion(R.string.hbstore_maybe_installed, R.string.hbstore_maybe_installed_explain),
+}
 
 /** One card: a title, with every store that has it. The first one that does gives what the card shows. */
 data class StoreRow(
@@ -47,7 +57,7 @@ data class StoreRow(
     /** How it is on the console; only a [InstalledAs.Folder] can be removed from here. */
     val installedAs: InstalledAs?,
     val installedVersion: String,
-    val update: Boolean,
+    val doubt: Doubt? = null,
     /** The most any of its stores counted; -1 when none did. */
     val downloads: Long = -1,
 ) {
@@ -57,8 +67,16 @@ data class StoreRow(
      */
     val mayReplaceAnother get() = installedAs == InstalledAs.Folder && sources.any { it.folder?.sharesId == true }
 
-    /** The stores it can come from onto this console now; [replaces]: its installer removes an installed package itself. */
-    fun ready(replaces: Boolean) = sources.filter { it.installable && (it.pkg == null || installedAs != InstalledAs.Package || replaces) }
+    val update get() = sources.any { it.newer }
+
+    /** The stores it can come from onto this console now, of what is installed only a newer version; [replaces]: its installer removes an installed package itself. */
+    fun ready(replaces: Boolean) = sources.filter {
+        it.installable && when {
+            installedAs != null -> it.newer && (it.pkg == null || replaces)
+            // An app folder's title may stay in the console's list without it: that is no package, and stands in no folder's way.
+            else -> doubt == null || it.pkg == null
+        }
+    }
 }
 
 /** The PC's order (`StoreView.qml`), whichever store has them: the most downloaded first, those no store counts last, each by name. */
@@ -80,20 +98,20 @@ fun storeRows(
     counts: Map<String, Long> = emptyMap(),
 ): List<StoreRow> {
     val rows = LinkedHashMap<String, StoreRow>()
-    fun add(id: String, source: StoreSource, newer: Boolean, first: () -> StoreRow) {
+    val asPackages = packages.mapTo(HashSet()) { it.titleId }
+    fun add(id: String, source: StoreSource, first: () -> StoreRow) {
         val row = rows[id] ?: first()
         rows[id] = row.copy(
             sources = row.sources + source,
-            update = row.update || newer,
             description = row.description.ifEmpty { source.pkg?.description.orEmpty() },
             downloads = maxOf(row.downloads, source.folder?.downloads ?: counts[id] ?: -1),
         )
     }
     fun row(id: String, name: String, kind: String, author: String, version: String, icon: String) = StoreRow(
         id, name, kind, author, version, description = "", iconUrl = icon, sources = emptyList(),
-        installedAs = if (id in installed.folders) InstalledAs.Folder else if (id in installed.packages) InstalledAs.Package else null,
+        installedAs = if (id in installed.folders) InstalledAs.Folder else if (!installed.packages[id].isNullOrEmpty()) InstalledAs.Package else null,
         installedVersion = installed.folders[id] ?: installed.packages[id].orEmpty(),
-        update = false,
+        doubt = Doubt.NoVersion.takeIf { id !in installed.folders && installed.packages[id]?.isEmpty() == true && id in asPackages },
     )
     for (app in catalogue) {
         val note = when {
@@ -102,8 +120,8 @@ fun storeRows(
             !isPs5 -> StoreNote.Ps5Folder
             else -> null
         }
-        val newer = app.installable && (installed.folders[app.titleId]?.let { Catalogue.compareContentVersions(app.contentVersion, it) } ?: 0) > 0
-        add(app.titleId, StoreSource(folder = app, note = note), newer) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
+        val order = installed.folders[app.titleId]?.takeIf { note == null }?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
+        add(app.titleId, StoreSource(folder = app, note = note, order = order)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     for (app in packages) {
         val note = when {
@@ -112,9 +130,8 @@ fun storeRows(
             !isPs5 && !app.forPs4 -> StoreNote.Ps5Only
             else -> null
         }
-        val source = StoreSource(pkg = app, note = note, noteDetail = if (note == StoreNote.Ps5Build) app.ps5Version else "")
-        val newer = note == null && (installed.packages[app.titleId]?.let { compareLooseVersions(app.version, it) } ?: 0) > 0
-        add(app.titleId, source, newer) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
+        val order = installed.packages[app.titleId]?.takeIf { note == null && it.isNotEmpty() && app.titleId !in installed.folders }?.let { compareLooseVersions(app.version, it) }
+        add(app.titleId, StoreSource(pkg = app, note = note, noteDetail = if (note == StoreNote.Ps5Build) app.ps5Version else "", order = order)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     return rows.values.toList()
 }

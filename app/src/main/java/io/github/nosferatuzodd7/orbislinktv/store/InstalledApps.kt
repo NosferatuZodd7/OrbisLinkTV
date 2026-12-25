@@ -32,19 +32,20 @@ internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
  */
 fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): Installed = onConsole {
     fun titles(dir: String) = files.listOrNull(dir).orEmpty().filter { it.isDirectory }.map { it.name }
-    fun small(path: String): ByteArray? = try {
-        files.fetch(path, maxBytes = 1 shl 20)
-    } catch (e: FtpException) {
-        if (e.final) null else throw e // a file it lacks is a version not known; a console gone is not
-    }
     Installed(
-        folders = if (!isPs5) emptyMap() else titles(HOMEBREW).filter(::plainTitleId).associateWith { id ->
-            small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
-        },
-        packages = titles(APPS).map { it.uppercase() }.associateWith { id ->
-            if (id in offered) small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty() else ""
-        },
+        folders = if (!isPs5) emptyMap() else titles(HOMEBREW).filter(::plainTitleId).associateWith(files::folderVersion),
+        packages = titles(APPS).map { it.uppercase() }.associateWith { id -> if (id in offered) files.packageVersion(id) else "" },
     )
+}
+
+/** The version the console says of an app folder, or of a package; "" when it does not. */
+internal fun ConsoleFiles.folderVersion(id: String) = small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
+internal fun ConsoleFiles.packageVersion(id: String) = small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty()
+
+private fun ConsoleFiles.small(path: String): ByteArray? = try {
+    fetch(path, maxBytes = 1 shl 20)
+} catch (e: FtpException) {
+    if (e.final) null else throw e // a file it lacks is a version not known; a console gone is not
 }
 
 internal fun param(bytes: ByteArray): JSONObject? = try {

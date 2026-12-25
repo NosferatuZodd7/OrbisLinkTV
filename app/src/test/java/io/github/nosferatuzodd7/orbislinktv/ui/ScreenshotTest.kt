@@ -1520,7 +1520,7 @@ class ScreenshotTest {
         val running = StoreJob.Running(app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
         shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description), contents = ps4Contents())
         shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
-        shot("details-installed", string(R.string.hbstore_install_again), StoreSheet(ps4Contents().rows[1], description = ""))
+        shot("details-installed", string(R.string.hbstore_tag_installed) + " · 0.9", StoreSheet(ps4Contents().rows[1], description = ""))
         shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
         shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))
         shot("progress", string(R.string.hbstore_stage_sending), StoreSheet(app, StoreStep.Working(running)))
@@ -1560,7 +1560,7 @@ class ScreenshotTest {
         val coming = ps5Contents().rows.first { it.titleId == "PPSA99997" }
         shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
-        val shared = folder.copy(update = false, sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
+        val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))
         shot("ps5-confirm-update", string(R.string.hbstore_confirm_close_first), StoreSheet(folder, StoreStep.ConfirmInstall(folder.sources[0])))
         shot("ps5-confirm-remove", "/data/orbislink/removed", StoreSheet(folder, StoreStep.ConfirmRemove))

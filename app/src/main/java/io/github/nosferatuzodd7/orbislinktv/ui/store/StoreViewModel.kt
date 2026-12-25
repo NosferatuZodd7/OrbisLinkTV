@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
-import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
@@ -126,7 +125,7 @@ class StoreViewModel(
             is StoreJob.Failed -> {
                 if (lost()) return
                 show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null))
-                if (job.error.oldRemoved || job.error.failure in setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut)) read()
+                if (job.error.oldRemoved || job.error.failure in LIST_IS_OLD) read()
             }
             else -> {
                 read()
@@ -191,8 +190,7 @@ class StoreViewModel(
         val sheet = _state.value.sheet ?: return
         when (val step = sheet.step) {
             is StoreStep.ConfirmInstall -> {
-                val replaces = step.source.pkg != null && sheet.row?.installedAs == InstalledAs.Package
-                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreedToReplace = replaces) }
+                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreedToReplace = step.source.pkg != null && step.source.newer) }
             }
             StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, Stage.Removing) { store.remove(row) } }
             is StoreStep.ConfirmTool -> toolStep(step.offer.tool) {
@@ -253,6 +251,8 @@ class StoreViewModel(
     private fun close() = _state.update { it.copy(sheet = null) }
 
     private companion object {
+        /** The console is not as the list shows it. */
+        val LIST_IS_OLD = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut, StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled)
         val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
     }
 }

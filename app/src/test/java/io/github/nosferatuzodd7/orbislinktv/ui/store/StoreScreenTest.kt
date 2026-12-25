@@ -37,6 +37,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
@@ -581,8 +582,8 @@ class StoreScreenTest {
     // The owner's norm: the foot has at most two buttons, side by side and the same size; the rest are lines above it.
     @Test
     fun theFootHasTwoEqualButtonsAndTheRestAreLinesAboveThem() {
-        show(ps5Contents(StoreList(listOf(examplePackage("PPSA99999", "Loja de Exemplo", firmware = "ps5_supported")))))
-        val row = state.contents!!.rows.single { it.titleId == "PPSA99999" }
+        show(ps5Contents(StoreList(listOf(examplePackage("PPSA99998", "Mapa de Exemplo", firmware = "ps5_supported")))))
+        val row = state.contents!!.rows.single { it.titleId == "PPSA99998" }
         assertEquals(2, row.sources.size)
         state = state.copy(sheet = StoreSheet(row, description = ""))
         val (one, other) = row.sources.map { string(R.string.hbstore_install_from, it.origin.label) }
@@ -592,14 +593,52 @@ class StoreScreenTest {
         val close = box(string(R.string.sheet_close))
         assertEquals(foot.top to foot.bottom, close.top to close.bottom)
         assertEquals(foot.width, close.width, 1f)
-        val lines = listOf(other, string(R.string.hbstore_remove)).map(::box)
-        assertTrue(lines.all { it.bottom < foot.top && it.width > foot.width + close.width })
+        assertTrue(box(other).let { it.bottom < foot.top && it.width > foot.width + close.width })
         press(Key.DirectionRight)
         assertEquals(string(R.string.sheet_close), focused())
         press(Key.DirectionUp)
-        assertEquals(string(R.string.hbstore_remove), focused())
-        press(Key.DirectionUp)
         assertEquals(other, focused())
+    }
+
+    // The owner's rule: what the console has is not offered, and it says what it has.
+    @Test
+    fun whatTheConsoleHasIsSaidAndNotOffered() {
+        fun offers() = listOf(R.string.hbstore_install, R.string.hbstore_update).sumOf { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().size }
+        show(ps4Contents())
+        state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "LAPY00001" }, description = "")) // 0.9 there, 0.9 listed
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown(string(R.string.hbstore_tag_installed) + " · 0.9"))
+        assertEquals(0, offers())
+        val newer = string(R.string.hbstore_error_newer_installed, "Loja de Exemplo")
+        for ((there, older) in listOf("01.000.001" to false, "01.000.002" to true)) {
+            val rows = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true)
+            state = state.copy(sheet = StoreSheet(rows.first { it.titleId == "PPSA99999" }, description = ""))
+            assertEquals(string(R.string.sheet_close), focused())
+            assertEquals(older, shown(newer))
+            assertEquals(0, offers())
+        }
+    }
+
+    // The other store's version is not newer than what is there: the card and the question say the newer one's, or nothing.
+    @Test
+    fun anUpdateIsPromisedOnlyInTheVersionOfTheStoreThatHasIt() {
+        val rows = storeRows(
+            listOf(exampleFolder("PPSA99999", "Loja de Exemplo", "1.0")), listOf(examplePackage("PPSA99999", "Loja de Exemplo", "2.0", firmware = "ps5")),
+            Installed(packages = mapOf("PPSA99999" to "1.0")), isPs5 = true,
+        )
+        show(ps5Contents().copy(rows = rows), replaces = false)
+        focusedOn("Loja de Exemplo")
+        assertTrue(shown(string(R.string.hbstore_update_to, "2.0")))
+        assertFalse(shown(string(R.string.hbstore_update_to, "1.0")))
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown(string(R.string.hbstore_delete_to_update)))
+        state = state.copy(replacesPackages = true)
+        rule.waitForIdle()
+        press(Key.DirectionLeft)
+        assertEquals(string(R.string.hbstore_update), focused())
+        press(Key.DirectionCenter)
+        assertTrue(shown(string(R.string.hbstore_confirm_update, "Loja de Exemplo", "2.0")))
     }
 
     @Test
