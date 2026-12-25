@@ -35,6 +35,18 @@ class TransferMeterTest {
         }
     }
 
+    // As in the drawing: the middle of a stroke is at its full light, its edges are weaker, so the thin sign stands back behind the number.
+    @Test
+    fun theThinSignStandsBackBehindTheNumber() {
+        val (plain, soft) = face(62).let { it to softEdges(it) }
+        assertEquals("the same dots", plain.map { it > 0f }, soft.map { it > 0f })
+        for (i in plain.indices) if (i / COLUMNS in 1 until FIGURE - 1 && i % COLUMNS in 1 until COLUMNS - 1 && listOf(-1, 0, 1).all { y -> (-1..1).all { plain[i + y * COLUMNS + it] == 1f } }) assertEquals(1f, soft[i], 0f)
+        val sign = dots(62, FIGURE).filter { it.row in -FIGURE..-1 && it.light == 1f && it.col > 50 }.map { (it.row + FIGURE) * COLUMNS + it.col }
+        val number = dots(62, FIGURE).filter { it.row in -FIGURE..-1 && it.light == 1f && it.col < 40 }.map { (it.row + FIGURE) * COLUMNS + it.col }
+        val (weak, strong) = sign.map { soft[it] }.average() to number.map { soft[it] }.average()
+        assertTrue("$weak $strong", weak in 0.7..0.85 && strong > 0.88)
+    }
+
     private fun LettersLight.foot() = now.copyOfRange(FOOT * COLUMNS, (FOOT + 1) * COLUMNS)
 
     // One beat after another, 21 to 37%: the new number is written from the top, then the foot's end is pushed to its column.

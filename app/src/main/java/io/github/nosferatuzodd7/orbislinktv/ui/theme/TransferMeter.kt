@@ -119,6 +119,13 @@ internal fun figure(percent: Int, rows: Int, glyph: (Char, Float) -> List<Dot>):
     }
 }
 
+/** The dots of [face], those at the edge of a stroke weaker than those in its middle: a thin sign stands back behind the number. */
+internal fun softEdges(face: FloatArray) = FloatArray(face.size) { i ->
+    var near = 0f
+    for (y in i / COLUMNS - 1..i / COLUMNS + 1) for (x in i % COLUMNS - 1..i % COLUMNS + 1) if (y in 0 until FIGURE && x in 0 until COLUMNS) near += face[y * COLUMNS + x]
+    face[i] * (0.6f + 0.4f * (near / 9).pow(1.6f))
+}
+
 /** A clock in seconds that goes [on], 30 pictures a second, and [front], which goes after its goal instead of jumping there. */
 private class Pulse {
     var time by mutableFloatStateOf(0f)
@@ -268,11 +275,13 @@ private class LettersLamp(private val pitch: Int, private val rows: Int, private
     private var was: Face? = null
     private var now by mutableStateOf<Face?>(null)
     private var new = 1f // how much of the light around is the new number's
+    private var left = 1f // of the light, once it goes down
     private var shown by mutableIntStateOf(0) // pictures painted
 
     private suspend fun face(percent: Int): Face = now?.takeIf { it.percent == percent } ?: withContext(Dispatchers.Default) {
-        val dots = FloatArray(COLUMNS * FIGURE)
-        for (d in figure(percent, FIGURE, glyph)) if (d.col < COLUMNS && d.row in -FIGURE..-1) dots[(d.row + FIGURE) * COLUMNS + d.col] = d.light
+        val plain = FloatArray(COLUMNS * FIGURE)
+        for (d in figure(percent, FIGURE, glyph)) if (d.col < COLUMNS && d.row in -FIGURE..-1) plain[(d.row + FIGURE) * COLUMNS + d.col] = d.light
+        val dots = softEdges(plain)
         Face(percent, dots, picture(glow(LettersLight(rows).apply { rest(dots, percent, 1f) }.now, COLUMNS, rows), COLUMNS + 2 * EDGE).asImageBitmap())
     }
 
@@ -292,8 +301,8 @@ private class LettersLamp(private val pitch: Int, private val rows: Int, private
         now = face
         was = null
         val end = if (stopping) 0.5f else 1f
-        val still = { strength: Float -> new = if (stopping) 2 * strength - 1 else 1f; light.rest(face?.dots ?: FloatArray(0), percent ?: 0, strength); paint() }
-        if (stopping && moves) animate(1f, end, animationSpec = tween(400, easing = LinearEasing)) { strength, _ -> still(strength) } else still(end)
+        val still = { strength: Float -> left = strength; new = if (stopping) 2 * strength - 1 else 1f; light.rest(face?.dots ?: FloatArray(0), percent ?: 0, strength); paint() }
+        if (stopping && moves) animate(left, end, animationSpec = tween(400, easing = LinearEasing)) { strength, _ -> still(strength) } else still(end)
     }
 
     suspend fun send(percent: () -> Int) {
@@ -313,6 +322,7 @@ private class LettersLamp(private val pitch: Int, private val rows: Int, private
 
     private suspend fun beat(light: (Float) -> Unit) {
         var t = 0f
+        left = 1f
         pictures { step -> t += step; light(min(t, BEAT)); paint(); t < BEAT }
     }
 
