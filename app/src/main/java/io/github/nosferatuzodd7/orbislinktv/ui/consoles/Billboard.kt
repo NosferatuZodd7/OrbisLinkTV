@@ -1676,7 +1676,7 @@ private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
 
 /**
  * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
- * will happen under it, and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red
+ * will happen under it ([explain], unless blank), and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red
  * text when [danger].
  */
 @Composable
@@ -1691,7 +1691,7 @@ internal fun sheetConfirm(
     cancel: String = stringResource(R.string.consoles_add_cancel),
 ): List<SheetAction> {
     Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
-    Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+    if (explain.isNotBlank()) Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
     return listOf(SheetAction(cancel, cancelFocus, onClick = onCancel), SheetAction(action, danger = danger, onClick = onConfirm))
 }
 

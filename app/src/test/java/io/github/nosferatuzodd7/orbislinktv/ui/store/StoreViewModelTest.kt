@@ -284,6 +284,24 @@ class StoreViewModelTest {
         assertNull(viewModel.state.value.sheet)
     }
 
+    // The console may take a while to let go: the question is answered at once all the same.
+    @Test
+    fun aStopSaysThatItIsStoppingUntilTheJobLetsGo() {
+        viewModel.open(until { it.contents != null }.contents!!.rows.single())
+        jobs.start(Ps5, "Jogo de Exemplo") { control ->
+            control.at(Stage.Sending, 1, 10)
+            gate.await()
+            control.check()
+            StoreOutcome(R.string.hbstore_installed)
+        }
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
+        viewModel.back()
+        viewModel.confirm()
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
+        gate.countDown()
+        until { it.sheet?.step == StoreStep.Details }
+    }
+
     @Test
     fun aJobNobodyCanStopLeavesTheListFreeAndComesBackWhenItEnds() {
         until { it.contents != null }

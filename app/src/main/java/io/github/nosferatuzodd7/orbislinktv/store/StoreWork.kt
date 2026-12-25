@@ -405,6 +405,7 @@ internal class StoreWork(
         val there = HashMap<String, FtpEntry>()
         val lacks = ArrayList<String>()
         for (path in listOf("") + archive.folders) {
+            control.check()
             val list = { files.listAll("$folder/$path".removeSuffix("/")) }
             val entries = if (path.isNotEmpty() && there[path]?.isDirectory != true) null else if (closed != null) list() else ifThere(list)
             if (entries == null) lacks += path else entries.forEach { there["$path/${it.name}".removePrefix("/")] = it }
@@ -441,6 +442,7 @@ internal class StoreWork(
     private fun contents(id: String): Set<String> {
         val seen = HashSet<String>()
         fun into(folder: FtpEntry, depth: Int) {
+            control.check()
             seen += folder.path + "/"
             if (folder.isSymlink || depth > 12) return
             for (entry in files.listAll(folder.path)) if (entry.isDirectory) into(entry, depth + 1) else seen += "${entry.path} ${entry.size} ${entry.modified}"

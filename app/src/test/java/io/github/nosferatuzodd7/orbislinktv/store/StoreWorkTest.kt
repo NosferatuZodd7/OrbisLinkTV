@@ -727,6 +727,30 @@ class StoreWorkTest {
         }
     }
 
+    // Asked for in the look's last request, the stop is taken too: nothing is opened after it.
+    @Test
+    fun aStopDuringTheLookIsTakenAtOnce() {
+        val folders = (1..40).map { "data/$it/x" to byteArrayOf(1) }
+        val zip = zip("eboot.bin" to byteArrayOf(7), "sce_sys/param.json" to param(), *folders.toTypedArray())
+        var at = 0
+        while (true) {
+            clean()
+            console.file("$APP/eboot.bin", byteArrayOf(7)).file("$APP/sce_sys/param.json", param())
+            for ((path, bytes) in folders) console.file("$APP/$path", bytes)
+            console.closed = mutableSetOf("$APP/eboot.bin")
+            var asked = 0
+            console.loses = { if (asked++ == at) control.cancel(); false }
+            val end = runCatching { repair(zip) }
+            console.loses = { false }
+            control.reset()
+            if (asked <= at || console.opened.isNotEmpty() && asked == at + 1) break // that one was the CHMOD
+            assertTrue("$at: $end", end.exceptionOrNull() is StoreCancelled && console.opened.isEmpty())
+            assertTrue("$at: ${asked - at}", asked - at < 10)
+            at++
+        }
+        assertTrue("$at", at > 80) // the listing of what is there, and the look at it
+    }
+
     // Of the same size, nothing at all: only what it is tells them apart.
     @Test
     fun aFolderInAnEmptyFilesPlaceIsNotTheFile() {

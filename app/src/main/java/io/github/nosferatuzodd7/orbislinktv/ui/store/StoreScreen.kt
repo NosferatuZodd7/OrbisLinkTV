@@ -610,8 +610,12 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
                 stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
-                // Its installer has the new package by now, so the old one is off the console.
-                stringResource(if (step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
+                when {
+                    step.job.stage == StoreStep.Stage.Checking || step.job.stage == StoreStep.Stage.Looking -> "" // nothing downloaded yet
+                    // Its installer has the new package by now, so the old one is off the console.
+                    step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package -> stringResource(R.string.hbstore_confirm_stop_removed)
+                    else -> stringResource(R.string.hbstore_confirm_stop_explain)
+                },
                 stringResource(R.string.hbstore_stop),
                 first,
                 events::back,

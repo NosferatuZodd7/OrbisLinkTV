@@ -134,7 +134,7 @@ class StoreViewModel(
         if (job is StoreJob.Running) {
             if (hidden != null && !job.stoppable) return
             unhide()
-            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable
+            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable && !job.cancelling
             return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
         }
         unhide()

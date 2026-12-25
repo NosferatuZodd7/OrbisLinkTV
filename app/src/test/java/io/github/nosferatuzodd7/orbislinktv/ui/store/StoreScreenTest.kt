@@ -40,6 +40,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
@@ -573,6 +574,16 @@ class StoreScreenTest {
         assertEquals(string(R.string.hbstore_keep_repairing), focused())
         assertTrue(shown(string(R.string.hbstore_confirm_stop_repair, "Loja de Exemplo")))
         assertFalse(shown(string(R.string.hbstore_confirm_stop, "Loja de Exemplo")))
+    }
+
+    @Test
+    fun aStopSpeaksOfADownloadOnlyOnceThereIsOne() {
+        show(ps5Contents())
+        val job = StoreJob.Running(Ps5, "Loja de Exemplo", StoreStep.Stage.Looking)
+        for (stage in listOf(StoreStep.Stage.Looking, StoreStep.Stage.Checking, StoreStep.Stage.Sending, StoreStep.Stage.Installing)) {
+            step(StoreStep.ConfirmStop(job.copy(stage = stage)))
+            assertEquals("$stage", stage == StoreStep.Stage.Sending || stage == StoreStep.Stage.Installing, shown(string(R.string.hbstore_confirm_stop_explain)))
+        }
     }
 
     // Its line and a store's own left the first card less room than it takes at Large.
