@@ -576,6 +576,21 @@ class StoreScreenTest {
         assertFalse(shown(string(R.string.hbstore_confirm_stop, "Loja de Exemplo")))
     }
 
+    // Cancel gives way to Close under the focus: the remote must still have something to press.
+    @Test
+    fun theFocusIsOnCloseOnceAJobCanNoLongerBeStopped() {
+        show(ps5Contents())
+        val job = StoreJob.Running(Ps5, "Loja de Exemplo", StoreStep.Stage.Looking)
+        for ((now, button) in listOf(
+            job to R.string.consoles_add_cancel,
+            job.copy(stage = StoreStep.Stage.Repairing, stoppable = false) to R.string.sheet_close,
+            job.copy(stage = StoreStep.Stage.Installing) to R.string.consoles_add_cancel,
+        )) {
+            step(StoreStep.Working(now))
+            assertEquals(string(button), focused())
+        }
+    }
+
     @Test
     fun aStopSpeaksOfADownloadOnlyOnceThereIsOne() {
         show(ps5Contents())
