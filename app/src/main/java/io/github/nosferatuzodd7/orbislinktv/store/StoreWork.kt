@@ -480,6 +480,7 @@ internal class StoreWork(
         if (lacking(staging, archive).isNotEmpty()) throw StoreException(StoreFailure.SentNotWhole)
         // Last of all, as that look takes long: another device may have put a newer version there meanwhile.
         if (!one.sharesId && (Catalogue.compareContentVersions(one.contentVersion, files.folderVersion(id)) ?: 0) < 0) throw StoreException(StoreFailure.AppChanged)
+        fun cut() = StoreException(StoreFailure.UpdateCut, copies.singleOrNull()?.path ?: PREVIOUS) // the user's files may be in any
         try {
             if (app != null) move(version.path, aside)
             move(staging, version.path)
@@ -487,8 +488,11 @@ internal class StoreWork(
             val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
             if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
-            throw StoreException(StoreFailure.UpdateCut, if (copies.size > 1) PREVIOUS else last) // the user's files may be in any
+            throw cut()
         }
+        // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
+        // it may be another device's, or have files of the user's. Without an answer nothing is known to be missing.
+        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.SentNotWhole) else cut()
 
         var gone = false
         val left = copies.map { copy ->

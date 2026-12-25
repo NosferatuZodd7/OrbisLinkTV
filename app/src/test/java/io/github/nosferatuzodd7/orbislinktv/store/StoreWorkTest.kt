@@ -915,6 +915,31 @@ class StoreWorkTest {
         assertEquals(StoreFailure.SentNotWhole, failureOf { installFolder(zip) })
     }
 
+    // Another device's deletion goes on after the last look, until the folder has its new name; trying again ends it, and nothing in the app's place is deleted.
+    @Test
+    fun anAppThatLostFilesOnItsWayInIsNotSaidToBeInstalled() {
+        for (start in listOf("installed", "nothing", "cut")) for (repairs in if (start == "installed") listOf(true, false) else listOf(false)) {
+            clean()
+            if (start == "installed") console.file("$APP/eboot.bin", "old").file("$APP/sce_sys/param.json", param()).file(SAVE, "mine")
+            if (start == "cut") console.file("$MOVING/eboot.bin", "old").file("$MOVING/save.dat", "mine")
+            val sent = "$OWN/${jobs + 1}"
+            var over = false
+            console.loses = {
+                if (!over && it.startsWith("rename ")) { over = true; console.files -= "$sent/sce_sys/param.json" }
+                if (over && it == "list $APP") console.file("$APP/new.dat", "new")
+                false
+            }
+            val run = "$start, repairs $repairs"
+            val e = assertThrows(run, StoreException::class.java) { if (repairs) repair(small) else installFolder(small) }
+            console.loses = { false }
+            assertEquals(run, if (start == "nothing") StoreFailure.SentNotWhole to "" else StoreFailure.UpdateCut to MOVING, e.failure to e.detail)
+            assertEquals(run, if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, (if (repairs) repair(small) else installFolder(small)).message)
+            assertEquals(run, "mine".takeIf { start != "nothing" }, saves())
+            assertEquals(run, "new", console.files["$APP/new.dat"]?.decodeToString())
+            assertTrue(run, "$APP/sce_sys/param.json" in console.files)
+        }
+    }
+
     // Without an answer nothing is known to be missing, and nothing moves either.
     @Test
     fun aLastLookWithoutAnAnswerStopsTheInstallAndSaysNothingIsMissing() {
@@ -1151,7 +1176,8 @@ class StoreWorkTest {
     fun aConsoleGoneBeforeTheCopyGetsItsNumberIsSaidByTheNameItHas() {
         console.file("$APP/eboot.bin", "old").file("$APP/data", "mine")
         var over = false
-        console.loses = { call -> over.also { if (call == "list $APP" && MOVING in console.folders) over = true } }
+        var seen = 0 // the first is the look at what went in
+        console.loses = { call -> over.also { if (call == "list $APP" && MOVING in console.folders && ++seen == 2) over = true } }
         assertEquals(listOf("$MOVING/data"), installFolder().left)
         assertEquals("mine", console.files["$MOVING/data"]!!.decodeToString())
     }
