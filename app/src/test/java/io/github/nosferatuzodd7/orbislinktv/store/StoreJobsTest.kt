@@ -261,7 +261,11 @@ class StoreJobsTest {
         )
         Unfinished(File(temp.root, "staged-${Ps5.id}")) += "/data/orbislink/staging/0a1b2c3d/2"
         Unfinished(File(temp.root, "staged-another")) += "/data/orbislink/staging/0a1b2c3d/3"
-        store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
+        val app = store.refresh().rows.single().sources.single()
+        web.breaks = "apps/PPSA99999.json"
+        assertEquals(StoreFailure.Unexpected, failureOf { store.detail(app.folder!!) }) // for the page to say, not the app's end
+        web.breaks = null
+        store.install(app, agreedToReplace = false)
         ended(StoreJob.Done::class.java)
         assertEquals(setOf("1/LAPY00000.pkg", "3/LAPY00000.pkg"), console.under("/data/orbislink/staging/0a1b2c3d"))
         assertEquals(1, told)

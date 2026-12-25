@@ -29,6 +29,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -231,6 +232,23 @@ class StorageScreenTest {
         gate.countDown()
         Thread.sleep(500)
         assertEquals(2, calls.get())
+    }
+
+    // Nor does it go on through the folders of what it was measuring.
+    @Test
+    fun closingThePageStopsTheCountingOfASize() {
+        val item = "$staging/ffffffff/7"
+        for (name in 'a'..'e') first.file("$item/$name/1.dat", "1")
+        val asked = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        val inside = CopyOnWriteArrayList<String>()
+        first.loses = { if (it.startsWith("list $item/")) { inside += it; asked.countDown(); gate.await() }; false }
+        page(Ps5 to first)
+        assertTrue(asked.await(5, TimeUnit.SECONDS))
+        viewModel.viewModelScope.cancel()
+        gate.countDown()
+        Thread.sleep(500)
+        assertEquals(1, inside.size)
     }
 
     // Another jailbreak since the page opened, with its FTP server on another port, and another console unlocked.

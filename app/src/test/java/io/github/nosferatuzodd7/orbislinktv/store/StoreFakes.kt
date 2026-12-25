@@ -164,6 +164,9 @@ class FakeStoreWeb {
     val cuts = ArrayDeque<Int>()
     var down = false
 
+    /** Addresses with this in them fail in a way nobody foresaw. */
+    @Volatile var breaks: String? = null
+
     /** Whether a whole file comes with its size. */
     var sized = true
 
@@ -182,6 +185,7 @@ class FakeStoreWeb {
         override fun disconnect() {}
         override fun usingProxy() = false
         override fun getResponseCode(): Int {
+            check(breaks?.let { it in name } != true)
             if (down) throw IOException("no route")
             if (!told) {
                 told = true

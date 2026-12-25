@@ -4,10 +4,14 @@ import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleHttp
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.InstallStep
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
+import io.github.nosferatuzodd7.orbislinktv.store.Installer
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
@@ -17,6 +21,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
+import io.github.nosferatuzodd7.orbislinktv.store.sfo
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
@@ -61,6 +66,13 @@ class StoreViewModelTest {
     private var running = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2)
     private var probes = 0
     @Volatile private var ftpPort = 0
+    private val web = FakeStoreWeb()
+    private val tools by lazy { OfficialTools(temp.root, web.downloader, enabled = true) }
+
+    // Null, no installer answers.
+    private var installer: Installer? = null
+    private val installerCalls = CopyOnWriteArrayList<String>()
+    private val notes get() = Unfinished(File(temp.root, "staged-${Ps5.id}"))
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -72,11 +84,10 @@ class StoreViewModelTest {
     }
 
     private val viewModel by lazy {
-        val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
-        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
-        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = true), { probes++; running.takeIf { offered } })
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! })
+        StoreViewModel(store, jobs, tools, { probes++; running.takeIf { offered } })
     }
 
     private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
@@ -87,6 +98,76 @@ class StoreViewModelTest {
         control.at(Stage.Sending, 1, 10, stoppable)
         while (gate.count > 0) { control.check(); Thread.sleep(5) }
         StoreOutcome(R.string.hbstore_installed)
+    }
+
+    /** The console has 1.0 of the package, which its installer can remove for the Store's 2.0. */
+    private fun updatable(install: () -> Unit = {}) {
+        running = Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi)
+        installed("01.00")
+        web.body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+        installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+            override val takesPath = true
+            override val uninstalls = true
+            override fun check() = Unit
+            override fun uninstall(titleId: String) { installerCalls += "uninstall $titleId"; console.folders -= "/user/app/$titleId" }
+            override fun install(target: String) = "7".also { installerCalls += "install"; install() }
+            override fun progress(task: String) = InstallStep(true)
+        }
+    }
+
+    private fun installed(version: String) = console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to version))
+
+    /** Installs the package from its sheet, the question answered. */
+    private fun installFromItsSheet() {
+        val row = until { it.contents != null && !it.reading }.contents!!.rows.single()
+        viewModel.open(row)
+        viewModel.askInstall(row.sources.single())
+        viewModel.confirm()
+    }
+
+    @Test
+    fun aYesToAnUpdateRemovesTheInstalledVersionForTheNewOne() {
+        updatable()
+        installFromItsSheet()
+        until { it.sheet?.step is StoreStep.Done }
+        assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
+    }
+
+    // Over a sheet the user has open it would take its place: the next reading says it.
+    @Test
+    fun aReplacementThatNeverEndedIsNotSaidOverAnOpenSheet() {
+        val row = until { it.contents != null && !it.reading }.contents!!.rows.single()
+        notes.replace("LAPY00000")
+        console.refuses = { gate.await(); false }
+        viewModel.readAgain()
+        viewModel.open(row)
+        gate.countDown()
+        until { !it.reading && it.contents!!.cut.isNotEmpty() }
+        assertEquals(StoreStep.Details, step())
+        viewModel.back()
+        viewModel.readAgain()
+        assertEquals(StoreFailure.ReplaceCut, (until { it.sheet != null }.sheet!!.step as StoreStep.Failed).error.failure)
+    }
+
+    // Installed since the list was read: once refused, the list shows it.
+    @Test
+    fun aListThatWasOldIsReadAgain() {
+        updatable()
+        console.folders -= "/user/app/LAPY00000"
+        for ((there, failure) in listOf("02.00" to StoreFailure.AlreadyInstalled, "03.00" to StoreFailure.NewerInstalled)) {
+            until { it.contents != null && !it.reading && it.contents.rows.single().installedAs == null }
+            val row = viewModel.state.value.contents!!.rows.single()
+            viewModel.open(row)
+            viewModel.askInstall(row.sources.single())
+            installed(there)
+            viewModel.confirm()
+            assertEquals(failure, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+            until { it.contents!!.rows.single().installedAs == InstalledAs.Package }
+            viewModel.back()
+            console.folders -= "/user/app/LAPY00000"
+            viewModel.readAgain()
+        }
+        assertEquals(emptyList<String>(), console.log + installerCalls)
     }
 
     @Test
@@ -344,6 +425,25 @@ class StoreViewModelTest {
         val asked = until { it.sheet?.step is StoreStep.Failed }
         assertEquals("/data/ps5_autoloader", asked.toolFolder)
         assertEquals(StoreFailure.ToolSilent, (asked.sheet!!.step as StoreStep.Failed).error.failure) // looked for: the example web has no release
+    }
+
+    @Test
+    fun aToolThatBreaksInAnUnforeseenWayIsAnError() {
+        until { it.contents != null }
+        fun failure() = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure
+        web.breaks = "api.github.com"
+        viewModel.openTool(OfficialTool.TitanCore)
+        assertEquals(StoreFailure.Unexpected, failure())
+        web.breaks = null
+        web.body(
+            "https://api.github.com/repos/devchmod/TITAN-CORE/releases/latest",
+            """{"tag_name":"v1.0","assets":[{"name":"titan.elf","browser_download_url":"https://github.com/devchmod/TITAN-CORE/releases/download/v1.0/titan.elf","digest":"sha256:${"0".repeat(64)}"}]}""",
+        )
+        viewModel.retry()
+        until { it.sheet?.step is StoreStep.ConfirmTool }
+        File(temp.root, "official-tools.json").mkdir() // where the yes is kept
+        viewModel.confirm()
+        assertEquals(StoreFailure.Unexpected, failure())
     }
 
     @Test

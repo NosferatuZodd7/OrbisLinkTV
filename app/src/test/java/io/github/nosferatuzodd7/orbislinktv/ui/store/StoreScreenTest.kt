@@ -691,6 +691,7 @@ class StoreScreenTest {
         for (page in listOf(state, state.copy(contents = null), state.copy(silent = StoreFailure.NoInstallerPs5))) {
             state = page.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
             assertTrue(shown(line))
+            assertFalse(shown(string(StoreFailure.NoInstallerPs5.message))) // it matters once something can be installed here
         }
         state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4"), "Jogo de Exemplo", StoreStep.Stage.Removing))
         assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (…2.31)")))
@@ -716,6 +717,7 @@ class StoreScreenTest {
         press(Key.DirectionCenter)
         assertEquals(string(R.string.sheet_close), focused())
         assertTrue(shown(string(R.string.hbstore_delete_to_update)))
+        assertEquals(1, rule.onAllNodesWithText("2.0", useUnmergedTree = true).fetchSemanticsNodes().size) // the version in the table
         state = state.copy(replacesPackages = true)
         rule.waitForIdle()
         press(Key.DirectionLeft)

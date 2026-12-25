@@ -771,6 +771,12 @@ class StoreWorkTest {
         console.refuses = { it == "list /data" }
         assertEquals(StoreFailure.ConsoleWouldNotRead, failureOf { work.putTool("/data", "tool.elf") { byteArrayOf(1) } })
         assertFalse(console.files.keys.any { "tool.elf" in it })
+        // Its answer lost, and what is there not told: the console may be gone, and nothing says it is out of space.
+        var lost = false
+        console.loses = { call -> call.startsWith("rename $APP ").also { if (it) lost = true } }
+        console.refuses = { lost && it == "list /data/orbislink/removed" }
+        assertEquals(StoreFailure.ConsoleLost, failureOf { work.remove("PPSA99999") })
+        assertTrue("$APP/eboot.bin" in console.files)
     }
 
     private fun saves() = console.files[SAVE]?.decodeToString()
@@ -955,6 +961,21 @@ class StoreWorkTest {
             assertEquals(emptySet<String>(), copies())
             console.refuses = { false }
         }
+        // The apps' folder is asked for several times: whichever is refused.
+        var time = 0
+        do {
+            clean()
+            console.file("$APP/eboot.bin", "old").file(SAVE, "mine")
+            var asked = 0
+            console.refuses = { it == "list /data/homebrew" && asked++ == time }
+            val e = runCatching { installFolder() }.exceptionOrNull() as StoreException?
+            if (asked > time) {
+                assertEquals("$time", StoreFailure.ConsoleWouldNotRead, e?.failure)
+                assertTrue("$time", console.log.none { it.startsWith("rename ") })
+            }
+        } while (asked > time++)
+        assertTrue("$time", time > 3)
+        console.refuses = { false }
     }
 
     private class Killed : Error()
@@ -1659,6 +1680,14 @@ class StoreWorkTest {
             if (now != "new" && (done || now != before)) bad += "$before in place, $aside aside, $how at $at: $now"
         }
         assertEquals(emptyList<String>(), bad)
+        // Nor does it stay, to come back after a later run that is cut.
+        console.files.clear()
+        console.refuses = { false }
+        console.loses = { false }
+        console.mutes = { false }
+        console.file("$folder/titan.elf.orbislink-0a1b2c3d-old", "older")
+        work.putTool(folder, "titan.elf") { "new".toByteArray() }
+        assertEquals(setOf("titan.elf"), console.under(folder))
     }
 
     /** The PS5's servers list a link as the folder it leads to. */

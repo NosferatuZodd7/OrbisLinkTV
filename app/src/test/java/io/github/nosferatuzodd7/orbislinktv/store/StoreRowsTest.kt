@@ -98,6 +98,9 @@ class StoreRowsTest {
         val both = Installed(packages = mapOf("PPSA99999" to "1.0"))
         assertEquals(listOf(Origin.Packages), offered(listOf(folder), listOf(pkg), both))
         assertEquals(emptyList<Origin>(), offered(listOf(folder), listOf(pkg), both, replaces = false))
+        // Installed as a folder, a package of the same title has nothing there to be newer than.
+        val folderThere = storeRows(listOf(folder), listOf(pkg), Installed(folders = mapOf("PPSA99999" to "01.000.002"), packages = mapOf("PPSA99999" to "1.0")), isPs5 = true).single()
+        assertEquals(false to 0, folderThere.update to folderThere.ready(true).size)
         // An update cut halfway: the app is not in its place, whatever the home screen kept of it.
         val cut = storeRows(listOf(folder), emptyList(), Installed(packages = mapOf("PPSA99999" to "")), isPs5 = true).single()
         assertEquals(1, cut.ready(false).size)
