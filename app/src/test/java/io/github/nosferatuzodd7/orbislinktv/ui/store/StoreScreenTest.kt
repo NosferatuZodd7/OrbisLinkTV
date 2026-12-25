@@ -6,10 +6,12 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
@@ -41,6 +44,9 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
@@ -599,6 +605,74 @@ class StoreScreenTest {
             step(StoreStep.ConfirmStop(job.copy(stage = stage)))
             assertEquals("$stage", stage == StoreStep.Stage.Sending || stage == StoreStep.Stage.Installing, shown(string(R.string.hbstore_confirm_stop_explain)))
         }
+    }
+
+    // Under a text longer than the sheet: one press of OK there starts work, so what has the focus is always in view.
+    private fun linesUnderALongText() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        fun row(cut: Set<String> = emptySet(), folders: Map<String, String> = mapOf("PPSA99999" to "01.000.001")) =
+            storeRows(ExampleFolders.take(1), listOf(examplePackage("PPSA99999", "Loja de Exemplo", "1.2", firmware = "ps5")), Installed(folders = folders, cutUpdates = cut), isPs5 = true).single()
+        state = StoreUiState(ps5Contents())
+        rule.setContent { OrbisLinkTvTheme(UiSize.Large) { StoreScreen("Sala PS5", state, events, onDone = {}) } }
+        val close = string(R.string.sheet_close)
+        val install = string(R.string.hbstore_install)
+        val remove = string(R.string.hbstore_remove)
+        fun up(button: String) {
+            press(Key.DirectionUp)
+            assertEquals(button, focused())
+            val node = rule.onNode(isFocused()).fetchSemanticsNode()
+            assertEquals("$button in view", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+        }
+        for ((shown, first, lines) in listOf(
+            Triple(row(), close, listOf(remove, string(R.string.hbstore_repair))),
+            Triple(row(cut = setOf("PPSA99999")), install, listOf(remove)),
+            Triple(row(folders = emptyMap()), string(R.string.hbstore_install_from, "prosperostore.net"), listOf(string(R.string.hbstore_install_from, "PKG-Zone"))),
+        )) {
+            state = state.copy(sheet = StoreSheet(shown, description = "Uma pasta de app inventada, com palavras para ocupar o lugar de uma descrição verdadeira. ".repeat(4)))
+            assertEquals(first, focused())
+            for (down in listOf(0, 3)) {
+                repeat(down) { press(Key.DirectionDown) }
+                assertEquals(first, focused())
+                lines.forEach { up(it) }
+                up(first) // no line above: the text's start, and the focus on what stays in view
+                assertTrue("${titleTop("Loja de Exemplo")}", titleTop("Loja de Exemplo") > 0)
+            }
+            press(Key.DirectionRight)
+            press(Key.DirectionUp)
+            assertEquals(lines.first(), focused())
+        }
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h270dp-land-television-xhdpi")
+    fun theLinesUnderALongTextAreReachedAndSeen() = linesUnderALongText()
+
+    @Test
+    @Config(qualifiers = "pt-rPT-w960dp-h270dp-land-television-xhdpi")
+    fun theLinesUnderALongTextAreReachedAndSeenInPortuguese() = linesUnderALongText()
+
+    // Near the text's top there is nothing to leave: the line stays whole while the text above it comes back.
+    @Test
+    fun aLineThatStaysInViewKeepsTheFocusWhileTheTextScrolls() {
+        val foot = FocusRequester()
+        rule.setContent { OrbisLinkTvTheme { SideSheet {
+            LaunchedEffect(Unit) { foot.requestFocus() }
+            Text("Início")
+            Text("Texto\n".repeat(8))
+            SheetButton("Linha", {})
+            Text("Texto\n".repeat(60))
+            listOf(SheetAction("Fechar", foot) {})
+        } } }
+        press(Key.DirectionDown)
+        assertEquals("Fechar", focused())
+        press(Key.DirectionUp)
+        assertEquals("Linha", focused())
+        assertTrue("${titleTop("Início")}", titleTop("Início") < 0)
+        press(Key.DirectionUp)
+        assertEquals("Linha", focused())
+        assertTrue("${titleTop("Início")}", titleTop("Início") > 0)
+        rule.onNode(isFocused()).assertIsDisplayed()
     }
 
     // Its line and a store's own left the first card less room than it takes at Large.

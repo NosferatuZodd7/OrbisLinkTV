@@ -686,14 +686,18 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
             else -> stringResource(R.string.hbstore_install)
         }
     }
+    val others = ready.zip(installs).drop(1)
+    val removes = row.installedAs == InstalledAs.Folder && state.elsewhere == null
+    val last = remember { FocusRequester() }
     Column {
-        ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
+        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || each != others.last().first) Modifier else Modifier.focusRequester(last)) }
         if (row.repairable != null && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
-        if (row.installedAs == InstalledAs.Folder && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
+        if (removes) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, Modifier.focusRequester(last), look = SheetLook.DangerLine)
     }
+    val up = last.takeIf { removes || others.isNotEmpty() }
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first) { events.askInstall(it) } },
-        SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, onClick = events::back),
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first, up = up) { events.askInstall(it) } },
+        SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, up = up, onClick = events::back),
     )
 }
 

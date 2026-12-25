@@ -182,10 +182,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.ui.FocusedTop
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.Openers
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.focusGroupReading
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
@@ -1502,7 +1504,8 @@ internal fun ConsoleSheet(
 /**
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
- * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
+ * past its last control scroll it: the text there takes no focus. A line of the text that Up would scroll out of view
+ * gives the focus to the foot, and the text goes back to its start. [modifier] goes where the console's sheet keeps its
  * focus in. [content] gives back the actions of the bar at the foot ([SheetFoot]), which stay on screen under a content
  * taller than the window: that one opens at its top and fades where it goes on.
  */
@@ -1512,6 +1515,8 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val foot = remember { FocusRequester() }
+    val focused = remember { FocusedTop() }
     val bar = LocalTopBar.current
     DisposableEffect(bar) {
         bar.covered = true
@@ -1536,12 +1541,16 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                     val down = it.key == Key.DirectionDown
                     if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
                     if (!focus.moveFocus(if (down) FocusDirection.Down else FocusDirection.Up)) {
-                        scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
+                        val by = 0.75f * scroll.viewportSize
+                        // Above the foot it is a line of the text's: out of view, it would still take an OK.
+                        val leaves = !down && focused.bounds()?.let { it.top < scroll.viewportSize && it.bottom + minOf(by, scroll.value.toFloat()) > scroll.viewportSize } == true
+                        if (leaves) foot.requestFocus()
+                        scope.launch { if (leaves) scroll.animateScrollTo(0) else scroll.animateScrollBy(if (down) by else -by) }
                     }
                     true
                 }
                 .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup(),
+                .focusGroupReading(focused),
         ) {
             var actions = emptyList<SheetAction>()
             Column(
@@ -1554,7 +1563,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                     .padding(top = overscan.calculateTopPadding() + 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { actions = content() }
-            SheetFoot(actions, SheetWidth)
+            SheetFoot(actions, SheetWidth, foot)
         }
     }
 }
@@ -1567,10 +1576,11 @@ internal class SheetAction(val label: String, val focus: FocusRequester? = null,
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
- * alone takes the whole row. The labels share the largest size at which each fits in two lines with no word cut.
+ * alone takes the whole row. The labels share the largest size at which each fits in two lines with no word cut. [first]
+ * is the first one's.
  */
 @Composable
-internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
+internal fun SheetFoot(actions: List<SheetAction>, width: Dp, first: FocusRequester = remember { FocusRequester() }) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
@@ -1593,12 +1603,12 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
             .padding(horizontal = SheetSide, vertical = maxOf(36.dp, overscanPadding().calculateBottomPadding())),
         horizontalArrangement = Arrangement.spacedBy(SheetGap),
     ) {
-        actions.forEach {
+        actions.forEachIndexed { i, it ->
             // By its label: Wake gone, Close is not Wake's button with another word, focus and all.
             key(it.label) {
                 SheetButton(
                     it.label, it.onClick,
-                    Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)),
+                    Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                     if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
                 )
             }

@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.Focusability
 import androidx.compose.ui.focus.FocusTargetModifierNode
 import androidx.compose.ui.focus.getFocusedRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
@@ -35,7 +36,10 @@ internal class FocusedTop {
     internal var node: FocusTargetModifierNode? = null
 
     /** The top edge of the focused control inside the group, or null when nothing inside it has the focus. */
-    fun read(): Float? = node?.takeIf { it.focusState.hasFocus }?.getFocusedRect()?.top
+    fun read(): Float? = bounds()?.top
+
+    /** All of its edges, from the group's own corner. */
+    fun bounds(): Rect? = node?.takeIf { it.focusState.hasFocus }?.getFocusedRect()
 }
 
 /** A focus group, like Modifier.focusGroup(), that [reader] can ask where its focused control is. */
