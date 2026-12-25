@@ -1092,12 +1092,16 @@ class ScreenshotTest {
     private fun assertAddressesWhole(name: String) {
         val nodes = rule.onAllNodesWithText("(192.", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(name, nodes.isNotEmpty())
+        fun layouts(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(it)
+        }
+        fun shortened(l: androidx.compose.ui.text.TextLayoutResult) = l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized)
+        // A title that gives up its middle may take the address with it: then another place has it.
+        assertTrue("$name: whole nowhere", nodes.any { layouts(it).none(::shortened) })
         val cut = nodes.filter { node ->
-            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            layouts.any { l ->
+            layouts(node).any { l ->
                 val at = l.layoutInput.text.indexOf("(192.")
-                l.layoutInput.overflow != TextOverflow.MiddleEllipsis && (l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized)) ||
+                l.layoutInput.overflow != TextOverflow.MiddleEllipsis && shortened(l) ||
                     l.getLineForOffset(at) != l.getLineForOffset(l.layoutInput.text.indexOf(")", at))
             }
         }
@@ -1284,7 +1288,8 @@ class ScreenshotTest {
         shot("trophies", content = under { TrophiesScreen(name, isPs5 = true, TrophyExamples.done(TrophyExamples.playerOne), FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {}) })
         shot("nova", address, content = { NovaScreen(twins[0], NovaExamples.connected, object : NovaEvents {}, onDone = {}) })
         shot("nova-long", address, content = { NovaScreen(twins[0].copy(name = "$LONG_NAME $address"), NovaExamples.notConnected, object : NovaEvents {}, onDone = {}) })
-        shot("nova-code", content = { NovaScreen(twins[0], NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
+        shot("nova-code", address, content = { NovaScreen(twins[0], NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
+        shot("nova-code-long", address, content = { NovaScreen(twins[0].copy(name = "$LONG_NAME $address"), NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
         var card by mutableStateOf(named.copy(selected = SelectedConsole(found[0].id, error = ConsolesError.NoAnswer)))
         shot("no-answer", content = { ConsolesScreen(card, object : ConsolesEvents {}) })
         rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.hero_more_for, name))).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)

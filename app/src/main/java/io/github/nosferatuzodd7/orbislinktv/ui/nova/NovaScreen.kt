@@ -257,13 +257,12 @@ private val TextShade = Brush.horizontalGradient(*TextShadeStops)
 @Composable
 private fun PageTitle(console: Console) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.nova_title, console.name),
-            Modifier.weight(1f, fill = false).semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis, // the end tells two consoles of one name apart
-        )
+        val address = " (${console.address})"
+        val own = console.name.removeSuffix(address)
+        Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { heading() }) {
+            Text(stringResource(R.string.nova_title, own), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (own != console.name) Text(address, style = MaterialTheme.typography.headlineMedium, maxLines = 1) // it tells two of one name apart: never shortened
+        }
         Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.warn)
     }
 }
