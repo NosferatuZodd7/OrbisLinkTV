@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
+import android.content.res.Configuration
+import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -29,6 +31,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
@@ -36,12 +39,16 @@ import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
@@ -388,5 +395,50 @@ class StreamNavigationTest {
         waitForText(string(R.string.session_ended_console))
         waitForTag(STREAM_SURFACE_TAG, present = false)
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+    }
+}
+
+/** A keyboard or a remote that connects or drops mid-game: up to Android 16 an activity that does not handle it is recreated, which ends the session. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StreamDeviceChangeTest {
+    @After fun tearDown() = RemotePlaySession.reset()
+
+    @Test
+    fun aKeyboardOrRemoteThatConnectsLeavesTheStreamAlone() {
+        val backend = FakeBackend()
+        RemotePlaySession.reset()
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        sessionBackendFactory = { backend }
+        inputDevicesFactory = { NoPads }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val coordinator = RemotePlaySession.coordinator(activity)
+        fun until(what: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            while (!what()) {
+                assertTrue("timed out", System.nanoTime() < end)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+        }
+        coordinator.start(Ps5, StreamSettings())
+        until { backend.sessions.isNotEmpty() }
+        backend.sessions.single().events.onConnected()
+        until { coordinator.state.value is SessionState.Streaming }
+
+        val changes = mapOf<String, Configuration.() -> Unit>(
+            "keyboard" to { keyboard = if (keyboard == Configuration.KEYBOARD_QWERTY) Configuration.KEYBOARD_NOKEYS else Configuration.KEYBOARD_QWERTY },
+            "keyboardHidden" to { keyboardHidden = if (keyboardHidden == Configuration.KEYBOARDHIDDEN_YES) Configuration.KEYBOARDHIDDEN_NO else Configuration.KEYBOARDHIDDEN_YES },
+            "navigation" to { navigation = if (navigation == Configuration.NAVIGATION_DPAD) Configuration.NAVIGATION_NONAV else Configuration.NAVIGATION_DPAD },
+            "touchscreen" to { touchscreen = if (touchscreen == Configuration.TOUCHSCREEN_FINGER) Configuration.TOUCHSCREEN_NOTOUCH else Configuration.TOUCHSCREEN_FINGER },
+        )
+        for ((name, change) in changes) {
+            controller.configurationChange(Configuration(activity.resources.configuration).apply(change))
+            assertSame("$name recreated the activity", activity, controller.get())
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SessionState.Streaming(Ps5), coordinator.state.value)
+        assertFalse(backend.sessions.single().closed)
     }
 }
