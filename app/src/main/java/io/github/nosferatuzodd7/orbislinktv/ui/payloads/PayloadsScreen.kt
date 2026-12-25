@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -129,8 +132,13 @@ fun PayloadsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
-            message?.let { Text(it.text(), color = it.color()) }
+            Column {
+                Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+                // Here before there is a result: TalkBack says what changes in it, with the focus elsewhere.
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    message?.let { Text(it.text(), Modifier.padding(top = Spacing.Medium), color = it.color()) }
+                }
+            }
 
             if (pending != null) {
                 ConfirmBlock(pending, onConfirm, onCancel)

@@ -7,12 +7,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -28,6 +30,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -60,6 +63,7 @@ class PayloadsScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var pending by mutableStateOf<PendingAction?>(null)
+    private var message by mutableStateOf<PayloadOutcome?>(null)
     private val boots = mutableListOf<Pair<String, Boolean>>()
 
     private fun string(@StringRes id: Int) = rule.activity.getString(id)
@@ -71,7 +75,7 @@ class PayloadsScreenTest {
                     consoleName = "PS4",
                     state = PayloadsState.Ready(items, emptyList(), activator = Activator.NEXHEN),
                     pending = pending,
-                    message = null,
+                    message = message,
                     onExecute = { pending = PendingAction.Execute(it) },
                     onBoot = { item, on -> boots += item.name to on },
                     onConfirm = {},
@@ -212,6 +216,18 @@ class PayloadsScreenTest {
         press(Key.DirectionCenter)
         val size = rule.onNode(hasContentDescription(rule.activity.getString(R.string.payloads_qr_description, Linked.name))).fetchSemanticsNode().size
         assertEquals(IntSize(41 * 13, 41 * 13), size)
+    }
+
+    // The focus is on the card when the result comes: TalkBack says it only as a change of a region that was there before.
+    @Test
+    fun theResultOfAPayloadIsSaidWhileTheFocusStaysOnItsCard() {
+        show()
+        val region = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val before = rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id
+        message = PayloadOutcome.Executed(Elf.name)
+        rule.onNode(region and hasAnyDescendant(hasText(rule.activity.getString(R.string.payloads_sent, Elf.name))), useUnmergedTree = true).assertExists()
+        assertEquals(before, rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id)
+        assertCardFocused(Elf)
     }
 
     // Payloads named only (jailbreaks and the like) and unknown ones have no page: no View on phone, no QR.
