@@ -23,6 +23,8 @@ class FakeRemotePlayRepository(
     var discoveryGate: CompletableDeferred<Unit>? = null
     var discoverCalls = 0
     val addCalls = mutableListOf<String>()
+    /** When set, adding waits for it. */
+    var addGate: CompletableDeferred<Unit>? = null
 
     override suspend fun discoverConsoles(): Result<List<Console>> {
         discoverCalls++
@@ -32,6 +34,7 @@ class FakeRemotePlayRepository(
 
     override suspend fun addConsole(address: String): Result<Console> {
         addCalls += address
+        addGate?.await()
         return answers[address]?.let { Result.success(it) } ?: Result.failure(IOException("No answer from $address"))
     }
 

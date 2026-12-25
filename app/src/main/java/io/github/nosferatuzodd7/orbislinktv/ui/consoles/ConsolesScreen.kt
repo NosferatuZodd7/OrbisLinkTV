@@ -563,7 +563,7 @@ internal fun RemoteTextField(
                 if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                         opening = !typing || state.text.toString() == sent
-                        sent = null
+                        if (!readOnly) sent = null // still being tried: it may yet be refused
                         if (opening) open()
                     }
                     return@onPreviewKeyEvent opening

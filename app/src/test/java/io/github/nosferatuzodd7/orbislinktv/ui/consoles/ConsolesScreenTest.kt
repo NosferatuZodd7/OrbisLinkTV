@@ -707,10 +707,33 @@ class ConsolesScreenTest {
             rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.9$i")).assertExists()
             rule.hideSoftInput()
         }
+        // Left as it is, the same address goes again: the console may be on by now.
+        press(Key.Enter)
+        assertEquals(true to 3, rule.softInputVisible() to repository.addCalls.size)
+        rule.hideSoftInput()
+        press(Key.Enter)
+        assertEquals(listOf("192.0.2.92", "192.0.2.92"), repository.addCalls.drop(2))
         // Corrected, Enter sends it at once.
         rule.onNode(isFocused()).performTextReplacement("192.0.2.93")
         press(Key.Enter)
         assertEquals("192.0.2.93", repository.addCalls.last())
+    }
+
+    @Test
+    fun okWhileAnAddressIsBeingTriedDoesNotMakeTheNextOneSendItAgain() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { addGate = CompletableDeferred() }
+        show(repository)
+        openAddFormFromTheRow()
+        press(Key.Enter)
+        rule.onNode(isFocused()).performTextReplacement("192.0.2.99")
+        rule.onNode(isFocused()).performImeAction()
+        if (rule.softInputVisible()) rule.hideSoftInput()
+        press(Key.Enter)
+        repository.addGate!!.complete(Unit)
+        rule.onNodeWithText(string(R.string.consoles_no_answer, "192.0.2.99")).assertExists()
+        if (rule.softInputVisible()) rule.hideSoftInput()
+        press(Key.Enter)
+        assertEquals(true to 1, rule.softInputVisible() to repository.addCalls.size)
     }
 
     @Test
