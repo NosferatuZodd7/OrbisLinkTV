@@ -178,6 +178,31 @@ class StoreWorkTest {
         console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
     }
 
+    // The PC may have updated it while this TV was downloading.
+    @Test
+    fun aVersionAnotherDevicePutsThereDuringTheDownloadIsNotRemoved() {
+        for ((there, failure) in listOf("1.5" to StoreFailure.NewerInstalled, "1.0" to StoreFailure.AlreadyInstalled, "" to StoreFailure.AlreadyInstalled, "0.95" to null, null to null)) {
+            installed()
+            control.cancelAt = { stage, _ ->
+                if (stage == Stage.Sending) if (there == null) console.folders -= "/user/app/LAPY00000" else console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to there))
+                false
+            }
+            val rpi = TestInstaller(uninstalls = true)
+            val end = runCatching { install(installer = rpi, agreed = true) }
+            assertEquals("$there: $end", failure, (end.exceptionOrNull() as StoreException?)?.failure)
+            assertEquals("$there", if (failure != null) emptyList<String>() else listOfNotNull("uninstall LAPY00000, staged ${pkg.size}".takeIf { there != null }, "install"), rpi.calls)
+            assertEquals("$there", failure != null, "/user/app/LAPY00000" in console.folders)
+            assertEquals(emptyList<String>(), unfinished.replacing())
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        }
+        // Nor is it installed over, by an installer that would, when nothing was there.
+        console.folders -= "/user/app/LAPY00000"
+        control.cancelAt = { stage, _ -> if (stage == Stage.Sending) console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "1.5")); false }
+        val dpi = TestInstaller(uninstalls = true)
+        assertEquals(StoreFailure.NewerInstalled, failureOf { install(installer = dpi) })
+        assertEquals(emptyList<String>(), dpi.calls)
+    }
+
     @Test
     fun aStopIsTakenUntilTheInstalledVersionGoesAndAfterThatItIsSaidThatItIsGone() {
         installed()
