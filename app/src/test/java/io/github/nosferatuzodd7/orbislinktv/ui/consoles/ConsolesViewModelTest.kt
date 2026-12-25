@@ -329,6 +329,47 @@ class ConsolesViewModelTest {
         }
     }
 
+    // A lost unlock is noticed by asking the console again.
+    @Test
+    fun searchAgainWhileAQuietSearchAsksANewConsoleAsksTheKnownOnesToo() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F")
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        repository.discovered = Result.success(listOf(Ps5, twin))
+        repository.unlockGate = CompletableDeferred()
+        viewModel.lookQuietly()
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.searchAgain()
+        repository.unlockGate!!.complete(Unit)
+        assertEquals(listOf(Ps5.id, twin.id, Ps5.id), repository.unlockCalls)
+        assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps5.id])
+        assertFalse(repository.probesOverlapped)
+        viewModel.lookQuietly()
+        assertEquals(4, repository.unlockCalls.size) // the twin, which did not say; the known one is left alone again
+    }
+
+    @Test
+    fun aQuietSearchLeavesWhatCameOfThePersonsOwnUnlessItIsNoLongerTrue() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        val viewModel = viewModel(repository)
+        fun told() = viewModel.state.value.run { searchTold to found }
+        repository.discovered = Result.success(listOf(Ps5, Ps4))
+        viewModel.searchAgain()
+        assertEquals(true to 1, told())
+        viewModel.lookQuietly()
+        assertEquals(true to 1, told())
+
+        repository.discovered = Result.failure(IllegalStateException("no network"))
+        viewModel.searchAgain()
+        viewModel.lookQuietly()
+        assertTrue(viewModel.state.value.searchTold)
+        assertEquals(ConsolesError.DiscoveryFailed, viewModel.state.value.searchError)
+        repository.discovered = Result.success(listOf(Ps5, Ps4))
+        viewModel.lookQuietly()
+        assertFalse(viewModel.state.value.searchTold) // the network is back: neither "failed" nor "no new consoles"
+        assertNull(viewModel.state.value.searchError)
+    }
+
     private fun woken(repository: FakeRemotePlayRepository) = viewModel(repository.apply { registered += Ps4.id }).apply {
         openConsole(Ps4.id)
         wake()

@@ -137,6 +137,8 @@ class ConsolesViewModel(
     private var search: Job? = null
     private var add: Job? = null
     private var probing: Job? = null
+    /** Whether [probing] also asks the consoles already known to be unlocked; the person may ask for that while it runs. */
+    private var askKnown = false
     private var opening: Job? = null
     private val oneProbe = Mutex()
     // The consoles being probed or in line for it: asking twice adds nothing.
@@ -410,9 +412,17 @@ class ConsolesViewModel(
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null, found = merge(s.consoles, it).size - s.consoles.size).withoutSleepers(it, waking != null) },
+                    onSuccess = {
+                        val consoles = merge(s.consoles, it)
+                        // One that nobody asked for leaves what the person's own is telling, but for a failure, now over.
+                        s.copy(
+                            consoles = consoles, isSearching = false, searchError = null,
+                            searchTold = s.searchTold && (asked || s.searchError == null),
+                            found = if (asked) consoles.size - s.consoles.size else s.found,
+                        ).withoutSleepers(it, waking != null)
+                    },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
-                ).copy(searchTold = s.searchTold && asked).answered()
+                ).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }
@@ -438,12 +448,14 @@ class ConsolesViewModel(
      * never flickers; one in standby is not asked. [onlyUnknown]: not those it knows, which a Store job may be sending to.
      */
     private fun probeUnlocks(onlyUnknown: Boolean = false) {
-        if (probing?.isActive == true) return
+        val running = probing?.isActive == true
+        askKnown = !onlyUnknown || (running && askKnown)
+        if (running) return
         probing = viewModelScope.launch {
             val asked = mutableSetOf<String>()
             // Read the list each time round: a console added by address meanwhile is asked too.
             while (true) {
-                val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked && !(onlyUnknown && it.id in _state.value.unlocks) } ?: break
+                val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked && (askKnown || it.id !in _state.value.unlocks) } ?: break
                 asked += console.id
                 if (console.id !in waiting) probe(console.id)
             }
