@@ -487,6 +487,40 @@ class OtherConsoleTest {
         assertEquals(true, s.lost || s.error != null || s.contents!!.rows.single { it.titleId == "PPSA99999" }.installedAs == null)
     }
 
+    /**
+     * The addresses change while an update is being sent: it stops and says that the console did not answer, not that it lost
+     * its unlock, and once found at its new address the same update ends there. The other one is as it was all along.
+     */
+    @Test
+    fun anUpdateTheAddressesChangedUnderEndsWhereTheConsoleIsNow() {
+        a.before("update")
+        b.app("eboot.bin" to "new", "save.dat" to "of B")
+        val consoles = consoles()
+        val page = page(consoles)
+        consoles.openConsole(a.console.id)
+        val before = b.all()
+        sent = { sent = {}; swapped() }
+        page.sheetOf("PPSA99999")
+        page.askInstall(page.state.value.sheet!!.row!!.sources.single())
+        page.confirm()
+        val end = page.end()
+        assertTrue(end, end == "failed ConsoleLost" || end.startsWith("lost"))
+        page.state.until { it.lost }
+        assertEquals(R.string.session_error_unreachable, consoles.state.value.selected!!.closed)
+        assertEquals(before, b.all())
+
+        runBlocking { page.viewModelScope.coroutineContext.job.cancelAndJoin() } // lost, it closed
+        consoles.state.until { s -> s.unlocks.keys.contains(a.console.id) && s.consoles.any { it.id == a.console.id && it.address == THERE } }
+        val now = page(consoles, a.console.copy(address = THERE))
+        now.sheetOf("PPSA99999")
+        now.askInstall(now.state.value.sheet!!.row!!.sources.single())
+        now.confirm()
+        val again = now.end()
+        assertTrue(again, again.startsWith("done"))
+        assertEquals(before to listOf(VERSION, "of A"), b.all() to listOf("sce_sys/param.json", "save.dat").map { a.disk.files["$APP/$it"]?.decodeToString() })
+        assertEquals(emptySet<String>(), a.disk.under(STAGING))
+    }
+
     // --- Nothing open: the console that was there is off, and the other one is turned on and gets its address ---
 
     @Test

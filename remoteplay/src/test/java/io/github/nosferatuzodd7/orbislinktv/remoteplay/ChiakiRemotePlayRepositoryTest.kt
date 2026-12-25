@@ -85,6 +85,13 @@ class ChiakiRemotePlayRepositoryTest {
             val (repository, left) = repository(*answers.toTypedArray())
             assertEquals(expected to 0, repository.isStill(one, sure) to left.size)
         }
+        // Never remembered: the next one is asked anew.
+        for (sure in listOf(true, false)) {
+            val (repository, left) = repository(ps5, ps5, silence, silence, ps5)
+            assertEquals(listOf(true, false), listOf(console, other).map { repository.isStill(it, sure) })
+            assertEquals(!sure, repository.isStill(console, sure))
+            if (sure) assertEquals(true to 0, repository.isStill(console, sure) to left.size)
+        }
     }
 
     private data class Case(val answers: List<Array<ByteArray?>>, val console: Console, val sure: Boolean, val expected: Boolean)
