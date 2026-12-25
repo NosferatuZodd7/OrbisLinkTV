@@ -350,8 +350,11 @@ internal class StoreWork(
         override fun openToAll(path: String) = at(path) { files.openToAll(path) }
     }
 
-    /** As [SameConsole], for the installer's calls. */
-    private fun <T> Installer.here(call: Installer.() -> T): T = onConsole { requireStill() }.let { call() }
+    /** As [SameConsole], for each request of the installer's calls, of which one may make several. */
+    private fun <T> Installer.here(call: Installer.() -> T): T {
+        http.opened = { onConsole { requireStill() } }
+        return call()
+    }
 
     /** Runs an installer's call; when it does not answer, whether that is the installer or the whole console. */
     private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {

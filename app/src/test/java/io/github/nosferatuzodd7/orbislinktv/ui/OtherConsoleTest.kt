@@ -276,8 +276,8 @@ class OtherConsoleTest {
                 override val takesPath = true
                 override val uninstalls = true
                 override fun check() = Unit
-                override fun uninstall(titleId: String) { calls += "${lan[address]!!.console.name} uninstall"; lan[address]!!.disk.folders -= "/user/app/$titleId" }
-                override fun install(target: String) = "7".also { calls += "${lan[address]!!.console.name} install" }
+                override fun uninstall(titleId: String) { http.opened(); calls += "${lan[address]!!.console.name} uninstall"; lan[address]!!.disk.folders -= "/user/app/$titleId" }
+                override fun install(target: String) = "7".also { http.opened(); calls += "${lan[address]!!.console.name} install" }
                 override fun progress(task: String) = InstallStep(true)
             }
         }
@@ -371,7 +371,7 @@ class OtherConsoleTest {
         override fun openToAll(path: String) = disk().openToAll(path)
 
         val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
-            private fun box() = next() ?: throw StoreException(silent)
+            private fun box() = now().also { if (it != null) http.opened() }.let { next() } ?: throw StoreException(silent)
             override val takesPath = true
             override val uninstalls = true
             override fun check() { box() }
