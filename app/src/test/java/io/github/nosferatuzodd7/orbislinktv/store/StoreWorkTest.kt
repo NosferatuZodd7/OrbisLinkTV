@@ -178,6 +178,31 @@ class StoreWorkTest {
         console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
     }
 
+    // The PC may have updated it while this TV was downloading.
+    @Test
+    fun aVersionAnotherDevicePutsThereDuringTheDownloadIsNotRemoved() {
+        for ((there, failure) in listOf("1.5" to StoreFailure.NewerInstalled, "1.0" to StoreFailure.AlreadyInstalled, "" to StoreFailure.AlreadyInstalled, "0.95" to null, null to null)) {
+            installed()
+            control.cancelAt = { stage, _ ->
+                if (stage == Stage.Sending) if (there == null) console.folders -= "/user/app/LAPY00000" else console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to there))
+                false
+            }
+            val rpi = TestInstaller(uninstalls = true)
+            val end = runCatching { install(installer = rpi, agreed = true) }
+            assertEquals("$there: $end", failure, (end.exceptionOrNull() as StoreException?)?.failure)
+            assertEquals("$there", if (failure != null) emptyList<String>() else listOfNotNull("uninstall LAPY00000, staged ${pkg.size}".takeIf { there != null }, "install"), rpi.calls)
+            assertEquals("$there", failure != null, "/user/app/LAPY00000" in console.folders)
+            assertEquals(emptyList<String>(), unfinished.replacing())
+            assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        }
+        // Nor is it installed over, by an installer that would, when nothing was there.
+        console.folders -= "/user/app/LAPY00000"
+        control.cancelAt = { stage, _ -> if (stage == Stage.Sending) console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "1.5")); false }
+        val dpi = TestInstaller(uninstalls = true)
+        assertEquals(StoreFailure.NewerInstalled, failureOf { install(installer = dpi) })
+        assertEquals(emptyList<String>(), dpi.calls)
+    }
+
     @Test
     fun aStopIsTakenUntilTheInstalledVersionGoesAndAfterThatItIsSaidThatItIsGone() {
         installed()
@@ -986,11 +1011,36 @@ class StoreWorkTest {
             val run = "$start, repairs $repairs"
             val e = assertThrows(run, StoreException::class.java) { if (repairs) repair(small) else installFolder(small) }
             console.loses = { false }
-            assertEquals(run, if (start == "nothing") StoreFailure.SentNotWhole to "" else StoreFailure.UpdateCut to MOVING, e.failure to e.detail)
+            assertEquals(run, if (start == "nothing") StoreFailure.AppNotWhole to "" else StoreFailure.UpdateCut to MOVING, e.failure to e.detail)
             assertEquals(run, if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, (if (repairs) repair(small) else installFolder(small)).message)
             assertEquals(run, "mine".takeIf { start != "nothing" }, saves())
             assertEquals(run, "new", console.files["$APP/new.dat"]?.decodeToString())
             assertTrue(run, "$APP/sce_sys/param.json" in console.files)
+        }
+    }
+
+    // The new app is in its place by then, and what its page has for it depends on what it lost: the sentence is true of each.
+    @Test
+    fun aNewAppThatLostFilesOnItsWayInIsEndedByWhatItsPageOffers() {
+        for ((lost, shared, offers) in listOf(
+            Triple("data/1.dat", false, "Repair"), Triple("sce_sys/param.json", false, "Remove"),
+            Triple("data/1.dat", true, "Install"), Triple("sce_sys/param.json", true, "Install"),
+        )) {
+            clean()
+            val app = folderApp.copy(sharesId = shared)
+            val sent = "$OWN/${jobs + 1}"
+            var over = false
+            console.loses = { if (!over && it.startsWith("rename ")) { over = true; console.files -= "$sent/$lost" }; false }
+            val e = assertThrows(StoreException::class.java) { installFolder(small, app = app) }
+            console.loses = { false }
+            val run = "$lost, shared $shared"
+            assertEquals(run, StoreFailure.AppNotWhole, e.failure)
+            for (said in words { e.text(it, "Jogo de Exemplo") }) assertTrue(said, "Jogo de Exemplo" in said && '%' !in said)
+            fun row() = storeRows(listOf(app), emptyList(), readInstalled(console, isPs5 = true, emptySet()), isPs5 = true).single()
+            assertEquals(run, offers, if (row().repairable != null) "Repair" else if (row().ready(false).isNotEmpty()) "Install" else "Remove".takeIf { row().installedAs == InstalledAs.Folder })
+            if (offers == "Remove") work.remove("PPSA99999")
+            if (offers == "Repair") repair(small) else installFolder(small, app = app, agreed = row().mayReplaceAnother(row().ready(false).single()))
+            assertEquals(run, setOf("eboot.bin", "sce_sys/param.json", "data/1.dat"), console.under(APP))
         }
     }
 
@@ -1198,6 +1248,26 @@ class StoreWorkTest {
             assertEquals(other, 0, offered())
             assertEquals(other, StoreFailure.AlreadyInstalled, failureOf { installFolder(app = folderApp) })
         }
+    }
+
+    // Its version was among what the cut left out: without Install the files would have no way back into the app.
+    @Test
+    fun anUpdateThatWasCutIsEndedAlsoWhenTheAppDoesNotSayItsVersion() {
+        console.file("$APP/eboot.bin", "old").file(SAVE, "mine").file("$APP/sce_sys/param.json", """{"titleId":"PPSA99999","contentVersion":"01.000.001"}""")
+        var over = false
+        console.loses = { if (!over && it.startsWith("rename $STAGING_DIR")) { over = true; console.files -= "$OWN/1/sce_sys/param.json" }; false }
+        assertEquals(StoreFailure.UpdateCut, failureOf { installFolder(app = folderApp) })
+        console.loses = { false }
+        assertNull(saves())
+        fun row() = storeRows(listOf(folderApp), emptyList(), readInstalled(console, isPs5 = true, emptySet()), isPs5 = true).single()
+        assertEquals(InstalledAs.Folder to "", row().installedAs to row().installedVersion)
+        assertEquals(listOf(true), row().ready(false).map { it.finishes })
+        assertEquals(emptyList<String>(), installFolder(app = folderApp).left)
+        assertEquals("mine", saves())
+        assertEquals(0, row().ready(false).size)
+        // Not cut, a version nobody can read is no reason to offer it again.
+        console.file("$APP/sce_sys/param.json", "{}")
+        assertEquals(0, row().ready(false).size)
     }
 
     // The app is started while its files still go on: its file is not one the version shipped, and is not replaced.

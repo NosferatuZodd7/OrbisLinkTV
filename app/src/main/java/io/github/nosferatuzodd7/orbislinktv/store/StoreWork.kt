@@ -107,15 +107,18 @@ internal class StoreWork(
         control.at(Stage.Checking)
         requirePlain(app.titleId)
         talking(installer) { check() }
-        // One that does not let its list be read can still be installed to: its installer says what is there.
-        val there = onConsole {
-            given { files.list(APPS) }.orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+        val replaces = {
+            // One that does not let its list be read can still be installed to: its installer says what is there.
+            val there = onConsole {
+                given { files.list(APPS) }.orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+            }
+            if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
+            if (there != null && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
+            // One whose version is not known may be this one: it is not removed for it.
+            if (there != null && (!agreedToReplace || there.isEmpty())) throw StoreException(StoreFailure.AlreadyInstalled)
+            there != null
         }
-        val installed = there != null
-        if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
-        if (installed && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
-        // One whose version is not known may be this one: it is not removed for it.
-        if (installed && (!agreedToReplace || there.isEmpty())) throw StoreException(StoreFailure.AlreadyInstalled)
+        replaces()
 
         val job = startJob()
         val staged = "$job/${app.titleId}.pkg"
@@ -128,7 +131,8 @@ internal class StoreWork(
                     if (installer.takesPath) unfinished.hand(job) // whatever becomes of this run, it may be read from here on
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
                 }
-                if (installed) replace(app.titleId, installer, install) else install()
+                // Looked at again, as the download takes long: another device may have put a newer version there meanwhile.
+                if (replaces()) replace(app.titleId, installer, install) else install()
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
@@ -496,7 +500,7 @@ internal class StoreWork(
         }
         // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
         // it may be another device's, or have files of the user's. Without an answer nothing is known to be missing.
-        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.SentNotWhole) else cut()
+        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.AppNotWhole) else cut()
 
         var gone = false
         val left = copies.map { copy ->

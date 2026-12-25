@@ -139,6 +139,18 @@ class StoreRowsTest {
         }
     }
 
+    // What the page says of a cut update, and Install with it, is only for what this console takes.
+    @Test
+    fun aCutUpdateIsEndedOnlyByWhatThisConsoleTakesAndNeverByAnOlderVersion() {
+        val app = folder("PPSA99999", version = "01.000.002")
+        fun finishes(app: CatalogueApp, there: String?, isPs5: Boolean = true) =
+            storeRows(listOf(app), listOf(pkg("PPSA99999", version = "9.0")), Installed(folders = there?.let { mapOf("PPSA99999" to it) }.orEmpty(), cutUpdates = setOf("PPSA99999")), isPs5).single().sources.map { it.finishes }
+        for (there in listOf("01.000.002", "", "1.0")) assertEquals(there, listOf(true, false), finishes(app, there))
+        for (there in listOf("01.000.001", "01.000.003", null)) assertEquals("$there", listOf(false, false), finishes(app, there))
+        assertEquals(listOf(false, false), finishes(app.copy(installable = false), ""))
+        assertEquals(listOf(false, false), finishes(app, "", isPs5 = false))
+    }
+
     // The console lists it from the first moment of an install, maybe another device's: neither installed nor to be sent.
     @Test
     fun aPackageWhoseVersionCannotBeReadIsNotSaidToBeInstalledNorOffered() {

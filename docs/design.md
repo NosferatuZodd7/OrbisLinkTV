@@ -611,7 +611,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - An update that fails with the app or the user's files not back in place says which copy they are in (with more than one,
     the folder of all of them), and that the
     next install or update brings them back. So the version installed is offered again while a "moving" copy of its title is
-    there, and only then.
+    there, also when the console does not say which version that is, and only then.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So whatever is listed as a folder, the top one

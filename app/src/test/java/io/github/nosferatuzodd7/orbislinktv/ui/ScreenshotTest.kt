@@ -1717,6 +1717,7 @@ class ScreenshotTest {
         shot("ps5-repair-closed", "CHMOD", StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed))))
         shot("ps5-repaired", string(R.string.hbstore_repaired, folder.name), StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_repaired, copies = listOf("PPSA99999-1")))))
         shot("ps5-repair-other-version", string(R.string.hbstore_error_not_same_version, folder.name), StoreSheet(there, StoreStep.Failed(folder.name, StoreException(StoreFailure.NotSameVersion), canRetry = true)))
+        shot("ps5-app-not-whole", string(R.string.hbstore_error_app_not_whole, folder.name), StoreSheet(there, StoreStep.Failed(folder.name, StoreException(StoreFailure.AppNotWhole), canRetry = false)))
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
         val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))
