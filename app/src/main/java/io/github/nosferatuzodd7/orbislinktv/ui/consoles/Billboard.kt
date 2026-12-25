@@ -567,7 +567,8 @@ private fun HeroText(
                 val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
                 val message = ended != null || closed != null || (!busy && (selected?.error != null || selected?.wakeSent == true))
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
-                HeroName(console.name)
+                // Where everything is larger, a name of two lines and a message do not fit: it steps down to one line, if it can.
+                HeroName(console.name, lines = if (message && OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f) 1 else 2)
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
                 // a game and a message still keep the hero under the top bar. Only around a line there is: an empty one
                 // would still take the column's 8 dp gap.
@@ -768,16 +769,16 @@ internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement
  * stepping down keeps it to two lines.
  */
 @Composable
-private fun HeroName(name: String, modifier: Modifier = Modifier, steps: List<Float> = HeroSteps) {
+private fun HeroName(name: String, modifier: Modifier = Modifier, steps: List<Float> = HeroSteps, lines: Int = 2) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1f))) {
         val measurer = rememberTextMeasurer()
         val base = MaterialTheme.typography.displayLarge
         BoxWithConstraints(modifier) {
             val width = constraints.maxWidth
-            val style = remember(name, width, base, steps) {
+            val style = remember(name, width, base, steps, lines) {
                 val styles = steps.map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
-                styles.firstOrNull { measurer.measure(name, it, maxLines = 2, constraints = Constraints(maxWidth = width)).let { r -> !r.hasVisualOverflow } }
+                styles.firstOrNull { measurer.measure(name, it, maxLines = lines, constraints = Constraints(maxWidth = width)).let { r -> !r.hasVisualOverflow } }
                     ?: styles.last()
             }
             Text(name, Modifier.semantics { heading() }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)

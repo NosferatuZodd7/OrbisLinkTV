@@ -620,6 +620,39 @@ class ScreenshotTest {
         }
     }
 
+    // A name of two lines in the largest face and a message under it (no picture is kept).
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun messagesKeepTheHeroUnderTheTopBarLarge1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarLargerText1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarEnglish1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarMedium1080p() = messagesUnderTheTopBar(UiSize.Medium)
+
+    private fun messagesUnderTheTopBar(size: UiSize) {
+        val asleep = SampleConsoles[0].copy(name = "PlayStation 5 da sala", state = ConsoleState.Standby)
+        val on = asleep.copy(id = "0A1B2C3D4E70", state = ConsoleState.Ready)
+        backend.failOpen = SessionError.DecoderUnavailable
+        app(Result.success(listOf(on, asleep)), setOf(on.id, asleep.id), size, ready = { focusedText() == string(R.string.hero_play) }) {
+            fun check(message: Int, state: Int) {
+                press(Key.DirectionCenter)
+                rule.waitUntil(5_000) { rule.onAllNodesWithText(string(message)).fetchSemanticsNodes().isNotEmpty() }
+                rule.mainClock.advanceTimeBy(1_000)
+                rule.waitForIdle()
+                val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+                val top = rule.onAllNodesWithText(string(state), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+                assertTrue("${string(message)}: the state at $top, the bar down to $bar", top >= bar)
+            }
+            check(R.string.session_error_decoder, R.string.console_ready)
+            openTile(1)
+            check(R.string.console_wake_sent, R.string.console_standby)
+        }
+    }
+
     // The tip about OrbisLink for PC under the row (Down from a tile), then its details with Close focused.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardTip1080p() {
