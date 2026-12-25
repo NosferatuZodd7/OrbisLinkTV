@@ -86,6 +86,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.label
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
@@ -116,6 +117,8 @@ data class StoreUiState(
     val tools: List<OfficialTool> = emptyList(),
     /** Where a tool goes on this console. */
     val toolFolder: String = "",
+    /** The job under way on another console: until it ends nothing begins here. */
+    val elsewhere: StoreJob.Running? = null,
     /** The console is no longer unlocked: the page closes. */
     val lost: Boolean = false,
 )
@@ -207,11 +210,14 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+            // An installer that does not answer matters again once something can be installed here.
+            val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
+            val noted = contents != null && contents.rows.isNotEmpty() && state.error != null
+            state.elsewhere?.takeUnless { noted && tight() }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
                     // Its Try again asks the installer too: one line at a time.
-                    val silent = state.silent?.takeIf { !state.reading }
                     if (state.error != null || silent != null) {
                         // One line for all that was not read: with two of them the first card has no room at Large.
                         val stores = listOf(Origin.Catalogue to contents.catalogue, Origin.Packages to contents.packages)
@@ -265,6 +271,11 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
         sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
 }
+
+/** What another console's job is, for the page of [here]. */
+@Composable
+private fun StoreJob.Running.elsewhere(here: String): String =
+    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else R.string.hbstore_elsewhere, name, label(console, listOf(console, console.copy(name = here))))
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable
@@ -346,11 +357,12 @@ private fun StoreList(
         else -> refused
     }
     when {
+        state.elsewhere != null && tight -> null // its own line is over this one
         state.reading -> stringResource(R.string.hbstore_reading)
         state.error != null || both || state.silent != null && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
-        else -> stringResource(R.string.hbstore_hint)
+        else -> stringResource(R.string.hbstore_hint).takeIf { state.elsewhere == null }
     }?.let { Text(it, style = small, color = muted) }
 
     val filters = buildList {
@@ -516,10 +528,10 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update, row?.doubt) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update, row?.doubt, state.elsewhere == null) { first.requestFocus() }
     SideSheet {
         when (step) {
-            StoreStep.Details -> row?.let { details(it, sheet.description, state.replacesPackages, state.silent, first, events) }.orEmpty()
+            StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
             is StoreStep.ConfirmInstall -> {
                 val name = row?.name.orEmpty()
                 val source = step.source
@@ -618,11 +630,12 @@ private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, s
 
 /** An app: what it is, its facts in a table, and what is asked for less often as lines (another store's, Remove). Back come the foot's actions. */
 @Composable
-private fun details(row: StoreRow, description: String?, replacesPackages: Boolean, silent: StoreFailure?, first: FocusRequester, events: StoreEvents): List<SheetAction> {
+private fun details(row: StoreRow, description: String?, state: StoreUiState, consoleName: String, first: FocusRequester, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
-    val ready = row.ready(replacesPackages)
-    val source = ready.firstOrNull() ?: row.sources.firstOrNull { it.newer } ?: row.sources.first()
+    val can = row.ready(state.replacesPackages)
+    val ready = if (state.elsewhere == null) can else emptyList()
+    val source = can.firstOrNull() ?: row.sources.firstOrNull { it.newer } ?: row.sources.first()
     Title(row.name)
     Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
     Column {
@@ -640,10 +653,11 @@ private fun details(row: StoreRow, description: String?, replacesPackages: Boole
     // What stands in the way: a package's silent installer, or that no store can put it on this console.
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
-        row.doubt != null && ready.isEmpty() -> stringResource(row.doubt.text)
+        row.doubt != null && can.isEmpty() -> stringResource(row.doubt.text)
         // Over what may be another app, its version says nothing.
         !row.mayReplaceAnother && row.sources.any { it.older } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
-        silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(silent.message)
+        can.isNotEmpty() && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
+        state.silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(state.silent.message)
         ready.isNotEmpty() -> null
         row.update -> stringResource(R.string.hbstore_delete_to_update)
         row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
@@ -659,7 +673,7 @@ private fun details(row: StoreRow, description: String?, replacesPackages: Boole
     }
     Column {
         ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
-        if (row.installedAs == InstalledAs.Folder) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
+        if (row.installedAs == InstalledAs.Folder && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
     }
     return listOfNotNull(
         ready.firstOrNull()?.let { SheetAction(installs.first(), first) { events.askInstall(it) } },

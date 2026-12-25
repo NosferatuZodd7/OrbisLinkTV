@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The Store page of one unlocked console. The job under way is the app's ([StoreJobs]), not the page's: a page opened
- * while one runs shows it. Whenever something goes wrong the console is asked first whether it is still unlocked
+ * while one runs shows it, or says so in a line when it is on another console, and leaves its end to that one's page. Whenever something goes wrong the console is asked first whether it is still unlocked
  * ([stillOffered], with what it now runs); when it is not (null), the page closes ([StoreUiState.lost]) instead of showing the error.
  */
 class StoreViewModel(
@@ -57,9 +57,17 @@ class StoreViewModel(
     private var hidden = false
 
     init {
-        viewModelScope.launch { jobs.state.collect { it?.let { job -> jobChanged(job) } } }
+        viewModelScope.launch {
+            jobs.state.collect { job ->
+                _state.update { it.copy(elsewhere = job?.takeUnless { isHere(job) } as? StoreJob.Running) }
+                if (job != null && isHere(job)) jobChanged(job)
+            }
+        }
         read()
     }
+
+    private fun isHere(job: StoreJob) = job.console.id == store.console.id
+    private fun running() = (jobs.state.value as? StoreJob.Running)?.takeIf(::isHere)
 
     /** By the user, who may have turned the installer on since. */
     override fun readAgain() = read(asks = true)
@@ -75,7 +83,7 @@ class StoreViewModel(
         val before = reading
         reading = viewModelScope.launch {
             before?.join()
-            jobs.state.first { it !is StoreJob.Running }
+            jobs.state.first { it !is StoreJob.Running || !isHere(it) }
             _state.update { s -> s.copy(error = null, reading = true, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
             if (asks && store.silent != null && lost()) return@launch
             try {
@@ -154,7 +162,7 @@ class StoreViewModel(
     }
 
     private fun showRunning(): Boolean {
-        val running = jobs.state.value as? StoreJob.Running ?: waiting.value ?: return false
+        val running = running() ?: waiting.value ?: return false
         hidden = false
         show(StoreStep.Working(running))
         return true
@@ -197,7 +205,7 @@ class StoreViewModel(
                 withContext(io) { tools.agree(step.offer) }
                 start(step.offer.tool.label) { store.putTool(tools, step.offer) }
             }
-            is StoreStep.ConfirmStop -> if (jobs.state.value is StoreJob.Running) {
+            is StoreStep.ConfirmStop -> if (running() != null) {
                 jobs.cancel()
             } else {
                 asking?.cancel()
@@ -209,7 +217,7 @@ class StoreViewModel(
 
     private fun start(name: String, stage: Stage = Stage.Checking, job: () -> Boolean) {
         again = { start(name, stage, job) }
-        val begins = StoreJob.Running(name, stage)
+        val begins = StoreJob.Running(store.console, name, stage)
         show(StoreStep.Working(begins))
         asking = viewModelScope.launch {
             _waiting.value = begins
@@ -217,7 +225,7 @@ class StoreViewModel(
                 // Closing the page does not stop one that cannot be stopped, not even while it waits.
                 withContext(if (begins.stoppable) EmptyCoroutineContext else NonCancellable) {
                     reading?.join()
-                    job()
+                    while (!job()) jobs.state.first { it !is StoreJob.Running } // another console's
                 }
             } finally {
                 _waiting.value = null

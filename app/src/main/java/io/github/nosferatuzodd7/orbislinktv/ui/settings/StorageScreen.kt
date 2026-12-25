@@ -114,7 +114,7 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
         reading = viewModelScope.launch {
             before?.join()
             if (jobs.state.value is StoreJob.Running) _state.update { it.copy(waits = true) }
-            val end = jobs.state.first { it !is StoreJob.Running }
+            val end = jobs.state.first { it !is StoreJob.Running }?.takeIf { it.console.id == store.console.id }
             // How a job of the Store's ended may say where files of the user's are, and a deletion here takes its place in [jobs].
             _state.update { it.copy(waits = false, note = if (deleting || end == null) it.note else end) }
             val found = withContext(io) { runCatching { store.leftovers() } }

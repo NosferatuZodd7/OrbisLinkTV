@@ -1517,7 +1517,7 @@ class ScreenshotTest {
         val app = ps4Contents().rows[0]
         val long = ps4Contents().rows[2]
         val source = app.sources[0]
-        val running = StoreJob.Running(app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+        val running = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
         shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description), contents = ps4Contents())
         shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
         shot("details-installed", string(R.string.hbstore_tag_installed) + " · 0.9", StoreSheet(ps4Contents().rows[1], description = ""))
@@ -1564,11 +1564,11 @@ class ScreenshotTest {
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))
         shot("ps5-confirm-update", string(R.string.hbstore_confirm_close_first), StoreSheet(folder, StoreStep.ConfirmInstall(folder.sources[0])))
         shot("ps5-confirm-remove", "/data/orbislink/removed", StoreSheet(folder, StoreStep.ConfirmRemove))
-        shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name, StoreStep.Stage.Removing))))
+        shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(SampleConsoles[1], folder.name, StoreStep.Stage.Removing))))
         shot("ps5-removed", "/data/orbislink/removed", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_removed_app, "/data/orbislink/removed/PPSA99999"))))
         shot("ps5-done-files-left", "save.dat", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999/save.dat", "/data/orbislink/previous/PPSA99999/config")))))
         val most = List(3) { "/data/orbislink/previous/PPSA99999-1/savedata/profile$it/save.dat" }
-        shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name))))
+        shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(SampleConsoles[1], folder.name))))
         shot("ps5-done-longest", "profile2", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed, left = most))))
         val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/staging/PPSA99999/savedata/profile1", deleted = true)
         shot("ps5-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Failed(folder.name, stop, canRetry = true)))

@@ -49,13 +49,13 @@ class StoreJobsTest {
 
     @Test
     fun aSecondJobIsNotStartedWhileOneRuns() {
-        assertTrue(jobs.start("um") { started.countDown(); gate.await(); StoreOutcome(R.string.hbstore_installed) })
-        assertFalse(jobs.start("dois") { throw AssertionError("two at once") })
+        assertTrue(jobs.start(Ps5, "um") { started.countDown(); gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        assertFalse(jobs.start(Ps5, "dois") { throw AssertionError("two at once") })
         jobs.dismiss() // a running one stays
         assertTrue(jobs.state.value is StoreJob.Running)
         gate.countDown()
         assertEquals("um", ended(StoreJob.Done::class.java).name)
-        assertTrue(jobs.start("dois") { throw StoreException(StoreFailure.ConsoleLost) })
+        assertTrue(jobs.start(Ps5, "dois") { throw StoreException(StoreFailure.ConsoleLost) })
         assertEquals(StoreFailure.ConsoleLost, ended(StoreJob.Failed::class.java).error.failure)
         jobs.dismiss()
         assertNull(jobs.state.value)
@@ -63,23 +63,23 @@ class StoreJobsTest {
 
     @Test
     fun cancellingOrTheScopesEndStopsTheWork() {
-        jobs.start("um", work = ::endless)
+        jobs.start(Ps5, "um", work = ::endless)
         started.await(5, TimeUnit.SECONDS)
         jobs.cancel()
         ended(StoreJob.Cancelled::class.java)
 
         val running = CountDownLatch(1)
-        jobs.start("dois") { running.countDown(); endless(it) }
+        jobs.start(Ps5, "dois") { running.countDown(); endless(it) }
         running.await(5, TimeUnit.SECONDS)
         scope.cancel()
         ended(StoreJob.Cancelled::class.java)
-        jobs.start("tarde") { throw AssertionError("the scope is over") }
+        jobs.start(Ps5, "tarde") { throw AssertionError("the scope is over") }
         ended(StoreJob.Cancelled::class.java) // never left "running"
     }
 
     @Test
     fun pastThePointOfNoReturnACancelIsNotTaken() {
-        jobs.start("um") { it.at(Stage.HomeScreen, stoppable = false); started.countDown(); gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }
+        jobs.start(Ps5, "um") { it.at(Stage.HomeScreen, stoppable = false); started.countDown(); gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }
         started.await(5, TimeUnit.SECONDS)
         jobs.cancel()
         assertFalse((jobs.state.value as StoreJob.Running).cancelling)
@@ -89,14 +89,14 @@ class StoreJobsTest {
 
     @Test
     fun progressTellsTheStageTheBytesAndTheSpeedOfTheLastSeconds() {
-        jobs.start("um") { control ->
+        jobs.start(Ps5, "um") { control ->
             for (second in 0L..10L) { clock = second * 1_000; control.at(Stage.Sending, if (second < 5) 0 else (second - 5) * 1_000_000, 6_000_000) }
             clock += 10
             control.at(Stage.Sending, 5_100_000, 6_000_000) // too soon to be told
             started.countDown(); gate.await(); StoreOutcome(R.string.hbstore_installed)
         }
         started.await(5, TimeUnit.SECONDS)
-        assertEquals(StoreJob.Running("um", Stage.Sending, 5_000_000, 6_000_000, bytesPerSecond = 1_000_000), jobs.state.value)
+        assertEquals(StoreJob.Running(Ps5, "um", Stage.Sending, 5_000_000, 6_000_000, bytesPerSecond = 1_000_000), jobs.state.value)
         gate.countDown()
     }
 

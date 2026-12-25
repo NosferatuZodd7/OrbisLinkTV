@@ -38,6 +38,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
@@ -299,7 +300,7 @@ class StoreScreenTest {
     // A job nobody can stop, met on the way in and closed before the list is read.
     @Test
     fun aSheetClosedOverAPageWithoutAListLeavesItsButtonFocused() {
-        state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Removing))))
+        state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Removing))))
         rule.setContent { OrbisLinkTvTheme { StoreScreen("Sala PS4", state, events, onDone = {}) } }
         for ((page, button) in listOf(
             StoreUiState() to R.string.payloads_back,
@@ -307,7 +308,7 @@ class StoreScreenTest {
             StoreUiState(ps4Contents(packages = failed(StoreFailure.PackagesSilent))) to R.string.payloads_retry,
             StoreUiState(error = StoreException(StoreFailure.ConsoleLost)) to R.string.payloads_retry,
         )) {
-            state = page.copy(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Removing))))
+            state = page.copy(sheet = StoreSheet(step = StoreStep.Working(StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Removing))))
             assertEquals(string(R.string.sheet_close), focused())
             press(Key.DirectionCenter)
             assertEquals(string(button), focused())
@@ -485,7 +486,7 @@ class StoreScreenTest {
         assertTrue(shown(string(R.string.hbstore_confirm_update, "Jogo de Exemplo", "1.2")))
         assertTrue(shown(string(R.string.hbstore_confirm_replace_explain)))
 
-        step(StoreStep.ConfirmStop(StoreJob.Running("Jogo de Exemplo", StoreStep.Stage.Installing)))
+        step(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing)))
         assertEquals(string(R.string.hbstore_keep_installing), focused())
         assertTrue(shown(string(R.string.hbstore_confirm_stop_removed)))
         step(StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true))
@@ -561,7 +562,7 @@ class StoreScreenTest {
     @Test
     fun aLongTextOpensAtItsTopAndDownAndUpGoThroughIt() {
         show(ps4Contents())
-        step(StoreStep.Working(StoreJob.Running("Jogo de Exemplo")))
+        step(StoreStep.Working(StoreJob.Running(Ps4, "Jogo de Exemplo")))
         rule.waitForIdle()
         step(StoreStep.Done("Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999\n".repeat(60)))))
         assertEquals(string(R.string.sheet_close), focused())
@@ -617,6 +618,25 @@ class StoreScreenTest {
             assertEquals(older, shown(newer))
             assertEquals(0, offers())
         }
+    }
+
+    // One job at a time: what runs on another console is said, by its address too when both have one name, and nothing is offered meanwhile.
+    @Test
+    fun aJobOnAnotherConsoleIsSaidAndNothingIsOfferedUntilItEnds() {
+        show(ps5Contents())
+        val line = string(R.string.hbstore_elsewhere, "Jogo de Exemplo", "Bedroom PS4")
+        for (page in listOf(state, state.copy(contents = null), state.copy(silent = StoreFailure.NoInstallerPs5))) {
+            state = page.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
+            assertTrue(shown(line))
+        }
+        state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4"), "Jogo de Exemplo", StoreStep.Stage.Removing))
+        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (…2.31)")))
+        state = state.copy(silent = null, sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown(string(R.string.hbstore_elsewhere_first)))
+        assertEquals(0, listOf(R.string.hbstore_update, R.string.hbstore_remove).sumOf { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().size })
+        state = state.copy(elsewhere = null)
+        assertEquals(string(R.string.hbstore_update), focused())
     }
 
     // The other store's version is not newer than what is there: the card and the question say the newer one's, or nothing.

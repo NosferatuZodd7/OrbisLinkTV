@@ -15,6 +15,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,6 +35,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -78,7 +80,7 @@ class StoreViewModelTest {
     private fun step() = viewModel.state.value.sheet?.step
 
     /** Runs until cancelled or [gate]. */
-    private fun install(stoppable: Boolean = true) = jobs.start("Jogo de Exemplo") { control ->
+    private fun install(stoppable: Boolean = true) = jobs.start(Ps5, "Jogo de Exemplo") { control ->
         control.at(Stage.Sending, 1, 10, stoppable)
         while (gate.count > 0) { control.check(); Thread.sleep(5) }
         StoreOutcome(R.string.hbstore_installed)
@@ -184,7 +186,7 @@ class StoreViewModelTest {
         until { it.contents != null }
         val seen = mutableListOf<StoreStep?>()
         offered = false
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.ConsoleLost) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.ConsoleLost) }
         val state = until { it.lost.also { _ -> seen += step() } }
         assertNull(state.sheet)
         assertTrue(seen.none { it is StoreStep.Failed })
@@ -237,7 +239,7 @@ class StoreViewModelTest {
 
         // Another jailbreak since: a failure asks too, and the page never keeps the one before.
         running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
         until { it.sheet?.step is StoreStep.Failed }
         assertEquals("/data/ps5_autoloader", viewModel.state.value.toolFolder)
     }
@@ -248,7 +250,7 @@ class StoreViewModelTest {
         until { it.contents != null }
         assertEquals(1337, ftpPort)
         running = Unlock.Hen("GoldHEN", null)
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
         val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
         assertEquals(viewModel.state.value.silent, error.failure)
         assertTrue(error.oldRemoved && error.failure != StoreFailure.NexhenSilent)
@@ -285,6 +287,42 @@ class StoreViewModelTest {
         offered = false
         viewModel.readAgain()
         until { it.lost }
+    }
+
+    // Another console's job says what it is and where, and its end is for its own console's page.
+    @Test
+    fun anotherConsolesJobNeitherHoldsThisListNorEndsHere() {
+        jobs.start(Ps4, "Jogo de Exemplo") { it.at(Stage.Installing, stoppable = false); gate.await(); throw StoreException(StoreFailure.ConsoleLost) }
+        val page = until { it.contents != null }
+        assertNull(page.sheet)
+        assertEquals(Ps4 to "Jogo de Exemplo", page.elsewhere?.let { it.console to it.name })
+        viewModel.open(page.contents!!.rows.single())
+        assertEquals(StoreStep.Details, step())
+        gate.countDown()
+        until { it.elsewhere == null }
+        assertEquals(StoreStep.Details, step())
+        assertEquals(0, probes)
+        assertEquals(Ps4, (jobs.state.value as StoreJob.Failed).console) // still there for its own page
+    }
+
+    @Test
+    fun aJobAskedForWhileAnotherConsolesRunsWaitsForItAndStoppingTheWaitStopsNothingThere() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        val row = until { it.contents != null }.contents!!.rows.single()
+        jobs.start(Ps4, "Jogo de Exemplo") { gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }
+        viewModel.open(row)
+        viewModel.askInstall(row.sources.single())
+        viewModel.confirm()
+        viewModel.back()
+        assertTrue(step() is StoreStep.ConfirmStop)
+        viewModel.confirm()
+        assertEquals(StoreStep.Details, step())
+        viewModel.askRemove()
+        viewModel.confirm()
+        assertFalse((jobs.state.value as StoreJob.Running).cancelling)
+        gate.countDown()
+        until { it.sheet?.step is StoreStep.Done }
+        assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
     }
 
     @Test

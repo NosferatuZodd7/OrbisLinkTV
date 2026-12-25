@@ -541,10 +541,6 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
-- **What the console has is not offered**, nor what it has newer: only a store with a newer version than the one installed the same
-  way (package or app folder) gives Update, in that store's own version. The work reads the console again and refuses the
-  same or an older version before anything is downloaded. A title the console lists without a version is "Maybe installed" and its
-  package is not offered: a console may still be installing it.
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por

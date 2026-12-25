@@ -34,6 +34,9 @@
     <string name="hbstore_lost_unlock">The console is no longer unlocked, maybe after a restart. Unlock it to use the Store again.</string>
     <string name="hbstore_title">Store · %1$s</string>
     <string name="hbstore_hint">Apps are installed on the console, not on this TV.</string>
+    <string name="hbstore_elsewhere">Installing %1$s on %2$s.</string>
+    <string name="hbstore_elsewhere_removing">Removing %1$s from %2$s.</string>
+    <string name="hbstore_elsewhere_first">One console at a time: when it ends, you can go on here.</string>
     <string name="hbstore_installed">Installed on the console.</string>
     <string name="hbstore_update_to">Update to %1$s</string>
     <string name="hbstore_author">Author</string>

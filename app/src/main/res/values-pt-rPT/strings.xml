@@ -31,6 +31,9 @@
     <string name="hbstore_lost_unlock">A consola já não está desbloqueada, talvez por ter reiniciado. Desbloqueia-a para voltares à Loja.</string>
     <string name="hbstore_title">Loja · %1$s</string>
     <string name="hbstore_hint">As apps são instaladas na consola, não nesta TV.</string>
+    <string name="hbstore_elsewhere">A instalar %1$s em %2$s.</string>
+    <string name="hbstore_elsewhere_removing">A remover %1$s de %2$s.</string>
+    <string name="hbstore_elsewhere_first">Uma consola de cada vez: quando acabar, podes continuar aqui.</string>
     <string name="hbstore_installed">Instalada na consola.</string>
     <string name="hbstore_update_to">Atualizar para %1$s</string>
     <string name="hbstore_author">Autor</string>

@@ -141,7 +141,7 @@ class StorageScreenTest {
     @Test
     fun whileTheStoreWorksTheListWaits() {
         val gate = CountDownLatch(1)
-        assertTrue(jobs.start("Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        assertTrue(jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
         page(Ps5 to first)
         until { it.waits }
         rule.onNodeWithText(string(R.string.storage_waits)).assertIsDisplayed()
@@ -156,12 +156,23 @@ class StorageScreenTest {
     @Test
     fun howTheStoresJobEndedIsSaidBeforeAnythingIsDeleted() {
         val gate = CountDownLatch(1)
-        assertTrue(jobs.start("Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1/save.dat")) })
+        assertTrue(jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1/save.dat")) })
         page(Ps5 to first)
         until { it.waits }
         viewModel.ask(Leftover(Leftover.Kind.Other, "/x", "x", false, 1, "")) // nothing is asked while it is busy
         assertEquals(null, viewModel.state.value.asked)
         gate.countDown()
+        settled()
+        rule.onNodeWithText("save.dat", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun howAJobEndedIsSaidOnlyOfItsOwnConsole() {
+        assertTrue(jobs.start(other, "Jogo de Exemplo") { StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999-1/save.dat")) })
+        page(Ps5 to first, other to second)
+        settled()
+        assertEquals(null, viewModel.state.value.note)
+        viewModel.choose(other)
         settled()
         rule.onNodeWithText("save.dat", substring = true).assertIsDisplayed()
     }
