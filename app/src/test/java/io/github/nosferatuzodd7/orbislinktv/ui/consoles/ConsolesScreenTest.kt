@@ -1,5 +1,10 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import org.junit.Assert.assertNull
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.TopBarState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
@@ -358,9 +363,10 @@ class ConsolesScreenTest {
         var launching by mutableStateOf<Launching?>(null)
         var look by mutableStateOf(Appearance())
         val bar = TopBarState()
+        val page = object : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED } }
         rule.setContent {
             OrbisLinkTvTheme(appearance = look) {
-                CompositionLocalProvider(LocalTopBar provides bar) {
+                CompositionLocalProvider(LocalTopBar provides bar, LocalLifecycleOwner provides page) {
                     ConsolesScreen(ConsolesUiState(listOf(hero), registeredIds = setOf(hero.id), selected = SelectedConsole(hero.id)), object : ConsolesEvents {}, launching = launching)
                 }
             }
@@ -388,15 +394,32 @@ class ConsolesScreenTest {
         assertFalse("only once", lamp.moving)
         launching = null
         rule.mainClock.advanceTimeBy(1_000)
+        launching = Launching(hero.id, cancelling = true)
+        repeat(120) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); assertFalse("no light once Cancel was pressed", lamp.moving) }
+        launching = null
+        rule.mainClock.advanceTimeBy(1_000)
 
-        // Under a sheet, or with the app's motion off, the change is there and nothing moves.
-        for (still in listOf({ bar.covered = true }, { bar.covered = false; look = look.copy(motion = Motion.Off) })) {
+        // Under a sheet, on a page that is not in front, or with the app's motion off, the change is there and nothing moves.
+        for (still in listOf({ bar.covered = true }, { bar.covered = false; page.lifecycle.currentState = Lifecycle.State.STARTED }, { page.lifecycle.currentState = Lifecycle.State.RESUMED; look = look.copy(motion = Motion.Off) })) {
             still()
             becomes(if (hero.state == ConsoleState.Ready) ConsoleState.Unknown else ConsoleState.Ready)
             rule.waitForIdle()
             rule.mainClock.advanceTimeByFrame()
             assertFalse(lamp.moving)
         }
+    }
+
+    // Two names while they cross-fade: only the one that comes speaks to the lamp, here one in ordinary type, with no dots.
+    @Test
+    fun aNameThatLeavesLeavesNoDots() {
+        val rooms = listOf(Ps4, Ps5.copy(name = "リビングのPS5"))
+        var hero by mutableStateOf(rooms[0])
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(ConsolesUiState(rooms, registeredIds = rooms.map { it.id }.toSet(), selected = SelectedConsole(hero.id)), object : ConsolesEvents {}) } }
+        val lamp = rule.onNode(isHeading()).fetchSemanticsNode().config[LitBy]
+        rule.waitUntil(5_000) { lamp.shown != null }
+        hero = rooms[1]
+        repeat(40) { Thread.sleep(5); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        assertNull(lamp.shown)
     }
 
     // A message is no name: ordinary type, and no light.

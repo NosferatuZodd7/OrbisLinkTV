@@ -11,6 +11,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.session.LoginPinPrompt
 import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamMenu
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamStats
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.Brush
 import android.graphics.Bitmap
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
@@ -77,6 +78,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.light
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
@@ -760,6 +762,17 @@ class ScreenshotTest {
             }
         }
         fun lamp() = rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode().config.getOrNull(LitBy)
+        // Each line has its dots, dark between them: with ordinary letters under them most of a line's light would be full.
+        fun inDots(picture: Bitmap) {
+            val at = rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode()
+            val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { at.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+            for (line in 0 until lines.lineCount) {
+                val top = at.positionInRoot.y + lines.getLineBaseline(line)
+                val light = buildList { for (y in (top - lines.getLineBaseline(0) * 0.6f).toInt() until top.toInt()) for (x in at.boundsInRoot.left.toInt() until (at.boundsInRoot.left + lines.getLineRight(line)).toInt()) add(picture.getPixel(x, y) shr 8 and 255) }
+                val (full, dark) = light.count { it > 200 } to light.count { it < 120 }
+                assertTrue("${hero.name}, line $line: $full full and $dark dark of ${light.size}", full > light.size * 0.1f && full < light.size * 0.45f)
+            }
+        }
         for (state in ConsoleState.entries) {
             hero = hero.copy(state = state)
             save("name-${state.name.lowercase()}$tag", hero.name)
@@ -768,8 +781,10 @@ class ScreenshotTest {
         for (each in UiSize.entries) for ((i, console) in consoles.withIndex()) {
             size = each
             hero = console
-            save("name-$i-${each.name.lowercase()}$tag", console.name)
-            assertEquals("${console.name} at $each in dots", !(i == 5 || i == 3 && each == UiSize.Large), lamp() != null)
+            val picture = save("name-$i-${each.name.lowercase()}$tag", console.name)
+            val dots = !(i == 5 || i == 3 && each == UiSize.Large)
+            assertEquals("${console.name} at $each in dots", dots, lamp() != null)
+            if (dots) inDots(picture)
         }
         size = UiSize.Medium
         hero = consoles[0]
@@ -791,6 +806,7 @@ class ScreenshotTest {
         hero = consoles[1]
         val lamp = rule.onAllNodes(androidx.compose.ui.test.isHeading()).fetchSemanticsNodes().first().config[LitBy] // two names while they cross-fade
         while (!lamp.moving) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(5) }
+        assertTrue("dots of both names stay lit", lamp.shown!!.run { from.indices.count { from[it] > 0.3f && to[it] > 0.3f } } > 50)
         for (i in 0..7) {
             save("name-changing-$i$tag", hero.name)
             rule.mainClock.advanceTimeBy(64)
@@ -834,7 +850,7 @@ class ScreenshotTest {
             return rule.onRoot().captureToImage().asAndroidBitmap()
         }
         fun stands(what: String) = assertTrue("$what stands still", later(0f).sameAs(later(0.5f)))
-        fun shot(name: String, title: String) { later(2.1f); save("transfer-$name-$tag", title) }
+        fun shot(name: String, title: String): Bitmap { later(2.1f); return save("transfer-$name-$tag", title) }
         openTab(R.string.nav_settings)
         press(Key.DirectionDown)
         repeat(10) { if (focusedText()?.startsWith(string(R.string.settings_appearance)) != true) press(Key.DirectionDown) }
@@ -843,6 +859,7 @@ class ScreenshotTest {
         repeat(12) { if (!onLooks()) press(Key.DirectionDown) }
         repeat(3) { if (focusedText() != string(R.string.transfer_original)) press(Key.DirectionLeft) }
         val tops = mutableSetOf<Float>()
+        val previews = mutableListOf<Bitmap>()
         for ((next, label) in TransferLook.entries.zip(listOf(R.string.transfer_original, R.string.transfer_letters, R.string.transfer_orbit, R.string.transfer_cover))) {
             if (focusedText() != string(label)) press(Key.DirectionRight)
             // On the second line of chips, at Large.
@@ -851,12 +868,15 @@ class ScreenshotTest {
             assertEquals(string(label), focusedText())
             rule.mainClock.autoAdvance = false // a light that moves for ever stops for the clock that goes by itself
             press(Key.DirectionCenter)
-            shot("settings-${next.name.lowercase()}", string(R.string.appearance_transfers_desc))
+            val page = shot("settings-${next.name.lowercase()}", string(R.string.appearance_transfers_desc))
+            val under = rule.onNodeWithText(string(R.string.appearance_transfers_desc)).fetchSemanticsNode().positionInRoot
+            previews += Bitmap.createBitmap(page, under.x.toInt(), (under.y - 100 * rule.density.density).toInt(), (300 * rule.density.density).toInt(), (60 * rule.density.density).toInt())
             assertEquals(next, look.transfer)
             tops += rule.onNodeWithText(string(R.string.appearance_transfers)).fetchSemanticsNode().positionInRoot.y
             rule.mainClock.autoAdvance = true
         }
         assertEquals("the page moved: $tops", 1, tops.size)
+        assertTrue("each its own preview", previews.indices.all { i -> previews.drop(i + 1).none { it.sameAs(previews[i]) } })
         for (next in TransferLook.entries) {
             look = look.copy(transfer = next)
             job = sending
@@ -875,6 +895,41 @@ class ScreenshotTest {
             look = look.copy(motion = Motion.Off)
             for (each in listOf(job!!, sending)) { job = each; later(1f); stands("$next with motion off") }
             look = look.copy(motion = Motion.Video)
+        }
+    }
+
+    /** At rest a transfer looks as one opened now with the same amount, moving or not before; and stopping, no later amount brings its light back. */
+    @Test
+    fun aTransferAtRestSaysItsAmountWhateverCameBefore() {
+        var look by mutableStateOf(TransferLook.Letters)
+        var fraction by mutableStateOf<Float?>(null)
+        var stopping by mutableStateOf(false)
+        var moves by mutableStateOf(false)
+        var fresh by mutableStateOf(0)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { OrbisLinkTvTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(60.dp)) { key(look, fresh) { TransferMeter(look, fraction, stopping, "Jogo", moves) } } } }
+        fun after(frames: Int): Bitmap {
+            repeat(frames) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(3) }
+            return rule.onRoot().captureToImage().asAndroidBitmap()
+        }
+        fun light(picture: Bitmap): Long { var sum = 0L; for (y in 0 until picture.height step 2) for (x in 0 until picture.width step 2) sum += picture.getPixel(x, y) and 255; return sum }
+        for (next in TransferLook.entries.drop(1)) {
+            look = next; stopping = false
+            val now = listOf(0f, null, 0.37f, 0.9f).map { fraction = it; moves = false; fresh++; after(30) }
+            assertTrue("$next: each amount, and none, its own picture", now.indices.all { i -> now.drop(i + 1).none { it.sameAs(now[i]) } })
+            for (moved in listOf(false, true)) {
+                fresh++; moves = moved
+                for (each in listOf(0.37f, null, 0.2f, 0.9f)) { fraction = each; after(20) }
+                moves = false
+                assertTrue("$next, moving $moved", after(30).sameAs(now[3]))
+            }
+            fraction = 0.37f; moves = true
+            after(120)
+            stopping = true
+            after(60)
+            fraction = 0.38f
+            val lights = List(30) { light(after(2)) }
+            assertTrue("$next: ${lights.max()} on the way to ${lights.last()}", lights.max() <= lights.last() * 1.1f)
         }
     }
 
