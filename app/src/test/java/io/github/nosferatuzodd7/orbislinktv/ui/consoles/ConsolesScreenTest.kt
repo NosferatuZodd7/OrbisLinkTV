@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
@@ -409,6 +410,38 @@ class ConsolesScreenTest {
         repository.discoveryGate!!.complete(Unit)
     }
 
+    // With a console on screen the hero says nothing of a search: its tile does, and TalkBack hears it.
+    @Test
+    fun theSearchAgainTileSaysThatItSearchesThenWhatCameOfIt() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        show(repository)
+        enter()
+        press(Key.DirectionDown)
+        repeat(4) { if (rule.onAllNodes(isFocused() and hasText(string(R.string.consoles_search_again))).fetchSemanticsNodes().isEmpty()) press(Key.DirectionRight) }
+        val announced = { rule.onNode(SemanticsMatcher.keyIsDefined(SearchAnnouncement)).fetchSemanticsNode().config[SearchAnnouncement] }
+        assertEquals("", announced()) // nobody asked for the first one
+
+        fun search(answer: Result<List<Console>>, outcome: String) {
+            repository.discovered = answer
+            repository.discoveryGate = CompletableDeferred()
+            press(Key.DirectionCenter)
+            assertFocused(R.string.search_running)
+            assertEquals(string(R.string.search_running), announced())
+            repository.discoveryGate!!.complete(Unit)
+            rule.waitForIdle()
+            rule.onNode(isFocused()).assert(hasText(outcome))
+            assertEquals(outcome, announced())
+        }
+        search(Result.failure(IllegalStateException("no network")), string(R.string.search_failed))
+        search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
+        search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
+
+        press(Key.DirectionLeft) // read, and left behind
+        press(Key.DirectionRight)
+        assertFocused(R.string.consoles_search_again)
+        assertEquals("", announced())
+    }
+
     private fun tipCard() = rule.onAllNodes(hasContentDescription(string(R.string.promo_pc_card_description))).fetchSemanticsNodes()
 
     @Test
@@ -510,7 +543,8 @@ class ConsolesScreenTest {
         rule.mainClock.advanceTimeBy(500)
         assertEquals("${Ps4.name}, ${string(R.string.console_ready)}", announced())
         rule.onNodeWithText(string(R.string.unlock_remote_play_only), useUnmergedTree = true).assertExists()
-        assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size == 1)
+        // and no other live region has anything to say
+        assertEquals(1, rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).fetchSemanticsNodes().size)
     }
 
     // The card's name and the sheet's follow the one decision, with both folders left on the PS4.

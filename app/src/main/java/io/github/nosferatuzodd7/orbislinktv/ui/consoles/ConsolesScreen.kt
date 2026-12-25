@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.LayoutDirection
 /** What the Consoles screen asks for; [ConsolesViewModel] does it. Defaults do nothing, for previews. */
 interface ConsolesEvents {
     fun searchAgain() {}
+    /** The focus moved on: what came of a search that has ended is no longer told. */
+    fun searchSeen() {}
     fun openAddForm() {}
     fun closeAddForm() {}
     fun submitAddress(input: String) {}

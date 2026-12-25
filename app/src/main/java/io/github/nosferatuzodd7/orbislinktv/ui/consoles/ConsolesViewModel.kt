@@ -73,6 +73,9 @@ data class ConsolesUiState(
     /** The first search, or one the person asked for: [ConsolesViewModel.lookQuietly] does not say that it searches. */
     val isSearching: Boolean = false,
     val searchError: ConsolesError? = null,
+    /** The person asked for the last search and has not moved on since ([ConsolesEvents.searchSeen]): it is told, with how many consoles it [found]. */
+    val searchTold: Boolean = false,
+    val found: Int = 0,
     val addForm: AddConsoleForm? = null,
     /** [Console.id]s this TV is registered on, in whatever case the store and discovery give them (see [isRegistered]). */
     val registeredIds: Set<String> = emptySet(),
@@ -147,7 +150,8 @@ class ConsolesViewModel(
     private fun ConsolesUiState.answered() = copy(loading = !(discoveryAnswered && storeAnswered), heroLoading = !storeAnswered)
 
     init {
-        searchAgain()
+        _state.update { it.copy(isSearching = true) }
+        search()
         loadRegistrations()
         loadAccounts()
     }
@@ -346,9 +350,11 @@ class ConsolesViewModel(
 
     override fun searchAgain() {
         // A failed search keeps its error until this one answers: the hero keeps Search again in its slot meanwhile.
-        _state.update { it.copy(isSearching = true) }
+        _state.update { it.copy(isSearching = true, searchTold = true) }
         search()
     }
+
+    override fun searchSeen() = _state.update { it.copy(searchTold = it.searchTold && it.isSearching) }
 
     /**
      * One more discovery after [wait], with nothing said of it: a console was sent to rest, did not answer, or the app was
@@ -370,9 +376,9 @@ class ConsolesViewModel(
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null).withoutSleepers(it) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null, found = merge(s.consoles, it).size - s.consoles.size).withoutSleepers(it) },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
-                ).answered()
+                ).copy(searchTold = s.searchTold && asked).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }

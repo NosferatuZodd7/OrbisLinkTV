@@ -463,13 +463,14 @@ internal fun Billboard(
                         previews = previews,
                         onTileFocus = { id, focused ->
                             if (focused) {
+                                events.searchSeen()
                                 focusedTile = id
                                 pendingHero = id // a utility tile (null) cancels a console passed over on the way
                             } else if (focusedTile == id) {
                                 focusedTile = null
                             }
                         },
-                        onRowLeft = { pendingHero = null },
+                        onRowLeft = { pendingHero = null; events.searchSeen() },
                         onOpen = { console ->
                             if (console.id != hero?.id) events.openConsole(console.id)
                             // The hero's row restores its last focus (More) on a request from outside; the second lands.
@@ -530,6 +531,7 @@ private fun HeroText(
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     StateAnnouncer(hero, hero?.let(state::label))
+    SearchAnnouncer(searchTold(state))
     AnimatedContent(
         targetState = hero?.id,
         transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null },
@@ -732,6 +734,23 @@ private fun StateAnnouncer(hero: Console?, name: String?) {
     }
     Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (announced.isNotEmpty()) contentDescription = announced; this[StateAnnouncement] = announced })
 }
+
+/** How the search the person asked for goes, or what came of it, in a few words; null when there is none to tell of. */
+@Composable
+private fun searchTold(state: ConsolesUiState): String? = when {
+    !state.searchTold -> null
+    state.isSearching -> stringResource(R.string.search_running)
+    state.searchError != null -> stringResource(R.string.search_failed)
+    state.found == 0 -> stringResource(R.string.search_nothing_new)
+    else -> pluralStringResource(R.plurals.search_found, state.found, state.found)
+}
+
+/** [searchTold], for TalkBack. */
+@Composable
+private fun SearchAnnouncer(told: String?) =
+    Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (told != null) contentDescription = told; this[SearchAnnouncement] = told.orEmpty() })
+
+internal val SearchAnnouncement = SemanticsPropertyKey<String>("SearchAnnouncement")
 
 /** What the hero's live region last said, for tests. */
 internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement")
@@ -1155,8 +1174,8 @@ private fun TileRow(
             }
             item(key = "search") {
                 UtilityTile(
-                    OrbisIcons.Refresh,
-                    stringResource(R.string.consoles_search_again),
+                    if (state.searchTold && !state.isSearching && state.searchError != null) OrbisIcons.Alert else OrbisIcons.Refresh,
+                    searchTold(state) ?: stringResource(R.string.consoles_search_again),
                     words = wordsAlpha,
                     onClick = onSearch,
                     modifier = Modifier.size(tileWidth, tileHeight).focusRequester(focus.searchTile).onFocusChanged {
@@ -1263,7 +1282,7 @@ private val PillFill = Color.Black.copy(alpha = 0.8f)
 private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OrbisCard(onClick = onClick, modifier = modifier, color = OrbisTheme.colors.glass) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 3.dp), // two lines fit at the Large size with 1.3 text
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

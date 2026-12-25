@@ -758,6 +758,14 @@
     <string name="hero_register">Registar esta TV</string>
     <string name="hero_more">Mais</string>
     <string name="hero_more_for">Mais opções para %1$s</string>
+    <string name="search_running">A procurar…</string>
+    <string name="search_failed">A procura falhou</string>
+    <string name="search_nothing_new">Nenhuma consola nova</string>
+    <plurals name="search_found">
+        <item quantity="one">%d consola nova</item>
+        <item quantity="many">%d consolas novas</item>
+        <item quantity="other">%d consolas novas</item>
+    </plurals>
     <string name="hero_searching">À procura de consolas na tua rede</string>
     <string name="hero_empty_hint">Procura novamente, ou adiciona uma consola pelo endereço se estiver noutra rede.</string>
     <string name="hero_error_hint">Confirma que esta TV está na mesma rede que a consola e procura novamente.</string>

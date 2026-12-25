@@ -346,7 +346,7 @@ class FocusNavigationTest {
         go("O"); expectShown(R.string.consoles_address_label)
         go("B"); expect(R.string.consoles_add_by_address)
         go("R"); expect(R.string.consoles_search_again)
-        go("O"); expect(R.string.consoles_search_again)
+        go("O"); expect(R.string.search_nothing_new) // the same tile
         go("R"); expect(R.string.receive_from_pc)
         go("O"); expectShown(R.string.receive_cancel)
         go("B"); expectShown(R.string.receive_done) // Back cancels the window first, then Done leaves

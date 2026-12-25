@@ -176,7 +176,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   at 14%, quieter than a panel: a projector turns the panel tone near white. One slow light band sweeps across them every 1.6 s, none with the system's
   animations or the app's Animated background off; never a spinner. They take no focus (TalkBack reads them as the
   search under way), so the focus stays on the top bar and moves to the primary slot once the consoles answer; they
-  cross-fade to the real content in 150 ms. A later Search again keeps the real hero ("Looking for consoles…").
+  cross-fade to the real content in 150 ms. A later Search again keeps the real hero: its tile
+  says "Searching…", then what came of it, until the focus moves on; TalkBack hears both.
   Screenshots: `consoles-*-1080p.png` (loading, standby, unregistered, empty, error, row, sheet, stream-settings,
   forget-confirm, long-name-large, en-xa-large, font-scale-115, no-controller, connect-error-long-large) and
   `register-account-medium-1080p.png`.

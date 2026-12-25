@@ -757,6 +757,14 @@
     <string name="hero_register">Register this TV</string>
     <string name="hero_more">More</string>
     <string name="hero_more_for">More options for %1$s</string>
+    <!-- On the Search again tile, two short lines at most, and said by TalkBack. -->
+    <string name="search_running">Searching…</string>
+    <string name="search_failed">Search failed</string>
+    <string name="search_nothing_new">No new consoles</string>
+    <plurals name="search_found">
+        <item quantity="one">%d new console</item>
+        <item quantity="other">%d new consoles</item>
+    </plurals>
     <string name="hero_searching">Looking for consoles on your network</string>
     <string name="hero_empty_hint">Search again, or add a console by its address if it is on another network.</string>
     <string name="hero_error_hint">Check that this TV is on the same network as the console, then search again.</string>
