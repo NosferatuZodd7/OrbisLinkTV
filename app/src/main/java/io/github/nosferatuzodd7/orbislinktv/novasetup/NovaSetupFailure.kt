@@ -31,6 +31,8 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     JailbreakInactive(R.string.nova_setup_jailbreak_inactive),
     ConfigRefused(R.string.nova_setup_config_refused),
     Files(R.string.nova_setup_files),
+    SettingsDiffer(R.string.nova_setup_settings_differ),
+    SettingsNotKept(R.string.nova_setup_settings_not_kept),
     PortClosed(R.string.nova_setup_port_closed),
     WrongLoader(R.string.nova_setup_wrong_loader),
     StartedElsewhere(R.string.nova_setup_started_elsewhere),

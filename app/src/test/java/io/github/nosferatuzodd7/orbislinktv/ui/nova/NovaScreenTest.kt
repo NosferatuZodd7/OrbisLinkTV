@@ -47,6 +47,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.PivotBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
@@ -101,6 +102,7 @@ class NovaScreenTest {
         override fun reconnect() { asked += "reconnect" }
         override fun agree() { asked += "agree"; state = state.copy(offer = null) }
         override fun decline() { asked += "decline"; state = state.copy(offer = null) }
+        override fun answer(choice: NovaConfigChoice) { asked += "$choice"; state = state.copy(settingsDiffer = false) }
         override fun cancel() { asked += "cancel" }
         override fun pair() { asked += "pair" }
         override fun cancelPairing() { asked += "cancelPairing" }
@@ -490,6 +492,23 @@ class NovaScreenTest {
         rule.waitForIdle()
         assertEquals(listOf("decline", "agree"), asked)
         assertFocused(R.string.nova_connect)
+    }
+
+    @Test
+    fun whichOfNovasSettingsStayIsAskedAndBackIsNeither() {
+        page(NovaExamples.settingsDiffer)
+        assertFocused(R.string.nova_settings_keep)
+        press(Key.DirectionRight)
+        assertFocused(R.string.nova_settings_bring_back)
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        turnTo(NovaExamples.settingsDiffer)
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        turnTo(NovaExamples.settingsDiffer)
+        back()
+        assertEquals(listOf("BringBack", "KeepThere", "Ask"), asked)
+        absent(R.string.nova_settings_question)
     }
 
     @Test

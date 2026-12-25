@@ -205,6 +205,8 @@ class FocusNavigationTest {
         go("R"); assertTrue(where(), text()!!.startsWith(string(R.string.settings_microphone)))
         go("D"); expect(R.string.settings_updates)
         go("R"); expect(R.string.settings_updates)
+        go("D"); expect(R.string.settings_storage)
+        go("R"); expect(R.string.settings_storage)
         go("D"); expect(R.string.settings_tv_name)
         go("R"); expect(R.string.settings_tv_name)
     }
@@ -257,6 +259,9 @@ class FocusNavigationTest {
         go("LDD"); expect(R.string.settings_updates) // past Microphone
         go("O"); expectShown(R.string.updates_title)
         go("B"); expect(R.string.settings_updates)
+        go("D"); expect(R.string.settings_storage)
+        go("O"); expectShown(R.string.storage_explain)
+        go("B"); expect(R.string.settings_storage)
         go("D"); expect(R.string.settings_tv_name)
         go("O"); expectShown(R.string.tv_name_save)
         go("B"); expect(R.string.settings_tv_name)

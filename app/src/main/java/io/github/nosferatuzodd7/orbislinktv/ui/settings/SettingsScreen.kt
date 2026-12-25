@@ -69,7 +69,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 
 /**
- * The categories of the left pane. Accounts, Updates and TV name open a page; the others show their choices on the
+ * The categories of the left pane. Accounts, Updates, Storage and TV name open a page; the others show their choices on the
  * right: Controllers the PlayStation buttons, then rows to the controllers list and the controller test; Microphone
  * on or off and Test microphone (or why it is unavailable).
  */
@@ -78,6 +78,7 @@ private enum class Category(@param:StringRes val label: Int, @param:StringRes va
     Controllers(R.string.settings_controllers, R.string.settings_controllers_desc),
     Microphone(R.string.settings_microphone, R.string.settings_microphone_desc),
     Updates(R.string.settings_updates, R.string.settings_updates_desc),
+    Storage(R.string.settings_storage, R.string.settings_storage_desc),
     TvName(R.string.settings_tv_name, R.string.settings_tv_name_desc),
     Size(R.string.settings_ui_size, R.string.settings_ui_size_desc),
     Look(R.string.settings_appearance, R.string.settings_appearance_desc),
@@ -101,6 +102,7 @@ fun SettingsScreen(
     onOpenUpdates: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onOpenTvName: (() -> Unit)? = null,
+    onOpenStorage: () -> Unit = {},
     onOpenControllerTest: () -> Unit = {},
     uiSize: UiSize = UiSize.Medium,
     onUiSizeChange: (UiSize) -> Unit = {},
@@ -124,6 +126,7 @@ fun SettingsScreen(
     val pages = mapOf(
         Category.Accounts to onOpenAccounts,
         Category.Updates to onOpenUpdates,
+        Category.Storage to onOpenStorage,
     ) + (onOpenTvName?.let { mapOf(Category.TvName to it) } ?: emptyMap())
     Row(modifier.fillMaxSize().padding(top = LocalTopInset.current + 8.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(

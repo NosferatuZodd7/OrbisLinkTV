@@ -138,6 +138,10 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
+import io.github.nosferatuzodd7.orbislinktv.store.Leftover
+import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageUiState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
@@ -1008,6 +1012,41 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun novaPt() = nova("pt")
 
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun storagePt() = storage("pt")
+
+    @Test
+    fun storageEn() = storage("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun storageLargeTextPt() = storage("pt-130")
+
+    private fun storage(language: String) {
+        fun one(kind: Leftover.Kind, name: String, size: Long, modified: String) = Leftover(kind, "/$name", name, true, size, modified)
+        val items = listOf(
+            one(Leftover.Kind.Mine, "Jogo de Exemplo.exfat", 18_400_000_000, "20261223213000"),
+            one(Leftover.Kind.Handed, "LAPY00000.pkg", 2_100_000_000, "20261222101500"),
+            one(Leftover.Kind.Other, "Outro Jogo.pkg", 41_700_000_000, "20261219180000"),
+            one(Leftover.Kind.Previous, "PPSA99999", 640_000_000, "20261130120000"),
+            one(Leftover.Kind.Removed, "PPSA00000", 88_000_000, "20261102120000"),
+        )
+        val consoles = SampleConsoles.take(2)
+        var state by mutableStateOf(StorageUiState(consoles, left = Leftovers(items, whole = true)))
+        shoot("storage-list-$language", string(R.string.settings_storage)) { StorageScreen(state, onAsk = { state = state.copy(asked = it) }) }
+        press(Key.DirectionDown)
+        saveFocused("storage-list-$language", "Jogo de Exemplo.exfat")
+        assertTextFits("storage-list-$language")
+        for (kind in listOf(Leftover.Kind.Other, Leftover.Kind.Handed)) {
+            state = state.copy(asked = items.first { it.kind == kind })
+            saveFocused("storage-ask-${kind.name.lowercase()}-$language", string(R.string.storage_question))
+            assertTextFits("storage-ask-${kind.name.lowercase()}-$language")
+        }
+        state = StorageUiState(consoles.take(1), left = Leftovers(emptyList(), whole = true))
+        saveFocused("storage-empty-$language", string(R.string.storage_nothing))
+        state = StorageUiState(emptyList())
+        save("storage-locked-$language", string(R.string.storage_none_unlocked))
+    }
+
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
     fun nova720pPt() = nova("pt-720p")
 
@@ -1293,7 +1332,7 @@ class ScreenshotTest {
             val packages = PackageStore(dir, web.downloader) {
                 ExamplePackages.map { mapOf("id" to it.titleId, "name" to it.name, "desc" to it.description, "author" to it.author, "version" to it.version, "size" to it.sizeText, "apptype" to it.type, "package" to it.packageUrl) }
             }
-            ConsoleStore(console, unlock, jobs, dir, { files }, web.downloader, web.downloader, catalogue = catalogue, packages = packages)
+            ConsoleStore(console, unlock, jobs, dir, "0a1b2c3d", { files }, web.downloader, web.downloader, catalogue = catalogue, packages = packages)
         }
         val console = SampleConsoles[0]
         val repository = FakeRemotePlayRepository(Result.success(SampleConsoles)).apply { registered += SampleConsoles.take(2).map { it.id } }

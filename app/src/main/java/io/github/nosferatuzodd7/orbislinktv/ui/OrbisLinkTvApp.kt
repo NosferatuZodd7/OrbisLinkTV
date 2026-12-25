@@ -118,9 +118,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsViewModel
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageRoute
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageViewModel
 import io.github.nosferatuzodd7.orbislinktv.consoleStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.storeDir
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreViewModel
@@ -168,6 +171,7 @@ private const val CONTROLLERS_ROUTE = "settings/controllers"
 private const val CONTROLLER_TEST_ROUTE = "settings/controller-test"
 private const val UPDATES_ROUTE = "settings/updates"
 private const val ACCOUNTS_ROUTE = "settings/accounts"
+private const val STORAGE_ROUTE = "settings/storage"
 private const val TV_NAME_ROUTE = "settings/tv-name"
 private const val RECEIVE_ROUTE = "consoles/receive"
 private const val PAYLOADS_ROUTE = "consoles/payloads"
@@ -184,13 +188,13 @@ internal fun tabFocusNavigates(currentRoute: String?, tabRoute: String): Boolean
 
 private fun topLevelOf(route: String?) = when (route) {
     LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE -> TopLevel.About
-    CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
+    CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, STORAGE_ROUTE, TV_NAME_ROUTE -> TopLevel.Settings
     else -> TopLevel.entries.firstOrNull { it.route == route } ?: TopLevel.Consoles
 }
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE, TROPHIES_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, STORAGE_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE, TROPHIES_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -555,6 +559,7 @@ fun OrbisLinkTvApp(
                             onOpenControllers = { navController.navigate(CONTROLLERS_ROUTE) },
                             onOpenUpdates = { navController.navigate(UPDATES_ROUTE) },
                             onOpenAccounts = { navController.navigate(ACCOUNTS_ROUTE) },
+                            onOpenStorage = { navController.navigate(STORAGE_ROUTE) },
                             onOpenTvName = if (transfer) ({ navController.navigate(TV_NAME_ROUTE) }) else null,
                             microphoneAvailable = microphone.available,
                             microphone = microphone.on,
@@ -575,6 +580,18 @@ fun OrbisLinkTvApp(
                         PsnAccountsRoute(
                             viewModel { PsnAccountsViewModel(psnAccountStore(context), registrations = credentialStore(context)) },
                             onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(STORAGE_ROUTE) { entry ->
+                        val context = LocalContext.current.applicationContext
+                        // The billboard's: only a console it found unlocked can be read.
+                        val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
+                        StorageRoute(
+                            viewModel {
+                                val now = consoles.state.value
+                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
+                                StorageViewModel(stores, RemotePlaySession.storeJobs())
+                            },
                         )
                     }
                     composable(TopLevel.About.route) {

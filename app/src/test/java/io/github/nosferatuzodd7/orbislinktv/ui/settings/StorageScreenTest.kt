@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.settings
+
+import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
+import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StorageScreenTest {
+    @get:Rule(order = 0) val temp = TemporaryFolder()
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private val jobs = StoreJobs(scope)
+    private val staging = "/data/orbislink/staging"
+    private val first = FakeConsole().file("$staging/ffffffff/7/Jogo de Exemplo.exfat.orbislink-part", "1234").file("/data/orbislink/previous/PPSA99999-2/eboot.bin", "123")
+    private val second = FakeConsole()
+    private val other = Ps5.copy(id = "0A1B2C3D4E6F", name = "Quarto PS5")
+    private lateinit var viewModel: StorageViewModel
+
+    @After fun tearDown() { scope.cancel(); if (::viewModel.isInitialized) viewModel.viewModelScope.cancel() }
+
+    private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun press(key: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
+    private fun assertFocused(text: String) = rule.onNode(isFocused()).assertTextEquals(text)
+    /** Looking at the page is what lets the main thread go on. */
+    private fun until(what: (StorageUiState) -> Boolean) { rule.waitUntil(10_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes(); what(viewModel.state.value) }; rule.waitForIdle() }
+    private fun settled() = until { !it.busy }
+
+    private fun page(vararg consoles: Pair<io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, FakeConsole>) {
+        val web = FakeStoreWeb().downloader
+        val stores = consoles.associate { (console, files) -> console to ConsoleStore(console, Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, "0a1b2c3d", { files }, web, web) }
+        viewModel = StorageViewModel(stores, jobs)
+        rule.setContent { OrbisLinkTvTheme { StorageRoute(viewModel) } }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun whatIsLeftIsListedWithItsSizeAndGoesOnlyWhenAsked() {
+        page(Ps5 to first)
+        settled()
+        assertFocused(string(R.string.storage_look_again))
+        rule.onNodeWithText("2 items", substring = true).assertIsDisplayed()
+        press(Key.DirectionDown)
+        assertTrue(rule.onAllNodes(isFocused() and hasText("Jogo de Exemplo.exfat")).fetchSemanticsNodes().isNotEmpty())
+        press(Key.DirectionCenter)
+        assertFocused(string(R.string.consoles_add_cancel)) // the safe answer
+        rule.onNodeWithText(string(R.string.storage_ask_left)).assertIsDisplayed()
+        press(Key.DirectionCenter)
+        assertTrue(rule.onAllNodes(isFocused() and hasText("Jogo de Exemplo.exfat")).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(2, first.files.size)
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        assertFocused(string(R.string.accounts_delete))
+        press(Key.DirectionCenter)
+        settled()
+        assertEquals(setOf("/data/orbislink/previous/PPSA99999-2/eboot.bin"), first.files.keys)
+        assertFocused(string(R.string.storage_look_again))
+        rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
+        rule.onNodeWithText("1 item", substring = true).assertIsDisplayed()
+
+        // What grew since it was listed is being written to: it stays, and the list is read again.
+        first.file("/data/orbislink/previous/PPSA99999-2/more.bin", "1")
+        press(Key.DirectionDown); press(Key.DirectionCenter); press(Key.DirectionRight); press(Key.DirectionCenter)
+        settled()
+        assertEquals(2, first.files.size)
+        rule.onNodeWithText(string(R.string.storage_changed), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun eachConsoleHasItsOwnListAndOneThatIsGoneSaysSo() {
+        page(Ps5 to first, other to second)
+        settled()
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        settled()
+        assertEquals(other, viewModel.state.value.chosen)
+        rule.onNodeWithText(string(R.string.storage_nothing)).assertIsDisplayed()
+        second.gone = true
+        press(Key.DirectionDown); press(Key.DirectionCenter)
+        settled()
+        assertEquals(StoreFailure.ConsoleLost, viewModel.state.value.error!!.failure)
+        rule.onAllNodesWithText(string(R.string.storage_nothing)).assertCountEquals(0)
+    }
+
+    // Its own transfer would be in the list, and a console's FTP server does not take kindly to two at once.
+    @Test
+    fun whileTheStoreWorksTheListWaits() {
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start("Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        page(Ps5 to first)
+        until { it.waits }
+        rule.onNodeWithText(string(R.string.storage_waits)).assertIsDisplayed()
+        assertEquals(null, viewModel.state.value.left)
+        gate.countDown()
+        settled()
+        assertEquals(2, viewModel.state.value.left!!.items.size)
+        assertFalse(jobs.state.value is StoreJob.Running)
+    }
+
+    @Test
+    fun withNoUnlockedConsoleItSaysWhatToDo() {
+        page()
+        rule.onNodeWithText(string(R.string.storage_none_unlocked)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theDateIsTheTvsOwnWhenTheServerSaysOneThatCanBeRead() {
+        val year = Regex("Dec 2\\d, 2026")
+        for (told in listOf("20261224183000", "20261224183000.123")) assertTrue(date(rule.activity, told), year.matches(date(rule.activity, told)))
+        for (told in listOf("Dec 24 18:30", "12-24-26 06:30PM", "", "20269924183000")) assertEquals(told, date(rule.activity, told))
+    }
+}

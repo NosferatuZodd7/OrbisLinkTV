@@ -24,6 +24,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.PS5_ELF
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withNova
 import io.github.nosferatuzodd7.orbislinktv.novasetup.withoutNova
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -122,7 +123,7 @@ class NovaViewModelTest {
     /** On the test's clock; nothing is sent from it. */
     private fun page(): NovaViewModel {
         Dispatchers.setMain(clock)
-        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, io = clock)
+        val setup = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, io = clock, settle = {})
         return novaViewModel(context, bridge, store, clock, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
 
@@ -130,7 +131,7 @@ class NovaViewModelTest {
     private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
         loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, { bridge }, { listOf(disk) }, { false }, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
     }
 
     private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }
@@ -415,6 +416,31 @@ class NovaViewModelTest {
         page.start(); pass(1)
         assertEquals(NovaChoices(), page.state.value.choices)
         assertEquals(NovaFunction.Missing, page.state.value.space)
+    }
+
+    // Another app put NOVA's settings back to what they were once, or a person changed them: this TV does not choose.
+    @Test
+    fun settingsThatAreNotTheOnesLastSavedAreAskedAbout() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        fun begin(): NovaViewModel {
+            disk.file(NovaConfig.PATH, """{"schema_version":2,"log":"old"}""").file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
+            return page().also { it.setDiskSpace(true); pass(1) }
+        }
+        val page = begin()
+        assertTrue(page.state.value.settingsDiffer)
+        assertEquals("""{"schema_version":2,"log":"old"}""", config())
+        page.answer(NovaConfigChoice.Ask); pass(1)
+        assertFalse(page.state.value.settingsDiffer) // not now, and it is not asked again by itself
+        assertEquals("""{"schema_version":2,"log":"old"}""", config())
+        page.start(); pass(1)
+        assertTrue(page.state.value.settingsDiffer)
+        page.answer(NovaConfigChoice.KeepThere); pass(1)
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_saved)
+        page.setDiskSpace(false)
+        begin().answer(NovaConfigChoice.BringBack); pass(1)
+        assertEquals("""{"schema_version":2,"log":"mine","features":{"disk_space":true}}""", config())
     }
 
     @Test

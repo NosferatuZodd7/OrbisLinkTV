@@ -15,6 +15,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.security.SecureRandom
 
 /**
  * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
@@ -37,15 +38,19 @@ data class StoreOutcome(@param:StringRes val message: Int, val detail: String = 
 /** The user stopped the job. */
 internal class StoreCancelled : Exception()
 
-/** The packages this TV put in one console's staging folder, one path a line in [file]: a later run may delete these. */
-internal class StagedPackages(private val file: File) {
+/**
+ * What this TV is sending to one console, one staging folder a line in [file]: a later run may delete these. One that was
+ * given to an installer to read is not here any more, and only the user deletes it (Storage).
+ */
+internal class Unfinished(private val file: File) {
     fun all(): Set<String> = runCatching { file.readLines().toSet() }.getOrDefault(emptySet())
 
     operator fun plusAssign(path: String) = write(all() + path)
     operator fun minusAssign(path: String) = write(all() - path)
 
     private fun write(paths: Set<String>) {
-        runCatching { file.replaceWith(paths.joinToString("\n").toByteArray()) } // lost, that package stays on the console
+        // Lost, they stay on the console: never one here that is not to be deleted.
+        runCatching { file.replaceWith(paths.joinToString("\n").toByteArray()) }.onFailure { file.delete() }
     }
 }
 
@@ -65,18 +70,17 @@ internal interface JobControl {
 internal class StoreWork(
     private val files: ConsoleFiles,
     private val control: JobControl,
-    /** Staged packages an installer may still be reading ([StoreJobs.reading]): nothing here deletes or writes over them. */
-    private val reading: MutableSet<String>,
-    /** The packages this TV put in staging, also in an earlier run: no other device's is deleted. */
-    private val ours: StagedPackages,
+    private val unfinished: Unfinished,
+    /** This app's name on the console ([InstallationId]): what it sends goes into a folder of its own, and no other is touched. */
+    private val installation: String,
+    private val newJob: () -> String = { hex(ByteArray(8).also(SecureRandom()::nextBytes)) },
     private val sleep: (Long) -> Unit = Thread::sleep,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    private val own = "$STAGING/$installation"
+
     /** The staged package was handed over by its path, and nothing says the console is done with it: it must stay. */
     private var inUse = false
-
-    /** Whether the staged package may be this TV's: before that, a file of its name is another's. */
-    private var uploading = false
 
     /**
      * A package, OrbisLink's way (`StoreController::installPackage`): whole and verified first, and only then is the
@@ -90,11 +94,9 @@ internal class StoreWork(
         if (installed && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
         if (installed && !agreedToReplace) throw StoreException(StoreFailure.AlreadyInstalled)
 
-        makeStaging()
-        val there = onConsole { files.listAll(STAGING) }.mapTo(HashSet()) { it.path }
-        val staged = freeName(app.titleId) { "$STAGING/$it.pkg" in reading || "$STAGING/$it.pkg" in there }.let { "$STAGING/$it.pkg" }
+        val job = startJob()
+        val staged = "$job/${app.titleId}.pkg"
         inUse = false
-        uploading = false
         try {
             val size = send(app, web, staged)
             control.check()
@@ -102,6 +104,7 @@ internal class StoreWork(
                 // Last: nothing that can still go wrong on this TV comes after it.
                 if (installed) talking(installer) { uninstall(app.titleId) }
                 try {
+                    if (installer.takesPath) unfinished -= job // whatever becomes of this run, it may be read from here on
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
                 } catch (e: StoreException) {
                     throw if (installed) StoreException(e.failure, e.detail, oldRemoved = true) else e
@@ -109,20 +112,9 @@ internal class StoreWork(
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
-            // One kept goes before the first install of another run of the app.
-            if (inUse) reading += staged else if (uploading && cleared(staged)) ours -= staged
+            if (!inUse) endJob(job)
         }
     }
-
-    /** Deletes [staged]. False when it may still be there: a refusal can also mean that nothing of it ever was. */
-    private fun cleared(staged: String) = runCatching {
-        try {
-            files.delete(staged)
-            true
-        } catch (e: FtpException) {
-            e.final && files.listAll(STAGING).none { it.path == staged }
-        }
-    }.getOrDefault(false)
 
     /** A stalled download is cancelled between its tries. */
     private fun waitToRetry(ms: Long) {
@@ -147,8 +139,6 @@ internal class StoreWork(
             while (filled < MAGIC.size) filled += input.read(buffer, filled, MAGIC.size - filled).also { if (it < 0) throw StoreException(StoreFailure.NotAPackage) }
             // Nothing of it reaches the console when it is something else (a web page, a PS5 image).
             if (!buffer.copyOf(filled).contentEquals(MAGIC)) throw StoreException(StoreFailure.NotAPackage)
-            ours += staged
-            uploading = true
             onConsole {
                 files.upload(staged) { out ->
                     while (filled >= 0) {
@@ -287,15 +277,9 @@ internal class StoreWork(
         }
         // As it is now: open on the console, the app may write while this goes on.
         val before = onConsole { contents(id) }
-        makeStaging()
-        val staging = "$STAGING/$id"
-        removeTree(staging)
-        var live = false
+        val staging = startJob()
         try {
-            onConsole {
-                files.makeDir(staging)
-                archive.folders.forEach { files.makeDir("$staging/$it") }
-            }
+            onConsole { archive.folders.forEach { files.makeDir("$staging/$it") } }
             val param = ByteArrayOutputStream()
             val sha256 = SteadyDownload(web, detail.artifactUrl, pause = ::waitToRetry).use { input ->
                 archive.unpack(input, passed = { control.check(); control.at(Stage.Sending, it, size) }) { path, write ->
@@ -311,10 +295,9 @@ internal class StoreWork(
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
             val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
             val (left, copies) = onConsole { goLive(id, staging, version, before) }
-            live = true
             return StoreOutcome(if (opened) R.string.hbstore_installed_app else R.string.hbstore_installed_app_closed, left = left, copies = copies)
         } finally {
-            if (!live) runCatching { removeTree(staging) }
+            endJob(staging)
         }
     }
 
@@ -533,35 +516,109 @@ internal class StoreWork(
         onConsole {
             files.makeDir(folder)
             val target = "$folder/$fileName"
-            val part = "$target.part"
-            var old: String? = null // where the earlier one is set aside
+            // Not names the payload menus list, and no other device's.
+            val part = "$target.orbislink-$installation-new"
+            val old = "$target.orbislink-$installation-old" // the earlier one, set aside
+            var aside = false
             try {
                 files.upload(part) { it.write(bytes) }
                 val names = files.listAll(folder).map { it.name }
+                val left = old.substringAfterLast('/') in names // of a run that stopped before its end
+                aside = left || fileName in names
                 if (fileName in names) {
-                    // Not a name the payload menus list, nor one that is there: that file is the user's.
-                    old = "$folder/${freeName("$fileName.old") { it in names }}"
+                    if (left) files.delete(old)
                     files.rename(target, old)
                 }
                 files.rename(part, target)
             } catch (e: Exception) {
-                old?.let { runCatching { files.rename(it, target) } }
+                if (aside) runCatching { files.rename(old, target) }
                 runCatching { files.delete(part) }
                 throw e
             }
-            old?.let { runCatching { files.delete(it) } }
+            if (aside) runCatching { files.delete(old) }
         }
         return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
     }
 
-    private fun makeStaging() = onConsole {
+    /**
+     * What is on the console's drives of what OrbisLink sends or keeps, whoever's it is, for the user to see. Not to be
+     * asked while a job of this TV's runs: its own folder would be among them.
+     */
+    fun leftovers(): Leftovers = onConsole {
+        val found = ArrayList<Leftover>()
+        var whole = true
+        fun <T> reading(otherwise: T, block: () -> T): T = try {
+            block()
+        } catch (e: FtpException) {
+            if (!e.final) throw e
+            whole = false
+            otherwise
+        }
+        // No app of ours makes a link, nor a name with a folder in it.
+        fun list(folder: String) = reading(emptyList()) { files.listAll(folder).filterNot { it.isSymlink || '/' in it.name || it.name == ".." } }
+        fun add(kind: Leftover.Kind, entry: FtpEntry, name: String?) = reading(Unit) {
+            val called = name ?: if (entry.isDirectory) files.listAll(entry.path).minOfOrNull { it.name }?.removeSuffix(".orbislink-part") else null
+            found += Leftover(kind, entry.path, called ?: entry.name, entry.isDirectory, sizeOf(entry), entry.modified)
+        }
+        for (drive in listOf("/data") + (0..7).map { "/mnt/usb$it" } + (0..1).map { "/mnt/ext$it" }) {
+            val there = files.listOrNull("$drive/orbislink").orEmpty().map { it.name }
+            if ("staging" in there) for (entry in list("$drive/orbislink/staging")) when {
+                !entry.isDirectory || !entry.name.matches(INSTALLATION) -> add(Leftover.Kind.OldNames, entry, entry.name.takeIf { !it.matches(OLD_JOB) })
+                entry.path != own -> list(entry.path).forEach { add(Leftover.Kind.Other, it, null) }
+                else -> list(entry.path).forEach { add(if (it.path in unfinished.all()) Leftover.Kind.Mine else Leftover.Kind.Handed, it, null) }
+            }
+            for ((folder, kind) in listOf("previous" to Leftover.Kind.Previous, "removed" to Leftover.Kind.Removed)) {
+                if (folder in there) list("$drive/orbislink/$folder").forEach { add(kind, it, it.name.substringBefore('-')) }
+            }
+        }
+        Leftovers(found, whole)
+    }
+
+    /** Everything in [entry]. shortcut: 12 folders deep, as [contents]. */
+    private fun sizeOf(entry: FtpEntry, depth: Int = 0): Long = when {
+        !entry.isDirectory -> entry.size
+        entry.isSymlink || depth > 12 -> 0
+        else -> files.listAll(entry.path).sumOf { sizeOf(it, depth + 1) }
+    }
+
+    /** Deletes [one], if it is still what was listed: something that is being written to is not. */
+    fun removeLeftover(one: Leftover): StoreOutcome {
+        control.at(Stage.Removing, stoppable = false)
+        val same = onConsole { listed(one.path)?.let { it.isDirectory == one.folder && sizeOf(it) == one.size } }
+        if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
+        // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.
+        var folder = one.path.substringBeforeLast('/')
+        while (!folder.endsWith("/orbislink")) {
+            val real = onConsole { try { isFull(folder) } catch (e: FtpException) { if (!e.final) throw e; false } }
+            if (!real) throw StoreException(StoreFailure.DeleteUnsure, folder, deleted = false)
+            folder = folder.substringBeforeLast('/')
+        }
+        removeTree(one.path)
+        unfinished -= one.path
+        if (one.path.startsWith("$own/")) runCatching { files.removeDir(own) }
+        return StoreOutcome(R.string.storage_deleted)
+    }
+
+    /** Makes a folder for one job. Another app at work on this console has its own, and neither ever touches the other's. */
+    private fun startJob(): String = onConsole {
         files.makeDir(ROOT)
         files.makeDir(STAGING)
-        // This TV's packages of an earlier run. Another TV's may be on its way to its console's installer.
-        val there = files.listAll(STAGING).filter { !it.isDirectory }.mapTo(HashSet()) { it.path }
-        for (path in ours.all() - reading) {
-            if (path in there) files.delete(path)
-            ours -= path
+        files.makeDir(own)
+        // What a run that stopped was still sending. Not there by its own folder: an earlier version's, left for the user.
+        for (path in unfinished.all()) if (!path.startsWith("$own/") || runCatching { removeTree(path) }.isSuccess) unfinished -= path
+        val job = "$own/${newJob()}"
+        unfinished += job
+        files.makeDir(job)
+        job
+    }
+
+    /** Deletes what is left of [job], or the next one does. */
+    private fun endJob(job: String) {
+        unfinished += job
+        runCatching {
+            removeTree(job)
+            unfinished -= job
+            files.removeDir(own) // refused while another job's is in it
         }
     }
 
@@ -626,6 +683,8 @@ internal class StoreWork(
         const val STAGING = "$ROOT/staging"
         const val PREVIOUS = "$ROOT/previous"
         const val REMOVED = "$ROOT/removed"
+        private val INSTALLATION = Regex("[0-9a-f]{8}")
+        private val OLD_JOB = Regex("[0-9a-f]{16}") // OrbisLink's queue, up to 1.4.5
         private const val BLOCK = 64 * 1024
         private const val POLL_MS = 1_000L
         private const val NO_START_MS = 60_000L

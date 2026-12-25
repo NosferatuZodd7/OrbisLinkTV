@@ -110,7 +110,7 @@ class StoreJobsTest {
         web.body("${PackageStore.BASE}/api.php?db_check_hash=true", """{"hash":"${hexOf("MD5", database)}"}""").body("${PackageStore.BASE}/store.db", database)
         var answering: PackageInstaller? = null
         val store = ConsoleStore(
-            Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
+            Ps5.copy(address = "127.0.0.1"), Unlock.Hen("HEN", null), jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader,
             packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to app[0].titleId, "package" to app[0].packageUrl)) },
             answering = { answering },
             installed = { throw AssertionError("none of these installs") },
@@ -131,9 +131,9 @@ class StoreJobsTest {
         assertEquals("/data/orbislink/removed/PPSA99999", ended(StoreJob.Done::class.java).outcome.detail)
     }
 
-    // Kept by the jobs, not by the page: the Store may have been closed and opened again since.
+    // Each console has its own list of what this TV was still sending; what an installer was given is in none.
     @Test
-    fun whatAnInstallerMayBeReadingOutlivesTheInstallThatPutItThere() {
+    fun anInstallClearsOnlyWhatThisTvWasStillSendingThere() {
         val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
         val zip = ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { zip -> for (name in listOf("eboot.bin", "sce_sys/param.json")) { zip.putNextEntry(ZipEntry(name)); zip.write("{}".toByteArray()) } }
@@ -145,18 +145,18 @@ class StoreJobsTest {
         val web = FakeStoreWeb().body(base + "manifest.json", manifest).body(base + "index.json", index).body(base + "apps/PPSA99999.json", detail).body("https://files.example.com/a.zip", zip)
             .body(base + "manifest.sig", Signature.getInstance("Ed25519").run { initSign(pair.private); update(manifest.toByteArray()); sign() })
         var told = 0
-        val console = FakeConsole().file("/data/orbislink/staging/LAPY00000.pkg", "being read").file("/data/orbislink/staging/LAPY00001.pkg", "left over")
+        val console = FakeConsole()
+        for (job in 1..3) console.file("/data/orbislink/staging/0a1b2c3d/$job/LAPY00000.pkg", "$job")
         val store = ConsoleStore(
-            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, { console }, web.downloader, web.downloader,
+            Ps5, Unlock.Hen("HEN", null), jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader,
             catalogue = Catalogue(temp.root, web.downloader, listOf(pair.public.encoded.takeLast(32).toByteArray())),
             installed = { told++ },
         )
-        jobs.reading(Ps5.id) += "/data/orbislink/staging/LAPY00000.pkg"
-        jobs.reading("another console") += "/data/orbislink/staging/LAPY00001.pkg"
-        StagedPackages(File(temp.root, "staged-${Ps5.id}")).let { it += "/data/orbislink/staging/LAPY00000.pkg"; it += "/data/orbislink/staging/LAPY00001.pkg" }
+        Unfinished(File(temp.root, "staged-${Ps5.id}")) += "/data/orbislink/staging/0a1b2c3d/2"
+        Unfinished(File(temp.root, "staged-another")) += "/data/orbislink/staging/0a1b2c3d/3"
         store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
         ended(StoreJob.Done::class.java)
-        assertEquals(setOf("LAPY00000.pkg"), console.under("/data/orbislink/staging"))
+        assertEquals(setOf("1/LAPY00000.pkg", "3/LAPY00000.pkg"), console.under("/data/orbislink/staging/0a1b2c3d"))
         assertEquals(1, told)
     }
 }

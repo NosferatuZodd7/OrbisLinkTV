@@ -29,10 +29,10 @@ class StoreWorkTest {
     private val web = FakeStoreWeb()
     private val control = FakeControl()
     private var clock = 0L
-    private val reading = mutableSetOf<String>()
     private var onSleep = {}
-    private val ours = StagedPackages(File.createTempFile("staged", null).apply { deleteOnExit() })
-    private val work = StoreWork(console, control, reading, ours, sleep = { clock += it; onSleep() }, now = { clock })
+    private val unfinished = Unfinished(File.createTempFile("staged", null).apply { deleteOnExit() })
+    private var jobs = 0
+    private val work = StoreWork(console, control, unfinished, "0a1b2c3d", newJob = { "${++jobs}" }, sleep = { clock += it; onSleep() }, now = { clock })
     private val loopback = InetAddress.getByName("127.0.0.1")
 
     /** Does what a console's installer does with the target it is given, as the test says. */
@@ -51,7 +51,7 @@ class StoreWorkTest {
         override fun progress(task: String): InstallStep? = if (steps.size > 1) steps.removeFirst() else steps.first()
         override fun stop(task: String): Boolean { calls += "stop"; return stops }
         override fun uninstall(titleId: String) {
-            calls += "uninstall $titleId, staged ${console.files[STAGED]?.size}"
+            calls += "uninstall $titleId, staged ${console.files["$OWN/$jobs/LAPY00000.pkg"]?.size}"
             console.folders -= "/user/app/$titleId"
         }
     }
@@ -67,15 +67,16 @@ class StoreWorkTest {
     @Test
     fun aPackageIsWholeOnTheConsoleBeforeTheInstallerHearsOfItAndGoesOnceInstalled() {
         web.body(url, pkg)
-        console.file("$STAGING_DIR/OLD000000.pkg", "left over").folder("$STAGING_DIR/PPSA99998") // the folder is another app's
-        ours += "$STAGING_DIR/OLD000000.pkg"
+        console.file("$OWN/cut/OLD000000.pkg", "left over").folder("$STAGING_DIR/PPSA99998") // the folder is another app's
+        unfinished += "$OWN/cut"
         var handed: ByteArray? = null
         val installer = TestInstaller(onInstall = { handed = console.files[it] })
         assertEquals(R.string.hbstore_installed, install(installer = installer).message)
         assertTrue(handed!!.contentEquals(pkg))
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertTrue("$STAGING_DIR/PPSA99998" in console.folders)
-        assertEquals("delete $STAGING_DIR/OLD000000.pkg", console.log.first())
+        assertFalse(OWN in console.folders)
+        assertTrue(console.log.indexOf("delete $OWN/cut/OLD000000.pkg") in 0 until console.log.indexOfFirst { it.startsWith("upload") })
         assertEquals(listOf(Stage.Checking, Stage.Sending, Stage.Installing), control.stages)
     }
 
@@ -210,6 +211,9 @@ class StoreWorkTest {
     }
 
     // etaHEN says nothing after "SUCCESS": the console's own copy tells, and a file it may still be reading stays.
+    /** The files in staging, whoever's folder they are in. */
+    private fun staged() = console.under(STAGING_DIR).map { it.substringAfterLast('/') }
+
     @Test
     fun anInstallNobodyCountsIsFollowedByTheConsolesCopy() {
         web.body(url, pkg)
@@ -222,7 +226,7 @@ class StoreWorkTest {
         console.folders -= "/user/app/LAPY00000"
         val quiet = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)))
         assertEquals(R.string.hbstore_install_followed, install(installer = quiet).message)
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("LAPY00000.pkg"), staged())
     }
 
     @Test
@@ -254,7 +258,7 @@ class StoreWorkTest {
         assertEquals(1_000, clock)
         control.reset()
         web.cuts.clear()
-        console.loses = { if (it == "list $STAGING_DIR") web.cuts += List(8) { 0 }; false } // the archive itself, not its list
+        console.loses = { if (it == "mkdir $OWN") web.cuts += List(8) { 0 }; false } // the archive itself, not its list
         assertThrows(StoreCancelled::class.java) { installFolder() }
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
@@ -270,7 +274,7 @@ class StoreWorkTest {
     }
 
     /** nexHEN's package server with its queue; [answers] false: a call whose answer it does not give. */
-    private class Nexhen(val cancels: Boolean = true, val answers: (Int, String) -> Boolean = { _, _ -> true }) : AutoCloseable {
+    private inner class Nexhen(val cancels: Boolean = true, val answers: (Int, String) -> Boolean = { _, _ -> true }) : AutoCloseable {
         private var listed = false
         private val port = FakeInstallerPort { call, _ -> reply(call) }
         val asked get() = port.asked.map { it.first }
@@ -280,8 +284,8 @@ class StoreWorkTest {
             if (!answers(asked.size, call)) return 500 to "busy"
             if (call == "POST /api/install") return (200 to """{"status":"success","message":"Queued","already_queued":false}""").also { listed = true }
             if (call == "POST /remove?id=7" && cancels) listed = false
-            val item = if (listed) """,{"id":7,"target":"$STAGED","state":"installing","pct":1.0}""" else ""
-            return 200 to """{"deleteAfter":false,"items":[{"id":6,"target":"$STAGED","state":"done","pct":100.0}$item]}"""
+            val item = if (listed) """,{"id":7,"target":"$OWN/$jobs/LAPY00000.pkg","state":"installing","pct":1.0}""" else ""
+            return 200 to """{"deleteAfter":false,"items":[{"id":6,"target":"$OWN/$jobs/LAPY00000.pkg","state":"done","pct":100.0}$item]}"""
         }
 
         override fun close() = port.close()
@@ -311,7 +315,7 @@ class StoreWorkTest {
             assertEquals(R.string.hbstore_install_followed, install(installer = nexhen.installer).message)
             assertEquals(3, nexhen.asked.count { it == "POST /remove?id=7" })
         }
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR)) // it is still reading it
+        assertEquals(listOf("LAPY00000.pkg"), staged()) // it is still reading it
     }
 
     /** The real client; the console copies a fifth of the package between two polls. */
@@ -347,7 +351,7 @@ class StoreWorkTest {
         etahen { assertEquals(StoreFailure.ConsoleLost, failureOf { install(installer = it) }) }
         assertEquals(30_000, clock - lost)
         // The next connection works: the file is there all the same, DPI v2 cannot be told to let it go.
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("LAPY00000.pkg"), staged())
 
         // Lost as the three minutes without news end: that, and not "the console is installing it".
         console.folders -= "/user/app/LAPY00000"
@@ -388,9 +392,9 @@ class StoreWorkTest {
         assertEquals(listOf("install", "stop"), nexhen.calls)
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = TestInstaller(stops = false, onInstall = lost)) })
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("LAPY00000.pkg"), staged())
         // Refused: it has not begun.
-        reading.clear()
+        console.files.clear()
         assertEquals(StoreFailure.NoSpace, failureOf { install(installer = TestInstaller(stops = false, onInstall = { throw StoreException(StoreFailure.NoSpace) })) })
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
@@ -405,53 +409,45 @@ class StoreWorkTest {
                 val expected = if (missing > 0) StoreFailure.DpiOff else StoreFailure.InstallerChanged
                 assertEquals(expected, failureOf { install(installer = EtahenInstaller(ConsoleHttp("127.0.0.1", port.port))) })
             }
-            assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
-            reading.clear()
+            assertEquals(listOf("LAPY00000.pkg"), staged())
+            console.files.clear()
         }
     }
 
+    // Regression: another run of the app knew nothing of it, and its first install deleted a file the console was reading.
     @Test
-    fun aPackageAnInstallerMayBeReadingStaysThroughTheNextInstallsOfThisRun() {
+    fun aPackageAnInstallerMayBeReadingStaysUntilTheUserDeletesIt() {
         web.body(url, pkg)
         fun follow(app: PackageApp) = install(app, TestInstaller(stops = false, steps = ArrayDeque(listOf(null))))
         follow(app)
         installFolder()
-        // The same app again does not write over the file being read.
-        console.log.clear()
         follow(app)
-        assertEquals(setOf("LAPY00000.pkg", "LAPY00000-2.pkg"), console.under(STAGING_DIR))
-        assertEquals(listOf("upload $STAGING_DIR/LAPY00000-2.pkg"), console.log.toList())
-        // Another run of the app knows nothing of them.
-        reading.clear()
         install()
-        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+        assertEquals(setOf("0a1b2c3d/1/LAPY00000.pkg", "0a1b2c3d/3/LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(emptySet<String>(), unfinished.all())
+
+        // The app ends while the console installs: the same.
+        console.files.clear()
+        assertThrows(Killed::class.java) { install(installer = TestInstaller(onInstall = { throw Killed() }, stops = false)) }
+        install()
+        assertEquals(listOf("LAPY00000.pkg"), staged())
     }
 
-    // Regression: every loose file there that this TV was not reading went, also what another TV's installer was reading.
+    // Regression: the TV deleted loose files there, and the PC a folder named after the app, whoever was sending them.
     @Test
-    fun anotherTvsPackageIsNeitherDeletedNorWrittenOver() {
+    fun nothingOfAnotherDeviceIsDeletedNorWrittenOver() {
         web.body(url, pkg)
-        console.file(STAGED, "another TV's").file("$STAGING_DIR/LAPY00001.pkg", "another TV's too")
+        val theirs = listOf("LAPY00000.pkg", "LAPY00001.pkg", "PPSA99999/eboot.bin", "ffffffff/1/LAPY00000.pkg", "ffffffff/2/eboot.bin")
+        for (path in theirs) console.file("$STAGING_DIR/$path", "another's")
+        // Also what this list of an earlier version of the app says was its own: it had not said which were being installed.
+        unfinished += "$STAGING_DIR/LAPY00001.pkg"
         var given = ""
-        repeat(2) { assertEquals(R.string.hbstore_installed, install(installer = TestInstaller(onInstall = { given = it })).message) }
-        assertEquals("$STAGING_DIR/LAPY00000-2.pkg", given)
+        assertEquals(R.string.hbstore_installed, install(installer = TestInstaller(onInstall = { given = it })).message)
+        assertEquals("$OWN/1/LAPY00000.pkg", given)
         installFolder()
-        assertEquals("another TV's", console.files[STAGED]!!.decodeToString())
-        assertEquals(setOf("LAPY00000.pkg", "LAPY00001.pkg"), console.under(STAGING_DIR))
-    }
-
-    @Test
-    fun aPackageThatNeverReachedTheConsoleIsNotTakenForThisTvs() {
-        for (refused in listOf(false, true)) {
-            web.body(url, if (refused) pkg else "<html>not found</html>".toByteArray())
-            console.refuses = { it.startsWith("upload") }
-            failureOf { install() }
-            console.refuses = { false }
-            console.file(STAGED, "another TV's")
-            web.body(url, pkg)
-            install()
-            assertEquals("$refused", "another TV's", console.files.remove(STAGED)?.decodeToString())
-        }
+        assertEquals(theirs.toSet(), console.under(STAGING_DIR))
+        for (path in theirs) assertEquals("another's", console.files["$STAGING_DIR/$path"]!!.decodeToString())
+        assertEquals(emptySet<String>(), unfinished.all())
     }
 
     @Test
@@ -460,7 +456,7 @@ class StoreWorkTest {
         control.cancelAt = { stage, _ -> stage == Stage.Installing }
         assertEquals(R.string.hbstore_install_followed, install(installer = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)))).message)
         assertEquals(1_000, clock)
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("LAPY00000.pkg"), staged())
     }
 
     @Test
@@ -470,7 +466,7 @@ class StoreWorkTest {
         assertEquals(StoreFailure.ConsoleLost, failureOf { install() })
         console.gone = false
         console.diesAfter = Long.MAX_VALUE
-        assertEquals(setOf("LAPY00000.pkg"), console.under(STAGING_DIR))
+        assertEquals(listOf("LAPY00000.pkg"), staged())
         install()
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
@@ -506,7 +502,7 @@ class StoreWorkTest {
         assertTrue(console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.contentEquals(eboot))
         assertTrue(console.log.takeWhile { !it.startsWith("rename") }.none { "/data/homebrew" in it })
         // Everything open to everyone before it moves: the console does not start it otherwise.
-        assertEquals(setOf("", "/data", "/data/levels", "/data/levels/1.dat", "/eboot.bin", "/sce_sys", "/sce_sys/param.json"), console.opened.map { it.removePrefix("$STAGING_DIR/PPSA99999") }.toSet())
+        assertEquals(setOf("", "/data", "/data/levels", "/data/levels/1.dat", "/eboot.bin", "/sce_sys", "/sce_sys/param.json"), console.opened.map { it.removePrefix("$OWN/1") }.toSet())
         assertFalse(control.stoppable)
     }
 
@@ -527,7 +523,7 @@ class StoreWorkTest {
         assertEquals(StoreFailure.ArchiveHash, failureOf { installFolder(sha256 = "0".repeat(64)) })
         assertEquals(StoreFailure.ArchiveOtherApp, failureOf { installFolder(zip("PPSA99999/eboot.bin" to eboot, "PPSA99999/sce_sys/param.json" to param("PPSA99998"))) })
         assertEquals("the installed one", console.files["/data/homebrew/PPSA99999/eboot.bin"]!!.decodeToString())
-        assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
+        assertFalse(OWN in console.folders)
         assertTrue(console.log.none { it.startsWith("rename") })
     }
 
@@ -536,7 +532,7 @@ class StoreWorkTest {
     fun anArchiveSwappedAfterItsListWasReadIsRefused() {
         val at = String(good, Charsets.ISO_8859_1).lastIndexOf("LICENCE.txt")
         val signed = good.copyOf().also { it[at] = 'l'.code.toByte() }
-        console.loses = { if (it == "list $STAGING_DIR") web.body(zipUrl, signed); false }
+        console.loses = { if (it == "mkdir $OWN") web.body(zipUrl, signed); false }
         assertEquals(StoreFailure.ArchiveDamaged, failureOf { installFolder(sha256 = hexOf("SHA-256", signed)) })
         assertEquals(emptySet<String>(), console.under("/data/homebrew"))
     }
@@ -544,8 +540,8 @@ class StoreWorkTest {
     @Test
     fun aNewVersionKeepsTheOldCopyAndTheUsersFiles() {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "old").file("/data/homebrew/PPSA99999/data/save.dat", "mine").file("/data/homebrew/PPSA99999/roms/a.rom", "mine too")
-            .file("$OLD/eboot.bin", "older").file("$OLD/levels/1.dat", "older").file("$STAGING_DIR/OLD000000.pkg", "left over")
-        ours += "$STAGING_DIR/OLD000000.pkg"
+            .file("$OLD/eboot.bin", "older").file("$OLD/levels/1.dat", "older").file("$OWN/cut/OLD000000.pkg", "left over")
+        unfinished += "$OWN/cut"
         assertEquals(emptyList<String>(), installFolder().left)
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "data/levels/1.dat", "data/save.dat", "roms/a.rom"), console.under("/data/homebrew/PPSA99999"))
@@ -769,7 +765,7 @@ class StoreWorkTest {
     // Nothing moves when what is there could not be read.
     @Test
     fun aListingRefusedBeforeTheAppMovesStopsTheUpdate() {
-        for (folder in listOf(STAGING_DIR, "/data/homebrew", "/data/orbislink/previous", APP, "$APP/data/a")) {
+        for (folder in listOf("/data/homebrew", "/data/orbislink/previous", APP, "$APP/data/a")) {
             clean()
             console.file("$APP/eboot.bin", "old").file(SAVE, "mine").folder("$APP/data/a")
             val asked = mutableListOf<String>()
@@ -1044,7 +1040,8 @@ class StoreWorkTest {
     // The app's folder itself may be a link (its files on a USB disk): it moves as a link and nobody goes through it.
     @Test
     fun anAppFolderThatIsALinkIsNotGoneThrough() {
-        console.link(APP).link(KEPT).link("$STAGING_DIR/PPSA99999").link(OLD)
+        console.link(APP).link(KEPT).link(CUT).link(OLD)
+        unfinished += CUT
         val asked = mutableListOf<String>()
         console.loses = { asked += it; false }
         assertEquals(listOf("$KEPT-1", "$KEPT-2"), installFolder().left)
@@ -1063,9 +1060,10 @@ class StoreWorkTest {
         assertEquals(emptyList<String>(), installFolder().left)
         assertTrue("$KEPT-1/roms" in console.links)
         console.folder(USB)
-        console.link("$APP/more", to = USB).link("$STAGING_DIR/PPSA99999", to = USB)
+        console.link("$APP/more", to = USB).link(CUT, to = USB)
+        unfinished += CUT
         assertEquals(emptyList<String>(), installFolder().left)
-        assertTrue("delete $STAGING_DIR/PPSA99999" in console.log)
+        assertTrue("delete $CUT" in console.log)
         assertEquals(setOf("$APP/more", "$KEPT-1/roms"), console.links) // it goes on as itself
         assertEquals(setOf("a.rom"), console.under(USB))
     }
@@ -1075,8 +1073,9 @@ class StoreWorkTest {
     fun aLinkGoesAsItselfWhereRmdFollowsLinks() {
         console.statsLinks = true
         console.rmdFollowsLinks = true
-        console.file("$APP/eboot.bin", "old").file("$STAGING_DIR/PPSA99999/a/b.bin", "cut").file("$USB/a.rom", "mine").folder("$USB/empty")
-            .link("$STAGING_DIR/PPSA99999/roms", to = USB).link("$STAGING_DIR/PPSA99999/a/empty", to = "$USB/empty")
+        console.file("$APP/eboot.bin", "old").file("$CUT/a/b.bin", "cut").file("$USB/a.rom", "mine").folder("$USB/empty")
+            .link("$CUT/roms", to = USB).link("$CUT/a/empty", to = "$USB/empty")
+        unfinished += CUT
         assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
         assertEquals(setOf("a.rom"), console.under(USB))
         assertTrue("$USB/empty" in console.folders)
@@ -1093,9 +1092,9 @@ class StoreWorkTest {
             console.statsLinks = statsLinks
             for (whole in listOf(true, false)) {
                 clean()
-                val cut = "$STAGING_DIR/PPSA99999"
                 console.folder(empty).file("$APP/eboot.bin", "old")
-                if (whole) console.link(cut, to = empty) else console.file("$cut/a/b.bin", "cut").link("$cut/a/empty", to = empty)
+                if (whole) console.link(CUT, to = empty) else console.file("$CUT/a/b.bin", "cut").link("$CUT/a/empty", to = empty)
+                unfinished += CUT
                 assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder())
                 assertEquals(emptySet<String>(), console.links)
                 assertTrue("$statsLinks $whole", empty in console.folders)
@@ -1131,11 +1130,12 @@ class StoreWorkTest {
     fun aNameWithSpacesAroundItIsNotTheOneWithoutThem() {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "roms/1.rom" to byteArrayOf(1))
         console.file("$APP/eboot.bin", "old").file("$APP/save.dat ", "after").file("$APP/ save.dat", "before").file("$APP/roms /a.rom", "mine")
-            .file("$STAGING_DIR/PPSA99999/roms /b.rom", "cut").file("$STAGING_DIR/PPSA99999/ x", "cut").file("$STAGING_DIR/PPSA99999 /keep", "not the app's")
+            .file("$CUT/roms /b.rom", "cut").file("$CUT/ x", "cut").file("$CUT /keep", "not this job's")
+        unfinished += CUT
         assertEquals(StoreOutcome(R.string.hbstore_installed_app, copies = listOf("PPSA99999-1")), installFolder(zip))
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "roms/1.rom", "save.dat ", " save.dat", "roms /a.rom"), console.under(APP))
         assertEquals(setOf("eboot.bin"), console.under("$KEPT-1"))
-        assertEquals(setOf("PPSA99999 /keep"), console.under(STAGING_DIR))
+        assertEquals(setOf("cut /keep"), console.under(OWN))
     }
 
     /** What the user reads of [error] about Jogo de Exemplo, in each language. */
@@ -1144,12 +1144,15 @@ class StoreWorkTest {
         text(RuntimeEnvironment.getApplication())
     }
 
-    private fun stopped(): StoreException = assertThrows(StoreException::class.java) { installFolder() }
+    /** What stops the deletion of what a job of this TV's left in [CUT]. */
+    private fun stopped(): StoreException {
+        val one = work.leftovers().items.single { it.path == CUT }
+        return assertThrows(StoreException::class.java) { work.removeLeftover(one) }
+    }
 
     @Test
     fun aDeletionThatStopsSaysItIsForSafetyAndWhetherAnythingWent() {
-        val staging = "$STAGING_DIR/PPSA99999"
-        console.file("$APP/eboot.bin", "the installed one")
+        val staging = CUT
         fun stop(folder: String, deleted: Boolean?, vararg words: String) {
             console.file("$staging/a/1.bin", "1").file("$staging/b/2.bin", "2")
             console.refuses = { it == "rmdir $folder" }
@@ -1164,14 +1167,18 @@ class StoreWorkTest {
         fun english(folder: String) = "Stopped for safety: the console did not say for sure whether ${folder.removePrefix("/data/orbislink/")} is a folder or a link. Nothing in it was touched."
         fun portuguese(folder: String) = "Parou por segurança: a consola não disse com certeza se ${folder.removePrefix("/data/orbislink/")} é uma pasta ou um atalho. Não se tocou em nada do que lá está."
         stop(staging, null, english(staging), portuguese(staging))
-        stop("$staging/a", false, "Nothing in the earlier copy of Jogo de Exemplo was deleted. " + english("$staging/a"), "Não se apagou nada da cópia anterior de Jogo de Exemplo. " + portuguese("$staging/a"))
-        stop("$staging/b", true, "Part of an earlier copy of Jogo de Exemplo was already deleted. " + english("$staging/b"), "Uma parte de uma cópia anterior de Jogo de Exemplo já tinha sido apagada. " + portuguese("$staging/b"))
-        assertEquals("the installed one", console.files["$APP/eboot.bin"]!!.decodeToString())
+        stop("$staging/a", false, "Nothing in Jogo de Exemplo was deleted. " + english("$staging/a"), "Não se apagou nada de Jogo de Exemplo. " + portuguese("$staging/a"))
+        stop("$staging/b", true, "Part of Jogo de Exemplo was already deleted. " + english("$staging/b"), "Uma parte de Jogo de Exemplo já tinha sido apagada. " + portuguese("$staging/b"))
+        // The next install goes on all the same, and takes it.
+        console.refuses = { false }
+        unfinished += CUT
+        installFolder()
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
     @Test
     fun aDeletionThatIsRefusedOrLosesTheConsoleIsNotSaidToBeForSafety() {
-        val staging = "$STAGING_DIR/PPSA99999"
+        val staging = CUT
         console.file("$staging/a/1.bin", "1")
         console.refuses = { it == "delete $staging/a/1.bin" }
         stopped().let { assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a/1.bin", false), listOf(it.failure, it.detail, it.deleted)) }
@@ -1179,7 +1186,7 @@ class StoreWorkTest {
         console.refuses = { it == "rmdir $staging/a" && "$staging/a/1.bin" !in console.files }
         val emptied = stopped()
         assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a", true), listOf(emptied.failure, emptied.detail, emptied.deleted))
-        assertEquals(listOf("Part of an earlier copy of X was already deleted. The console did not delete staging/PPSA99999/a.", "Uma parte de uma cópia anterior de X já tinha sido apagada. A consola não apagou staging/PPSA99999/a."), words { emptied.text(it, "X") })
+        assertEquals(listOf("Part of X was already deleted. The console did not delete staging/0a1b2c3d/cut/a.", "Uma parte de X já tinha sido apagada. A consola não apagou staging/0a1b2c3d/cut/a."), words { emptied.text(it, "X") })
         console.refuses = { false }
         // Its yes may be what got lost: nothing is said of what went.
         console.file("$staging/a/1.bin", "1")
@@ -1212,8 +1219,9 @@ class StoreWorkTest {
         val zip = zip("eboot.bin" to eboot, "sce_sys/param.json" to param(), "a..b/c...d" to byteArrayOf(1))
         assertEquals(StoreFailure.ArchiveHash, failureOf { installFolder(zip, sha256 = "0".repeat(64)) })
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
-        console.file("$STAGING_DIR/PPSA99999/x...y", "cut").link("$STAGING_DIR/PPSA99999/l").link("$STAGING_DIR/l").file("$STAGING_DIR/a..b.pkg", "left over")
-        ours += "$STAGING_DIR/a..b.pkg"
+        console.file("$CUT/x...y", "cut").link("$CUT/l").link("$STAGING_DIR/l").file("$OWN/a..b/c.pkg", "left over")
+        unfinished += CUT
+        unfinished += "$OWN/a..b"
         installFolder(zip)
         assertEquals(setOf("l"), console.under(STAGING_DIR)) // not this TV's
         assertTrue("$APP/a..b/c...d" in console.files)
@@ -1231,9 +1239,9 @@ class StoreWorkTest {
         console.file("/data/homebrew/PPSA99999/eboot.bin", "the installed one")
         control.cancelAt = { stage, done -> stage == Stage.Sending && done > 60_000 }
         assertThrows(StoreCancelled::class.java) { installFolder() }
-        assertFalse("$STAGING_DIR/PPSA99999" in console.folders)
+        assertFalse(OWN in console.folders)
 
-        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), reading, ours)
+        val lost = StoreWork(console.apply { diesAfter = 100_000 }, FakeControl(), unfinished, "0a1b2c3d")
         web.body(zipUrl, good)
         assertEquals(StoreFailure.ConsoleLost, failureOf { lost.installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader) })
         console.gone = false
@@ -1304,6 +1312,72 @@ class StoreWorkTest {
         }
     }
 
+    // ── what stayed ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun whatWasLeftSaysWhoseItIsAndGoesOneAtATime() {
+        web.body(url, pkg)
+        install(installer = TestInstaller(stops = false, steps = ArrayDeque(listOf(null)))) // nobody knows whether it ended
+        console.file("$CUT/PPSA99999/eboot.bin", "12345").file("$CUT/PPSA99999/data/1.dat", "678")
+            .file("$STAGING_DIR/ffffffff/7/Jogo de Exemplo.exfat.orbislink-part", "1234")
+            .file("$STAGING_DIR/0123456789abcdef/Outro Jogo.pkg.orbislink-part", "12").file("$STAGING_DIR/LAPY00001.pkg", "123").file("$STAGING_DIR/PPSA00001/eboot.bin", "1")
+            .file("$KEPT-1/eboot.bin", "old").file("/data/orbislink/removed/PPSA00005-2/eboot.bin", "gone")
+            .file("/mnt/usb1/orbislink/staging/ffffffff/8/PPSA00002/eboot.bin", "12").link("$STAGING_DIR/link")
+        unfinished += CUT
+        fun rows() = work.leftovers().items.associate { it.path to Triple(it.kind, it.name, it.size) }
+        val expected = mapOf(
+            "$OWN/1" to Triple(Leftover.Kind.Handed, "LAPY00000.pkg", pkg.size.toLong()),
+            CUT to Triple(Leftover.Kind.Mine, "PPSA99999", 8L),
+            "$STAGING_DIR/ffffffff/7" to Triple(Leftover.Kind.Other, "Jogo de Exemplo.exfat", 4L),
+            "$STAGING_DIR/0123456789abcdef" to Triple(Leftover.Kind.OldNames, "Outro Jogo.pkg", 2L),
+            "$STAGING_DIR/LAPY00001.pkg" to Triple(Leftover.Kind.OldNames, "LAPY00001.pkg", 3L),
+            "$STAGING_DIR/PPSA00001" to Triple(Leftover.Kind.OldNames, "PPSA00001", 1L),
+            "$KEPT-1" to Triple(Leftover.Kind.Previous, "PPSA99999", 3L),
+            "/data/orbislink/removed/PPSA00005-2" to Triple(Leftover.Kind.Removed, "PPSA00005", 4L),
+            "/mnt/usb1/orbislink/staging/ffffffff/8" to Triple(Leftover.Kind.Other, "PPSA00002", 2L),
+        )
+        assertEquals(expected, rows())
+        assertTrue(work.leftovers().whole)
+
+        // Still being written to: it is not what was listed.
+        val listed = work.leftovers().items.associateBy { it.path }
+        console.file("$STAGING_DIR/ffffffff/7/Jogo de Exemplo.exfat.orbislink-part", "12345678")
+        assertEquals(StoreFailure.LeftoverChanged, failureOf { work.removeLeftover(listed.getValue("$STAGING_DIR/ffffffff/7")) })
+        assertEquals(expected.keys, rows().keys)
+
+        // One at a time, and only that one.
+        var left = expected.keys
+        for (path in listOf("$KEPT-1", CUT, "$STAGING_DIR/LAPY00001.pkg", "$OWN/1")) {
+            assertEquals(R.string.storage_deleted, work.removeLeftover(listed.getValue(path)).message)
+            left = left - path
+            assertEquals(left, rows().keys)
+        }
+        assertFalse(OWN in console.folders)
+        assertEquals(emptySet<String>(), unfinished.all())
+
+        // A folder that could not be read is said: there may be more in it.
+        console.refuses = { it == "list $STAGING_DIR/ffffffff" }
+        assertEquals(left - "$STAGING_DIR/ffffffff/7", work.leftovers().let { assertFalse(it.whole); it.items.map { one -> one.path }.toSet() })
+        clean()
+        console.files.keys.removeAll { it.startsWith("/mnt/") }
+        console.folders.removeAll { it.startsWith("/mnt/") }
+        assertEquals(Leftovers(emptyList(), whole = true), work.leftovers())
+    }
+
+    /** The PS5's servers list a link as the folder it leads to. */
+    @Test
+    fun aGameSeenThroughALinkInTheStagingIsNotDeleted() {
+        console.statsLinks = true
+        for (link in listOf("$STAGING_DIR/ffffffff", STAGING_DIR)) {
+            clean()
+            console.file("$APP/eboot.bin", "game").link(link, "/data/homebrew")
+            val listed = work.leftovers().items.single()
+            assertEquals("$link/PPSA99999", listed.path)
+            assertEquals(StoreFailure.DeleteUnsure, failureOf { work.removeLeftover(listed) })
+            assertEquals("game", console.files["$APP/eboot.bin"]!!.decodeToString())
+        }
+    }
+
     private companion object {
         const val STAGING_DIR = "/data/orbislink/staging"
         const val APP = "/data/homebrew/PPSA99999"
@@ -1316,7 +1390,8 @@ class StoreWorkTest {
         const val USB = "/data/usb/roms"
         const val SAVE = "$APP/save.dat"
         val FAULTS = listOf("refused", "refused from there on", "lost", "lost from there on", "done without an answer", "done and lost", "killed")
-        const val STAGED = "$STAGING_DIR/LAPY00000.pkg"
+        const val OWN = "$STAGING_DIR/0a1b2c3d"
+        const val CUT = "$OWN/cut"
     }
 }
 

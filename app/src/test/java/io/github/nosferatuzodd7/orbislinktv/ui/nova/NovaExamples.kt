@@ -103,6 +103,7 @@ internal object NovaExamples {
     val cancelling = downloading.copy(cancellable = false, cancelling = true)
     val cancelled = silent.copy(note = NovaNote(NovaSetupFailure.Cancelled.message, error = false))
     val sending = notConnected.copy(note = null, stage = NovaStage.Sending)
+    val settingsDiffer = waiting.copy(note = NovaNote(NovaSetupFailure.SettingsDiffer.message), settingsDiffer = true)
     val offer = notConnected.copy(note = null, offer = NovaOffer(NovaConsole.Ps4, "v0.1.0-dev.5", "a".repeat(64), 1_840_000, "https://example.invalid/"))
     fun code(endsInMs: Long = 107_000) = unpaired.copy(step = NovaStep.EnterCode, code = NovaCode(endsAt = System.nanoTime() / 1_000_000 + endsInMs))
     fun wrongCode() = code().let { it.copy(note = NovaNote(R.string.nova_error_wrong_code), code = it.code.copy(triesLeft = 2)) }

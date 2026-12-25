@@ -2,7 +2,6 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +40,6 @@ class StoreJobs(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
-    private val reading = ConcurrentHashMap<String, MutableSet<String>>()
-
-    /** The staged packages the installer of the console [id] may still be reading, for as long as the app runs. */
-    internal fun reading(id: String): MutableSet<String> = reading.getOrPut(id) { ConcurrentHashMap.newKeySet() }
-
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 

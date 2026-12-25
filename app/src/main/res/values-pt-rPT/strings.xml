@@ -117,7 +117,7 @@
     <string name="hbstore_installed_app">Instalada na consola. Pode demorar um minuto a aparecer no ecrã inicial (é o ShadowMountPlus que a põe lá).</string>
     <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola e instala-a de novo.</string>
     <string name="hbstore_files_left">Alguns dos teus ficheiros podem não estar na versão nova. Continuam guardados na consola, em:\n%1$s</string>
-    <string name="hbstore_copies_kept">As cópias anteriores ficam na consola, em %1$s (%2$s). Quando tiveres a certeza de que não falta nada na app, podes apagá-las por FTP, por exemplo com o OrbisLink no PC.</string>
+    <string name="hbstore_copies_kept">As cópias anteriores ficam na consola, em %1$s (%2$s). Quando tiveres a certeza de que não falta nada na app, podes apagá-las em Definições › Armazenamento.</string>
     <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha nas notificações dela.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
     <string name="hbstore_removed_app">%1$s foi removida da pasta do ecrã inicial. Os ficheiros continuam na consola, em:\n%2$s</string>
@@ -156,8 +156,8 @@
     <string name="hbstore_stop">Parar</string>
     <string name="hbstore_stopping">A parar…</string>
     <string name="hbstore_old_removed">A versão que estava instalada já tinha sido removida.</string>
-    <string name="hbstore_part_deleted">Uma parte de uma cópia anterior de %1$s já tinha sido apagada.</string>
-    <string name="hbstore_nothing_deleted">Não se apagou nada da cópia anterior de %1$s.</string>
+    <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada.</string>
+    <string name="hbstore_nothing_deleted">Não se apagou nada de %1$s.</string>
     <string name="hbstore_note_ps4_brief">Para a PS4</string>
     <string name="hbstore_tools">Ferramentas oficiais (versão de teste)</string>
     <string name="hbstore_tool_card">Dos lançamentos do próprio autor no GitHub.</string>
@@ -806,6 +806,8 @@
     <string name="microphone_type_usb">microfone USB</string>
     <string name="microphone_type_builtin">microfone da TV</string>
     <string name="settings_updates_desc">O canal de atualizações e a procura de uma versão mais recente da aplicação.</string>
+    <string name="settings_storage">Armazenamento</string>
+    <string name="settings_storage_desc">O que o OrbisLink deixou nas tuas consolas, e quanto espaço ocupa.</string>
     <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
     <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>
     <string name="settings_pad_layout_desc">Como o sistema da TV entrega os botões de um comando PlayStation. Automático pede Cruz e Círculo uma vez.</string>
@@ -826,4 +828,32 @@
     <string name="appearance_last_screen">Guardar o último ecrã jogado</string>
     <string name="choice_on">Ligado</string>
     <string name="choice_off">Desligado</string>
+    <string name="storage_row_mine">Deixado por esta TV · %1$s · %2$s</string>
+    <string name="storage_row_handed">Entregue à consola para instalar · %1$s · %2$s</string>
+    <string name="storage_row_other">Deixado por outra instalação do OrbisLink · %1$s · %2$s</string>
+    <string name="storage_row_old">Deixado por uma versão anterior · %1$s · %2$s</string>
+    <string name="storage_row_previous">Versão anterior da app · %1$s · %2$s</string>
+    <string name="storage_row_removed">App que removeste · %1$s · %2$s</string>
+    <string name="storage_ask_left">Se um PC ou uma TV ainda o estiver a enviar, o envio falha. A data não prova que já ninguém o usa.</string>
+    <string name="storage_ask_handed">Foi entregue à consola para instalar, e ela não diz quando acaba. Elimina-a só se o jogo já abre.</string>
+    <string name="storage_ask_previous">Pode ter ficheiros teus que a versão nova não tem.</string>
+    <string name="storage_ask_removed">Pode ter ficheiros teus.</string>
+    <string name="storage_changed">Já não é o que estava na lista, por isso pode estar a ser usado: nada foi eliminado. Procura de novo.</string>
+    <string name="storage_explain">O que o OrbisLink deixou na consola: envios que pararam e cópias anteriores de apps, desta TV ou de outro aparelho. Nada disto desaparece sozinho.</string>
+    <string name="storage_look_again">Procurar de novo</string>
+    <string name="storage_looking">A procurar na consola…</string>
+    <string name="storage_waits">Há um trabalho da Loja a decorrer. A lista aparece quando acabar.</string>
+    <string name="storage_nothing">Não ficou nada na consola.</string>
+    <string name="storage_not_whole">Não foi possível ler uma das pastas: pode haver mais.</string>
+    <string name="storage_none_unlocked">Nenhuma consola desbloqueada. Corre o jailbreak dela, procura-a em Consolas e volta aqui.</string>
+    <plurals name="storage_total">
+        <item quantity="one">%1$d item, %2$s ao todo</item>
+        <item quantity="many">%1$d itens, %2$s ao todo</item>
+        <item quantity="other">%1$d itens, %2$s ao todo</item>
+    </plurals>
+    <string name="storage_question">Eliminar da consola?</string>
+    <string name="storage_name">Nome</string>
+    <string name="storage_size">Tamanho</string>
+    <string name="storage_date">Data</string>
+    <string name="storage_deleted">%1$s foi eliminado da consola.</string>
 </resources>

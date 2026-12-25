@@ -106,6 +106,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelAction
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -139,6 +140,9 @@ interface NovaEvents {
     fun reconnect() {}
     fun agree() {}
     fun decline() {}
+
+    /** Which of NOVA's settings stay ([NovaUiState.settingsDiffer]); Ask is neither, for now. */
+    fun answer(choice: NovaConfigChoice) {}
     fun cancel() {}
     fun pair() {}
     fun submitCode(code: String) {}
@@ -160,7 +164,7 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
 }
 
 /** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). */
-private enum class NovaSheet { Offer, Lan, Forget, Details, Update }
+private enum class NovaSheet { Offer, Settings, Lan, Forget, Details, Update }
 
 /** One of the buttons of the row. */
 private class NovaButton(val label: String, val onClick: () -> Unit)
@@ -175,7 +179,7 @@ private class NovaButton(val label: String, val onClick: () -> Unit)
 fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone: () -> Unit) {
     val typing = state.step == NovaStep.EnterCode
     var opened by remember { mutableStateOf<NovaSheet?>(null) }
-    val sheet = if (state.offer != null) NovaSheet.Offer else opened
+    val sheet = if (state.offer != null) NovaSheet.Offer else if (state.settingsDiffer) NovaSheet.Settings else opened
     val main = remember { FocusRequester() }
     val details = remember { FocusRequester() }
     // Where a closed sheet gives the focus back: to Details when that opened it, else to the first button.
@@ -223,6 +227,7 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
         val leave = {
             when (sheet) {
                 NovaSheet.Offer -> events.decline()
+                NovaSheet.Settings -> events.answer(NovaConfigChoice.Ask)
                 NovaSheet.Forget -> opened = NovaSheet.Details // which asked it
                 else -> opened = null
             }
@@ -911,6 +916,14 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
                 { agreed(); events.connect(lanAccepted = true) },
                 danger = false,
             )
+            NovaSheet.Settings -> {
+                SheetTitle(stringResource(R.string.nova_settings_question))
+                Text(stringResource(R.string.nova_settings_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+                listOf(
+                    SheetAction(stringResource(R.string.nova_settings_keep), first) { events.answer(NovaConfigChoice.KeepThere) },
+                    SheetAction(stringResource(R.string.nova_settings_bring_back)) { events.answer(NovaConfigChoice.BringBack) },
+                )
+            }
             NovaSheet.Forget -> sheetConfirm(
                 stringResource(R.string.nova_forget_question),
                 stringResource(R.string.nova_forget_explain),

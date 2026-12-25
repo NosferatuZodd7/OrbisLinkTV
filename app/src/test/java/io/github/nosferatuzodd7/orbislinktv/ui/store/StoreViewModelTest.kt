@@ -70,7 +70,7 @@ class StoreViewModelTest {
         val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
         StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = true), { probes++; running.takeIf { offered } })
     }
 

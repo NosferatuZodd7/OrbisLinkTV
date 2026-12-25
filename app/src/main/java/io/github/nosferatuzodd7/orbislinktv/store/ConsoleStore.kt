@@ -16,6 +16,11 @@ import java.net.InetAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private object NoControl : JobControl {
+    override fun check() = Unit
+    override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) = Unit
+}
+
 /** The Store's list for one console; an error is one store's, the other's apps still show. */
 data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>)
 
@@ -29,6 +34,7 @@ class ConsoleStore internal constructor(
     unlock: Unlock.Hen,
     private val jobs: StoreJobs,
     private val dir: File,
+    private val installation: String,
     private val files: (port: Int) -> ConsoleFiles,
     private val folderWeb: Downloader,
     private val packageWeb: Downloader,
@@ -38,9 +44,9 @@ class ConsoleStore internal constructor(
     private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
     private val installed: () -> Unit = {},
 ) {
-    /** [installed]: told of each install that finished on the console. */
-    constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File, installed: () -> Unit = {}) : this(
-        console, unlock, jobs, dir,
+    /** [installation]: [InstallationId]'s. [installed]: told of each install that finished on the console. */
+    constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File, installation: String, installed: () -> Unit = {}) : this(
+        console, unlock, jobs, dir, installation,
         files = { FtpClient(FtpClient.Config(host = console.address, port = it, readTimeoutMs = 30_000)) },
         folderWeb = catalogueWeb(BuildConfig.VERSION_NAME),
         packageWeb = packagesWeb(),
@@ -64,7 +70,7 @@ class ConsoleStore internal constructor(
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, jobs.reading(console.id), StagedPackages(File(dir, "staged-${console.id}")))
+    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, Unfinished(File(dir, "staged-${console.id}")), installation)
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents {
@@ -109,6 +115,11 @@ class ConsoleStore internal constructor(
 
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
     fun remove(row: StoreRow): Boolean = jobs.start(row.name, Stage.Removing) { work(it).remove(row.titleId) }
+
+    /** What was left on the console's drives. Not while a job runs. Blocking. */
+    fun leftovers(): Leftovers = work(NoControl).leftovers()
+
+    fun removeLeftover(one: Leftover): Boolean = jobs.start(one.name, Stage.Removing) { work(it).removeLeftover(one) }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
     fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(offer.tool.label) { control ->

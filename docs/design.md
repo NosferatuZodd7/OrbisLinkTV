@@ -90,12 +90,15 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
 - **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
   reach NOVA), the free space and the notices, each only ever turned **on** (the other app may want it). `features.files`
   is never written. The file is never opened for writing: the new one goes beside it, is read back, the old one is read
-  again and must not have changed, and only then it is renamed. A backup of the whole file is kept, and used if the file
-  is lost or half there. One that is not schema 2 is left alone, and so is one with a number or a text that cannot be written back.
+  again and must not have changed, and only then it is renamed; 5 seconds later it is read once more, and what another
+  app or NOVA put in its place meanwhile is merged with, up to three times ("Confirming…"). One that is not schema 2 is left alone, and so is one with a number or a text that cannot be written back.
+  The rules and the names are the PC's: `config.json.orbislink-<installation>-new` and `-old` are each installation's
+  own, `config.json.orbislink-backup` is shared. The backup is the last file any app saved; it is used if the file is lost
+  or half there, and when a value in the file is no longer the backup's the page asks which stay. It never chooses.
   Two limits. With a server that refuses to rename over a file (none is known on these consoles), a change cut between
-  the two renames leaves no file; a NOVA started before the next change then writes its defaults, which become the file
-  and then the backup (as on the PC). And when the file is lost, the TV's own backup is used before the PC's, whichever
-  is newer: their dates are not compared.
+  the two renames leaves no file; a NOVA started before the next change then writes its defaults, and the page asks
+  about them. And two apps that rename in the same instant can still lose one's change: it is seen 5 seconds later, and
+  made again, unless that app is closed by then.
 - **Cancel** works until the console is touched: its settings or its loader.
 - **Requests**: one login each time a NOVA answers, none after a refused one. Only the free space is on a timer: every
   5 s while the page is shown, 5, 10, 20, 40, 60 s while nobody answers, 60 s after a refusal; no number older than 15 s.
@@ -532,7 +535,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's `config.ini`), or each one's when it is not known which
   runs; at Large or with the largest text, a line that sends to an app's sheet for that, alone above the filters. With text over
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
-- **A package** is streamed by the TV into `/data/orbislink/staging/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
+- **A package** is streamed by the TV into `/data/orbislink/staging/<installation>/<job>/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
   checked on the way; nothing is stored on the TV. Only the complete, verified file is handed over: by its path to DPI
   v2 and nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
   addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
@@ -545,14 +548,20 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
   still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
-  console is still installing. The file then stays for as long as the app runs, and takes its space: no other install
-  deletes it or writes over it (the same app again uses `<ID>-2.pkg`); the first install of the next run clears it.
-  Only what this TV put there is ever deleted (its names are kept in the app's storage): another TV's package may be on
-  its way to an installer. One left there by a version up to 0.1.2-dev.27 stays until the user deletes it.
+  console is still installing. The file then stays, and takes its space, until the user deletes it in Settings › Storage.
+- **Whose a file is**: `<installation>` is 8 random hex digits made at the app's first use and never backed up, so a copy of
+  the app is another installation; `<job>` is new for each install. What this TV was still sending when it stopped is
+  deleted by its next install (the folders are kept by name in the app's storage). Nothing else in `staging` is: another
+  device may be sending it, or a console installing it.
+- **Settings › Storage** lists what is left on the unlocked consoles' drives, with its size, its date and whose it is: this TV's,
+  given to the console to install, another installation's, an earlier version's, and what `previous/` and `removed/` keep.
+  Each is deleted alone, after a question that says what may be lost, and only if it is still what was listed: one that
+  grew is being written to. The folders it is in are asked first whether they are links, as the servers do not say: nothing
+  is deleted through one. The names are the PC's, so either app lists and deletes what the other left.
 - **A lost answer** during an install is not a lost console: that takes three polls in a row, over 30 s, with neither
   the installer nor the FTP server answering. The installer is told to stop then too. A reply shorter than it says is no
   reply (the PC's client reads it so too), and to the install request only a refusal means that nothing began.
-- **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<ID>` as its archive streams by. Its SHA-256 and
+- **A catalogue app** (PS5) is unpacked into `/data/orbislink/staging/<installation>/<job>` as its archive streams by. Its SHA-256 and
   title ID are checked before it moves to `/data/homebrew/<ID>`, where ShadowMountPlus finds it. The version it replaces
   is set aside in `/data/orbislink/previous`, and what that copy has and the new version's archive lacks goes on into the
   new folder. A file both have is the new version's, as on the PC; the old one stays in the copy.
@@ -570,7 +579,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   | `<ID>-replaced` | the TV's up to 0.1.2-dev.27 | does not touch it |
 
   - **No update deletes a copy**: a file that came with the app and that the user changed is only there. The message at
-    the end names every one, for the user to delete over FTP.
+    the end names every one, for the user to delete in Settings › Storage.
 
   - What the new version ships is read from its archive, never from the live folder, where the app may have made files.
     A name the live folder has and the archive lacks is not replaced: the copy's file stays and is said.
@@ -600,11 +609,10 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     it is one of the first kind. A name with a backslash or a control character in the app's own folder refuses its
     whole listing, and the update with it.
   - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
-    the user's files go on by themselves, they stay in the copy, and a leftover in `staging/<ID>` stops the next install), and that
+    the user's files go on by themselves, they stay in the copy), and that
     each server takes names with `..` inside.
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so, also when the answer is lost and
-  the app is not seen back in place. Open question for the owner:
-  delete it instead (one line, `StoreWork.remove`). ShadowMountPlus is not told: whether the icon then goes by itself is
+  the app is not seen back in place. It is deleted in Settings › Storage. ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
 - **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
   build refuses it with a stable tag; the Release workflow does not pass it). PS5 only. The project's own latest

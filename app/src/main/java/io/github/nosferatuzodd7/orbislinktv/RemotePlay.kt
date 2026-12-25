@@ -31,6 +31,7 @@ import io.github.nosferatuzodd7.orbislinktv.trophies.FtpTrophyFiles
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyFtp
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyVault
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.InstallationId
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.answeringInstaller
 import java.io.File
@@ -129,7 +130,7 @@ internal fun sayInstalled(context: Context, console: Console) {
 /** The Store of an unlocked console; swappable for tests. Its lists stay in app-private storage, never backed up. */
 @VisibleForTesting
 internal var consoleStoreFactory: (Context, Console, Unlock.Hen, StoreJobs) -> ConsoleStore = { context, console, unlock, jobs ->
-    ConsoleStore(console, unlock, jobs, storeDir(context), installed = { sayInstalled(context, console) })
+    ConsoleStore(console, unlock, jobs, storeDir(context), InstallationId.of(context), installed = { sayInstalled(context, console) })
 }
 
 fun consoleStore(context: Context, console: Console, unlock: Unlock.Hen): ConsoleStore =
@@ -198,7 +199,7 @@ internal object RemotePlaySession {
     /** One for each console, for the whole app: a NOVA on its way is not left halfway when its page is. */
     fun novaSetup(context: Context, console: Console): NovaSetup = novaSetups.getOrPut(console.id) {
         val releases = novaReleases ?: novaReleasesFactory(context).also { novaReleases = it }
-        NovaSetup(releases, novaStore(context, console), jobScope(), ::novaTransport)
+        NovaSetup(releases, novaStore(context, console), jobScope(), InstallationId.of(context), ::novaTransport)
     }
 
     @VisibleForTesting

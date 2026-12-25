@@ -18,6 +18,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
@@ -44,6 +45,7 @@ enum class NovaStage(@param:StringRes val message: Int) {
     Checking(R.string.nova_stage_checking),
     Downloading(R.string.nova_stage_downloading),
     TurningOn(R.string.nova_stage_turning_on),
+    Confirming(R.string.nova_stage_confirming),
     Sending(R.string.nova_stage_sending),
     Starting(R.string.nova_stage_starting),
     Pairing(R.string.nova_stage_pairing),
@@ -70,6 +72,7 @@ class NovaSetup internal constructor(
     internal val releases: NovaReleases,
     private val store: NovaCredentialStore,
     private val scope: CoroutineScope,
+    private val installation: String,
     private val transport: (Console) -> NovaTransport,
     private val files: (Console) -> List<ConsoleFiles> = { console ->
         UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) }
@@ -80,6 +83,7 @@ class NovaSetup internal constructor(
     private val probeMs: Long = 1_500,
     private val bridgeWaitMs: Long = 20_000,
     private val codeWaitMs: Long = 10_000,
+    private val settle: (Long) -> Unit = Thread::sleep,
 ) {
     private val _job = MutableStateFlow<NovaJob?>(null)
     val job: StateFlow<NovaJob?> = _job.asStateFlow()
@@ -88,11 +92,18 @@ class NovaSetup internal constructor(
      * Connect NOVA with the newest release (or, only when GitHub cannot be reached, the kept file), [turnOn] with the LAN
      * access. [lanAccepted]: the user knows that NOVA's traffic is not encrypted. [notices]: ask for their
      * permission, pairing again if this TV is paired; the pairing there is stays until the new one is complete.
+     * [choice], here and below: which of NOVA's settings stay, once [NovaSetupFailure.SettingsDiffer] was answered.
      */
-    fun connect(console: Console, lanAccepted: Boolean, turnOn: Set<NovaSetting> = emptySet(), notices: Boolean = false): Boolean = start(NovaStage.Checking) {
+    fun connect(
+        console: Console,
+        lanAccepted: Boolean,
+        turnOn: Set<NovaSetting> = emptySet(),
+        notices: Boolean = false,
+        choice: NovaConfigChoice = NovaConfigChoice.Ask,
+    ): Boolean = start(NovaStage.Checking) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
-        bring(console, notices, settings = { change(console, turnOn + NovaSetting.LanAccess) }) {
+        bring(console, notices, settings = { change(console, turnOn + NovaSetting.LanAccess, choice) }) {
             at(NovaStage.Downloading)
             try {
                 releases.newest(type, ::check)
@@ -104,12 +115,12 @@ class NovaSetup internal constructor(
     }
 
     /** After the console restarted: the kept file again, without the internet nor a new pairing. */
-    fun reconnect(console: Console, turnOn: Set<NovaSetting> = emptySet()): Boolean = start(NovaStage.Checking) {
+    fun reconnect(console: Console, turnOn: Set<NovaSetting> = emptySet(), choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean = start(NovaStage.Checking) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (store.load() == null) fail(NovaSetupFailure.Pairing)
         bring(console, notices = false, settings = {
             try {
-                change(console, turnOn)
+                change(console, turnOn, choice)
             } catch (e: NovaSetupException) {
                 if (e.failure != NovaSetupFailure.JailbreakInactive) throw e // no FTP: they go on waiting
                 false
@@ -118,8 +129,8 @@ class NovaSetup internal constructor(
     }
 
     /** Turns NOVA's functions on in the console's settings. One that runs reads them only when it starts again. */
-    fun turnOn(console: Console, settings: Set<NovaSetting>): Boolean = start(NovaStage.TurningOn) {
-        NovaJob.Ended(settingsOnly = true, wrote = change(console, settings))
+    fun turnOn(console: Console, settings: Set<NovaSetting>, choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean = start(NovaStage.TurningOn) {
+        NovaJob.Ended(settingsOnly = true, wrote = change(console, settings, choice))
     }
 
     fun cancel() {
@@ -244,14 +255,16 @@ class NovaSetup internal constructor(
         }
     }
 
-    private fun change(console: Console, settings: Set<NovaSetting>): Boolean {
+    private fun change(console: Console, settings: Set<NovaSetting>, choice: NovaConfigChoice): Boolean {
         for (server in files(console)) {
             try {
-                return NovaConfig(server).turnOn(settings)
+                return NovaConfig(server, installation, confirming = { at(NovaStage.Confirming) }, pause = settle).turnOn(settings, choice)
             } catch (e: NovaConfigException) {
                 when (e.failure) {
                     NovaConfigFailure.NoAnswer -> Unit // the next port
                     NovaConfigFailure.Refused -> fail(NovaSetupFailure.ConfigRefused)
+                    NovaConfigFailure.Differs -> fail(NovaSetupFailure.SettingsDiffer)
+                    NovaConfigFailure.NotKept -> fail(NovaSetupFailure.SettingsNotKept)
                     NovaConfigFailure.Failed -> fail(NovaSetupFailure.Files)
                 }
             }

@@ -137,10 +137,10 @@ class OfficialToolsTest {
             assertTrue(folder in known)
             val console = FakeConsole().folder(folder.substringBeforeLast('/')).file("/data/ps5_autoloader/autoload.txt", "own.elf\n")
             val before = console.files.keys.toSet()
-            StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool(folder, "titan.elf") { bytes }
+            StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool(folder, "titan.elf") { bytes }
             assertEquals(setOf("$folder/titan.elf"), console.files.keys - before)
             assertEquals("own.elf\n", console.files["/data/ps5_autoloader/autoload.txt"]!!.decodeToString())
-            StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
+            StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool(folder, "titan.elf") { bytes + 1 } // a newer one replaces it
             assertEquals(bytes.size + 1, console.files["$folder/titan.elf"]!!.size)
         }
     }
@@ -162,34 +162,40 @@ class OfficialToolsTest {
     fun aNewerFileThatDoesNotGetItsNameLeavesTheOneThatWasThere() {
         val console = FakeConsole().folder("/data/etaHEN")
         val target = "/data/etaHEN/payloads/titan.elf"
-        fun put(what: ByteArray) = StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool("/data/etaHEN/payloads", "titan.elf") { what }
+        fun put(what: ByteArray) = StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool("/data/etaHEN/payloads", "titan.elf") { what }
         put(bytes)
-        console.refuses = { it == "rename $target.part $target" }
+        val old = "$target.orbislink-0a1b2c3d-old"
+        console.refuses = { it == "rename $target.orbislink-0a1b2c3d-new $target" }
         failureOf { put(bytes + 1) }
         assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
         assertEquals(bytes.size, console.files[target]!!.size)
-        // Not even its own name back: it is there under the other, and stays there: it is no longer told from a file of the user's.
+        // Not even its own name back: it is there under the other until the next one is in place, and it comes back when that fails.
         console.refuses = { it.startsWith("rename") && it.endsWith(" $target") }
         failureOf { put(bytes + 1) }
-        assertEquals(bytes.size, console.files["$target.old"]!!.size)
+        assertEquals(bytes.size, console.files[old]!!.size)
+        console.refuses = { it == "rename $target.orbislink-0a1b2c3d-new $target" }
+        failureOf { put(bytes + 1) }
+        assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
+        assertEquals(bytes.size, console.files[target]!!.size)
         console.refuses = { false }
+        console.file(old, "of a run that stopped before its end")
         put(bytes + 1)
-        assertEquals(setOf("titan.elf", "titan.elf.old"), console.under("/data/etaHEN/payloads"))
+        assertEquals(setOf("titan.elf"), console.under("/data/etaHEN/payloads"))
         assertEquals(bytes.size + 1, console.files[target]!!.size)
     }
 
-    // Only what this run set aside is deleted.
+    // Only what this installation set aside is deleted.
     @Test
-    fun aFileOfTheUsersWithTheNameForTheOneSetAsideStays() {
+    fun whatAnotherDeviceSetAsideStays() {
         val target = "/data/etaHEN/payloads/titan.elf"
-        for (earlier in listOf(true, false)) for (refused in listOf(null, "rename $target.part $target", "rename $target ")) {
-            val console = FakeConsole().file("$target.old", "mine")
+        for (earlier in listOf(true, false)) for (refused in listOf(null, "rename $target.orbislink-0a1b2c3d-new $target", "rename $target ")) {
+            val console = FakeConsole().file("$target.orbislink-ffffffff-old", "theirs")
             if (earlier) console.file(target, bytes)
             console.refuses = { refused != null && it.startsWith(refused) }
-            val put = runCatching { StoreWork(console, FakeControl(), mutableSetOf(), StagedPackages(File("unused"))).putTool("/data/etaHEN/payloads", "titan.elf") { bytes + 1 } }.isSuccess
+            val put = runCatching { StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool("/data/etaHEN/payloads", "titan.elf") { bytes + 1 } }.isSuccess
             assertEquals("$earlier $refused", refused == null || !earlier && refused == "rename $target ", put)
-            assertEquals("$earlier $refused", listOfNotNull("titan.elf".takeIf { put || earlier }, "titan.elf.old").toSet(), console.under("/data/etaHEN/payloads"))
-            assertEquals("mine", console.files["$target.old"]!!.decodeToString())
+            assertEquals("$earlier $refused", listOfNotNull("titan.elf".takeIf { put || earlier }, "titan.elf.orbislink-ffffffff-old").toSet(), console.under("/data/etaHEN/payloads"))
+            assertEquals("theirs", console.files["$target.orbislink-ffffffff-old"]!!.decodeToString())
             if (put || earlier) assertEquals(bytes.size + if (put) 1 else 0, console.files[target]!!.size)
         }
     }

@@ -56,7 +56,7 @@ class StoreAppTest {
             val packages = PackageStore(temp.root, web.downloader) {
                 (0..59).map { mapOf("id" to "LAPY000${it + 10}", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
             }
-            ConsoleStore(at, unlock, jobs, temp.root, { console }, web.downloader, web.downloader, packages = packages)
+            ConsoleStore(at, unlock, jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader, packages = packages)
         }
     }
 

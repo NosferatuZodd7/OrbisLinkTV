@@ -23,31 +23,44 @@ enum class NovaConfigFailure {
     /** The file there is not one this app may merge into: left as it is. */
     Refused,
 
+    /** Its other values are not the ones last saved, and nobody said yet which stay ([NovaConfigChoice]). Nothing was written. */
+    Differs,
+
+    /** Written each time, and each time another app, or NOVA, wrote its own over it. */
+    NotKept,
+
     /** Reading, the backup or the change failed. */
     Failed,
 }
+
+/** NOVA's settings on the console are not the ones the apps last saved a copy of: which ones stay. */
+enum class NovaConfigChoice { Ask, KeepThere, BringBack }
 
 class NovaConfigException(val failure: NovaConfigFailure, message: String) : Exception(message)
 
 /**
  * NOVA's settings on the console, as OrbisLink's `nova_setup.cpp` changes them. The file is never open for writing: the
- * new one is uploaded beside it, read back, and renamed over it only while it still holds what was merged into; a backup
- * is made first, only from a whole file, so at every moment one of the two is whole. What another app writes meanwhile
- * is merged into, not undone (FTP has no lock: a write between the last look and the rename is still lost). Blocking.
- *
- * shortcut: on a server that refuses to rename over a file (none is known on these consoles), a change cut between the
- * two renames and a NOVA started before the next one make its defaults the file and then the backup; look at the file
- * set aside first if such a server turns up. A lost file is made from this app's own backup before OrbisLink's, whichever
- * is newer; read their dates if both apps are ever seen to leave one.
+ * new one is uploaded beside it under a name of [installation]'s own, read back, and renamed over it only while it still
+ * holds what was merged into; the backup, one for every app, is made first and only from a whole file, so at every moment
+ * one of the two is whole. What another app writes meanwhile is merged into, not undone, and a change counts as done only
+ * once it is still there [SETTLE_MS] later (FTP has no lock: an app that stands still for longer can still undo it).
+ * Blocking. [confirming] is called before each of those waits.
  */
-class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> Unit = Thread::sleep) {
+class NovaConfig(
+    private val files: ConsoleFiles,
+    private val installation: String,
+    private val confirming: () -> Unit = {},
+    private val pause: (Long) -> Unit = Thread::sleep,
+) {
 
     /** Turns [settings] on, every other key kept; false when the console had them on already and nothing was written. */
-    fun turnOn(settings: Set<NovaSetting>): Boolean {
+    fun turnOn(settings: Set<NovaSetting>, choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean {
         if (settings.isEmpty()) return false
         var before = "" // the last whole file seen there
+        var failure = NovaConfigFailure.Failed
         var why = ""
         var wrote = false
+        var settled = false
         var tries = 0
         while (true) {
             val current = try {
@@ -55,37 +68,61 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
             } catch (e: FtpException) {
                 throw NovaConfigException(if (tries == 0 && !e.final) NovaConfigFailure.NoAnswer else NovaConfigFailure.Failed, "could not read it: ${e.message}")
             }
-            // Missing or empty: a change that stopped halfway leaves it so, and the backup is then the file.
+            // Missing or empty: a change that stopped halfway leaves it so, and a copy is then the file.
             val lost = current.isNullOrBlank() || (tries > 0 && parse(current) == null)
-            if (!lost) before = current else if (tries == 0) before = backup()
+            if (!lost) before = current else if (tries == 0) before = copy()
+            val saved = if (lost) null else try {
+                read(BACKUP)
+            } catch (e: FtpException) {
+                throw NovaConfigException(NovaConfigFailure.Failed, "could not read its backup: ${e.message}")
+            }
+            val differs = saved != null && !lost && lacks(current, saved)
+            if (differs && choice == NovaConfigChoice.BringBack) before = saved
             val merged = merge(before, settings)
-            if (!lost && plain(parse(current)) == plain(parse(merged))) return wrote
+            if (!lost && plain(parse(current)) == plain(parse(merged))) {
+                if (tries == 0 || settled) return wrote
+                confirming()
+                pause(SETTLE_MS)
+                settled = true
+                continue
+            }
+            if (differs && tries == 0 && choice == NovaConfigChoice.Ask) throw NovaConfigException(NovaConfigFailure.Differs, "it has not the values last saved")
             if (tries == 3) {
                 if (lost && before.isNotEmpty()) quietly { write(PATH, before, was = current.orEmpty()) }
-                throw NovaConfigException(NovaConfigFailure.Failed, why)
+                throw NovaConfigException(failure, why)
             }
-            try {
-                if (!lost) write(BACKUPS.first(), current, was = null)
+            // Only a whole file replaces the backup, and one that lost what the backup has, only when the user keeps it.
+            if (!lost && saved != current && (!differs || (tries == 0 && choice == NovaConfigChoice.KeepThere))) try {
+                write(BACKUP, current, was = null)
             } catch (e: FtpException) {
                 throw NovaConfigException(NovaConfigFailure.Failed, "could not back it up: ${e.message}")
             }
+            tries++
+            settled = false
             try {
                 write(PATH, merged, was = current.orEmpty())
                 wrote = true
+                failure = NovaConfigFailure.NotKept
                 why = "it did not keep what was sent"
             } catch (e: FtpException) {
+                failure = NovaConfigFailure.Failed
                 why = "could not write it: ${e.message}"
                 pause(200) // a refusal of a moment
             }
-            tries++
         }
     }
 
-    private fun backup(): String = try {
-        BACKUPS.firstNotNullOfOrNull { path -> read(path)?.takeIf { parse(it) != null } }.orEmpty()
+    /** What a lost file is made from: one an app that stopped between two renames set aside, this one's first, then a backup. */
+    private fun copy(): String = try {
+        val aside = runCatching { files.listAll(PATH.substringBeforeLast('/')) }.getOrDefault(emptyList()) // not listed: the backups stand in
+            .filter { !it.isDirectory && it.path.startsWith("$PATH.orbislink-") && it.name.endsWith("-old") }
+            .map { it.path }.sortedByDescending { it == aside(PATH) }
+        (aside + BACKUP + TV_BACKUP).firstNotNullOfOrNull { path -> read(path)?.takeIf { parse(it) != null } }.orEmpty()
     } catch (e: FtpException) {
-        throw NovaConfigException(NovaConfigFailure.Failed, "it is not there, and its backup could not be read: ${e.message}")
+        throw NovaConfigException(NovaConfigFailure.Failed, "it is not there, and a copy of it could not be read: ${e.message}")
     }
+
+    private fun aside(path: String) = "$path.orbislink-$installation-old"
 
     /** The whole text at [path]; null only when the console refuses it and does not list it either. */
     private fun read(path: String): String? {
@@ -119,8 +156,7 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
 
     /** Replaces [path] whole, or leaves it as it was; with [was], only while it still holds that text ("" for none). */
     private fun write(path: String, text: String, was: String?) {
-        // Names of this app's own: OrbisLink on a PC may be writing at this very moment.
-        val part = "$path.orbislink-tv-new"
+        val part = "$path.orbislink-$installation-new"
         try {
             quietly { files.makeDir(path.substringBeforeLast('/')) } // there already: fine
             files.store(part, text.toByteArray())
@@ -140,7 +176,7 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
             if (!e.final) throw e
         }
         // Refused: perhaps over a file that is there. That one aside, then.
-        val aside = "$path.orbislink-tv-old"
+        val aside = aside(path)
         quietly { files.delete(aside) } // one that a run that stopped here left in the way
         files.rename(path, aside)
         try {
@@ -162,8 +198,12 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
     companion object {
         const val PATH = "/data/nova/config.json"
 
-        /** This app's own, then the one OrbisLink on a PC makes: whichever is whole when the file is lost. */
-        internal val BACKUPS = listOf("$PATH.orbislink-tv-backup", "$PATH.orbislink-backup")
+        /** One, whichever app makes it. */
+        internal const val BACKUP = "$PATH.orbislink-backup"
+
+        /** The one OrbisLink TV made of its own until 0.1.2. */
+        internal const val TV_BACKUP = "$PATH.orbislink-tv-backup"
+        internal const val SETTLE_MS = 5_000L
         private const val MAX_BYTES = 256 * 1024
         private const val MAX_DEPTH = 32
 
@@ -183,6 +223,22 @@ class NovaConfig(private val files: ConsoleFiles, private val pause: (Long) -> U
             val merged = config.toString(2) + "\n"
             if (plain(parse(merged)) != expected) refuse("the change would touch more than what was asked")
             return merged
+        }
+
+        /**
+         * Whether a value of [saved], but for those the apps themselves set, is another in [now], or missing: NOVA writes its
+         * defaults over a file it cannot read, with every key. False when either is not an object, and nothing can be said.
+         */
+        internal fun lacks(now: String, saved: String): Boolean {
+            val there = parse(now) ?: return false
+            val kept = parse(saved) ?: return false
+            fun lacks(now: Any?, saved: Any?, at: String): Boolean = when {
+                NovaSetting.entries.any { at == "/${it.section}/${it.key}" } -> false
+                saved is Map<*, *> && saved.isNotEmpty() -> saved.any { (key, value) -> lacks((now as? Map<*, *>)?.get(key), value, "$at/$key") }
+                saved is List<*> && saved.isNotEmpty() -> saved.withIndex().any { (i, value) -> lacks((now as? List<*>)?.getOrNull(i), value, "$at/$i") }
+                else -> now != saved // JSON's own null is an object here, so a missing one is never equal to it
+            }
+            return lacks(plain(there), plain(kept), "")
         }
 
         /** Null for anything but a JSON object to the letter: org.json alone takes comments, 0x10 and text after the end. */

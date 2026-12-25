@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure.Differs
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure.Failed
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure.NoAnswer
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure.NotKept
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigFailure.Refused
 import org.json.JSONObject
 import org.junit.After
@@ -18,8 +20,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class) // org.json and JsonReader
 class NovaConfigTest {
     private val path = NovaConfig.PATH
-    private val backup = NovaConfig.BACKUPS.first()
-    private val pcBackup = NovaConfig.BACKUPS.last()
+    private val backup = NovaConfig.BACKUP
+    private val part = "$path.orbislink-0a1b2c3d-new"
+    private val aside = "$path.orbislink-0a1b2c3d-old"
     private val lan = setOf(NovaSetting.LanAccess)
 
     private val mine = """{"schema_version": 2, "bridge": {"lan_enabled": false, "port": 7711}, "mine": [1, 2.5, null, "\u00e9/"]}"""
@@ -36,11 +39,12 @@ class NovaConfigTest {
 
     @After fun tearDown() = servers.forEach { it.close() }
 
-    private fun MockFtp.turnOn(settings: Set<NovaSetting> = lan): Boolean =
-        NovaConfig(FtpClient(FtpClient.Config("127.0.0.1", port, readTimeoutMs = 3_000)), pause = {}).turnOn(settings)
+    private fun MockFtp.turnOn(settings: Set<NovaSetting> = lan, choice: NovaConfigChoice = NovaConfigChoice.Ask, waited: () -> Unit = {}): Boolean =
+        NovaConfig(FtpClient(FtpClient.Config("127.0.0.1", port, readTimeoutMs = 3_000)), "0a1b2c3d", pause = { if (it == NovaConfig.SETTLE_MS) waited() })
+            .turnOn(settings, choice)
 
-    private fun MockFtp.failure(settings: Set<NovaSetting> = lan) = try {
-        turnOn(settings)
+    private fun MockFtp.failure(settings: Set<NovaSetting> = lan, waited: () -> Unit = {}) = try {
+        turnOn(settings, waited = waited)
         null
     } catch (e: NovaConfigException) {
         e.failure
@@ -52,7 +56,7 @@ class NovaConfigTest {
     /** What the person had is whole on the console, in one of the two. */
     private fun MockFtp.kept() = text() == mine || text(backup) == mine
     private fun MockFtp.stored() = commands.filter { it.startsWith("STOR") }
-    private fun MockFtp.beside() = listOf("$path.orbislink-tv-new", "$path.orbislink-tv-old").filter(::has)
+    private fun MockFtp.beside() = listOf(part, aside).filter(::has)
 
     @Test
     fun aSettingIsTurnedOnBesideEverythingElseAndTheOldFileIsKept() {
@@ -61,8 +65,8 @@ class NovaConfigTest {
         same(mineOn, ftp.text())
         assertEquals(mine, ftp.text(backup))
         assertEquals(emptyList<String>(), ftp.beside())
-        // Never open for writing, nor the backup, and under names OrbisLink on a PC does not use.
-        assertEquals(listOf("STOR $backup.orbislink-tv-new", "STOR $path.orbislink-tv-new"), ftp.stored())
+        // Never open for writing, nor the backup, and under names no other installation uses.
+        assertEquals(listOf("STOR $backup.orbislink-0a1b2c3d-new", "STOR $part"), ftp.stored())
 
         // On already: nothing is written, and the backup stays the one before the change.
         assertFalse(ftp.turnOn())
@@ -71,7 +75,7 @@ class NovaConfigTest {
         // The two functions, with what this app does not know left alone, and files never touched.
         val before = """{"schema_version":2,"features":{"notify":false,"files":false,"discovery":true,"later":3},"future":[1,2]}"""
         ftp.file(path, before.toByteArray())
-        assertTrue(ftp.turnOn(setOf(NovaSetting.DiskSpace, NovaSetting.Notices)))
+        assertTrue(ftp.turnOn(setOf(NovaSetting.DiskSpace, NovaSetting.Notices), NovaConfigChoice.KeepThere))
         same("""{"schema_version":2,"features":{"notify":true,"files":false,"discovery":true,"later":3,"disk_space":true},"future":[1,2]}""", ftp.text())
         assertEquals(before, ftp.text(backup))
         assertEquals(listOf("bridge.lan_enabled", "features.disk_space", "features.notify"), NovaSetting.entries.map { "${it.section}.${it.key}" })
@@ -125,16 +129,20 @@ class NovaConfigTest {
             same(mineOn, ftp.text())
             assertEquals(mine, ftp.text(backup))
         }
-        // The PC's app stopped halfway and only its backup is there: nobody's keys are lost to a new file.
-        val pc = console(null).apply { file(backup, mine.take(20).toByteArray()); file(pcBackup, mine.toByteArray()) }
-        assertTrue(pc.turnOn())
-        same(mineOn, pc.text())
-        assertEquals(mine, pc.text(pcBackup))
-        // Nor when this app's own holds what no parser takes, or what cannot be written back.
-        for (escape in listOf("\\u00zz", "\\ud800")) {
-            val ftp = console(null).apply { file(backup, """{"schema_version":2,"n":"$escape"}""".toByteArray()); file(pcBackup, mine.toByteArray()) }
+        // An app stopped between its two renames: what it set aside is newer than any backup, this TV's own first.
+        val older = mine.replace("7711", "7700")
+        val another = "$path.orbislink-ffffffff-old"
+        for ((left, on) in listOf(mapOf(aside to mine, another to older) to mineOn, mapOf(another to mine) to mineOn, mapOf("$path.orbislink-old" to mine) to mineOn, mapOf(aside to mine.take(20)) to older.replace("false", "true"))) {
+            val ftp = console(null).apply { file(backup, older.toByteArray()); left.forEach { (at, text) -> file(at, text.toByteArray()) } }
+            assertTrue(ftp.turnOn())
+            same(on, ftp.text())
+        }
+        // The backup OrbisLink TV kept for itself until 0.1.2, also when the shared one holds what no parser takes, or what cannot be written back.
+        for (shared in listOf(null, mine.take(20), """{"schema_version":2,"n":"\u00zz"}""", """{"schema_version":2,"n":"\ud800"}""")) {
+            val ftp = console(null).apply { if (shared != null) file(backup, shared.toByteArray()); file(NovaConfig.TV_BACKUP, mine.toByteArray()) }
             assertTrue(ftp.turnOn())
             same(mineOn, ftp.text())
+            assertEquals(mine, ftp.text(NovaConfig.TV_BACKUP))
         }
         // One that is not whole is no backup.
         val bad = console(null).apply { file(backup, mine.take(20).toByteArray()) }
@@ -195,10 +203,10 @@ class NovaConfigTest {
         val merged = theirs.replace("false", "true")
         // Just before ours takes its place: it is read again before the rename.
         val before = console()
-        before.answers = { if (it == "STOR $path.orbislink-tv-new" && before.text(path) == mine) before.file(path, theirs.toByteArray()); null }
+        before.answers = { if (it == "STOR $part" && before.text(path) == mine) before.file(path, theirs.toByteArray()); null }
         assertTrue(before.turnOn())
         same(merged, before.text())
-        assertEquals(theirs, before.text(backup))
+        assertEquals(mine, before.text(backup)) // theirs has not all that this one has
 
         // Just after: read again, and changed again.
         val after = console()
@@ -210,8 +218,64 @@ class NovaConfigTest {
         // One that writes over it every single time: said, not fought for ever.
         val always = console()
         always.answers = { if (it == "RETR $path" ) always.file(path, theirs.toByteArray()); null }
-        assertEquals(Failed, always.failure())
+        assertEquals(NotKept, always.failure())
         same(theirs, always.text())
+    }
+
+    @Test
+    fun aChangeIsDoneOnlyOnceItStays() {
+        val theirs = """{"schema_version":2,"bridge":{"lan_enabled":false,"port":7711},"mine":[1,2.5,null,"\u00e9/"],"features":{"notify":true}}"""
+        // Another app that read before this change writes after it: seen some seconds later, and changed again, on top of its own.
+        for (times in 1..2) {
+            val ftp = console()
+            var waits = 0
+            assertTrue(ftp.turnOn(waited = { if (waits++ < times) ftp.file(path, theirs.toByteArray()) }))
+            same(theirs.replace("false", "true"), ftp.text())
+            assertEquals(times + 1, waits)
+        }
+        // Three times in all, and then it says that it did not stay.
+        val ftp = console()
+        var waits = 0
+        assertEquals(NotKept, ftp.failure { waits++; ftp.file(path, theirs.toByteArray()) })
+        assertEquals(3, waits)
+        same(theirs, ftp.text())
+        // On already: nothing to wait for.
+        val on = console(mineOn)
+        assertFalse(on.turnOn(waited = { throw AssertionError() }))
+    }
+
+    @Test
+    fun valuesThatAreNotTheOnesLastSavedAreAskedAbout() {
+        // NOVA wrote its defaults over a file it could not read: every key is there, with other values.
+        val defaults = """{"schema_version":2,"bridge":{"lan_enabled":false,"port":7700},"mine":[]}"""
+        fun console() = console(defaults).apply { file(backup, mineOn.toByteArray()) }
+        val asked = console()
+        assertEquals(Differs, asked.failure())
+        assertEquals(emptyList<String>(), asked.stored())
+        assertEquals(defaults, asked.text())
+
+        val kept = console()
+        assertTrue(kept.turnOn(choice = NovaConfigChoice.KeepThere))
+        same(defaults.replace("false", "true"), kept.text())
+        assertEquals(defaults, kept.text(backup))
+
+        val back = console()
+        assertTrue(back.turnOn(choice = NovaConfigChoice.BringBack))
+        same(mineOn, back.text())
+        assertEquals(mineOn, back.text(backup))
+
+        // What was asked for is there already: nothing would be written, so nothing is asked.
+        val done = console(defaults.replace("false", "true")).apply { file(backup, mineOn.toByteArray()) }
+        assertFalse(done.turnOn())
+
+        // The three the apps themselves set are no difference, nor is a key that only the file has; a missing one is, also a null.
+        val saved = """{"schema_version":2,"features":{"disk_space":true,"notify":true},"bridge":{"lan_enabled":true},"x":{"y":[1,null]}}"""
+        for ((now, lacks) in listOf(
+            """{"schema_version":2,"x":{"y":[1.0,null]}}""" to false, """{"schema_version":2,"x":{"y":[1,null,2],"z":3},"features":{"notify":false}}""" to false,
+            """{"schema_version":2,"x":{"y":[1]}}""" to true, """{"schema_version":2,"x":{"y":[1,0]}}""" to true, """{"schema_version":2,"x":{}}""" to true, """{"schema_version":2}""" to true,
+            "not whole" to false,
+        )) assertEquals(now, lacks, NovaConfig.lacks(now, saved))
+        assertFalse(NovaConfig.lacks(mine, mine.take(20)))
     }
 
     @Test
@@ -251,12 +315,12 @@ class NovaConfigTest {
     fun aRefusalOfAMomentIsTriedAgainAndASilentConsoleIsSaidAsOne() {
         val moody = console()
         var refusals = 2
-        moody.answers = { if (it == "STOR $path.orbislink-tv-new" && refusals-- > 0) "450 busy\r\n" else null }
+        moody.answers = { if (it == "STOR $part" && refusals-- > 0) "450 busy\r\n" else null }
         assertTrue(moody.turnOn())
         same(mineOn, moody.text())
 
         val stubborn = console()
-        stubborn.answers = { if (it == "STOR $path.orbislink-tv-new") "550 no\r\n" else null }
+        stubborn.answers = { if (it == "STOR $part") "550 no\r\n" else null }
         assertEquals(Failed, stubborn.failure())
         assertEquals(mine, stubborn.text())
 

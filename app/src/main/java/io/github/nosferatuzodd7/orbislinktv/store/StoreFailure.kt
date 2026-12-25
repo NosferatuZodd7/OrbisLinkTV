@@ -40,6 +40,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     UpdateCut(R.string.hbstore_error_update_cut),
     AppChanged(R.string.hbstore_error_app_changed),
     RemovalCut(R.string.hbstore_error_removal_cut),
+    LeftoverChanged(R.string.storage_changed),
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),
     NexhenSilent(R.string.hbstore_error_nexhen_silent),
@@ -103,7 +104,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
 
 /**
  * [oldRemoved]: the installed version was already gone from the console when the new one failed. [deleted]: whether part of
- * the earlier copy being deleted was already gone when that stopped inside it; null when it did not, or nobody knows.
+ * the leftover being deleted was already gone when that stopped inside it; null when it did not, or nobody knows.
  */
 class StoreException(val failure: StoreFailure, val detail: String = "", val oldRemoved: Boolean = false, val deleted: Boolean? = null) :
     Exception("$failure $detail") {

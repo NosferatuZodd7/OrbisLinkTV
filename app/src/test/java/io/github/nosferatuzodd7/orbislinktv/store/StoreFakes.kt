@@ -122,7 +122,7 @@ class FakeConsole : ConsoleFiles {
         links -= real(path)
     }
 
-    override fun makeDir(path: String): Unit = live {
+    override fun makeDir(path: String): Unit = live("mkdir $path") {
         if (path.substringBeforeLast('/').ifEmpty { "/" } !in folders) throw FtpException("no parent", final = true)
         folders += path
     }

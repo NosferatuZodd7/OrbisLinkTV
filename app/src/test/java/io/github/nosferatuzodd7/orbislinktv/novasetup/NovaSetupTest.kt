@@ -108,8 +108,8 @@ class NovaSetupTest {
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
     private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, listens: (Console) -> Boolean = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
-        NovaReleases(dir, hen.web.downloader), store, scope, transport = { transport() }, files = { listOf(console) }, listens = listens,
-        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs,
+        NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, files = { listOf(console) }, listens = listens,
+        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
     )
 
     private fun NovaSetup.ended(start: NovaSetup.() -> Boolean): NovaJob.Ended = runBlocking {
@@ -136,7 +136,7 @@ class NovaSetupTest {
         assertEquals(NovaJob.Ended(wrote = true), done)
         assertArrayEquals(PS5_ELF, loader.received.single())
         assertTrue(config().getJSONObject("bridge").getBoolean("lan_enabled"))
-        assertEquals(before, disk.files["$path.orbislink-tv-backup"]!!.decodeToString())
+        assertEquals(before, disk.files["$path.orbislink-backup"]!!.decodeToString())
         // The code the loader printed is the one that paired, and only the LAN access was asked for.
         assertEquals(listOf("auth.pair.begin", "auth.pair.complete"), bridge.methods)
         assertEquals(NovaCrypto.pairingProof(code, "p-1", bridge.params[0].getString("client_nonce")), bridge.params[1].getString("proof"))

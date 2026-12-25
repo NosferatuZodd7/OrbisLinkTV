@@ -25,6 +25,7 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.novaPanelView
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfigChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -89,6 +90,8 @@ data class NovaUiState(
     val cancelling: Boolean = false,
     /** The version to ask the user about before it is downloaded. */
     val offer: NovaOffer? = null,
+    /** NOVA's settings on the console are not the ones last saved: which ones stay is asked ([NovaEvents.answer]). */
+    val settingsDiffer: Boolean = false,
     /** What this TV's pairing may do. */
     val granted: Set<Scope> = emptySet(),
     val choices: NovaChoices = NovaChoices(),
@@ -148,6 +151,9 @@ class NovaViewModel(
     @Volatile private var written = emptySet<NovaSetting>()
     @Volatile private var writeFailed = false
 
+    // The job under way or just ended, to be begun again with an answer about the settings.
+    @Volatile private var begin: (NovaConfigChoice) -> Unit = {}
+
     init {
         viewModelScope.launch { client.events.collect(::add) }
         viewModelScope.launch { client.state.collect(::lost) }
@@ -178,10 +184,22 @@ class NovaViewModel(
     /** Connect, Update and Install: the newest NOVA. [lanAccepted]: the user was told, now, that its traffic is not encrypted. */
     override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
-        with(_state.value) { if (!busy) setup.connect(console, choices.lanAccepted, choices.waiting, notices = choices.notices && Scope.NOTIFY_CONSOLE !in granted) }
+        start { choice -> with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) } }
     }
 
-    override fun reconnect() = with(_state.value) { if (!busy) setup.reconnect(console, choices.waiting) }
+    override fun reconnect() = start { choice -> setup.reconnect(console, _state.value.choices.waiting, choice) }
+
+    private fun start(job: (NovaConfigChoice) -> Unit) {
+        if (_state.value.busy) return
+        begin = job
+        job(NovaConfigChoice.Ask)
+    }
+
+    override fun answer(choice: NovaConfigChoice) {
+        if (!_state.value.settingsDiffer) return
+        _state.update { it.copy(settingsDiffer = false) }
+        if (choice != NovaConfigChoice.Ask) begin(choice)
+    }
 
     /** Yes to the version asked about, on with it. */
     override fun agree() {
@@ -214,7 +232,7 @@ class NovaViewModel(
 
     private fun ended(job: NovaJob.Ended) {
         val failure = job.failure?.failure
-        _state.update { it.copy(stage = null, cancellable = false, cancelling = false) }
+        _state.update { it.copy(stage = null, cancellable = false, cancelling = false, settingsDiffer = failure == NovaSetupFailure.SettingsDiffer) }
         when {
             job.settingsOnly -> {
                 writeFailed = failure != null
@@ -226,7 +244,7 @@ class NovaViewModel(
             }
             // Not failures: questions.
             failure == NovaSetupFailure.NotAgreed -> _state.update { it.copy(offer = job.failure.offer) }
-            failure == NovaSetupFailure.LanNotConfirmed -> _state.update { it.copy(note = NovaNote(failure.message)) }
+            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer -> _state.update { it.copy(note = NovaNote(failure.message)) }
             else -> open(
                 note = when {
                     failure != null -> NovaNote(failure.message, error = failure != NovaSetupFailure.Cancelled, stays = failure in HOLDS_AFTER_LOGIN)
@@ -408,7 +426,8 @@ class NovaViewModel(
         val s = _state.value
         val waiting = s.choices.waiting
         if (s.busy || !s.facts.answers || (waiting - written).isEmpty()) return
-        if (setup.turnOn(console, waiting)) written = waiting
+        begin = { choice -> if (setup.turnOn(console, waiting, choice)) written = waiting }
+        begin(NovaConfigChoice.Ask)
     }
 
     /** [text]: the fixed sentence of a test, in the app's language. */
