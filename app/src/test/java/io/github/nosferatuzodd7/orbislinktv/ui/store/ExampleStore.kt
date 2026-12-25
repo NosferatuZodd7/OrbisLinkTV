@@ -35,13 +35,13 @@ internal val ExampleDownloads = mapOf("LAPY00000" to 900L, "LAPY00001" to 800, "
 
 internal val OnThePs4 = Installed(packages = mapOf("LAPY00000" to "1.1", "LAPY00001" to "0.9"))
 
-internal fun ps4Contents(installed: Installed = OnThePs4, packages: StoreList<PackageApp> = StoreList(ExamplePackages), catalogue: StoreList<CatalogueApp> = StoreList(emptyList())) =
+internal fun ps4Contents(installed: Installed? = OnThePs4, packages: StoreList<PackageApp> = StoreList(ExamplePackages), catalogue: StoreList<CatalogueApp> = StoreList(emptyList())) =
     contents(packages, catalogue, installed, isPs5 = false)
 
 internal fun ps5Contents(packages: StoreList<PackageApp> = StoreList(ExamplePs5Packages), catalogue: StoreList<CatalogueApp> = StoreList(ExampleFolders)) =
     contents(packages, catalogue, Installed(folders = mapOf("PPSA99999" to "01.000.000")), isPs5 = true)
 
-private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<CatalogueApp>, installed: Installed, isPs5: Boolean) =
+private fun contents(packages: StoreList<PackageApp>, catalogue: StoreList<CatalogueApp>, installed: Installed?, isPs5: Boolean) =
     StoreContents(storeRows(catalogue.apps, packages.apps, installed, isPs5, counts = ExampleDownloads).inStoreOrder(), catalogue, packages)
 
 internal val ExamplePs5Packages = listOf(

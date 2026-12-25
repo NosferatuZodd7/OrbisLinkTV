@@ -43,6 +43,9 @@ enum class Doubt(@param:StringRes val brief: Int, @param:StringRes val text: Int
     /** The console lists it and gives no version: it may still be installing it. */
     NoVersion(R.string.hbstore_maybe_installed, R.string.hbstore_maybe_installed_explain),
 
+    /** What the console has could not be read. It can still be installed to. */
+    NotRead(R.string.hbstore_not_known, R.string.hbstore_console_unread),
+
     /** This TV gave it to the console, and nothing has said since how it went. */
     OnItsWay(R.string.hbstore_on_its_way, R.string.hbstore_on_its_way_explain),
 }
@@ -78,7 +81,7 @@ data class StoreRow(
             installedAs != null -> it.newer && (it.pkg == null || replaces)
             // An app folder's title may stay in the console's list without it: that is no package, and stands in no folder's way.
             doubt == Doubt.NoVersion -> it.pkg == null
-            else -> doubt == null
+            else -> doubt != Doubt.OnItsWay
         }
     }
 }
@@ -92,12 +95,12 @@ data class Installed(val folders: Map<String, String> = emptyMap(), val packages
 
 /**
  * The Store's cards as OrbisLink's `StoreController::publish` makes them: one per title ID, in the stores' order.
- * [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known. [onItsWay]: whether a title was given to the console to install.
+ * [installed] null: it could not be read. [counts]: how often PKG-Zone's were downloaded, by title ID, as far as is known. [onItsWay]: whether a title was given to the console to install.
  */
 fun storeRows(
     catalogue: List<CatalogueApp>,
     packages: List<PackageApp>,
-    installed: Installed,
+    installed: Installed?,
     isPs5: Boolean,
     counts: Map<String, Long> = emptyMap(),
     onItsWay: (String) -> Boolean = { false },
@@ -113,15 +116,18 @@ fun storeRows(
         )
     }
     fun row(id: String, name: String, kind: String, author: String, version: String, icon: String): StoreRow {
-        val installedAs = if (id in installed.folders) InstalledAs.Folder else if (!installed.packages[id].isNullOrEmpty()) InstalledAs.Package else null
+        val folder = installed?.folders?.get(id)
+        val pkg = installed?.packages?.get(id)
+        val installedAs = if (folder != null) InstalledAs.Folder else if (!pkg.isNullOrEmpty()) InstalledAs.Package else null
         return StoreRow(
             id, name, kind, author, version, description = "", iconUrl = icon, sources = emptyList(),
             installedAs = installedAs,
-            installedVersion = installed.folders[id] ?: installed.packages[id].orEmpty(),
+            installedVersion = folder ?: pkg.orEmpty(),
             doubt = when {
                 installedAs != null -> null
                 onItsWay(id) -> Doubt.OnItsWay
-                id in installed.packages && id in asPackages -> Doubt.NoVersion
+                installed == null -> Doubt.NotRead
+                pkg != null && id in asPackages -> Doubt.NoVersion
                 else -> null
             },
         )
@@ -133,7 +139,7 @@ fun storeRows(
             !isPs5 -> StoreNote.Ps5Folder
             else -> null
         }
-        val order = installed.folders[app.titleId]?.takeIf { note == null }?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
+        val order = installed?.folders?.get(app.titleId)?.takeIf { note == null }?.let { Catalogue.compareContentVersions(app.contentVersion, it) }
         add(app.titleId, StoreSource(folder = app, note = note, order = order)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     for (app in packages) {
@@ -143,7 +149,7 @@ fun storeRows(
             !isPs5 && !app.forPs4 -> StoreNote.Ps5Only
             else -> null
         }
-        val order = installed.packages[app.titleId]?.takeIf { note == null && it.isNotEmpty() && app.titleId !in installed.folders }?.let { compareLooseVersions(app.version, it) }
+        val order = installed?.packages?.get(app.titleId)?.takeIf { note == null && it.isNotEmpty() && app.titleId !in installed.folders }?.let { compareLooseVersions(app.version, it) }
         add(app.titleId, StoreSource(pkg = app, note = note, noteDetail = if (note == StoreNote.Ps5Build) app.ps5Version else "", order = order)) { row(app.titleId, app.name, app.kind, app.author, app.version, app.iconUrl) }
     }
     return rows.values.toList()

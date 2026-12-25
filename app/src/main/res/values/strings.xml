@@ -45,6 +45,7 @@
     <string name="hbstore_size">Size</string>
     <string name="hbstore_on_console">On the console</string>
     <string name="hbstore_not_installed">Not installed</string>
+    <string name="hbstore_not_known">Not known yet</string>
     <string name="hbstore_install">Install</string>
     <string name="hbstore_update">Update</string>
     <string name="hbstore_remove">Remove from the console</string>
@@ -78,6 +79,7 @@
     <string name="hbstore_error_console_lost">The console stopped answering. It may have been turned off or restarted.</string>
     <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
+    <string name="hbstore_error_read">The console did not let this app read what it has. Nothing was changed.</string>
     <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
     <string name="hbstore_error_delete_refused">The console did not delete %2$s.</string>
     <string name="hbstore_error_update_cut">The update of %1$s did not finish. If the app or your files are missing, they are on the console, in %2$s. The next install or update from here brings them back.</string>
@@ -131,6 +133,7 @@
     <string name="console_trophies">Trophies</string>
     <string name="hbstore_reading">Reading the list of apps…</string>
     <string name="hbstore_not_read_again">The console could not be read again: what this list shows as installed may be out of date.</string>
+    <string name="hbstore_console_unread">The app does not know yet what the console has: its list could not be read.</string>
     <string name="hbstore_neither_read_again">Could not read: the console, %1$s. This list may be incomplete or out of date.</string>
     <string name="hbstore_empty">There are no apps for this console right now.</string>
     <string name="hbstore_empty_filter">Nothing here for this console.</string>

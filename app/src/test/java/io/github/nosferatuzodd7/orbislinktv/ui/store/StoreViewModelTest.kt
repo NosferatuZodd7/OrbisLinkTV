@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
@@ -214,6 +215,18 @@ class StoreViewModelTest {
         console.gone = true
         viewModel.readAgain()
         assertEquals(false, until { it.error != null }.reading)
+    }
+
+    // Read, and refused: nothing says that it is installed, that it is not, nor that a disk is full, and it can still be installed.
+    @Test
+    fun aConsoleThatDoesNotLetItsListBeReadIsNotKnownYet() {
+        console.refuses = { it == "list /user/app" }
+        val page = until { it.contents != null || it.error != null }
+        assertNull(page.error)
+        val row = page.contents!!.rows.single()
+        assertEquals(null to Doubt.NotRead, row.installedAs to row.doubt)
+        assertEquals(1, row.ready(false).size)
+        assertTrue(page.contents.unread)
     }
 
     // The user turns it on while reading the message: Try again asks who answers now, and all that hangs from it follows.

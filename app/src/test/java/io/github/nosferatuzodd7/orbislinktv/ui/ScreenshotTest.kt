@@ -86,6 +86,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
@@ -96,6 +97,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
+import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
@@ -1521,6 +1523,16 @@ class ScreenshotTest {
         shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description), contents = ps4Contents())
         shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
         shot("details-installed", string(R.string.hbstore_tag_installed) + " · 0.9", StoreSheet(ps4Contents().rows[1], description = ""))
+        val row = { installed: Installed, onItsWay: Boolean -> storeRows(emptyList(), ExamplePackages.take(1), installed, isPs5 = false, onItsWay = { onItsWay }).single() }
+        shot("details-newer-there", string(R.string.hbstore_error_newer_installed, app.name), StoreSheet(row(Installed(packages = mapOf(app.titleId to "1.3")), false), description = app.description))
+        shot("details-on-its-way", string(R.string.hbstore_on_its_way_explain), StoreSheet(row(Installed(), true), description = app.description))
+        shot("details-maybe-installed", string(R.string.hbstore_maybe_installed_explain), StoreSheet(row(Installed(packages = mapOf(app.titleId to "")), false), description = app.description))
+        shot("not-known", string(R.string.hbstore_console_unread), contents = ps4Contents(installed = null))
+        state = state.copy(elsewhere = StoreJob.Running(SampleConsoles[1], long.name, StoreStep.Stage.Installing))
+        shot("not-known-elsewhere", string(R.string.hbstore_console_unread))
+        shot("elsewhere", string(R.string.hbstore_elsewhere, long.name, SampleConsoles[1].name), contents = ps4Contents())
+        shot("elsewhere-details", string(R.string.hbstore_elsewhere_first), StoreSheet(app, description = app.description))
+        state = state.copy(elsewhere = null)
         shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
         shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))
         shot("progress", string(R.string.hbstore_stage_sending), StoreSheet(app, StoreStep.Working(running)))

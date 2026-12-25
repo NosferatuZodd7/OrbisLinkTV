@@ -90,8 +90,9 @@ internal class StoreWork(
         control.at(Stage.Checking)
         requirePlain(app.titleId)
         talking(installer) { check() }
+        // One that does not let its list be read can still be installed to: its installer says what is there.
         val there = onConsole {
-            files.listOrNull(APPS).orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+            given { files.list(APPS) }.orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
         }
         val installed = there != null
         if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
@@ -165,7 +166,7 @@ internal class StoreWork(
             if (app.md5.isEmpty() && input.total != sent) throw StoreException(StoreFailure.DownloadBroke)
         }
         if (app.md5.isNotEmpty() && hex(md5.digest()) != app.md5) throw StoreException(StoreFailure.PackageHash)
-        onConsole { files.size(staged) }?.let { if (it != sent) throw StoreException(StoreFailure.ConsoleWouldNotWrite) }
+        onConsole(StoreFailure.ConsoleWouldNotRead) { files.size(staged) }?.let { if (it != sent) throw StoreException(StoreFailure.ConsoleWouldNotWrite) }
         return sent
     }
 
@@ -193,7 +194,7 @@ internal class StoreWork(
             if (stopped(installer, task)) inUse = false
             if (e !is StoreCancelled || !inUse) throw e
             // It could not be told, and has the file: it goes on by itself, unless the whole console went away.
-            onConsole { files.listOrNull(STAGING) }
+            stillThere()
             return false
         }
     }
@@ -265,9 +266,12 @@ internal class StoreWork(
     private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {
         installer.call()
     } catch (e: StoreException) {
-        if (e.failure == installer.silent) onConsole { files.listOrNull(STAGING) }
+        if (e.failure == installer.silent) stillThere()
         throw e
     }
+
+    /** Throws [StoreFailure.ConsoleLost] when the whole console went away; a refusal is an answer too. */
+    private fun stillThere() = onConsole { given { files.list(STAGING) } }
 
     /**
      * A catalogue app (PS5): its folder unpacked into staging as the archive streams by, moved to where ShadowMountPlus
@@ -349,7 +353,7 @@ internal class StoreWork(
             if (folder.isSymlink || depth > 12) return
             for (entry in files.listAll(folder.path)) if (entry.isDirectory) into(entry, depth + 1) else seen += "${entry.path} ${entry.size} ${entry.modified}"
         }
-        if (files.listOrNull(HOMEBREW) != null) listed("$HOMEBREW/$id")?.let { into(it, 0) }
+        onConsole(StoreFailure.ConsoleWouldNotRead) { if (files.listOrNull(HOMEBREW) != null) listed("$HOMEBREW/$id")?.let { into(it, 0) } }
         return seen
     }
 
@@ -373,8 +377,8 @@ internal class StoreWork(
             .sortedByDescending { it.first }
         // The app before the copies: what left its folder by now is then among them.
         if (contents(id) != before) throw StoreException(StoreFailure.AppChanged)
-        val app = listed(version.path) // none: an update was cut between the two renames below, or the app was removed
-        val earlier = files.listAll(PREVIOUS)
+        val app = onConsole(StoreFailure.ConsoleWouldNotRead) { listed(version.path) } // none: an update was cut between the two renames below, or the app was removed
+        val earlier = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(PREVIOUS) }
         val moving = numbered(earlier, "$id-moving-")
         val newest = (moving.firstOrNull()?.first ?: 0) + if (app != null) 1 else 0
         val aside = "$kept-moving-$newest"
@@ -481,7 +485,8 @@ internal class StoreWork(
         try {
             files.rename(from, to)
         } catch (e: FtpException) {
-            if (e.final || listed(to) == null || listed(from) != null) throw e
+            val done = try { listed(to) != null && listed(from) == null } catch (_: FtpException) { false }
+            if (e.final || !done) throw e
         }
     }
 
@@ -493,7 +498,7 @@ internal class StoreWork(
         requirePlain(titleId)
         return onConsole {
             val target = "$HOMEBREW/$titleId"
-            if (files.listOrNull(target) == null) return@onConsole StoreOutcome(R.string.hbstore_not_installed)
+            if (onConsole(StoreFailure.ConsoleWouldNotRead) { files.listOrNull(target) } == null) return@onConsole StoreOutcome(R.string.hbstore_not_installed)
             // Open question for the owner, delete instead of move: `removeTree(target); val kept = ""` is the whole change.
             val kept = moveAside(target, REMOVED, titleId)
             StoreOutcome(R.string.hbstore_removed_app, kept)
@@ -503,7 +508,7 @@ internal class StoreWork(
     private fun moveAside(path: String, folder: String, titleId: String): String {
         files.makeDir(ROOT)
         files.makeDir(folder)
-        val there = files.listAll(folder).mapTo(HashSet()) { it.name }
+        val there = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(folder) }.mapTo(HashSet()) { it.name }
         // An app moved there twice keeps both copies.
         val kept = "$folder/${freeName(titleId) { it in there }}"
         try {
@@ -533,7 +538,7 @@ internal class StoreWork(
             var aside = false
             try {
                 files.upload(part) { it.write(bytes) }
-                val names = files.listAll(folder).map { it.name }
+                val names = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(folder) }.map { it.name }
                 val left = old.substringAfterLast('/') in names // of a run that stopped before its end
                 aside = left || fileName in names
                 if (fileName in names) {
@@ -599,7 +604,7 @@ internal class StoreWork(
     /** Deletes [one], if it is still what was listed: something that is being written to is not. */
     fun removeLeftover(one: Leftover): StoreOutcome {
         control.at(Stage.Removing, stoppable = false)
-        val same = onConsole { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } }
+        val same = onConsole(StoreFailure.ConsoleWouldNotRead) { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } }
         if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
         // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.
         var folder = one.path.substringBeforeLast('/')

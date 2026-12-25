@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.Origin
@@ -212,18 +213,20 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
             // An installer that does not answer matters again once something can be installed here.
             val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
-            val noted = contents != null && contents.rows.isNotEmpty() && state.error != null
+            val unread = contents?.unread == true && !state.reading
+            val noted = unread || contents != null && contents.rows.isNotEmpty() && state.error != null
             state.elsewhere?.takeUnless { noted && tight() }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
                     // Its Try again asks the installer too: one line at a time.
-                    if (state.error != null || silent != null) {
+                    if (state.error != null || unread || silent != null) {
                         // One line for all that was not read: with two of them the first card has no room at Large.
                         val stores = listOf(Origin.Catalogue to contents.catalogue, Origin.Packages to contents.packages)
                             .filter { (_, list) -> list.error != null && list.apps.isEmpty() || list.kept }.joinToString { it.first.label }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
                             val line = when {
+                                unread -> stringResource(R.string.hbstore_console_unread)
                                 state.error == null -> stringResource(if (tight()) R.string.hbstore_silent_brief else silent!!.message)
                                 stores.isEmpty() -> stringResource(R.string.hbstore_not_read_again)
                                 else -> stringResource(R.string.hbstore_neither_read_again, stores)
@@ -352,14 +355,14 @@ private fun StoreList(
     val tight = tight()
     val both = tight && state.error == null && kept.size + refused.size > 1
     val unread = when {
-        tight && (state.reading || state.silent != null) -> emptyList()
+        tight && (state.reading || state.silent != null || contents.unread) -> emptyList()
         both -> listOf(stringResource(R.string.hbstore_no_new_lists, Origin.Packages.label, Origin.Catalogue.label))
         else -> refused
     }
     when {
         state.elsewhere != null && tight -> null // its own line is over this one
         state.reading -> stringResource(R.string.hbstore_reading)
-        state.error != null || both || state.silent != null && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
+        state.error != null || both || (state.silent != null || contents.unread) && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint).takeIf { state.elsewhere == null }
@@ -497,7 +500,7 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val note = row.briefNote()
     val (tags, tone, icon) = when {
         row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.sources.first { it.newer }.version)), colors.text, OrbisIcons.Refresh)
-        row.doubt != null -> Triple(listOf(stringResource(row.doubt.brief), row.version), colors.textMuted, null)
+        row.doubt != null && row.doubt != Doubt.NotRead -> Triple(listOf(stringResource(row.doubt.brief), row.version), colors.textMuted, null)
         row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion), colors.ok, OrbisIcons.Check)
         note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
         // The author last: a long one is cut, never the size.
@@ -653,7 +656,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     // What stands in the way: a package's silent installer, or that no store can put it on this console.
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
-        row.doubt != null && can.isEmpty() -> stringResource(row.doubt.text)
+        row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
         // Over what may be another app, its version says nothing.
         !row.mayReplaceAnother && row.sources.any { it.older } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
         can.isNotEmpty() && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)

@@ -638,7 +638,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   list of apps…" is shown while it is read again.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
-  console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
+  console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; "On its way" or "Maybe installed" (listed without a version); or why it is not for this
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove

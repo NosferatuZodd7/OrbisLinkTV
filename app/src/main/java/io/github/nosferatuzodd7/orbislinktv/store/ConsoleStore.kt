@@ -22,7 +22,10 @@ private object NoControl : JobControl {
 }
 
 /** The Store's list for one console; an error is one store's, the other's apps still show. */
-data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>)
+data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>) {
+    /** What the console has could not be read. */
+    val unread get() = rows.any { it.doubt == Doubt.NotRead }
+}
 
 /**
  * The Store of one unlocked console ([storeOffered] said so): what the screen asks. [dir] is app-private storage for
@@ -78,7 +81,7 @@ class ConsoleStore internal constructor(
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
         val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId }).toSet())
-        installed.packages.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
+        installed?.packages?.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
         val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known(), onItsWay = { jobs.isOnItsWay(console, it) })
         return StoreContents(rows.inStoreOrder(), folders, pkgs)
     }

@@ -35,6 +35,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ConsoleLost(R.string.hbstore_error_console_lost),
     FtpSilent(R.string.hbstore_error_ftp_silent),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
+    ConsoleWouldNotRead(R.string.hbstore_error_read),
     DeleteUnsure(R.string.hbstore_error_delete_unsure),
     DeleteRefused(R.string.hbstore_error_delete_refused),
     UpdateCut(R.string.hbstore_error_update_cut),

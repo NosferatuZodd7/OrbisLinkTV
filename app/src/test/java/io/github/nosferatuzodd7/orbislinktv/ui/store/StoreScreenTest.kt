@@ -637,6 +637,28 @@ class StoreScreenTest {
         }
     }
 
+    @Test
+    fun aConsoleNotReadIsSaidInOneLineAndNothingIsCalledInstalledOrNot() {
+        val contents = ps4Contents(installed = null)
+        var size by mutableStateOf(UiSize.Medium)
+        state = StoreUiState(contents, silent = StoreFailure.NoInstallerPs4)
+        rule.setContent { OrbisLinkTvTheme(size) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        for (each in listOf(UiSize.Medium, UiSize.Large)) {
+            size = each
+            state = state.copy(sheet = null)
+            rule.waitForIdle()
+            assertEquals(1, rule.onAllNodesWithText(string(R.string.hbstore_console_unread), useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertFalse(shown(string(R.string.hbstore_silent_brief)) || shown(string(StoreFailure.NoInstallerPs4.message)))
+            assertFalse(shown(string(R.string.hbstore_hint)))
+            assertTrue(shown(string(R.string.payloads_retry)))
+            assertFalse(shown(string(R.string.hbstore_tag_installed)))
+            state = state.copy(sheet = StoreSheet(contents.rows.first(), description = ""))
+            assertEquals(string(R.string.hbstore_install), focused())
+            assertTrue(shown(string(R.string.hbstore_not_known)))
+            assertFalse(shown(string(R.string.hbstore_not_installed)) || shown(string(R.string.hbstore_tag_installed)))
+        }
+    }
+
     // One job at a time: what runs on another console is said, by its address too when both have one name, and nothing is offered meanwhile.
     @Test
     fun aJobOnAnotherConsoleIsSaidAndNothingIsOfferedUntilItEnds() {

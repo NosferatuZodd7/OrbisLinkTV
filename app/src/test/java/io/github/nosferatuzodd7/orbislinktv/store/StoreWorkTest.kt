@@ -516,9 +516,9 @@ class StoreWorkTest {
         val zip = zip("ANDL00000/eboot.bin" to eboot, "ANDL00000/sce_sys/param.json" to param("ANDL00000"))
         web.body(zipUrl, zip)
         assertEquals(R.string.hbstore_installed_app, work.installFolder(folderApp.copy(titleId = "ANDL00000"), CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", zip), ""), web.downloader).message)
-        assertEquals(mapOf("ANDL00000" to "01.000.002"), readInstalled(console, isPs5 = true, emptySet()).folders)
+        assertEquals(mapOf("ANDL00000" to "01.000.002"), readInstalled(console, isPs5 = true, emptySet())!!.folders)
         assertEquals("/data/orbislink/removed/ANDL00000", work.remove("ANDL00000").detail)
-        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = true, emptySet()).folders)
+        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = true, emptySet())!!.folders)
     }
 
     @Test
@@ -643,6 +643,31 @@ class StoreWorkTest {
             assertEquals(there, failure, failureOf { install(installer = rpi, agreed = true) })
             assertEquals(emptyList<String>(), web.asked + console.log + rpi.calls)
         }
+    }
+
+    // Nothing was being written: none of these is a full disk.
+    @Test
+    fun aReadingThatIsRefusedIsNotADiskThatIsFull() {
+        web.body(url, pkg)
+        console.refuses = { it == "list /user/app" } // what it has is not known: its installer says if it is there
+        assertEquals(R.string.hbstore_installed, install().message)
+        console.refuses = { it.startsWith("size $OWN") }
+        assertEquals(StoreFailure.ConsoleWouldNotRead, failureOf { install() })
+        console.refuses = { it == "list $STAGING_DIR" } // refused is an answer: the console is there, its installer is not
+        assertEquals(StoreFailure.NexhenSilent, failureOf { install(installer = TestInstaller().apply { closed = true }) })
+
+        console.file("$APP/eboot.bin", "x").folder("/data/orbislink/removed").file("$KEPT-1/eboot.bin", "old")
+        for (folder in listOf(APP, "/data/orbislink/removed")) {
+            console.refuses = { it == "list $folder" }
+            assertEquals(folder, StoreFailure.ConsoleWouldNotRead, failureOf { work.remove("PPSA99999") })
+        }
+        console.refuses = { false }
+        val left = work.leftovers().items.single()
+        console.refuses = { it == "list /data/orbislink/previous" }
+        assertEquals(StoreFailure.ConsoleWouldNotRead, failureOf { work.removeLeftover(left) })
+        console.refuses = { it == "list /data" }
+        assertEquals(StoreFailure.ConsoleWouldNotRead, failureOf { work.putTool("/data", "tool.elf") { byteArrayOf(1) } })
+        assertFalse(console.files.keys.any { "tool.elf" in it })
     }
 
     private fun saves() = console.files[SAVE]?.decodeToString()
@@ -792,7 +817,7 @@ class StoreWorkTest {
             console.file("$APP/eboot.bin", "old").file(SAVE, "mine").folder("$APP/data/a")
             val asked = mutableListOf<String>()
             console.refuses = { asked += it; it == "list $folder" }
-            assertEquals(StoreFailure.ConsoleWouldNotWrite, failureOf { installFolder() })
+            assertEquals(StoreFailure.ConsoleWouldNotRead, failureOf { installFolder() })
             assertTrue(folder, asked.none { it.startsWith("rename ") })
             assertEquals(setOf("eboot.bin", "save.dat"), console.under(APP))
             assertEquals(emptySet<String>(), copies())

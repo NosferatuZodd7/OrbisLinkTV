@@ -42,6 +42,7 @@
     <string name="hbstore_size">Tamanho</string>
     <string name="hbstore_on_console">Na consola</string>
     <string name="hbstore_not_installed">Não instalada</string>
+    <string name="hbstore_not_known">Ainda não se sabe</string>
     <string name="hbstore_install">Instalar</string>
     <string name="hbstore_update">Atualizar</string>
     <string name="hbstore_remove">Remover da consola</string>
@@ -75,6 +76,7 @@
     <string name="hbstore_error_console_lost">A consola deixou de responder. Pode ter sido desligada ou reiniciada.</string>
     <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
+    <string name="hbstore_error_read">A consola não deixou ler o que tem. Nada foi alterado.</string>
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
     <string name="hbstore_error_delete_refused">A consola não apagou %2$s.</string>
     <string name="hbstore_error_update_cut">A atualização de %1$s não chegou ao fim. Se a app ou os teus ficheiros não aparecerem, estão na consola, em %2$s. Voltam com a próxima instalação ou atualização feita aqui.</string>
@@ -128,6 +130,7 @@
     <string name="console_trophies">Troféus</string>
     <string name="hbstore_reading">A ler a lista de apps…</string>
     <string name="hbstore_not_read_again">Não foi possível ler a consola de novo: o que esta lista mostra como instalado pode estar desatualizado.</string>
+    <string name="hbstore_console_unread">A app ainda não sabe o que a consola tem: não foi possível ler a lista dela.</string>
     <string name="hbstore_neither_read_again">Falhou a leitura: consola, %1$s. Esta lista pode estar incompleta ou desatualizada.</string>
     <string name="hbstore_empty">Não há apps para esta consola neste momento.</string>
     <string name="hbstore_empty_filter">Não há nada aqui para esta consola.</string>

@@ -108,7 +108,7 @@ class StoreRowsTest {
     @Test
     fun aPackageWhoseVersionCannotBeReadIsNotSaidToBeInstalledNorOffered() {
         val console = FakeConsole().file("/user/app/LAPY00000/app.pkg", "1")
-        fun row() = storeRows(emptyList(), listOf(pkg("LAPY00000")), readInstalled(console, isPs5 = false, offered = setOf("LAPY00000")), isPs5 = false).single()
+        fun row() = storeRows(emptyList(), listOf(pkg("LAPY00000")), readInstalled(console, isPs5 = false, offered = setOf("LAPY00000"))!!, isPs5 = false).single()
         assertNull(row().installedAs)
         assertEquals(Doubt.NoVersion, row().doubt)
         assertEquals(0, row().ready(true).size)
@@ -126,13 +126,23 @@ class StoreRowsTest {
             .folder("/data/homebrew/PPSA99998").folder("/data/homebrew/saves")
             .folder("/user/app/LAPY00000").folder("/user/app/LAPY00001")
             .file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.05", "TITLE" to "Jogo de Exemplo", "VERSION" to "01.00"))
-        val ps5 = readInstalled(console, isPs5 = true, offered = setOf("LAPY00000"))
+        val ps5 = readInstalled(console, isPs5 = true, offered = setOf("LAPY00000"))!!
         assertEquals(mapOf("PPSA99999" to "01.000.003", "PPSA99998" to ""), ps5.folders)
         assertEquals(mapOf("LAPY00000" to "01.05", "LAPY00001" to ""), ps5.packages)
-        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = false, offered = emptySet()).folders)
+        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = false, offered = emptySet())!!.folders)
 
         assertEquals("01.10", sfoVersion(sfo("APP_VER" to "01.05", "VERSION" to "01.10")))
         assertEquals("", sfoVersion(byteArrayOf(1, 2, 3)))
+
+        // Every console has /user/app: one that does not open it said nothing of what it has. An app folder's may not be there yet.
+        for (refused in listOf("/user/app", "/data/homebrew")) {
+            console.refuses = { it == "list $refused" }
+            assertNull(refused, readInstalled(console, isPs5 = true, offered = emptySet()))
+        }
+        console.refuses = { false }
+        console.folders -= "/user/app"
+        assertNull(readInstalled(console, isPs5 = true, offered = emptySet()))
+        assertEquals(Installed(), readInstalled(FakeConsole(), isPs5 = true, offered = emptySet()))
 
         console.gone = true
         assertEquals(StoreFailure.ConsoleLost, failureOf { readInstalled(console, isPs5 = true, offered = emptySet()) })
