@@ -134,7 +134,7 @@ internal var consoleStoreFactory: (Context, Console, Unlock.Hen, StoreJobs) -> C
 }
 
 fun consoleStore(context: Context, console: Console, unlock: Unlock.Hen): ConsoleStore =
-    consoleStoreFactory(context, console, unlock, RemotePlaySession.storeJobs())
+    consoleStoreFactory(context, console, unlock, RemotePlaySession.storeJobs(context))
 
 /**
  * A console's files for its Trophy Vault, read-only, over the FTP ports the Payloads page uses. Swappable for tests.
@@ -191,7 +191,7 @@ internal object RemotePlaySession {
     fun padLayouts(context: Context): PadLayouts = padLayouts ?: PadLayouts.create(context.applicationContext).also { padLayouts = it }
 
     /** The Store's one job at a time, for the whole app: an install goes on when its page is left. */
-    fun storeJobs(): StoreJobs = storeJobs ?: StoreJobs(jobScope()).also { storeJobs = it }
+    fun storeJobs(context: Context): StoreJobs = storeJobs ?: StoreJobs(jobScope(), remotePlayRepository(context)::isStill).also { storeJobs = it }
 
     /** For what goes on when its page is left. */
     fun jobScope(): CoroutineScope = jobScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).also { jobScope = it }
@@ -199,7 +199,7 @@ internal object RemotePlaySession {
     /** One for each console, for the whole app: a NOVA on its way is not left halfway when its page is. */
     fun novaSetup(context: Context, console: Console): NovaSetup = novaSetups.getOrPut(console.id) {
         val releases = novaReleases ?: novaReleasesFactory(context).also { novaReleases = it }
-        NovaSetup(releases, novaStore(context, console), jobScope(), InstallationId.of(context), ::novaTransport)
+        NovaSetup(releases, novaStore(context, console), jobScope(), InstallationId.of(context), ::novaTransport, remotePlayRepository(context)::isStill)
     }
 
     @VisibleForTesting

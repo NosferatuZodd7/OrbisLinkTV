@@ -530,7 +530,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.doubt, state.elsewhere == null) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.stoppable) { first.requestFocus() }
     SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
@@ -607,8 +607,12 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
                 stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
-                // Its installer has the new package by now, so the old one is off the console.
-                stringResource(if (step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
+                when {
+                    step.job.stage == StoreStep.Stage.Checking || step.job.stage == StoreStep.Stage.Looking -> "" // nothing downloaded yet
+                    // Its installer has the new package by now, so the old one is off the console.
+                    step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package -> stringResource(R.string.hbstore_confirm_stop_removed)
+                    else -> stringResource(R.string.hbstore_confirm_stop_explain)
+                },
                 stringResource(R.string.hbstore_stop),
                 first,
                 events::back,
@@ -679,14 +683,18 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
             else -> stringResource(R.string.hbstore_install)
         }
     }
+    val others = ready.zip(installs).drop(1)
+    val removes = row.installedAs == InstalledAs.Folder && state.elsewhere == null
+    val last = remember { FocusRequester() }
     Column {
-        ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
+        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || each != others.last().first) Modifier else Modifier.focusRequester(last)) }
         if (row.repairable != null && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
-        if (row.installedAs == InstalledAs.Folder && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
+        if (removes) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, Modifier.focusRequester(last), look = SheetLook.DangerLine)
     }
+    val up = last.takeIf { removes || others.isNotEmpty() }
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first) { events.askInstall(it) } },
-        SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, onClick = events::back),
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first, up = up) { events.askInstall(it) } },
+        SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, up = up, onClick = events::back),
     )
 }
 

@@ -60,8 +60,8 @@ sealed interface NovaJob {
         val cancellable get() = !cancelling && (stage == NovaStage.Checking || stage == NovaStage.Downloading)
     }
 
-    /** [failure] null: it ended well. [settingsOnly]: NOVA's settings were what it was about, and [wrote] whether they changed. [kept]: the version this TV kept, sent because GitHub could not be reached. [again]: the same job, with an answer about the settings: the page that began it may be gone. */
-    data class Ended(val failure: NovaSetupException? = null, val settingsOnly: Boolean = false, val wrote: Boolean = false, val kept: String? = null, val again: (NovaConfigChoice) -> Unit = {}) : NovaJob
+    /** [failure] null: it ended well. [settingsOnly]: NOVA's settings were what it was about, and [wrote] whether they changed. [kept]: the version this TV kept, sent because GitHub could not be reached. [reconnect]: it was that and not Connect, for the answer about the settings: the page that began it may be gone. */
+    data class Ended(val failure: NovaSetupException? = null, val settingsOnly: Boolean = false, val wrote: Boolean = false, val kept: String? = null, val reconnect: Boolean = false) : NovaJob
 }
 
 /**
@@ -76,6 +76,8 @@ class NovaSetup internal constructor(
     private val scope: CoroutineScope,
     private val installation: String,
     private val transport: (Console) -> NovaTransport,
+    /** False when another console has this one's address by now. */
+    internal val isStill: suspend (Console) -> Boolean,
     private val files: (Console) -> List<ConsoleFiles> = { console ->
         UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) }
     },
@@ -102,7 +104,7 @@ class NovaSetup internal constructor(
         turnOn: Set<NovaSetting> = emptySet(),
         notices: Boolean = false,
         choice: NovaConfigChoice = NovaConfigChoice.Ask,
-    ): Boolean = start(NovaStage.Checking, { connect(console, lanAccepted, turnOn, notices, it) }) {
+    ): Boolean = start(console, NovaStage.Checking) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
         bring(console, notices, settings = { change(console, turnOn + NovaSetting.LanAccess, choice) }) {
@@ -125,7 +127,7 @@ class NovaSetup internal constructor(
         lanAccepted: Boolean,
         turnOn: Set<NovaSetting> = emptySet(),
         choice: NovaConfigChoice = NovaConfigChoice.Ask,
-    ): Boolean = start(NovaStage.Checking, { reconnect(console, lanAccepted, turnOn, it) }) {
+    ): Boolean = start(console, NovaStage.Checking, reconnect = true) {
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
         if (store.load() == null) fail(NovaSetupFailure.Pairing)
@@ -140,7 +142,7 @@ class NovaSetup internal constructor(
     }
 
     /** Turns NOVA's functions on in the console's settings. One that runs reads them only when it starts again. */
-    fun turnOn(console: Console, settings: Set<NovaSetting>, choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean = start(NovaStage.TurningOn) {
+    fun turnOn(console: Console, settings: Set<NovaSetting>, choice: NovaConfigChoice = NovaConfigChoice.Ask): Boolean = start(console, NovaStage.TurningOn) {
         NovaJob.Ended(settingsOnly = true, wrote = change(console, settings, choice))
     }
 
@@ -156,7 +158,7 @@ class NovaSetup internal constructor(
         _job.compareAndSet(ended, null)
     }
 
-    private fun start(stage: NovaStage, again: (NovaConfigChoice) -> Unit = {}, work: suspend () -> NovaJob.Ended): Boolean {
+    private fun start(console: Console, stage: NovaStage, reconnect: Boolean = false, work: suspend () -> NovaJob.Ended): Boolean {
         check(novaOffered()) { "NOVA is for test builds" }
         while (true) {
             val current = _job.value
@@ -165,9 +167,10 @@ class NovaSetup internal constructor(
         }
         scope.launch(io) {
             val ended = try {
+                if (!isStill(console)) fail(NovaSetupFailure.JailbreakInactive)
                 work()
             } catch (e: NovaSetupException) {
-                NovaJob.Ended(e, settingsOnly = stage == NovaStage.TurningOn, again = again)
+                NovaJob.Ended(e, settingsOnly = stage == NovaStage.TurningOn, reconnect = reconnect)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -198,6 +201,7 @@ class NovaSetup internal constructor(
             val paired = store.load() != null
             if (runs(console, client, paired, notices)) return NovaJob.Ended()
             val nova = elf()
+            if (!isStill(console)) fail(NovaSetupFailure.JailbreakInactive) // the download may have taken long
             at(NovaStage.TurningOn) // from here on it is not cancelled
             val wrote = settings()
             // The download may have taken long, and another app may have sent one meanwhile.

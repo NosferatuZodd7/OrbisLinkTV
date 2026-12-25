@@ -153,7 +153,7 @@ class NovaViewModel(
     @Volatile private var written = emptySet<NovaSetting>()
     @Volatile private var writeFailed = false
 
-    // The job under way or just ended, to be begun again with an answer about the settings.
+    // The job that just ended, to be begun again with an answer about the settings.
     @Volatile private var begin: (NovaConfigChoice) -> Unit = {}
 
     init {
@@ -183,13 +183,25 @@ class NovaViewModel(
 
     // --- Putting NOVA on the console ---
 
-    /** Connect, Update and Install: the newest NOVA. [lanAccepted]: the user was told, now, that its traffic is not encrypted. */
+    /** Connect, Update and Install: the newest NOVA. [lanAccepted], also of [reconnect]: the user was told, now, that its traffic is not encrypted. */
     override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
-        start { choice -> with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) } }
+        start(::sendNewest)
     }
 
-    override fun reconnect() = start { choice -> with(_state.value.choices) { setup.reconnect(console, lanAccepted, waiting, choice) } }
+    override fun reconnect(lanAccepted: Boolean) {
+        if (lanAccepted) choose { it.copy(lanAccepted = true) }
+        start(::sendKept)
+    }
+
+    // With the switches as they are when it begins, also with the answer to a question of an earlier try.
+    private fun sendNewest(choice: NovaConfigChoice) {
+        with(_state.value) { setup.connect(console, choices.lanAccepted, choices.waiting, choices.notices && Scope.NOTIFY_CONSOLE !in granted, choice) }
+    }
+
+    private fun sendKept(choice: NovaConfigChoice) {
+        with(_state.value.choices) { setup.reconnect(console, lanAccepted, waiting, choice) }
+    }
 
     private fun start(job: (NovaConfigChoice) -> Unit) {
         if (!_state.value.busy) job(NovaConfigChoice.Ask)
@@ -198,7 +210,10 @@ class NovaViewModel(
     override fun answer(choice: NovaConfigChoice) {
         if (!_state.value.settingsDiffer) return
         _state.update { it.copy(settingsDiffer = false) }
-        if (choice != NovaConfigChoice.Ask) begin(choice)
+        if (choice != NovaConfigChoice.Ask) viewModelScope.launch {
+            action?.join() // a page that was still looking for a NOVA
+            begin(choice)
+        }
     }
 
     /** Yes to the version asked about, on with it. */
@@ -232,12 +247,15 @@ class NovaViewModel(
     }
 
     private fun ended(job: NovaJob.Ended) {
-        val failure = job.failure?.failure
+        // Not asked for switches turned off again meanwhile: the answer would have nothing to write.
+        val failure = job.failure?.failure?.takeUnless { it == NovaSetupFailure.SettingsDiffer && job.settingsOnly && _state.value.choices.waiting.isEmpty() }
+        begin = if (job.settingsOnly) ::writeWaiting else if (job.reconnect) ::sendKept else ::sendNewest
         val unopened = _state.value.step == NovaStep.Connecting // opened while the job ran, it has not looked for a NOVA
         _state.update { it.copy(stage = null, cancellable = false, cancelling = false, settingsDiffer = failure == NovaSetupFailure.SettingsDiffer) }
         when {
             job.settingsOnly -> {
                 writeFailed = failure != null
+                if (failure == NovaSetupFailure.SettingsDiffer) written = _state.value.choices.waiting // its answer is for them all
                 val waits = _state.value.choices.waiting.isNotEmpty() // else turned off again meanwhile
                 val note = failure?.let { NovaNote(it.message, stays = true) }
                     ?: NovaNote(if (job.wrote) R.string.nova_settings_saved else R.string.nova_settings_already, error = false, stays = true).takeIf { waits }
@@ -250,10 +268,8 @@ class NovaViewModel(
                 _state.update { it.copy(offer = job.failure.offer) }
                 if (unopened) open()
             }
-            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer -> {
-                begin = job.again
+            failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer ->
                 if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
-            }
             else -> open(
                 note = when {
                     failure != null -> NovaNote(failure.message, error = failure != NovaSetupFailure.Cancelled, stays = failure in HOLDS_AFTER_LOGIN)
@@ -273,7 +289,7 @@ class NovaViewModel(
         // Logged in, or given up before: a pairing begins on a fresh connection.
         if (client.state.value != NovaState.Connected) {
             _state.update { it.copy(facts = it.facts.copy(session = false)) }
-            client.connect()
+            connected()
         }
         val scopes = if (_state.value.choices.notices) NovaSetup.NOTICE_SCOPES else emptyList()
         val begun = try {
@@ -361,7 +377,7 @@ class NovaViewModel(
     /** Looks for a NOVA on the console, and logs in when this TV is paired with it. [note] and [failed] are what came before. */
     private fun open(note: NovaNote? = null, failed: Boolean = false) = run(NovaStep.Connecting) {
         again = false
-        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false)) }
+        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false)) }
         talk()
     }
 
@@ -369,10 +385,14 @@ class NovaViewModel(
         val pairing = store.load()
         val kept = type?.let(setup.releases::keptTag)
         _state.update { it.copy(granted = pairing?.grantedScopes.orEmpty(), facts = it.facts.copy(paired = pairing != null, kept = kept)) }
-        val hello = client.connect()
-        _state.update { it.copy(facts = it.facts.copy(answers = true, running = hello.bridgeRelease, runningBase = hello.bridgeVersion)) }
+        val hello = connected()
+        _state.update { it.copy(facts = it.facts.copy(answers = true, full = false, running = hello.bridgeRelease, runningBase = hello.bridgeVersion)) }
         if (pairing == null) _state.update { it.copy(step = NovaStep.Unpaired) } else login()
     }
+
+    /** Neither another console's NOVA is shown as this one's, nor paired with in its place. */
+    private suspend fun connected() =
+        if (setup.isStill(console)) client.connect() else throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "another console has its address")
 
     private suspend fun login() {
         val ready = try {
@@ -441,10 +461,12 @@ class NovaViewModel(
     /** What was turned on goes to the console's settings while a NOVA answers there; else with the next Connect or Reconnect. */
     private fun writeChoices() {
         val s = _state.value
-        val waiting = s.choices.waiting
-        if (s.busy || !s.facts.answers || (waiting - written).isEmpty()) return
-        begin = { choice -> if (setup.turnOn(console, waiting, choice)) written = waiting }
-        begin(NovaConfigChoice.Ask)
+        if (!s.busy && s.facts.answers && (s.choices.waiting - written).isNotEmpty()) writeWaiting(NovaConfigChoice.Ask)
+    }
+
+    private fun writeWaiting(choice: NovaConfigChoice) {
+        val waiting = _state.value.choices.waiting
+        if (setup.turnOn(console, waiting, choice)) written = waiting
     }
 
     /** [text]: the fixed sentence of a test, in the app's language. */
@@ -595,13 +617,14 @@ class NovaViewModel(
     /** An action that ended without its answer. A connection refused or closed is no failure of the login: no NOVA is there. */
     private fun fail(e: NovaException) = _state.update {
         val silent = e.code == NovaErrorCode.TRANSPORT_ERROR
+        val full = silent && e.retryAfterMs != null
         val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: when {
             e.code == NovaErrorCode.UNSUPPORTED_VERSION -> NovaNote(R.string.nova_error_version)
-            silent && e.retryAfterMs != null -> NovaNote(R.string.nova_error_full, e.seconds())
+            full -> NovaNote(R.string.nova_error_full, e.seconds())
             e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
             else -> NovaNote(R.string.nova_error_other)
         }
-        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent))
+        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = full))
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.

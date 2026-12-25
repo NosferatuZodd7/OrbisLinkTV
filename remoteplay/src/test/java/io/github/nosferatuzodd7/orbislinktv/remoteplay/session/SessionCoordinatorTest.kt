@@ -724,6 +724,66 @@ class SessionCoordinatorTest {
         assertFalse(c.stats.value!!.contentBlocked)
     }
 
+    // The last screen is refused by these two at the moment it would be kept, whatever the numbers say.
+    @Test
+    fun aProtectedPictureIsKnownFromTheFirstMomentUntilThePictureOfAnotherSession() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        assertFalse(c.pictureProtected)
+        backend.last.events.onContentBlocked(true)
+        assertNull(c.stats.value)
+        assertTrue(c.pictureProtected)
+        assertNull(c.lastProtectedAt)
+        advanceTimeBy(500)
+        backend.last.events.onContentBlocked(false)
+        assertTrue(c.pictureProtected) // told that it is over, and nothing new drawn yet
+        assertEquals(500L, c.lastProtectedAt)
+        repeat(3) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        assertFalse(c.pictureProtected)
+        val over = c.lastProtectedAt!!
+        assertTrue(over > 500)
+
+        // The surface goes on holding what the session left there, even told while it closed, until the next one's runs.
+        val dropped = backend.last
+        dropped.onClose = { dropped.events.onContentBlocked(true) }
+        dropped.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        assertTrue(c.pictureProtected)
+        advanceTimeBy(2_000)
+        backend.last.events.onConnected()
+        backend.last.events.onContentBlocked(false)
+        advanceTimeBy(1_001)
+        assertTrue(c.pictureProtected) // connected, and no picture yet
+        repeat(2) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        assertFalse(c.pictureProtected)
+        assertTrue(c.lastProtectedAt!! >= over + 3_000)
+
+        backend.last.events.onContentBlocked(true)
+        c.stop()
+        runCurrent()
+        assertTrue(c.state.value.isOver)
+        assertTrue(c.pictureProtected)
+    }
+
+    // The frames counted since the last read may all be of the protected screen: the console says it is over before it draws.
+    @Test
+    fun aStreamThatStandsStillAfterAProtectedScreenStillShowsIt() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend, timeouts.copy(stallMs = 15_000))
+        repeat(3) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        repeat(2) {
+            backend.last.events.onContentBlocked(true)
+            backend.last.frames += 60
+            backend.last.events.onContentBlocked(false)
+            advanceTimeBy(1_000)
+        }
+        advanceTimeBy(12_000)
+        assertTrue(c.state.value is SessionState.Streaming)
+        assertTrue(c.pictureProtected)
+        repeat(2) { backend.last.frames += 60; advanceTimeBy(1_000) }
+        assertFalse(c.pictureProtected)
+    }
+
     /** What one session does before it ends, from the moment it was opened. */
     private enum class Fate { NoAnswer, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
 

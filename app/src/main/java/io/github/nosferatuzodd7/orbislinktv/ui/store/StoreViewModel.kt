@@ -134,7 +134,7 @@ class StoreViewModel(
         if (job is StoreJob.Running) {
             if (hidden != null && !job.stoppable) return
             unhide()
-            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable
+            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.stoppable && !job.cancelling
             return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
         }
         unhide()
@@ -148,7 +148,7 @@ class StoreViewModel(
                 val lost = lost()
                 if (lost && !job.error.oldRemoved && job.error.failure !in CUT) return
                 if (job.error.oldRemoved) telling = job.titleId
-                show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost))
+                show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost && job.error.failure != StoreFailure.AppNotWhole)) // that one is installed by now
                 if (!lost && (job.error.oldRemoved || job.error.failure in LIST_IS_OLD)) read()
             }
             else -> {
@@ -243,6 +243,7 @@ class StoreViewModel(
     }
 
     private fun start(name: String, stage: Stage = Stage.Checking, job: () -> Boolean) {
+        if (_state.value.sheet?.step is StoreStep.Working) return // a second press, before the first one was drawn
         again = { start(name, stage, job) }
         val begins = StoreJob.Running(store.console, name, stage)
         show(StoreStep.Working(begins))
@@ -297,11 +298,11 @@ class StoreViewModel(
     }
 
     private companion object {
-        /** The app or tool may be out of its place, and only the error says so. */
-        val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.RemovalCut, StoreFailure.ToolCut)
+        /** The app or tool may be out of its place, or not whole there, and only the error says so. */
+        val CUT = setOf(StoreFailure.UpdateCut, StoreFailure.AppNotWhole, StoreFailure.RemovalCut, StoreFailure.ToolCut)
 
         /** The console is not as the list shows it. */
-        val LIST_IS_OLD = CUT + setOf(StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled, StoreFailure.NotSameVersion)
+        val LIST_IS_OLD = CUT + setOf(StoreFailure.AppChanged, StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled, StoreFailure.NotSameVersion)
         val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
     }
 }

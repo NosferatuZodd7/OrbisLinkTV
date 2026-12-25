@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.session
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import io.github.nosferatuzodd7.orbislinktv.session.mayKeepFrame
 import io.github.nosferatuzodd7.orbislinktv.session.copyFrame
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
@@ -14,6 +15,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,9 +157,17 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
+    // Both are drawn over the passcode prompt, which needs the focus.
+    val asked = state is SessionState.AwaitingLoginPin
+    LaunchedEffect(asked) {
+        if (!asked) return@LaunchedEffect
+        menu = false
+        if (adjusting) endAdjust()
+    }
+
     // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
     // one releases everything.
-    val controls = menu || adjusting || state is SessionState.AwaitingLoginPin
+    val controls = menu || adjusting || asked
     DisposableEffect(controls) {
         val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
@@ -171,40 +182,53 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).
     val lastSessions = remember { LastSessionStore.create(context.applicationContext) }
     val streamed = remember { arrayOfNulls<Pair<String, Long>>(1) }
-    val lastStats = rememberUpdatedState(stats)
+    val lastStats = remember { arrayOfNulls<StreamStats>(1) }
+    // None any more once the session is over, and no frames in its last ones when it was lost.
+    SideEffect { stats?.takeIf { (it.fps ?: 0.0) > 0 }?.let { lastStats[0] = it } }
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
-    DisposableEffect(Unit) {
-        onDispose {
-            val (id, start) = streamed[0] ?: return@onDispose
-            val now = System.currentTimeMillis()
-            lastSessions.save(id, LastSession(now, now - start, lastStats.value?.height ?: 0, lastStats.value?.fps?.roundToInt() ?: 0))
-        }
+    // With the app away (the TV turned off) nothing is composed: the end is seen here, not hours later, nor once it has closed.
+    val endedAt = remember { arrayOfNulls<Long>(1) }
+    LaunchedEffect(Unit) {
+        coordinator.state.first { it.isOver || it is SessionState.Stopping }
+        endedAt[0] = System.currentTimeMillis()
     }
+    fun saveSession() {
+        val (id, start) = streamed[0] ?: return
+        streamed[0] = null
+        val end = endedAt[0] ?: System.currentTimeMillis()
+        lastSessions.save(id, LastSession(end, end - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
+    }
+    DisposableEffect(Unit) { onDispose { saveSession() } }
     // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session
     // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
     val previews = remember { PreviewStore.create(context.applicationContext) }
     val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
-    val blocked = remember { booleanArrayOf(false) }
-    val blockedAt = remember { arrayOfNulls<Long>(1) }
-    // Null with no stream, or one with no picture yet: the surface still holds what the console last said it was.
-    val blockedNow = stats?.takeIf { it.contentBlocked || (it.fps ?: 0.0) > 0 }?.contentBlocked
-    LaunchedEffect(blockedNow) {
-        if (blockedNow == null) return@LaunchedEffect
-        if (blocked[0]) blockedAt[0] = SystemClock.elapsedRealtime()
-        blocked[0] = blockedNow
-    }
     val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
+    val keptAt = remember { arrayOfNulls<Long>(1) }
     suspend fun keepLastScreen() {
         val id = streamed[0]?.first ?: return
         val view = surfaceView[0] ?: return
-        if (!keepScreens || !mayKeepFrame(blocked[0], blockedAt[0], SystemClock.elapsedRealtime())) return
+        fun mayKeep() = mayKeepFrame(coordinator.pictureProtected, coordinator.lastProtectedAt, SystemClock.elapsedRealtime())
+        if (!keepScreens || !mayKeep()) return
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
-        withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
+        if (!mayKeep()) return // told during the copy
+        keptAt[0] = SystemClock.elapsedRealtime()
+        // Not cancelled by the menu closing: what is saved is always looked at again.
+        withContext(NonCancellable + Dispatchers.IO) {
+            previews.saveSnapshot(id, frame)
+            if (!mayKeep()) previews.deleteSnapshot(id) // told while it was saved
+        }
+    }
+    val blocked = stats?.contentBlocked == true
+    LaunchedEffect(blocked) {
+        val kept = keptAt[0] ?: return@LaunchedEffect
+        if (blocked && SystemClock.elapsedRealtime() - kept < WARNING_LATE_MS) streamed[0]?.let { withContext(Dispatchers.IO) { previews.deleteSnapshot(it.first) } }
     }
     LaunchedEffect(menu) { if (menu) keepLastScreen() }
     LaunchedEffect(state.isOver) {
         if (state.isOver) {
             keepLastScreen()
+            saveSession() // before the Consoles screen comes back and reads it
             onEnded()
         }
     }
@@ -246,7 +270,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        BlockedBanner(blockedNow == true)
+        BlockedBanner(blocked)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,
@@ -282,6 +306,9 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         }
     }
 }
+
+// shortcut: not measured on a console. How long after a protected picture the console may still say so.
+private const val WARNING_LATE_MS = 2_000L
 
 /**
  * The console cannot show this screen (a streaming app, say): a banner at the top centre when that starts, for 6 s or

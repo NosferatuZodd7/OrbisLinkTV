@@ -71,6 +71,7 @@ import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesError
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
@@ -82,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.label
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ExampleFolders
@@ -112,6 +114,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
@@ -627,6 +630,39 @@ class ScreenshotTest {
             rule.mainClock.autoAdvance = false
             rule.mainClock.advanceTimeBy(600)
             saveFocused("consoles-connect-error-long-large-1080p", string(R.string.session_error_decoder))
+        }
+    }
+
+    // A name of two lines in the largest face and a message under it (no picture is kept).
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun messagesKeepTheHeroUnderTheTopBarLarge1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarLargerText1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarEnglish1080p() = messagesUnderTheTopBar(UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun messagesKeepTheHeroUnderTheTopBarMedium1080p() = messagesUnderTheTopBar(UiSize.Medium)
+
+    private fun messagesUnderTheTopBar(size: UiSize) {
+        val asleep = SampleConsoles[0].copy(name = "PlayStation 5 da sala", state = ConsoleState.Standby)
+        val on = asleep.copy(id = "0A1B2C3D4E70", state = ConsoleState.Ready)
+        backend.failOpen = SessionError.DecoderUnavailable
+        app(Result.success(listOf(on, asleep)), setOf(on.id, asleep.id), size, ready = { focusedText() == string(R.string.hero_play) }) {
+            fun check(message: Int, state: Int) {
+                press(Key.DirectionCenter)
+                rule.waitUntil(5_000) { rule.onAllNodesWithText(string(message)).fetchSemanticsNodes().isNotEmpty() }
+                rule.mainClock.advanceTimeBy(1_000)
+                rule.waitForIdle()
+                val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+                val top = rule.onAllNodesWithText(string(state), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+                assertTrue("${string(message)}: the state at $top, the bar down to $bar", top >= bar)
+            }
+            check(R.string.session_error_decoder, R.string.console_ready)
+            openTile(1)
+            check(R.string.console_wake_sent, R.string.console_standby)
         }
     }
 
@@ -1277,6 +1313,26 @@ class ScreenshotTest {
         shot("ps5-not-in-this-build", string(R.string.trophies_ps5_build))
     }
 
+    /** What tells two consoles of one name apart is never what is cut, by an ellipsis or in two lines. */
+    private fun assertAddressesWhole(name: String) {
+        val nodes = rule.onAllNodesWithText("(192.", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(name, nodes.isNotEmpty())
+        fun layouts(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(it)
+        }
+        fun shortened(l: androidx.compose.ui.text.TextLayoutResult) = l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized)
+        // A title that gives up its middle may take the address with it: then another place has it.
+        assertTrue("$name: whole nowhere", nodes.any { layouts(it).none(::shortened) })
+        val cut = nodes.filter { node ->
+            layouts(node).any { l ->
+                val at = l.layoutInput.text.indexOf("(192.")
+                l.layoutInput.overflow != TextOverflow.MiddleEllipsis && shortened(l) ||
+                    l.getLineForOffset(at) != l.getLineForOffset(l.layoutInput.text.indexOf(")", at))
+            }
+        }
+        assertEquals("$name: cut", emptyList<String>(), cut.map { "${it.config[SemanticsProperties.Text]} ${it.boundsInRoot} ${it.size}" })
+    }
+
     /** No text on screen is cut, save the made-up long name and description a card gives two lines (its sheet has them whole). */
     private fun assertTextFits(name: String) {
         val cut = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any text") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
@@ -1397,6 +1453,74 @@ class ScreenshotTest {
         saveFocused("storage-empty-$language", string(R.string.storage_nothing))
         state = StorageUiState(emptyList())
         save("storage-locked-$language", string(R.string.storage_none_unlocked))
+    }
+
+    // Two consoles of one name, each named with its address: whole wherever it is said.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun twinsPt() = twins("pt", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun twinsLargestPt() = twins("pt-largest", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun twinsLargeTextPt() = twins("pt-130", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun twinsLargePt() = twins("pt-large", UiSize.Large)
+
+    private fun twins(language: String, size: UiSize) {
+        // Written out to 15 characters: no address is longer.
+        val found = List(3) { SampleConsoles[2].copy(id = "1A2B3C4D5E6$it", address = "192.000.002.12$it") }
+        val named = ConsolesUiState(found, registeredIds = found.map { it.id }.toSet(), selected = SelectedConsole(found[0].id))
+        val twins = found.map { it.copy(name = named.label(it)) }
+        val name = twins[0].name
+        val address = "(${twins[0].address})"
+        val left = Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")
+        val storage = StorageUiState(twins, left = Leftovers(listOf(left), whole = true))
+        var screen by mutableStateOf<@Composable () -> Unit>({ StorageScreen(storage) })
+        shoot("twins-storage-$language", name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalTopInset provides 72.dp, LocalBringIntoViewSpec provides PivotBringIntoView) { screen() } } }
+        fun shot(what: String, title: String = name, content: @Composable () -> Unit) {
+            screen = content
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500)
+            save("twins-$what-$language", title)
+            assertAddressesWhole("twins-$what-$language")
+        }
+        fun under(content: @Composable () -> Unit) = @Composable { Box(Modifier.padding(top = 72.dp)) { content() } }
+        for (base in listOf(found[0].name, "PlayStation 5 da sala")) {
+            val three = twins.map { it.copy(name = it.name.replace(found[0].name, base)) }
+            shot("storage-${base.length}", three[0].name, content = under { StorageScreen(storage.copy(consoles = three)) })
+            // To the last one and back.
+            for ((i, each) in (three + three.reversed()).withIndex()) {
+                val chip = rule.onNode(androidx.compose.ui.test.hasText(each.name) and androidx.compose.ui.test.hasClickAction())
+                chip.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+                rule.mainClock.advanceTimeBy(500)
+                rule.waitForIdle()
+                if (i == 2) save("twins-storage-${base.length}-last-$language", left.name)
+                with(chip.fetchSemanticsNode()) { assertTrue("${each.name}: cut, $boundsInRoot of ${this.size}", boundsInRoot.width >= this.size.width * 1.045f) } // it grows 5%
+            }
+        }
+        shot("storage-question", content = under { StorageScreen(storage.copy(asked = left)) })
+        val store = StoreUiState(isPs5 = true, contents = ps5Contents())
+        val app = ps5Contents().rows.first { it.titleId == "PPSA99999" }
+        fun store(state: StoreUiState) = under { StoreScreen(name, state, object : StoreEvents {}, onDone = {}) }
+        shot("store", content = store(store))
+        shot("store-elsewhere", content = store(store.copy(elsewhere = StoreJob.Running(twins[1], app.name, StoreStep.Stage.Installing))))
+        shot("store-elsewhere-details", twins[1].name, content = store(store.copy(elsewhere = StoreJob.Running(twins[1], app.name, StoreStep.Stage.Installing), sheet = StoreSheet(app, description = "A made-up app folder."))))
+        shot("store-install", content = store(store.copy(sheet = StoreSheet(app, StoreStep.ConfirmInstall(app.sources[0])))))
+        shot("store-remove", content = store(store.copy(sheet = StoreSheet(app, StoreStep.ConfirmRemove))))
+        shot("payloads", content = under { PayloadsScreen(name, examplePayloads, null, null, {}, { _, _ -> }, {}, {}, {}, {}) })
+        shot("trophies", content = under { TrophiesScreen(name, isPs5 = true, TrophyExamples.done(TrophyExamples.playerOne), FakePictures(::drawnTrophyPicture), onRetry = {}, onDone = {}) })
+        shot("nova", address, content = { NovaScreen(twins[0], NovaExamples.connected, object : NovaEvents {}, onDone = {}) })
+        shot("nova-long", address, content = { NovaScreen(twins[0].copy(name = "$LONG_NAME $address"), NovaExamples.notConnected, object : NovaEvents {}, onDone = {}) })
+        shot("nova-code", address, content = { NovaScreen(twins[0], NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
+        shot("nova-code-long", address, content = { NovaScreen(twins[0].copy(name = "$LONG_NAME $address"), NovaExamples.code(), object : NovaEvents {}, onDone = {}) })
+        var card by mutableStateOf(named.copy(selected = SelectedConsole(found[0].id, error = ConsolesError.NoAnswer)))
+        shot("no-answer", content = { ConsolesScreen(card, object : ConsolesEvents {}) })
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.hero_more_for, name))).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        card = named.copy(selected = SelectedConsole(found[0].id, confirmingForget = true))
+        save("twins-forget-$language", string(R.string.forget_question, name))
+        assertAddressesWhole("twins-forget-$language")
     }
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
@@ -1942,6 +2066,7 @@ class ScreenshotTest {
         shot("ps5-repair-closed", "CHMOD", StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed))))
         shot("ps5-repaired", string(R.string.hbstore_repaired, folder.name), StoreSheet(there, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_repaired, copies = listOf("PPSA99999-1")))))
         shot("ps5-repair-other-version", string(R.string.hbstore_error_not_same_version, folder.name), StoreSheet(there, StoreStep.Failed(folder.name, StoreException(StoreFailure.NotSameVersion), canRetry = true)))
+        shot("ps5-app-not-whole", string(R.string.hbstore_error_app_not_whole, folder.name), StoreSheet(there, StoreStep.Failed(folder.name, StoreException(StoreFailure.AppNotWhole), canRetry = false)))
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
         val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))

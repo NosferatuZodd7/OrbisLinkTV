@@ -38,6 +38,11 @@ class FakeRemotePlayRepository(
         return answers[address]?.let { Result.success(it) } ?: Result.failure(IOException("No answer from $address"))
     }
 
+    /** The consoles whose address another one has now. */
+    val moved = mutableSetOf<String>()
+
+    override suspend fun isStill(console: Console) = console.id !in moved
+
     /** Console ids this fake is registered on. */
     val registered = mutableSetOf<String>()
     var registrationsFailure: Throwable? = null
@@ -48,18 +53,22 @@ class FakeRemotePlayRepository(
     val registerCalls = mutableListOf<Triple<String, String, String>>()
     val wakeCalls = mutableListOf<String>()
     var forgetAllCalls = 0
+    /** While one is set for a console and not completed, its registration, wake-up or removal waits. */
+    val callGates = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     override suspend fun registrations(): Result<List<Registration>> =
         registrationsFailure?.let { Result.failure(it) } ?: Result.success(registered.map(::registration))
 
     override suspend fun registerConsole(console: Console, pin: String, accountId: String): Result<Registration> {
         registerCalls += Triple(console.id, pin, accountId)
+        callGates[console.id]?.await()
         registerFailure?.let { return Result.failure(it) }
         registered += console.id
         return Result.success(registration(console.id))
     }
 
     override suspend fun forgetConsole(consoleId: String): Result<Unit> {
+        callGates[consoleId]?.await()
         // Like ChiakiRemotePlayRepository: host IDs are matched without case.
         registered.removeAll { it.equals(consoleId, ignoreCase = true) }
         return Result.success(Unit)
@@ -75,6 +84,7 @@ class FakeRemotePlayRepository(
 
     override suspend fun wakeConsole(console: Console): Result<Unit> {
         wakeCalls += console.id
+        callGates[console.id]?.await()
         return wakeFailure?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 

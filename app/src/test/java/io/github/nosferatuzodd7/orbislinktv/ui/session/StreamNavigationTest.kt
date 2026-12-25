@@ -35,6 +35,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
@@ -55,7 +56,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
+import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -538,6 +542,44 @@ class StreamNavigationTest {
         assertTrue(again.input.any { it.buttons == ControllerState.MOON })
     }
 
+    // The menu and the picture adjustment are drawn over the prompt, and hold its focus.
+    @Test
+    fun thePasscodePromptClosesWhatIsOpenOverTheStream() {
+        openStream()
+        for (open in listOf(STREAM_MENU_TAG, REST_CONFIRM_TAG, PICTURE_ADJUST_TAG)) {
+            back()
+            waitForTag(STREAM_MENU_TAG)
+            if (open == REST_CONFIRM_TAG) moveTo(R.string.stream_rest)
+            if (open == PICTURE_ADJUST_TAG) moveTo(R.string.stream_picture)
+            if (open != STREAM_MENU_TAG) press(Key.DirectionCenter)
+            waitForTag(open)
+            val before = backend.sessions.size
+            backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            rule.waitUntil(10_000) { backend.sessions.size > before }
+            waitForTag(open) // a drop alone leaves it
+            val again = backend.sessions.last()
+            again.events.onLoginPinRequested(incorrect = false)
+            waitForTag(LOGIN_PIN_TAG)
+            rule.waitForIdle()
+            assertTrue(open, rule.onAllNodesWithTag(open).fetchSemanticsNodes().isEmpty())
+            assertEquals(open, "1", rule.focusedLabel())
+
+            repeat(4) { press(Key.DirectionCenter) }
+            repeat(3) { press(Key.DirectionDown) }
+            press(Key.DirectionRight)
+            press(Key.DirectionRight)
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { again.submittedPins.toList() == listOf("1111") }
+            again.events.onConnected()
+            rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+            waitForTag(LOGIN_PIN_TAG, present = false)
+            assertTrue(open, rule.onAllNodesWithTag(open).fetchSemanticsNodes().isEmpty())
+            key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_DOWN, GAMEPAD) // the pad is the game's again
+            key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_UP, GAMEPAD)
+            rule.waitUntil(5_000) { again.input.any { it.buttons == ControllerState.MOON } }
+        }
+    }
+
     // The pad repeats a held button and then lets it go: the prompt never saw it pressed.
     @Test
     fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {
@@ -614,6 +656,53 @@ class StreamNavigationTest {
         assertFalse(lastScreenKept())
     }
 
+    // Told before the stream's first numbers are read, a second after it began.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentInTheFirstSecondIsNotKept() {
+        openStream()
+        assertEquals(null, RemotePlaySession.coordinator(rule.activity).stats.value)
+        backend.sessions.single().events.onContentBlocked(true)
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatBeginsDuringTheCopyIsNotKept() {
+        openStream()
+        showPicture()
+        CopyWorks.during = { backend.sessions.single().events.onContentBlocked(true) }
+        openMenuAndSave()
+        CopyWorks.during = {}
+        assertFalse(lastScreenKept())
+    }
+
+    private fun openMenuAndSave() {
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        letItSave()
+    }
+
+    private fun letItSave() = repeat(20) { // the copy is saved off the main thread
+        rule.waitForIdle()
+        Thread.sleep(10)
+    }
+
+    /** The picture on its way to the disk waits, in a pipe nobody reads, until what this returns is called. */
+    private fun slowDisk(): () -> Unit {
+        val file = PreviewStore.create(RuntimeEnvironment.getApplication()).snapshot(Ps5.id)
+        file.parentFile!!.mkdirs()
+        val pipe = File(file.parentFile, file.name + ".part")
+        assertEquals(0, ProcessBuilder("mkfifo", pipe.path).start().waitFor())
+        return {
+            val reader = thread { pipe.inputStream().use { it.readBytes() } }
+            reader.join(5_000)
+            assertFalse("nothing was being saved", reader.isAlive)
+            letItSave()
+        }
+    }
+
     // Back pressed before the stream's numbers are read again.
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])
@@ -621,12 +710,7 @@ class StreamNavigationTest {
         openStream()
         showPicture()
         backend.sessions.single().events.onContentBlocked(true)
-        back()
-        waitForTag(STREAM_MENU_TAG)
-        repeat(20) { // the copy is saved off the main thread
-            rule.waitForIdle()
-            Thread.sleep(10)
-        }
+        openMenuAndSave()
         assertFalse(lastScreenKept())
     }
 
@@ -640,6 +724,86 @@ class StreamNavigationTest {
         showBlocked(false)
         showPicture()
         disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    // The picture comes before the console's word about it: one kept a moment earlier may be of that screen.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureKeptJustBeforeTheWarningIsTakenBack() {
+        openStream()
+        showPicture()
+        openMenuAndSave()
+        assertTrue(lastScreenKept())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        showBlocked(true)
+        rule.waitUntil(5_000) { !lastScreenKept() }
+    }
+
+    // Back opens the menu, and Back again closes it before the picture is on the disk.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureSavedAfterTheMenuClosedIsTakenBackToo() {
+        openStream()
+        showPicture()
+        val save = slowDisk()
+        openMenuAndSave()
+        back()
+        waitForTag(STREAM_MENU_TAG, present = false)
+        save()
+        assertTrue(lastScreenKept())
+        ShadowSystemClock.advanceBy(Duration.ofMillis(500))
+        showBlocked(true)
+        letItSave()
+        assertFalse(lastScreenKept())
+    }
+
+    private fun warnedWhileSaving(close: Boolean) {
+        openStream()
+        showPicture()
+        val save = slowDisk()
+        openMenuAndSave()
+        if (close) back()
+        waitForTag(STREAM_MENU_TAG, present = !close)
+        showBlocked(true)
+        save()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureWarnedAboutWhileItIsSavedIsNotKept() = warnedWhileSaving(close = false)
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureWarnedAboutWhileItIsSavedAfterTheMenuClosedIsNotKept() = warnedWhileSaving(close = true)
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureKeptLongBeforeTheWarningStays() {
+        openStream()
+        showPicture()
+        openMenuAndSave()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        showBlocked(true)
+        disconnect()
+        assertTrue(lastScreenKept())
+    }
+
+    // Over, and the stream drops before anything new is drawn.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentToldOverJustBeforeTheStreamDropsIsNotKept() {
+        openStream()
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(true)
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(false)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
+        openMenuAndSave()
         assertFalse(lastScreenKept())
     }
 
@@ -682,10 +846,72 @@ class StreamNavigationTest {
         showBlocked(true)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
         showBlocked(false)
-        showPicture()
+        rule.waitUntil(5_000) { backend.sessions.single().frames++; !RemotePlaySession.coordinator(rule.activity).pictureProtected }
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         disconnect()
         assertTrue(lastScreenKept())
+    }
+
+    @Test
+    fun theBillboardSaysThePictureTheLastSessionHad() {
+        openStream()
+        showPicture()
+        disconnect()
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertEquals(StreamSettings().resolution.height, last.height)
+        assertTrue("$last", last.fps > 0)
+        waitForText(rule.activity.getString(R.string.picture_lines_fps, last.height, last.fps))
+    }
+
+    // A stream that stalls says 0 fps for some seconds before it is lost.
+    @Test
+    fun theFramesThatStoppedBeforeTheEndAreNotThePictureItHad() {
+        openStream()
+        showPicture()
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.fps == 0.0 }
+        rule.waitForIdle()
+        disconnect()
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last", last.fps > 0)
+    }
+
+    // The TV turned off mid-game ends the session at once, and the page says so only when it is seen again.
+    @Test
+    fun theHoursAwayAreNotHoursPlayed() {
+        openStream()
+        rule.mainClock.autoAdvance = false // no frames while the app is away
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState().isOver }
+        rule.mainClock.scheduler.runCurrent()
+        val ended = System.currentTimeMillis()
+        Thread.sleep(50)
+        rule.mainClock.autoAdvance = true
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last, ended at $ended", last.endedAt <= ended)
+    }
+
+    // Nor is the time it takes to close: the TV may sleep in it.
+    @Test
+    fun aSessionEndsWhenItIsLeftNotOnceItHasClosed() {
+        val closing = CountDownLatch(1)
+        backend.closing = closing
+        openStream()
+        rule.mainClock.autoAdvance = false
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState() is SessionState.Stopping }
+        rule.mainClock.scheduler.runCurrent()
+        val left = System.currentTimeMillis()
+        Thread.sleep(50)
+        closing.countDown()
+        rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState().isOver }
+        rule.mainClock.scheduler.runCurrent()
+        rule.mainClock.autoAdvance = true
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+        val last = LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!
+        assertTrue("$last, left at $left", last.endedAt <= left)
     }
 
     @Test

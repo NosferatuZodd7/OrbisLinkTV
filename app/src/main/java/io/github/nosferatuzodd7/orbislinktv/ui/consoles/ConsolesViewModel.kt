@@ -23,6 +23,8 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,9 +104,9 @@ data class ConsolesUiState(
 /** Item 6: a console's host ID comes from the store in one case and from discovery in another, so compare without case. */
 internal fun ConsolesUiState.isRegistered(consoleId: String): Boolean = registeredIds.any { it.equals(consoleId, ignoreCase = true) }
 
-/** [console]'s name where its address is not beside it: two of the same name are told apart by how their addresses end. */
+/** [console]'s name where its address is not beside it: two of the same name are told apart by their addresses. */
 internal fun ConsolesUiState.label(console: Console): String =
-    if (consoles.count { it.name == console.name } < 2) console.name else "${console.name} (…${console.address.takeLast(4)})"
+    if (consoles.count { it.name == console.name } < 2) console.name else "${console.name} (${console.address})"
 
 /** Only while [console] is awake and unlocked by the last probe, as its Store. */
 internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
@@ -112,6 +114,10 @@ internal fun ConsolesUiState.trophiesOffered(console: Console): Boolean =
 
 /** They are read over FTP: a package installer that answers alone is not enough. */
 private fun trophiesReachable(console: Console, unlock: Unlock?) = console.state == ConsoleState.Ready && unlock is Unlock.Hen && !unlock.ftpSilent
+
+/** What came of a job or a question of [consoleId]: only its own card says it, not one opened meanwhile. */
+private fun ConsolesUiState.onCard(consoleId: String, change: (SelectedConsole) -> SelectedConsole) =
+    if (selected?.consoleId == consoleId) copy(selected = change(selected)) else this
 
 internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
@@ -143,6 +149,14 @@ class ConsolesViewModel(
     private val oneProbe = Mutex()
     // The consoles being probed or in line for it: asking twice adds nothing.
     private val waiting = mutableSetOf<String>()
+    // The consoles just woken, by id: while its wait runs, one may still answer as asleep, and its card keeps Play.
+    private val waking = mutableMapOf<String, Job>()
+    // What a console is once nobody answers for it, by id, as its last session ended: asleep, or not known.
+    private val ifSilent = mutableMapOf<String, ConsoleState>()
+    // The consoles being registered, woken or forgotten, by id: also while the card of another is open.
+    private val busy = mutableSetOf<String>()
+    // What went wrong on a console while the card of another was open, by id: its own says it when it is opened.
+    private val untold = mutableMapOf<String, ConsolesError>()
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
@@ -186,7 +200,8 @@ class ConsolesViewModel(
     }
 
     override fun openConsole(consoleId: String) {
-        _state.update { it.copy(selected = SelectedConsole(consoleId)) }
+        val error = untold.remove(consoleId)
+        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy, error = error, wakeSent = consoleId in waking)) }
         loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
         lookAgain(consoleId)
     }
@@ -207,7 +222,7 @@ class ConsolesViewModel(
         if (error != null) return _state.update { it.copy(selected = it.selected?.copy(error = error, wakeSent = false)) }
         runOnSelected(
             console,
-            call = { repository.registerConsole(console, pin, accountId) },
+            call = { onlyOn(console) { repository.registerConsole(console, pin, accountId) } },
             // A newly entered account is saved for next time (the base64 the registration stored); step 3 adds the name.
             onSuccessIo = { registration -> saveAccount(registration.accountId) },
         ) { s, registration ->
@@ -231,27 +246,34 @@ class ConsolesViewModel(
 
     override fun wake() {
         val console = selectedConsole() ?: return
-        runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake() }) { s, _ ->
-            s.copy(selected = s.selected?.copy(wakeSent = true))
+        runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console.id) }) { s, _ ->
+            s.onCard(console.id) { it.copy(wakeSent = true) }
         }
     }
 
-    /** While it runs, the console just woken may still answer as asleep: its card keeps Play. */
-    private var waking: Job? = null
+    /** [call], unless another console has [console]'s address by now: this one is then looked for. */
+    private suspend fun <T> onlyOn(console: Console, call: suspend () -> Result<T>): Result<T> {
+        if (repository.isStill(console)) return call()
+        lookQuietly()
+        return Result.failure(RegistrationException.NoAnswer(console.address))
+    }
 
-    private fun waitForTheWake() {
-        waking?.cancel()
-        waking = viewModelScope.launch {
+    private fun waitForTheWake(consoleId: String) {
+        val wait = viewModelScope.launch {
             delay(WAKING_MS)
-            waking = null
+            waking -= consoleId
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
+        waking.put(consoleId, wait)?.cancel()
     }
 
     /** The console was up since: it answers as asleep only when it went to rest again. */
-    private fun awake() {
-        waking?.cancel()
-        waking = null
+    private fun awake(consoleId: String) {
+        waking.remove(consoleId)?.cancel()
+    }
+
+    private fun found(console: Console) {
+        if (console.state == ConsoleState.Ready) awake(console.id)
     }
 
     override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
@@ -273,10 +295,17 @@ class ConsolesViewModel(
         }
         val wakeSent = _state.value.selected?.wakeSent == true // its card still says asleep, from before the wake-up
         when (session) {
-            is SessionState.Streaming -> awake()
-            is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout || wakeSent) lookQuietly()
+            is SessionState.Streaming -> {
+                awake(session.console.id)
+                ifSilent -= session.console.id
+            }
+            is SessionState.Failed -> {
+                if (session.error in MAY_BE_OFF) ifSilent[session.console.id] = ConsoleState.Unknown
+                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly()
+            }
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
-                awake()
+                awake(session.console.id)
+                ifSilent[session.console.id] = ConsoleState.Standby
                 lookQuietly(GOING_DOWN_MS)
             } else if (wakeSent) {
                 lookQuietly()
@@ -285,6 +314,8 @@ class ConsolesViewModel(
         }
         _state.update { s ->
             s.copy(
+                // It streams, so it is on, also when no search finds it: its card would go on offering Wake.
+                consoles = if (session is SessionState.Streaming) s.consoles.map { if (it.id == session.console.id) it.copy(state = ConsoleState.Ready) else it } else s.consoles,
                 selected = s.selected?.let { selected ->
                     when {
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
@@ -309,7 +340,13 @@ class ConsolesViewModel(
         runOnSelected(
             console,
             call = { repository.forgetConsole(console.id) },
-            onSuccessIo = { withContext(ioDispatcher) { previews?.deleteSnapshot(console.id) } },
+            onSuccessIo = {
+                withContext(ioDispatcher) { previews?.deleteSnapshot(console.id) }
+                if (console.id in waking) {
+                    awake(console.id) // its card has nothing more to say of it
+                    lookQuietly(WAKING_MS) // it is still starting: the look at the end of that wait is made all the same
+                }
+            },
         ) { s, _ ->
             s.copy(
                 registeredIds = s.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
@@ -344,7 +381,7 @@ class ConsolesViewModel(
 
     /**
      * Runs [call] for the open console, [onSuccessIo] (off the main thread) and then [onSuccess]; failures go to the
-     * store banner or to the console's error.
+     * store banner or to the console's own card.
      */
     private fun <T> runOnSelected(
         console: Console,
@@ -352,25 +389,23 @@ class ConsolesViewModel(
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ) {
+        busy += console.id
         _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, closed = null, ended = null)) }
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
+            busy -= console.id
+            val error = result.exceptionOrNull()?.takeIf { it.storeError() == null }?.registrationError()
+            if (error != null && _state.value.selected?.consoleId != console.id) untold[console.id] = error
             _state.update { s ->
-                val done = s.copy(selected = s.selected?.copy(isBusy = false))
+                val done = s.onCard(console.id) { it.copy(isBusy = false) }
                 result.fold(
                     onSuccess = { onSuccess(done, it) },
                     onFailure = { e ->
-                        val storeError = e.storeError()
-                        when {
-                            storeError != null -> done.copy(storeError = storeError)
+                        if (error == null) done.copy(storeError = e.storeError()) else done.copy(
                             // Our list was stale: show the registration form again.
-                            e is RegistrationException.NotRegistered -> done.copy(
-                                registeredIds = done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
-                                selected = done.selected?.copy(error = ConsolesError.NotRegistered),
-                            )
-                            else -> done.copy(selected = done.selected?.copy(error = e.registrationError()))
-                        }
+                            registeredIds = if (error == ConsolesError.NotRegistered) done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet() else done.registeredIds,
+                        ).onCard(console.id) { it.copy(error = error) }
                     },
                 )
             }
@@ -410,22 +445,30 @@ class ConsolesViewModel(
         if (search?.isActive == true) return
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
+            val seen = result.getOrDefault(emptyList())
+            // One added by its address may be where no search reaches: it is asked there.
+            val answered = seen + _state.value.consoles.filter { c -> seen.none { it.id == c.id || it.address == c.address } }
+                .map { async(ioDispatcher) { repository.addConsole(it.address).getOrNull() } }.awaitAll().filterNotNull()
             discoveryAnswered = true
-            nobody = result.getOrNull().isNullOrEmpty()
+            nobody = answered.isEmpty()
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
+            answered.forEach(::found)
             _state.update { s ->
+                val consoles = merge(s.consoles, answered).map { c ->
+                    val silent = ifSilent[c.id].takeIf { c.state == ConsoleState.Ready && answered.none { it.id == c.id } }
+                    if (silent != null) c.copy(state = silent) else c
+                }
                 result.fold(
                     onSuccess = {
-                        val consoles = merge(s.consoles, it)
                         // One that nobody asked for leaves what the person's own is telling, but for a failure, now over.
                         s.copy(
                             consoles = consoles, isSearching = false, searchError = null,
                             searchTold = s.searchTold && (asked || s.searchError == null),
                             found = if (asked) consoles.size - s.consoles.size else s.found,
-                        ).withoutSleepers(it, waking != null)
+                        )
                     },
-                    onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
-                ).answered()
+                    onFailure = { s.copy(consoles = consoles, isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
+                ).withoutSleepers(waking.keys).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }
@@ -460,17 +503,22 @@ class ConsolesViewModel(
             while (true) {
                 val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked && (askKnown || it.id !in _state.value.unlocks) } ?: break
                 asked += console.id
-                if (console.id !in waiting) probe(console.id)
+                if (console.id !in waiting) probe(console.id, justSearched = true)
             }
         }
     }
 
     /** One at a time, in the order asked, off the main thread: the HEN servers dislike parallel connections. */
-    private suspend fun probe(consoleId: String) {
+    private suspend fun probe(consoleId: String, justSearched: Boolean = false) {
         waiting += consoleId
         try {
             oneProbe.withLock {
                 val console = _state.value.consoles.firstOrNull { it.id == consoleId && it.state == ConsoleState.Ready } ?: return
+                if (!withContext(ioDispatcher) { repository.isStill(console) }) {
+                    _state.update { s -> s.copy(consoles = s.consoles.map { if (it == console) it.copy(state = ConsoleState.Unknown) else it }).withoutSleepers(waking.keys) }
+                    if (!justSearched) lookQuietly() // for where it is now
+                    return
+                }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
@@ -492,19 +540,19 @@ class ConsolesViewModel(
 
     override fun openTrophies(console: Console, open: (Console) -> Unit) = openIf(::trophiesStillOffered, console, open)
 
-    private fun openIf(stillOffered: suspend (String) -> Boolean, console: Console, open: (Console) -> Unit) {
+    private fun openIf(stillOffered: suspend (Console) -> Boolean, console: Console, open: (Console) -> Unit) {
         if (opening?.isActive == true) return
         opening = viewModelScope.launch {
-            if (stillOffered(console.id) && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
+            if (stillOffered(console) && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
         }
     }
 
     /** Asks the console once more, before its Store opens and when something went wrong in it; false: its hero says why it closed. */
-    suspend fun storeStillOffered(consoleId: String): Boolean = stillOffered(consoleId, R.string.hbstore_lost_unlock, ::storeOffered)
+    suspend fun storeStillOffered(console: Console): Boolean = stillOffered(console, R.string.hbstore_lost_unlock, ::storeOffered)
 
     /** As [storeStillOffered], for its trophies: a console still unlocked opens them, and they say what there is to read. */
-    suspend fun trophiesStillOffered(consoleId: String): Boolean =
-        stillOffered(consoleId, R.string.trophies_lost_unlock, ::trophiesReachable)
+    suspend fun trophiesStillOffered(console: Console): Boolean =
+        stillOffered(console, R.string.trophies_lost_unlock, ::trophiesReachable)
 
     /** Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer). */
     suspend fun answeringHen(consoleId: String): String? {
@@ -512,12 +560,14 @@ class ConsolesViewModel(
         return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.name
     }
 
-    private suspend fun stillOffered(consoleId: String, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
+    private suspend fun stillOffered(console: Console, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
+        val consoleId = console.id
         probe(consoleId)
         val now = _state.value
-        if (now.consoles.firstOrNull { it.id == consoleId }?.let { offered(it, now.unlocks[it.id]) } == true) return true
+        // At the address its page talks to, which another console may have when it was found at a new one.
+        if (now.consoles.firstOrNull { it.id == consoleId && it.address == console.address }?.let { offered(it, now.unlocks[it.id]) } == true) return true
         val why = if ((now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true) R.string.hbstore_error_ftp_silent else closed
-        _state.update { s -> s.copy(selected = s.selected?.let { if (it.consoleId == consoleId) it.copy(closed = why, wakeSent = false, error = null) else it }) }
+        _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }
         return false
     }
 
@@ -539,9 +589,10 @@ class ConsolesViewModel(
         _state.update { it.copy(addForm = form.copy(address = address, isAdding = true, error = null)) }
         add = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
+            result.onSuccess(::found)
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it), waking != null) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(waking.keys) },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -551,21 +602,26 @@ class ConsolesViewModel(
 }
 
 // A console found again (rescan, or by address after a scan) replaces its old entry in place: same id, fresher data.
+// One not found again, whose address another console has now, is not known to be on any more: nothing of it is offered.
 // shortcut: consoles that stop answering stay listed until the app restarts; drop them when a rescan is authoritative.
-private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
+private fun merge(old: List<Console>, new: List<Console>): List<Console> =
+    (old.map { if (new.any { other -> other.address == it.address }) it.copy(state = ConsoleState.Unknown) else it } + new).associateBy { it.id }.values.toList()
 
 /**
- * A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken
- * again, unless it is still [waking]; one found awake has started.
+ * A console found in standby is not known to be unlocked any more, as it may wake without its enabler. One just woken can
+ * be woken again once it is no longer [waking], even when it is not found.
  */
-private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Boolean): ConsolesUiState {
+private fun ConsolesUiState.withoutSleepers(waking: Set<String>): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && (it.state == ConsoleState.Ready || (it.state == ConsoleState.Standby && !waking)) }),
+        selected = selected?.copy(wakeSent = selected.wakeSent && selected.consoleId in waking),
     )
 }
+
+/** What a console that is off or asleep gives too: one that does not even refuse the connection ends as refused. */
+private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused)
 
 // shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
 private const val GOING_DOWN_MS = 20_000L

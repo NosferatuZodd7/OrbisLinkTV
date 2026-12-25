@@ -99,11 +99,12 @@ class NovaScreenTest {
     }
 
     private var state by mutableStateOf(NovaExamples.connected)
+    private var away by mutableStateOf(false)
     private val asked = mutableListOf<String>()
     private val events = object : NovaEvents {
         override fun start() { asked += "start" }
         override fun connect(lanAccepted: Boolean) { asked += "connect $lanAccepted" }
-        override fun reconnect() { asked += "reconnect" }
+        override fun reconnect(lanAccepted: Boolean) { asked += "reconnect $lanAccepted" }
         override fun agree() { asked += "agree"; state = state.copy(offer = null) }
         override fun decline() { asked += "decline"; state = state.copy(offer = null) }
         override fun answer(choice: NovaConfigChoice) { asked += "$choice"; state = state.copy(settingsDiffer = false) }
@@ -124,7 +125,7 @@ class NovaScreenTest {
             OrbisLinkTvTheme(size, appearance) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
                     CompositionLocalProvider(LocalTopInset provides 72.dp) {
-                        Box(Modifier.padding(overscanPadding())) { NovaScreen(console, state, events, onDone = { asked += "done" }) }
+                        Box(Modifier.padding(overscanPadding())) { if (!away) NovaScreen(console, state, events, onDone = { asked += "done" }) }
                     }
                 }
             }
@@ -373,14 +374,14 @@ class NovaScreenTest {
         turnTo(NovaExamples.silent.copy(note = null, stage = NovaStage.Checking, cancellable = true))
         assertFocused(R.string.consoles_add_cancel)
         press(Key.DirectionCenter)
-        assertEquals(listOf("reconnect"), asked)
+        assertEquals(listOf("reconnect false"), asked)
         passPressAgain()
         press(Key.DirectionCenter)
-        assertEquals(listOf("reconnect", "cancel"), asked)
+        assertEquals(listOf("reconnect false", "cancel"), asked)
         turnTo(NovaExamples.sending)
         assertFocused(R.string.payloads_back)
         press(Key.DirectionCenter)
-        assertEquals(listOf("reconnect", "cancel"), asked)
+        assertEquals(listOf("reconnect false", "cancel"), asked)
         passPressAgain()
         press(Key.DirectionCenter)
         assertEquals("done", asked.last())
@@ -393,7 +394,7 @@ class NovaScreenTest {
         assertEquals(emptyList<String>(), asked)
         passPressAgain()
         press(Key.DirectionCenter)
-        assertEquals(listOf("reconnect"), asked)
+        assertEquals(listOf("reconnect false"), asked)
         // The keypad's OK pressed twice does not ask for another code.
         turnTo(NovaExamples.code())
         turnTo(NovaExamples.noScreen)
@@ -419,9 +420,9 @@ class NovaScreenTest {
         asks(NovaExamples.connected, "start") { rightTo(R.string.nova_check_again) }
         asks(NovaExamples.connected, string(R.string.nova_notice_test)) { rightTo(R.string.nova_send_test) }
         asks(NovaExamples.update, "start") { repeat(3) { press(Key.DirectionRight) } } // the update is for after the restart
-        asks(NovaExamples.silent, "reconnect")
+        asks(NovaExamples.silent, "reconnect false")
         asks(NovaExamples.silentNewer, "connect false")
-        asks(NovaExamples.silentNewer, "reconnect") { rightTo(R.string.nova_reconnect) }
+        asks(NovaExamples.silentNewer, "reconnect false") { rightTo(R.string.nova_reconnect) }
         asks(NovaExamples.unpaired, "pair")
         asks(NovaExamples.permission, "pair")
         asks(NovaExamples.downloading, "cancel")
@@ -435,6 +436,45 @@ class NovaScreenTest {
         rule.waitForIdle()
         assertEquals(emptyList<String>(), asked)
         rule.onNodeWithText(string(R.string.nova_lan_question)).assertIsDisplayed()
+    }
+
+    // Regression: Reconnect's yes connected, with the internet and the newest version, which is what it is there to avoid.
+    @Test
+    fun theYesAboutTheNetworkDoesWhatTheButtonThatAskedSays() {
+        page(NovaExamples.silentNewer.copy(choices = NovaChoices())) // Update and Reconnect side by side
+        fun ask(@StringRes button: Int) {
+            repeat(3) { press(Key.DirectionLeft) }
+            passPressAgain()
+            rightTo(button)
+            press(Key.DirectionCenter)
+            shown(string(R.string.nova_lan_question))
+        }
+        fun yes(@StringRes button: Int): List<String> {
+            ask(button)
+            press(Key.DirectionRight)
+            press(Key.DirectionCenter)
+            return asked.toList().also { asked.clear() }
+        }
+        assertEquals(listOf("reconnect true"), yes(R.string.nova_reconnect))
+        assertEquals(listOf("connect true"), yes(R.string.nova_update))
+        // A no leaves nothing behind for the next one, nor does a page left with the question open.
+        ask(R.string.nova_reconnect)
+        back()
+        assertEquals(listOf("connect true"), yes(R.string.nova_update))
+        for ((left, next, what) in listOf(Triple(R.string.nova_reconnect, R.string.nova_update, "connect true"), Triple(R.string.nova_update, R.string.nova_reconnect, "reconnect true"))) {
+            ask(left)
+            away = true; rule.waitForIdle()
+            away = false; rule.waitForIdle()
+            absent(R.string.nova_lan_question)
+            assertEquals(emptyList<String>(), asked)
+            assertEquals(listOf(what), yes(next))
+        }
+        // The page changed under the question: it is still about what was pressed.
+        ask(R.string.nova_reconnect)
+        turnTo(NovaExamples.notConnected)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reconnect true"), asked)
     }
 
     // What had the focus goes, and the focus is never lost nor on another page's control.

@@ -48,6 +48,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,7 +67,7 @@ import org.robolectric.RobolectricTestRunner
 class StoreViewModelTest {
     @get:Rule val temp = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val jobs = StoreJobs(scope)
+    private val jobs = StoreJobs(scope, { true })
     private val console = FakeConsole()
     private val gate = CountDownLatch(1)
     private var offered = true
@@ -208,6 +209,54 @@ class StoreViewModelTest {
         until { s -> s.contents!!.rows.single { it.titleId == "PPSA99999" }.update }
     }
 
+    // What is in the app's place by then is not what the list shows: it is read again, and Try again, which would be refused, is not there.
+    @Test
+    fun aNewAppThatLostFilesOrThatAnotherDevicePutThereIsShownAsItIs() {
+        catalogue()
+        val app = "/data/homebrew/PPSA99999"
+        fun row() = until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == "PPSA99999" }
+        for ((event, change, end) in listOf(
+            Triple("rename ", { console.files.keys.removeAll { it.startsWith("/data/orbislink/staging/") && it.endsWith("/eboot.bin") } }, StoreFailure.AppNotWhole to false),
+            Triple("mkdir /data/homebrew", { console.file("$app/sce_sys/param.json", VERSION); true }, StoreFailure.AppChanged to true),
+        )) {
+            assertNull(event, row().installedAs)
+            viewModel.open(row())
+            viewModel.askInstall(row().ready(false).single())
+            console.loses = { if (it.startsWith(event)) change(); false }
+            viewModel.confirm()
+            val failed = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+            console.loses = { false }
+            assertEquals(event, end, failed.error.failure to failed.canRetry)
+            until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.repairable != null }
+            viewModel.back()
+            console.files.keys.removeAll { it.startsWith("$app/") }
+            console.folders.removeAll { it.startsWith(app) }
+            viewModel.readAgain()
+            until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.installedAs == null }
+        }
+    }
+
+    // Two presses before the TV draws again: the second run would end saying that nothing was missing, in place of what the first one did.
+    @Test
+    fun aSecondPressOnRepairOrTryAgainBeginsNothing() {
+        catalogue()
+        val app = "/data/homebrew/PPSA99999"
+        console.file("$app/sce_sys/param.json", VERSION)
+        viewModel.open(until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == "PPSA99999" })
+        for (press in listOf(viewModel::repair, viewModel::retry)) {
+            val held = CountDownLatch(1)
+            console.refuses = { call -> held.await(); press == viewModel::repair && call.startsWith("mkdir ") }
+            repeat(2) { press() }
+            // The first may still wait for a reading that just ended; a second would wait for as long as the first is held.
+            val waits = runBlocking { withTimeoutOrNull(5_000) { viewModel.waiting.first { it == null }; false } } ?: true
+            held.countDown()
+            assertFalse(waits)
+            val end = until { it.sheet?.step !is StoreStep.Working && !it.reading }.sheet!!.step
+            if (press == viewModel::repair) assertTrue("$end", end is StoreStep.Failed)
+            else assertEquals(R.string.hbstore_repaired, (end as StoreStep.Done).outcome.message)
+        }
+    }
+
     // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
     @Test
     fun aReplacementThatFailedIsNotedUntilItsSheetIsClosed() {
@@ -282,6 +331,24 @@ class StoreViewModelTest {
         assertNull(jobs.state.value)
         viewModel.back()
         assertNull(viewModel.state.value.sheet)
+    }
+
+    // The console may take a while to let go: the question is answered at once all the same.
+    @Test
+    fun aStopSaysThatItIsStoppingUntilTheJobLetsGo() {
+        viewModel.open(until { it.contents != null }.contents!!.rows.single())
+        jobs.start(Ps5, "Jogo de Exemplo") { control ->
+            control.at(Stage.Sending, 1, 10)
+            gate.await()
+            control.check()
+            StoreOutcome(R.string.hbstore_installed)
+        }
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
+        viewModel.back()
+        viewModel.confirm()
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
+        gate.countDown()
+        until { it.sheet?.step == StoreStep.Details }
     }
 
     @Test

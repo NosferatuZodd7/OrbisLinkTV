@@ -139,7 +139,7 @@ import kotlinx.coroutines.delay
 interface NovaEvents {
     fun start() {}
     fun connect(lanAccepted: Boolean = false) {}
-    fun reconnect() {}
+    fun reconnect(lanAccepted: Boolean = false) {}
     fun agree() {}
     fun decline() {}
 
@@ -167,8 +167,8 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { NovaScreen(console, state, viewModel, onDone) }
 }
 
-/** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). */
-private enum class NovaSheet { Offer, Settings, Lan, Forget, Details, Update }
+/** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). The network's is one for each button that asks it. */
+private enum class NovaSheet { Offer, Settings, LanConnect, LanReconnect, Forget, Details, Update }
 
 /** One of the buttons of the row. */
 private class NovaButton(val label: String, val onClick: () -> Unit)
@@ -257,13 +257,12 @@ private val TextShade = Brush.horizontalGradient(*TextShadeStops)
 @Composable
 private fun PageTitle(console: Console) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.nova_title, console.name),
-            Modifier.weight(1f, fill = false).semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val address = " (${console.address})"
+        val own = console.name.removeSuffix(address)
+        Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { heading() }) {
+            Text(stringResource(R.string.nova_title, own), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (own != console.name) Text(address, style = MaterialTheme.typography.headlineMedium, maxLines = 1) // it tells two of one name apart: never shortened
+        }
         Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.warn)
     }
 }
@@ -306,8 +305,8 @@ private fun Page(
     val update = NovaButton(stringResource(R.string.nova_update_how)) { open(NovaSheet.Update) }.takeIf { offered }
     val info = NovaButton(stringResource(R.string.nova_details)) { open(NovaSheet.Details) }
     val check = NovaButton(stringResource(R.string.nova_check_again), events::start)
-    val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.Lan) }
-    val reconnect = NovaButton(stringResource(R.string.nova_reconnect)) { if (settled.choices.lanAccepted) events.reconnect() else if (!live.busy) open(NovaSheet.Lan) }
+    val connect = NovaButton(label) { if (settled.choices.lanAccepted) events.connect() else if (!live.busy) open(NovaSheet.LanConnect) }
+    val reconnect = NovaButton(stringResource(R.string.nova_reconnect)) { if (settled.choices.lanAccepted) events.reconnect() else if (!live.busy) open(NovaSheet.LanReconnect) }
     val newest = NovaButton(label) { wantsNewest = true }.takeIf { action == NovaPanelAction.InstallNewest && !wantsNewest }
     val notice = stringResource(R.string.nova_notice_test)
     val test = NovaButton(stringResource(R.string.nova_send_test)) { events.sendTestNotice(notice) }
@@ -411,7 +410,7 @@ private fun Page(
         val rowBottom = rowTop + FocusTargetHeight.roundToPx()
         rowEnd = rowBottom + margin
         val height = rowTop + foot.height + margin
-        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.cable(steps && !wantsNewest, offered), live.readings, underSheet, console.name, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
+        val horizon = subcompose(Part.Horizon) { NovaHorizon(live.cable(steps && !wantsNewest, offered), live.readings, underSheet, console.name, console.address, console.kind, stringResource(R.string.nova_this_tv), side.roundToPx(), height - rowBottom) }.single().measure(Constraints.fixedWidth(constraints.maxWidth))
         layout(constraints.maxWidth, height) {
             horizon.place(0, rowBottom)
             text.place(side.roundToPx(), top)
@@ -541,7 +540,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         Column(Modifier.semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }) {
             if (tight < 2) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val style = type.bodyLarge.copy(lineHeight = 24.sp)
-                Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 if (settled.facts.answers) version(settled)?.let { Text(it, style = style.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, maxLines = 1) }
                 Text(stringResource(R.string.nova_experimental), style = style, color = OrbisTheme.colors.warn, maxLines = 1)
             }
@@ -912,13 +911,13 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
     SideSheet {
         when (sheet) {
             NovaSheet.Offer -> state.offer?.let { offerQuestion(it, first, leave, events::agree) }.orEmpty()
-            NovaSheet.Lan -> sheetConfirm(
+            NovaSheet.LanConnect, NovaSheet.LanReconnect -> sheetConfirm(
                 stringResource(R.string.nova_lan_question),
                 stringResource(R.string.nova_lan_explain),
                 stringResource(R.string.nova_lan_accept),
                 first,
                 leave,
-                { agreed(); events.connect(lanAccepted = true) },
+                { agreed(); if (sheet == NovaSheet.LanConnect) events.connect(lanAccepted = true) else events.reconnect(lanAccepted = true) },
                 danger = false,
             )
             NovaSheet.Settings -> {

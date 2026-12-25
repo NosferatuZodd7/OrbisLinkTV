@@ -30,7 +30,7 @@ class PayloadsCoordinatorTest {
     private fun coordinator(t: FakeTransport, loaderOk: Boolean): Pair<PayloadsCoordinator, FakeLoader> {
         val loader = FakeLoader(loaderOk)
         val engine = PayloadsEngine(Kind.PS5, host, t, loader)
-        return PayloadsCoordinator(engine, blocking = UnconfinedTestDispatcher()) to loader
+        return PayloadsCoordinator(engine, { true }, blocking = UnconfinedTestDispatcher()) to loader
     }
 
     @Test
@@ -82,13 +82,29 @@ class PayloadsCoordinatorTest {
         assertEquals(1, loader.sends.size)
     }
 
+    @Test
+    fun nothingConfirmedIsDoneOnAnotherConsoleThatHasTheAddress() = runTest {
+        val t = transportWithOnePs5Payload()
+        val loader = FakeLoader(true)
+        val c = PayloadsCoordinator(PayloadsEngine(Kind.PS5, host, t, loader), { false }, UnconfinedTestDispatcher())
+        c.refresh()
+        val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
+        val files = t.files.keys.toSet()
+        c.askExecute(item)
+        assertEquals(PayloadOutcome.ExecuteFailed("etahen.elf"), c.confirm())
+        c.askBoot(item, true)
+        assertEquals(PayloadOutcome.BootFailed("etahen.elf"), c.confirm())
+        assertNull(c.pending.value)
+        assertEquals(0 to files, loader.sends.size to t.files.keys)
+    }
+
     // An open page kept GoldHEN's port for a console that restarted under nexHEN, and the other way round.
     @Test
     fun runAsksAgainWhichJailbreakAnswersAndUsesItsPort() = runTest {
         for ((before, now, port) in listOf(Triple("GoldHEN", "nexHEN", 9021), Triple("nexHEN", "GoldHEN", 9090))) {
             var answers: String? = before
             val loader = FakeLoader(true)
-            val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, ps4WithBothFolders(), loader), UnconfinedTestDispatcher()) { answers }
+            val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, ps4WithBothFolders(), loader), { true }, UnconfinedTestDispatcher()) { answers }
             c.refresh()
             c.askExecute((c.state.value as PayloadsState.Ready).items.single())
             answers = now
@@ -106,7 +122,7 @@ class PayloadsCoordinatorTest {
             val servers = listOf("etaHEN", "nexHEN").associateWith { withEveryFolder(Kind.PS5, "/data/ps5_autoloader").apply { gone = it != before } }
             val loader = FakeLoader(true)
             val engine = PayloadsEngine(Kind.PS5, host, FirstAnsweringTransport(servers.values.toList()), loader)
-            val c = PayloadsCoordinator(engine, UnconfinedTestDispatcher()) { answers }
+            val c = PayloadsCoordinator(engine, { true }, UnconfinedTestDispatcher()) { answers }
             c.refresh()
             c.askExecute((c.state.value as PayloadsState.Ready).items.single())
             answers = now
@@ -122,7 +138,7 @@ class PayloadsCoordinatorTest {
         var answers: String? = "GoldHEN"
         val t = ps4WithBothFolders()
         val loader = FakeLoader(true)
-        val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, t, loader), UnconfinedTestDispatcher()) { answers }
+        val c = PayloadsCoordinator(PayloadsEngine(Kind.PS4, host, t, loader), { true }, UnconfinedTestDispatcher()) { answers }
         c.refresh()
         c.askExecute((c.state.value as PayloadsState.Ready).items.single())
         answers = "nexHEN"

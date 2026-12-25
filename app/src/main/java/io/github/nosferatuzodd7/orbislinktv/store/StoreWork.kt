@@ -78,6 +78,9 @@ internal interface JobControl {
 
     /** [stoppable] false: past the point where cancelling still does something. */
     fun at(stage: Stage, done: Long = 0, total: Long = 0, stoppable: Boolean = true)
+
+    /** False when another console has the job's address by now; asks the network. */
+    fun isStill(): Boolean = true
 }
 
 /**
@@ -85,7 +88,7 @@ internal interface JobControl {
  * the way into [STAGING] on the console and count only once whole. Blocking; every failure is a [StoreException].
  */
 internal class StoreWork(
-    private val files: ConsoleFiles,
+    disk: ConsoleFiles,
     private val control: JobControl,
     private val unfinished: Unfinished,
     /** This app's name on the console ([InstallationId]): what it sends goes into a folder of its own, and no other is touched. */
@@ -95,6 +98,8 @@ internal class StoreWork(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val own = "$STAGING/$installation"
+
+    private val files: ConsoleFiles = SameConsole(disk)
 
     /** The staged package was handed over by its path, and nothing says the console is done with it: it must stay. */
     private var inUse = false
@@ -107,15 +112,20 @@ internal class StoreWork(
         control.at(Stage.Checking)
         requirePlain(app.titleId)
         talking(installer) { check() }
-        // One that does not let its list be read can still be installed to: its installer says what is there.
-        val there = onConsole {
-            given { files.list(APPS) }.orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+        var read = false
+        val replaces = {
+            // One that does not let its list be read can still be installed to: its installer says what is there.
+            // Read once and refused now, it does not say that nothing is there.
+            val there = onConsole(StoreFailure.ConsoleWouldNotRead) {
+                (if (read) files.list(APPS) else given { files.list(APPS) }?.also { read = true }).orEmpty().firstOrNull { it.isDirectory && it.name.equals(app.titleId, ignoreCase = true) }?.let { files.packageVersion(app.titleId) }
+            }
+            if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
+            if (there != null && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
+            // One whose version is not known may be this one: it is not removed for it.
+            if (there != null && (!agreedToReplace || there.isEmpty())) throw StoreException(StoreFailure.AlreadyInstalled)
+            there != null
         }
-        val installed = there != null
-        if (!there.isNullOrEmpty()) refuseUnlessNewer(compareLooseVersions(app.version, there))
-        if (installed && !installer.uninstalls) throw StoreException(StoreFailure.DeleteFirst)
-        // One whose version is not known may be this one: it is not removed for it.
-        if (installed && (!agreedToReplace || there.isEmpty())) throw StoreException(StoreFailure.AlreadyInstalled)
+        replaces()
 
         val job = startJob()
         val staged = "$job/${app.titleId}.pkg"
@@ -128,7 +138,11 @@ internal class StoreWork(
                     if (installer.takesPath) unfinished.hand(job) // whatever becomes of this run, it may be read from here on
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
                 }
-                if (installed) replace(app.titleId, installer, install) else install()
+                // Looked at again, as the download takes long: another device may have put a newer version there meanwhile.
+                if (replaces()) replace(app.titleId, installer, install) else {
+                    control.check() // that look may have taken long too, and not every installer can be stopped
+                    install()
+                }
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
         } finally {
@@ -244,7 +258,7 @@ internal class StoreWork(
         if (!installer.stops) return false
         repeat(STOP_TRIES) {
             if (it > 0) sleep(POLL_MS)
-            if (installer.stop(task)) return true
+            if (runCatching { installer.here { stop(task) } }.getOrDefault(false)) return true
         }
         return false
     }
@@ -271,7 +285,7 @@ internal class StoreWork(
             control.check() // also when nobody can cancel: the app may be closing
             var answered = installer.stops
             val step = try {
-                installer.progress(task).also { if (answered) missed = 0; unclear = 0 }
+                installer.here { progress(task) }.also { if (answered) missed = 0; unclear = 0 }
             } catch (e: StoreException) {
                 if (e.failure == StoreFailure.InstallerChanged) {
                     if (unclear++ == 0) unclearSince = now()
@@ -307,9 +321,41 @@ internal class StoreWork(
         }
     }
 
+    /** As another console's silence, for whoever asks this one: it is not there. */
+    private fun requireStill() { if (!control.isStill()) throw FtpException("another console has its address") }
+
+    /**
+     * Every request of a job is a connection of its own, to an address that may be another console's by now: it is asked
+     * who answers there before each. What is in [own] only once refused, as no other console has a job's folder; so the
+     * folders are made as the rest.
+     * shortcut: one that answers FTP and is silent when asked who it is costs 2 s a request; ask less often if one does.
+     */
+    private inner class SameConsole(private val files: ConsoleFiles) : ConsoleFiles {
+        private fun <T> at(path: String, request: () -> T): T {
+            if (!path.startsWith("$own/")) return requireStill().let { request() }
+            return try { request() } catch (e: FtpException) { if (e.final) requireStill(); throw e }
+        }
+
+        override fun list(dir: String) = at(dir) { files.list(dir) }
+        override fun listAll(dir: String) = at(dir) { files.listAll(dir) }
+        override fun fetch(path: String, maxBytes: Int) = at(path) { files.fetch(path, maxBytes) }
+        override fun size(path: String) = at(path) { files.size(path) }
+        override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = at(path) { files.copyRange(path, offset, length, sink) }
+        override fun store(path: String, bytes: ByteArray) = at(path) { files.store(path, bytes) }
+        override fun upload(path: String, write: (OutputStream) -> Unit) = at(path) { files.upload(path, write) }
+        override fun delete(path: String) = at(path) { files.delete(path) }
+        override fun rename(from: String, to: String) = at(to) { files.rename(from, to) }
+        override fun makeDir(path: String) = requireStill().let { files.makeDir(path) }
+        override fun removeDir(path: String) = at(path) { files.removeDir(path) }
+        override fun openToAll(path: String) = at(path) { files.openToAll(path) }
+    }
+
+    /** As [SameConsole], for the installer's calls. */
+    private fun <T> Installer.here(call: Installer.() -> T): T = onConsole { requireStill() }.let { call() }
+
     /** Runs an installer's call; when it does not answer, whether that is the installer or the whole console. */
     private fun <T> talking(installer: Installer, call: Installer.() -> T): T = try {
-        installer.call()
+        installer.here(call)
     } catch (e: StoreException) {
         if (e.failure == installer.silent) stillThere()
         throw e
@@ -375,7 +421,7 @@ internal class StoreWork(
             control.check()
             control.at(if (repairs) Stage.Repairing else Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
-            val (left, copies) = onConsole { goLive(id, staging, archive, before) }
+            val (left, copies) = onConsole { goLive(app, staging, archive, before) }
             return StoreOutcome(if (!opened) R.string.hbstore_installed_app_closed else if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, left = left, copies = copies)
         } finally {
             endJob(staging)
@@ -398,13 +444,16 @@ internal class StoreWork(
     /**
      * What of [archive] the app's folder [folder] on the console has not, or has as something else or at another size: each
      * a path inside it, "" for the folder itself. Not in a listing is missing; without an answer it throws, and nothing is.
-     * [closed] gets the whole path of each that is there and is not, or may not be, open to everyone.
+     * [closed], for an app that was just listed, gets the whole path of each that is there and is not, or may not be, open
+     * to everyone; there, a folder that is listed and is then said not to exist is no answer either.
      */
     private fun lacking(folder: String, archive: AppArchive, closed: MutableList<String>? = null): List<String> = onConsole(StoreFailure.ConsoleWouldNotRead) {
         val there = HashMap<String, FtpEntry>()
         val lacks = ArrayList<String>()
         for (path in listOf("") + archive.folders) {
-            val entries = if (path.isEmpty() || there[path]?.isDirectory == true) ifThere { files.listAll("$folder/$path".removeSuffix("/")) } else null
+            control.check()
+            val list = { files.listAll("$folder/$path".removeSuffix("/")) }
+            val entries = if (path.isNotEmpty() && there[path]?.isDirectory != true) null else if (closed != null) list() else ifThere(list)
             if (entries == null) lacks += path else entries.forEach { there["$path/${it.name}".removePrefix("/")] = it }
         }
         for ((path, entry) in archive.files) {
@@ -439,6 +488,7 @@ internal class StoreWork(
     private fun contents(id: String): Set<String> {
         val seen = HashSet<String>()
         fun into(folder: FtpEntry, depth: Int) {
+            control.check()
             seen += folder.path + "/"
             if (folder.isSymlink || depth > 12) return
             for (entry in files.listAll(folder.path)) if (entry.isDirectory) into(entry, depth + 1) else seen += "${entry.path} ${entry.size} ${entry.modified}"
@@ -458,7 +508,8 @@ internal class StoreWork(
      *
      * Returns what stayed behind, and every copy that is there now, by name.
      */
-    private fun goLive(id: String, staging: String, archive: AppArchive, before: Set<String>): Pair<List<String>, List<String>> {
+    private fun goLive(one: CatalogueApp, staging: String, archive: AppArchive, before: Set<String>): Pair<List<String>, List<String>> {
+        val id = one.titleId
         val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
         val kept = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
@@ -475,8 +526,11 @@ internal class StoreWork(
         val aside = "$kept-moving-$newest"
         // The newest first: of two files with one name, that is the one in use.
         val copies = listOfNotNull(app?.copy(path = aside)) + moving.map { it.second } + earlier.filter { it.name == id }
-        // Last of all: another device's Storage may have deleted from it, down to here.
+        // Another device's Storage may have deleted from it, down to here.
         if (lacking(staging, archive).isNotEmpty()) throw StoreException(StoreFailure.SentNotWhole)
+        // Last of all, as that look takes long: another device may have put a newer version there meanwhile.
+        if (!one.sharesId && (Catalogue.compareContentVersions(one.contentVersion, files.folderVersion(id)) ?: 0) < 0) throw StoreException(StoreFailure.AppChanged)
+        fun cut() = StoreException(StoreFailure.UpdateCut, copies.singleOrNull()?.path ?: PREVIOUS) // the user's files may be in any
         try {
             if (app != null) move(version.path, aside)
             move(staging, version.path)
@@ -484,8 +538,11 @@ internal class StoreWork(
             val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
             if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
-            throw StoreException(StoreFailure.UpdateCut, if (copies.size > 1) PREVIOUS else last) // the user's files may be in any
+            throw cut()
         }
+        // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
+        // it may be another device's, or have files of the user's. Without an answer nothing is known to be missing.
+        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.AppNotWhole) else cut()
 
         var gone = false
         val left = copies.map { copy ->

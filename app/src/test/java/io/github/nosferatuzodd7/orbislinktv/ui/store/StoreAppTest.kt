@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
@@ -26,6 +27,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import java.util.concurrent.CountDownLatch
@@ -122,13 +124,8 @@ class StoreAppTest {
 
     @Test
     fun aPageOfOneOfTwoConsolesWithOneNameSaysWhichItIs() {
-        waitForFocus(string(R.string.hero_play))
-        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
-        repository.unlocks[twin.id] = repository.unlocks.getValue(Ps5.id)
-        repository.discovered = Result.success(listOf(Ps5, twin))
-        rule.onNodeWithText(string(R.string.consoles_search_again)).performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("192.0.2.24", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        val name = "${Ps5.name} (…2.20)"
+        findTwin()
+        val name = "${Ps5.name} (192.0.2.20)"
         openStore()
         assertTrue(shown(string(R.string.hbstore_title, name)))
         back()
@@ -139,12 +136,56 @@ class StoreAppTest {
         rule.waitUntil(5_000) { shown(string(R.string.payloads_title, name)) }
         back()
         waitForFocus(string(R.string.console_payloads))
+        openStorage()
+        assertTrue(shown(name) && shown("${Ps5.name} (192.0.2.24)")) // both unlocked: a choice of two
+    }
+
+    /** A second console of the same name, unlocked too. */
+    private fun findTwin() {
+        waitForFocus(string(R.string.hero_play))
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        repository.unlocks[twin.id] = repository.unlocks.getValue(Ps5.id)
+        repository.discovered = Result.success(listOf(Ps5, twin))
+        rule.onNodeWithText(string(R.string.consoles_search_again)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("192.0.2.24", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun openStorage() {
         press(Key.DirectionUp)
         press(Key.DirectionRight)
         rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.settings_storage)) }
         rule.onNodeWithText(string(R.string.settings_storage)).performSemanticsAction(SemanticsActions.OnClick)
         rule.waitUntil(5_000) { shown(string(R.string.storage_look_again)) }
-        assertTrue(shown(name) && shown("${Ps5.name} (…2.24)")) // both unlocked: a choice of two
+    }
+
+    // Begun in Storage, which has the consoles by name: the other one's Store says which of the two it is on.
+    @Test
+    fun aDeletionOnOneOfTwoConsolesWithOneNameSaysWhichInTheOthersStore() {
+        findTwin()
+        console.file("/data/orbislink/previous/PPSA99999-1/eboot.bin", "old")
+        val gate = CountDownLatch(1)
+        console.refuses = { if (it.startsWith("delete ")) gate.await(); false }
+        openStorage()
+        val copy = string(R.string.storage_row_only, "3 B", "").removeSuffix(" · ")
+        rule.waitUntil(5_000) { shown(copy) }
+        rule.onNodeWithText(copy, substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        waitForFocus(string(R.string.consoles_add_cancel))
+        press(Key.DirectionRight)
+        ok()
+        rule.waitUntil(5_000) { RemotePlaySession.storeJobs(rule.activity).state.value is StoreJob.Running }
+        repeat(3) { if (focused() != string(R.string.nav_settings)) { back(); rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } }
+        press(Key.DirectionLeft)
+        rule.mainClock.advanceTimeBy(500)
+        repeat(2) { press(Key.DirectionDown) } // the hero, then its tile
+        press(Key.DirectionRight)
+        rule.mainClock.advanceTimeBy(1_000)
+        press(Key.DirectionUp)
+        repeat(4) { if (focused() != string(R.string.console_store)) press(Key.DirectionRight) }
+        ok()
+        waitForFocus("Exemplo 0")
+        assertTrue(shown(string(R.string.hbstore_title, "${Ps5.name} (192.0.2.24)")))
+        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "PPSA99999", "${Ps5.name} (192.0.2.20)")))
+        gate.countDown()
     }
 
     // Shown on its card all the same, it says how to turn the installer on; Try again finds it, and the card has its name.
@@ -164,6 +205,22 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertTrue(shown("nexHEN"))
+    }
+
+    // The page goes on talking to the address it was opened at, which may be another console's by now.
+    @Test
+    fun aStoreWhoseConsoleIsFoundAtANewAddressCloses() {
+        repository.unlocks[Ps5.id] = Unlock.Hen("HEN", null)
+        openStore()
+        repository.discovered = Result.success(listOf(Ps5.copy(address = "192.0.2.77")))
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(5_000) { repository.discoverCalls == 2 }
+        repeat(2) { press(Key.DirectionUp) }
+        assertEquals(string(R.string.payloads_retry), focused())
+        ok()
+        rule.waitUntil(10_000) { shown(string(R.string.hbstore_lost_unlock)) }
+        assertTrue(shown("192.0.2.77"))
     }
 
     // It restarted under another jailbreak while its card was on screen: opening Payloads asks, and the card follows.

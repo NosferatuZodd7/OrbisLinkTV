@@ -5,7 +5,10 @@ import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,20 +16,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +61,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.MarginBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.bleed
@@ -128,8 +140,10 @@ class StorageViewModel(
             val end = jobs.taken(chosen)
             _state.update { it.copy(waits = false, note = end ?: it.note) }
             if (again) {
-                // One no longer unlocked stays: its reading says what is wrong.
+                // One no longer unlocked stays: its reading says what is wrong. Each keeps its place, the new ones after them.
+                val order = stores.keys.map { it.id }
                 stores = now(chosen).let { found -> if (found.keys.any { it.id == chosen.id }) found else found + (chosen to stores.getValue(chosen)) }
+                    .toList().sortedBy { (one) -> order.indexOf(one.id).let { if (it < 0) order.size else it } }.toMap()
                 _state.update { it.copy(consoles = stores.keys.toList(), chosen = stores.keys.first { one -> one.id == chosen.id }) }
             }
             val store = stores.entries.first { it.key.id == chosen.id }.value
@@ -167,6 +181,7 @@ fun StorageRoute(viewModel: StorageViewModel) {
     StorageScreen(state, viewModel::choose, viewModel::lookAgain, viewModel::ask, viewModel::decline, viewModel::agree)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StorageScreen(
     state: StorageUiState,
@@ -188,6 +203,11 @@ fun StorageScreen(
         // The one deleted is gone from the list, or is about to be: its place is the button over it.
         if (row == null || state.busy || !rows.getValue(row).requestFocus()) again.requestFocus()
     }
+    // The console whose chip has the focus: a new look can take the chip away, and the focus then goes to the button under it.
+    val chips = state.consoles.takeIf { it.size > 1 }.orEmpty()
+    var focusedChip by remember { mutableStateOf<String?>(null) }
+    val hadFocus = focusedChip // read while composing the change, before it removes anything
+    LaunchedEffect(chips) { if (hadFocus != null && chips.none { it.id == hadFocus }) again.requestFocus() }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().focusProperties { onEnter = { if (asked != null) cancelFocusChange() } }.focusGroup(),
@@ -199,8 +219,20 @@ fun StorageScreen(
                 Text(stringResource(R.string.storage_none_unlocked), Modifier.widthIn(max = TextWidth).focusRequester(again), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
-            if (state.consoles.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-                state.consoles.forEach { console -> OrbisChip(console.name, console == state.chosen, { onChoose(console) }) }
+            // One line, which scrolls: a second one would take the list's room. A focused chip grows past the page.
+            // Scrolled to with room for that: twice at the right, as Compose takes its size at rest from its grown left edge.
+            val grows = with(LocalDensity.current) { RowGrows.toPx() }
+            if (chips.isNotEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides remember(grows) { MarginBringIntoView(grows, grows * 2) }) {
+                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                    chips.forEach { console ->
+                        key(console.id) {
+                            OrbisChip(
+                                console.name, console == state.chosen, { onChoose(console) },
+                                Modifier.onFocusChanged { if (it.isFocused) focusedChip = console.id else if (focusedChip == console.id) focusedChip = null },
+                            )
+                        }
+                    }
+                }
             }
             OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again)) { Text(stringResource(R.string.storage_look_again)) }
             Column(Modifier.widthIn(max = TextWidth).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {

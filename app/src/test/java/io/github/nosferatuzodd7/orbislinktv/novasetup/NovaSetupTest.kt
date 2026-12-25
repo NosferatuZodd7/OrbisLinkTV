@@ -108,8 +108,8 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
-        NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, files = { listOf(console) }, listens = listens,
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, isStill: () -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+        NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { isStill() }, files = { listOf(console) }, listens = listens,
         io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
     )
 
@@ -144,6 +144,16 @@ class NovaSetupTest {
         assertFalse(bridge.params[0].has("requested_scopes"))
         assertEquals("dev-1", store.credential!!.deviceId)
         assertEquals(1, temp.root.novaFiles().size)
+    }
+
+    // A download is long enough for the router to restart: what came is not for the console that has the address now.
+    @Test
+    fun aConsoleThatLostItsAddressDuringTheDownloadGetsNothing() {
+        agree()
+        val setup = setup(isStill = { temp.root.novaFiles().isEmpty() })
+        assertEquals(JailbreakInactive, setup.connects().failure!!.failure)
+        assertEquals(1, temp.root.novaFiles().size)
+        nothingTouched()
     }
 
     // The loader's output may still have a code from before, this app's name on it too: another TV's, say.
@@ -496,6 +506,15 @@ class NovaSetupTest {
         assertEquals(JailbreakInactive, failed.failure!!.failure)
         assertTrue(failed.settingsOnly)
         assertEquals(0, loader.received.size)
+    }
+
+    // No download and no connection come before the change: only the question at the start stands before another's settings.
+    @Test
+    fun theSettingsOfAnotherConsoleAreNotChanged() {
+        val ended = setup(isStill = { false }).ended { turnOn(ps5, setOf(NovaSetting.LanAccess)) }
+        nothingTouched()
+        assertEquals(JailbreakInactive, ended.failure!!.failure)
+        assertTrue(ended.settingsOnly)
     }
 
     @Test

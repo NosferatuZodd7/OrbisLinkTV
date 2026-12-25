@@ -81,6 +81,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -183,10 +185,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
+import io.github.nosferatuzodd7.orbislinktv.ui.FocusedTop
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.Openers
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.focusGroupReading
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
@@ -574,10 +578,17 @@ private fun HeroText(
                 // How the last session ended: the latest thing that happened, so it comes before the other messages.
                 val ended = selected?.ended?.takeIf { !busy }
                 val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
-                val message = ended != null || closed != null || (!busy && selected?.error != null)
+                val message = ended != null || closed != null || (!busy && (selected?.error != null || selected?.wakeSent == true))
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
-                // While it connects never at its strongest, so the light that crosses it shows.
-                HeroName(console.name, lamp, console.state.light().coerceAtMost(if (connecting) ConsoleState.Standby.light() else 1f), current = id == hero?.id)
+                // While it connects never at its strongest, so the light that crosses it shows. Where everything is larger, a
+                // name of two lines and a message do not fit: it steps down to one line, if it can.
+                HeroName(
+                    console.name,
+                    lamp,
+                    console.state.light().coerceAtMost(if (connecting) ConsoleState.Standby.light() else 1f),
+                    current = id == hero?.id,
+                    lines = if (message && OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f) 1 else 2,
+                )
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
                 // a game and a message still keep the hero under the top bar. Only around a line there is: an empty one
                 // would still take the column's 8 dp gap.
@@ -780,16 +791,16 @@ internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement
  * has not, ordinary type. Only the [current] name of a cross-fade speaks to the lamp.
  */
 @Composable
-private fun HeroName(name: String, lamp: DotLamp, light: Float?, current: Boolean, steps: List<Float> = HeroSteps) {
+private fun HeroName(name: String, lamp: DotLamp, light: Float?, current: Boolean, steps: List<Float> = HeroSteps, lines: Int = 2) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1f))) {
         val measurer = rememberTextMeasurer()
         val base = MaterialTheme.typography.displayLarge
         BoxWithConstraints {
             val width = constraints.maxWidth
-            val (style, layout) = remember(name, width, base, steps, measurer) {
+            val (style, layout) = remember(name, width, base, steps, lines, measurer) {
                 val tries = steps.asSequence().map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
-                    .map { it to measurer.measure(name, it, maxLines = 2, constraints = Constraints(maxWidth = width)) }
+                    .map { it to measurer.measure(name, it, maxLines = lines, constraints = Constraints(maxWidth = width)) }
                 tries.firstOrNull { !it.second.hasVisualOverflow } ?: tries.last()
             }
             val size = with(LocalDensity.current) { style.fontSize.toPx() }
@@ -1213,6 +1224,7 @@ private fun TileRow(
             }
             item(key = "add") {
                 UtilityTile(
+                    state.consoles.size,
                     OrbisIcons.Plus,
                     stringResource(R.string.consoles_add_by_address),
                     words = wordsAlpha,
@@ -1225,6 +1237,7 @@ private fun TileRow(
             }
             item(key = "search") {
                 UtilityTile(
+                    state.consoles.size,
                     if (state.searchTold && !state.isSearching && state.searchError != null) OrbisIcons.Alert else OrbisIcons.Refresh,
                     searchTold(state) ?: stringResource(R.string.consoles_search_again),
                     words = wordsAlpha,
@@ -1237,6 +1250,7 @@ private fun TileRow(
             }
             if (onReceiveFromPc != null) item(key = "receive") {
                 UtilityTile(
+                    state.consoles.size,
                     OrbisIcons.Laptop,
                     stringResource(R.string.receive_from_pc),
                     words = wordsAlpha,
@@ -1328,10 +1342,16 @@ private fun CornerPill(content: @Composable RowScope.() -> Unit) {
 
 private val PillFill = Color.Black.copy(alpha = 0.8f)
 
-/** A plain glass tile with a 32 dp pictogram and a label: the row's own actions. Two lines, never cut. */
+/**
+ * A plain glass tile with a 32 dp pictogram and a label: the row's own actions. Two lines, never cut. The [consoles] come
+ * before it: more of them push it along, and the one with the focus comes back into view.
+ */
 @Composable
-private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OrbisCard(onClick = onClick, modifier = modifier, color = OrbisTheme.colors.glass) {
+private fun UtilityTile(consoles: Int, icon: ImageVector, label: String, words: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val view = remember { BringIntoViewRequester() }
+    val focused = remember { booleanArrayOf(false) }
+    LaunchedEffect(consoles) { if (focused[0]) view.bringIntoView() }
+    OrbisCard(onClick = onClick, modifier = modifier.onFocusChanged { focused[0] = it.isFocused }.bringIntoViewRequester(view), color = OrbisTheme.colors.glass) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 3.dp), // two lines fit at the Large size with 1.3 text
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -1478,7 +1498,7 @@ internal fun ConsoleSheet(
     val confirming = state.selected?.confirmingForget == true
     val title = type.displaySmall // Archivo, 32 sp
     // A console that wakes or is registered meanwhile drops Wake or Register: the focus goes to the first action.
-    SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Standby), focus.sheet)) {
+    SideSheet(Modifier.keepFocusIn(listOf(registered, console.state == ConsoleState.Ready), focus.sheet)) {
         if (streamLevel) {
             StreamSettingsLevel(console, settings, hevcAllowed, focus.streamFirst, onSettingsChange)
             listOf(SheetAction(stringResource(R.string.controllers_done), onClick = onCloseStream))
@@ -1518,7 +1538,8 @@ internal fun ConsoleSheet(
             // level), else Close.
             val first = when {
                 !registered -> SheetAction(stringResource(R.string.hero_register), focus.sheet, onClick = onRegister)
-                console.state == ConsoleState.Standby -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
+                // Also one not known to sleep: its primary slot is Play.
+                console.state != ConsoleState.Ready -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
                 else -> null
             }
             if (registered) {
@@ -1550,7 +1571,8 @@ internal fun ConsoleSheet(
 /**
  * The console's side sheet, shared with the Store's: the screen dimmed under it, an opaque raised panel at the right
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
- * past its last control scroll it: the text there takes no focus. [modifier] goes where the console's sheet keeps its
+ * past its last control scroll it: the text there takes no focus. A line of the text that Up would scroll out of view
+ * gives the focus to the foot, and the text goes back to its start. [modifier] goes where the console's sheet keeps its
  * focus in. [content] gives back the actions of the bar at the foot ([SheetFoot]), which stay on screen under a content
  * taller than the window: that one opens at its top and fades where it goes on.
  */
@@ -1560,6 +1582,8 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val foot = remember { FocusRequester() }
+    val focused = remember { FocusedTop() }
     val bar = LocalTopBar.current
     DisposableEffect(bar) {
         bar.covered = true
@@ -1584,12 +1608,16 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                     val down = it.key == Key.DirectionDown
                     if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
                     if (!focus.moveFocus(if (down) FocusDirection.Down else FocusDirection.Up)) {
-                        scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
+                        val by = 0.75f * scroll.viewportSize
+                        // Above the foot it is a line of the text's: out of view, it would still take an OK.
+                        val leaves = !down && focused.bounds()?.let { it.top < scroll.viewportSize && it.bottom + minOf(by, scroll.value.toFloat()) > scroll.viewportSize } == true
+                        if (leaves) foot.requestFocus()
+                        scope.launch { if (leaves) scroll.animateScrollTo(0) else scroll.animateScrollBy(if (down) by else -by) }
                     }
                     true
                 }
                 .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup(),
+                .focusGroupReading(focused),
         ) {
             var actions = emptyList<SheetAction>()
             Column(
@@ -1602,7 +1630,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                     .padding(top = overscan.calculateTopPadding() + 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { actions = content() }
-            SheetFoot(actions, SheetWidth)
+            SheetFoot(actions, SheetWidth, foot)
         }
     }
 }
@@ -1615,10 +1643,11 @@ internal class SheetAction(val label: String, val focus: FocusRequester? = null,
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
- * alone takes the whole row. The labels share the largest size at which each fits in two lines with no word cut.
+ * alone takes the whole row. The labels share the largest size at which each fits in two lines with no word cut. [first]
+ * is the first one's.
  */
 @Composable
-internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
+internal fun SheetFoot(actions: List<SheetAction>, width: Dp, first: FocusRequester = remember { FocusRequester() }) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
@@ -1641,12 +1670,12 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp) {
             .padding(horizontal = SheetSide, vertical = maxOf(36.dp, overscanPadding().calculateBottomPadding())),
         horizontalArrangement = Arrangement.spacedBy(SheetGap),
     ) {
-        actions.forEach {
+        actions.forEachIndexed { i, it ->
             // By its label: Wake gone, Close is not Wake's button with another word, focus and all.
             key(it.label) {
                 SheetButton(
                     it.label, it.onClick,
-                    Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)),
+                    Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                     if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
                 )
             }
@@ -1724,7 +1753,7 @@ private fun Modifier.fadeCutText(scroll: ScrollState) = drawWithContent {
 
 /**
  * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
- * will happen under it, and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red
+ * will happen under it ([explain], unless blank), and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red
  * text when [danger].
  */
 @Composable
@@ -1739,7 +1768,7 @@ internal fun sheetConfirm(
     cancel: String = stringResource(R.string.consoles_add_cancel),
 ): List<SheetAction> {
     Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
-    Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+    if (explain.isNotBlank()) Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
     return listOf(SheetAction(cancel, cancelFocus, onClick = onCancel), SheetAction(action, danger = danger, onClick = onConfirm))
 }
 
@@ -1910,7 +1939,7 @@ internal fun Modifier.fillWindow(window: IntSize) = layout { measurable, constra
 
 /** Scrolls a focused control only as far as needed to keep it [top] and [bottom] px clear of the edges. */
 @OptIn(ExperimentalFoundationApi::class)
-private class MarginBringIntoView(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
+internal class MarginBringIntoView(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val start = offset - top
         val end = offset + size - (containerSize - bottom)

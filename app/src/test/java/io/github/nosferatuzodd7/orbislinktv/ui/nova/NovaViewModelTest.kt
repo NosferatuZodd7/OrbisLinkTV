@@ -113,6 +113,8 @@ class NovaViewModelTest {
         }
     }
 
+    /** Another console has this one's address. */
+    private var moved = false
     private val clock = StandardTestDispatcher()
     private fun pass(ms: Long) { clock.scheduler.advanceTimeBy(ms); clock.scheduler.runCurrent() }
     private val opened = mutableListOf<NovaViewModel>()
@@ -135,13 +137,13 @@ class NovaViewModelTest {
         return novaViewModel(context, bridge, store, io, setup) { clock.scheduler.currentTime }.also { opened += it; pass(1) }
     }
 
-    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, io = clock, settle = {})
+    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { !moved }, { listOf(disk) }, { false }, io = clock, settle = {})
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
     private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
         loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs)
     }
 
     private fun live(setup: NovaSetup): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, Ps5.copy(address = "127.0.0.1")).also { opened += it }
@@ -266,11 +268,72 @@ class NovaViewModelTest {
         }
     }
 
+    // Regression: the connection fell between two of its requests, and the page said to pair again with a good pairing.
+    @Test
+    fun aConnectionCutOnTheWayInIsNoRefusalAndARefusalIsStillOne() {
+        store.credential = pairing
+        val refusal = """{"protocol":"nova.bridge","version":"1.0","id":null,"status":"error","error":{"code":"UNAUTHENTICATED","message":"x","retryable":false}}"""
+        fun after(method: String, what: () -> Unit) {
+            bridge.route = { m, id -> if (m == method) { bridge.deliver(answer(m, id)!!); what(); null } else answer(m, id) }
+        }
+        for (method in listOf("events.subscribe", "system.getInfo", "system.getStatus", "system.getHealth", "auth.login")) {
+            after(method) { bridge.drop() }
+            assertEquals(method, listOf(NovaPanelState.NoAnswer, R.string.nova_error_unreachable), page().state.value.run { listOf(panel.state, note?.text) })
+            after(method) { bridge.deliver(refusal); bridge.drop() }
+            assertEquals(method, listOf(NovaPanelAction.Pair, R.string.nova_error_unpaired), page().state.value.run { listOf(panel.action, note?.text) })
+        }
+    }
+
     @Test
     fun aNovaThatIsFullSaysSoAndHowLong() {
         bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
         val page = page()
         assertEquals(R.string.nova_error_full to 9L, page.state.value.note!!.let { it.text to it.arg })
+    }
+
+    // Regression: it said to check again, with Connect or Reconnect in that button's place, which send nothing beside a NOVA that is there.
+    @Test
+    fun aNovaThatIsFullIsCheckedAgain() {
+        val full = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        for ((credential, then) in listOf(null to NovaPanelAction.Pair, pairing to NovaPanelAction.CheckAgain)) {
+            store.credential = credential
+            bridge.down = full
+            val page = page(setup)
+            page.shows(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_full)
+            assertFalse(page.state.value.panel.orReconnect)
+            page.start(); pass(1)
+            page.shows(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_full)
+            // It went: what sends one is offered again.
+            bridge.down = silence
+            page.start(); pass(1)
+            assertEquals(if (credential == null) NovaPanelAction.Connect else NovaPanelAction.Reconnect, page.state.value.panel.action)
+            bridge.down = null
+            page.start(); pass(1)
+            assertEquals(then, page.state.value.panel.action)
+            assertNull(page.state.value.note)
+        }
+    }
+
+    // Regression: what failed before stays said, and hid that NOVA is full: Reconnect was offered beside it.
+    @Test
+    fun aNovaThatIsFullIsCheckedAgainAlsoAfterAnotherFailure() {
+        store.credential = pairing
+        bridge.down = silence
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        page.reconnect(lanAccepted = true); pass(1)
+        page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, NovaSetupFailure.Occupied.message)
+        assertFalse(page.state.value.panel.orReconnect)
+        bridge.down = null
+        page.start(); pass(1)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        bridge.down = silence
+        page.start(); pass(1)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
     }
 
     // Kept for another console of the same type: on this one nobody was told yet.
@@ -286,6 +349,12 @@ class NovaViewModelTest {
         pass(1)
         assertEquals(NovaSetupFailure.LanNotConfirmed.message, page.state.value.note?.text)
         assertEquals("""{"schema_version":2}""", config())
+        // The yes sends the one kept here, and GitHub is asked nothing.
+        val asked = hen.web.asked.size
+        page.reconnect(lanAccepted = true); clock.scheduler.runCurrent()
+        assertEquals(NovaStage.Sending, page.state.value.stage)
+        assertEquals(asked, hen.web.asked.size)
+        assertTrue(NovaChoiceStore.create(context).load(Ps5.id).lanAccepted)
     }
 
     // Another app loaded it: this TV pairs by the code on the screen, beside it, and sends nothing.
@@ -312,6 +381,18 @@ class NovaViewModelTest {
         val older = page()
         older.pair(); pass(1)
         assertEquals(R.string.nova_pair_code_elsewhere, older.state.value.note?.text)
+    }
+
+    // The code would be on that one's screen, and its pairing kept as this one's.
+    @Test
+    fun anotherConsoleThatHasTheAddressIsNeitherShownNorPairedWith() {
+        val page = page()
+        bridge.drop()
+        moved = true
+        page.pair(); pass(1)
+        page.start(); pass(1)
+        assertEquals(1 to emptyList<String>(), bridge.connections to bridge.methods)
+        assertEquals(R.string.nova_error_unreachable, page.state.value.note?.text)
     }
 
     @Test
@@ -385,6 +466,51 @@ class NovaViewModelTest {
         page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_setup_settings_differ)
         page.answer(NovaConfigChoice.KeepThere); pass(1)
         assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+    }
+
+    // Regression: until that page had found a NOVA, the answer was taken and nothing was done with it.
+    @Test
+    fun anAnswerGivenBeforeThePageFoundANovaIsNotIgnored() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        val held = mutableListOf<String>()
+        fun opened(): NovaViewModel {
+            NovaChoiceStore.create(context).save(Ps5.id, NovaChoices())
+            bridge.route = ::answer
+            bridge.down = null
+            val setup = setup()
+            val left = page(setup)
+            differs { left.viewModelScope.cancel() }
+            left.setDiskSpace(true)
+            bridge.route = { method, id -> if (method == "auth.login") null.also { held += id } else answer(method, id) }
+            return page(setup)
+        }
+        fun found() { bridge.route = ::answer; bridge.deliver(answer("auth.login", held.last())!!); pass(1) }
+        // Still looking: the answer waits for that, and what came of it is said.
+        val page = opened()
+        assertTrue(page.state.value.settingsDiffer && page.state.value.busy)
+        page.answer(NovaConfigChoice.KeepThere); pass(1)
+        found()
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, R.string.nova_settings_saved)
+
+        // A "not now" is an answer too: said, and asked again only by Check again.
+        val no = opened()
+        no.answer(NovaConfigChoice.Ask); pass(1)
+        found()
+        assertFalse(no.state.value.settingsDiffer)
+        no.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain, NovaSetupFailure.SettingsDiffer.message)
+        no.start(); pass(1)
+        assertTrue(no.state.value.settingsDiffer)
+
+        // It looked, and none is there.
+        val none = opened()
+        bridge.down = silence
+        bridge.drop(); pass(1)
+        assertTrue(none.state.value.settingsDiffer && !none.state.value.busy)
+        none.answer(NovaConfigChoice.KeepThere); pass(1)
+        assertEquals("""{"schema_version":2,"log":"old","features":{"disk_space":true}}""", config())
+        none.shows(NovaPanelState.NoAnswer, NovaPanelAction.Connect, R.string.nova_settings_saved)
     }
 
     // Regression: opened while only the settings were being written, the page stayed on "Not connected" beside a NOVA that runs.
@@ -530,6 +656,60 @@ class NovaViewModelTest {
         page.setDiskSpace(false)
         begin().answer(NovaConfigChoice.BringBack); pass(1)
         assertEquals("""{"schema_version":2,"log":"mine","features":{"disk_space":true}}""", config())
+    }
+
+    /** Its settings differ from the last saved ones, and [then] is done once while the job looks at them. */
+    private fun differs(then: () -> Unit) {
+        disk.file(NovaConfig.PATH, """{"schema_version":2,"log":"old"}""").file("${NovaConfig.PATH}.orbislink-backup", """{"schema_version":2,"log":"mine"}""")
+        disk.loses = { disk.loses = { false }; then(); false }
+    }
+
+    // Regression: it was asked all the same, and no answer did anything.
+    @Test
+    fun theSettingsAreNotAskedAboutForASwitchTurnedOffMeanwhile() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = off
+        val page = page()
+        differs { assertTrue(page.state.value.busy); page.setDiskSpace(false) }
+        page.setDiskSpace(true); pass(1)
+        assertFalse(page.state.value.settingsDiffer)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+        // On again, it is asked, and the answer does what it says.
+        page.setDiskSpace(true); pass(1)
+        assertTrue(page.state.value.settingsDiffer)
+        page.answer(NovaConfigChoice.BringBack); pass(1)
+        assertEquals("""{"schema_version":2,"log":"mine","features":{"disk_space":true}}""", config())
+    }
+
+    // Regression: the answer went on with the switches as they were when the job began, so NOVA started without the later ones.
+    @Test
+    fun theAnswerAboutTheSettingsGoesWithTheSwitchesAsTheyAreThen() {
+        store.credential = pairing
+        bridge.down = silence
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        for (send in listOf<() -> Unit>({ page.reconnect(lanAccepted = true) }, { page.connect(lanAccepted = true) })) {
+            page.setDiskSpace(false)
+            differs { assertTrue(page.state.value.busy); page.setDiskSpace(true) }
+            send(); clock.scheduler.runCurrent()
+            assertTrue(page.state.value.settingsDiffer)
+            page.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
+            assertEquals(NovaStage.Sending, page.state.value.stage)
+            for (part in listOf(""""log":"old"""", """"lan_enabled":true""", """"disk_space":true""")) assertTrue(config(), part in config())
+            pass(200_000)
+            assertFalse(page.state.value.busy)
+        }
+
+        // Reconnect goes on as Reconnect on the page opened after that one was left: the kept file, and GitHub is asked nothing more.
+        differs { page.viewModelScope.cancel() }
+        page.reconnect()
+        val next = page(setup)
+        assertTrue(next.state.value.settingsDiffer)
+        val asked = hen.web.asked.size
+        next.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
+        assertEquals(NovaStage.Sending, next.state.value.stage)
+        assertEquals(asked, hen.web.asked.size)
     }
 
     @Test
@@ -1042,7 +1222,7 @@ class NovaViewModelTest {
         left.viewModelScope.cancel()
         val page = page(setup)
         assertTrue("${page.state.value}", page.state.value.settingsDiffer)
-        page.answer(NovaConfigChoice.KeepThere)
+        page.answer(NovaConfigChoice.KeepThere); clock.scheduler.runCurrent()
         assertTrue("${page.state.value}", setup.job.value is NovaJob.Running)
     }
 }

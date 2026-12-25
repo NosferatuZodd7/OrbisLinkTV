@@ -481,6 +481,7 @@ fun OrbisLinkTvApp(
                         }
                     }
                     composable(PAYLOADS_ROUTE) { entry ->
+                        val context = LocalContext.current.applicationContext
                         val console = RemotePlaySession.target
                         if (console == null) {
                             // shortcut: the target console is not kept across process death; the user picks it again.
@@ -489,7 +490,7 @@ fun OrbisLinkTvApp(
                             // The billboard's, below this page: it asks which jailbreak answers, for the card's name and the loader rules.
                             val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                             PayloadsRoute(
-                                viewModel { PayloadsViewModel(console, hen = { consoles.answeringHen(console.id) }) },
+                                viewModel { PayloadsViewModel(console, remotePlayRepository(context)::isStill, hen = { consoles.answeringHen(console.id) }) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )
@@ -509,8 +510,8 @@ fun OrbisLinkTvApp(
                         } else {
                             StoreRoute(
                                 viewModel {
-                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(), OfficialTools(storeDir(context)), {
-                                        if (consoles.storeStillOffered(console.id)) consoles.state.value.unlocks[console.id] as? Unlock.Hen else null
+                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(context), OfficialTools(storeDir(context)), {
+                                        if (consoles.storeStillOffered(console)) consoles.state.value.unlocks[console.id] as? Unlock.Hen else null
                                     })
                                 },
                                 consoleName = console.name,
@@ -528,7 +529,7 @@ fun OrbisLinkTvApp(
                             // As the Store: the billboard's probes the console and says on its card why the vault closed.
                             val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                             TrophiesRoute(
-                                viewModel { TrophiesViewModel(console, context.cacheDir, trophyFtpFactory(console), stillUnlocked = { consoles.trophiesStillOffered(console.id) }) },
+                                viewModel { TrophiesViewModel(console, context.cacheDir, trophyFtpFactory(console), stillUnlocked = { consoles.trophiesStillOffered(console) }) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )
@@ -614,9 +615,9 @@ fun OrbisLinkTvApp(
                             viewModel {
                                 val stores = {
                                     val now = consoles.state.value
-                                    now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associate { it.copy(name = now.label(it)) to consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
+                                    now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.map { it.copy(name = now.label(it)) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
                                 }
-                                StorageViewModel(stores(), RemotePlaySession.storeJobs(), now = { console -> consoles.answeringHen(console.id); stores() })
+                                StorageViewModel(stores(), RemotePlaySession.storeJobs(context), now = { console -> consoles.answeringHen(console.id); stores() })
                             },
                         )
                     }

@@ -287,9 +287,9 @@ class ConsolesScreenTest {
 
     // The hero and the tiles show the address; a question, a progress or a spoken name does not.
     @Test
-    fun oneOfTwoConsolesWithOneNameIsNamedWithTheEndOfItsAddress() {
+    fun oneOfTwoConsolesWithOneNameIsNamedWithItsAddress() {
         val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
-        val name = "${Ps5.name} (…2.20)"
+        val name = "${Ps5.name} (192.0.2.20)"
         show(FakeRemotePlayRepository(Result.success(listOf(Ps5, twin))).apply { registered += Ps5.id })
         enter()
         press(Key.DirectionRight)
@@ -312,13 +312,13 @@ class ConsolesScreenTest {
                 )
             }
         }
-        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (…2.20)"))).assertExists()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.session_connecting, "${Ps5.name} (192.0.2.20)"))).assertExists()
     }
 
     @Test
     fun whatIsSaidOfOneOfTwoConsolesWithOneNameSaysWhich() {
         val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
-        val name = "${Ps5.name} (…2.20)"
+        val name = "${Ps5.name} (192.0.2.20)"
         var state by mutableStateOf(ConsolesUiState(listOf(Ps5, twin), selected = SelectedConsole(Ps5.id, error = ConsolesError.NoAnswer)))
         rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
         rule.onNodeWithText(string(R.string.consoles_no_answer, name)).assertExists()
@@ -340,6 +340,21 @@ class ConsolesScreenTest {
         assertTileFocused(Ps4.name)
         press(Key.Menu)
         rule.onNodeWithText(string(R.string.sheet_address)).assertExists()
+    }
+
+    // Nobody said whether it sleeps: its card has both, Play in its slot and Wake in More.
+    @Test
+    fun aConsoleNotKnownToBeOnCanBePlayedAndWoken() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5.copy(state = ConsoleState.Unknown)))).apply { registered += Ps5.id }
+        show(repository)
+        enter()
+        assertFocused(R.string.hero_play)
+        press(Key.Menu)
+        assertFocused(R.string.console_wake)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(Ps5.id), repository.wakeCalls)
+        rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.hero_play)).assertExists()
     }
 
     // The step down to 44 and 36 sp needs real text measuring: ScreenshotTest (native graphics) checks it.
@@ -522,6 +537,20 @@ class ConsolesScreenTest {
         repository.discoveryGate!!.complete(Unit)
     }
 
+    // At the largest size with the system's larger text both do not fit under the top bar.
+    @Test
+    fun theLastSessionGivesRoomToTheWakeUp() {
+        LastSessionStore.create(rule.activity).save(Ps4.id, LastSession(System.currentTimeMillis(), 72 * 60_000L, 1080, 60))
+        val played = string(R.string.hero_last_played, "").trim()
+        show(FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id })
+        enter()
+        rule.onNodeWithText(played, substring = true).assertIsDisplayed()
+        assertFocused(R.string.console_wake)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
+        rule.onNodeWithText(played, substring = true).assertDoesNotExist()
+    }
+
     // With a console on screen the hero says nothing of a search: its tile does, and TalkBack hears it.
     @Test
     fun theSearchAgainTileSaysThatItSearchesThenWhatCameOfIt() {
@@ -550,6 +579,9 @@ class ConsolesScreenTest {
         search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
         assertEquals(0, alerts())
         search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
+        // The new consoles come before it in the row: it is brought back whole.
+        val tile = rule.onNode(isFocused()).fetchSemanticsNode()
+        assertTrue("${tile.boundsInRoot} of ${tile.size}", tile.boundsInRoot.width >= tile.size.width)
 
         press(Key.DirectionLeft) // read, and left behind
         press(Key.DirectionRight)

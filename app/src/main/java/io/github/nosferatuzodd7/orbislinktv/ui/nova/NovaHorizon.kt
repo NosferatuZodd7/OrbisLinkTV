@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -173,7 +174,7 @@ internal val SentAir = 210.dp to 0.85f
  * dark. [readings]: a wave for each answer. [covered]: under a sheet, and so still.
  */
 @Composable
-internal fun NovaHorizon(cable: Cable, readings: Int, covered: Boolean, name: String, kind: String, tv: String, side: Int, ground: Int) {
+internal fun NovaHorizon(cable: Cable, readings: Int, covered: Boolean, name: String, address: String, kind: String, tv: String, side: Int, ground: Int) {
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val moves = inFront && !covered && remember(inFront) { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
     val target by rememberUpdatedState(cable)
@@ -207,7 +208,7 @@ internal fun NovaHorizon(cable: Cable, readings: Int, covered: Boolean, name: St
                 for (state in states) key(state) { Line(state, reach, passage, time) }
                 Lights(passage, reach, time)
             }
-            EndName(name, TextAlign.Start)
+            EndName(name, TextAlign.Start, address)
             End(ring(passage.now, false, moves, passage.atConsole)) {
                 Text(kind, style = MaterialTheme.typography.labelSmall.copy(fontSize = with(LocalDensity.current) { 14.dp.toSp() }, fontWeight = FontWeight.SemiBold)) // its circle does not grow with the text
             }
@@ -419,9 +420,16 @@ private val Quiet = Color.White.copy(alpha = 0.5f)
 
 private val NearWhite = Color(0xFFE9FFF4).copy(alpha = 0.9f)
 
+/** An [address] after the name tells two of one name apart: it is whole, on a line of its own, whatever is left for the name. */
 @Composable
-private fun EndName(name: String, align: TextAlign) =
-    Text(name, Modifier.widthIn(max = 140.dp), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = MaterialTheme.typography.bodyLarge.fontSize * 1.2f), textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun EndName(name: String, align: TextAlign, address: String? = null) {
+    val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = MaterialTheme.typography.bodyLarge.fontSize * 1.2f)
+    val own = name.removeSuffix(" ($address)")
+    Column {
+        Text(own, Modifier.widthIn(max = 140.dp), style = style, textAlign = align, maxLines = if (own == name) 2 else 1, overflow = TextOverflow.Ellipsis)
+        if (own != name) Text("($address)", style = style, maxLines = 1)
+    }
+}
 
 private val EndFill = Color(0xFF0B0C0E)
 

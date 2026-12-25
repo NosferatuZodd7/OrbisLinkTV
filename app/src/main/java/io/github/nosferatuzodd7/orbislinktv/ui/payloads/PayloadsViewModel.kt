@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
  */
 class PayloadsViewModel(
     private val console: Console,
+    /** False when another console has [console]'s address by now. */
+    isStill: suspend (Console) -> Boolean,
     transport: PayloadTransport = if (console.isPs5) {
         // etaHEN serves FTP on 1337, nexHEN on 2121: the first that answers is used.
         FirstAnsweringTransport(listOf(1337, 2121).map { FtpClient(FtpClient.Config(host = console.address, port = it)) })
@@ -44,6 +46,7 @@ class PayloadsViewModel(
             transport = transport,
             loader = loader,
         ),
+        isStill = { isStill(console) },
         hen = hen,
     )
 

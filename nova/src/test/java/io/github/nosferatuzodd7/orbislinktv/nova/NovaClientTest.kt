@@ -257,6 +257,20 @@ class NovaClientTest {
         assertEquals(NovaErrorCode.SESSION_EXPIRED, (client.state.value as NovaState.Failed).error.code)
     }
 
+    // Nobody refused this device: the connection ended, or this app closed it.
+    @Test
+    fun aCallAfterTheConnectionEndedIsATransportError() = runTest {
+        for (end in listOf<(FakeTransport, NovaClient) -> Unit>({ t, _ -> t.closeWith(1006, "gone") }, { _, c -> c.disconnect() })) {
+            val transport = FakeTransport().apply { responder = ::defaultRoute }
+            val client = nova(transport, FakeCredentialStore(DeviceCredential("dev-1", DEVICE_SECRET, setOf(Scope.READ_SYSTEM))))
+            client.connect()
+            assertEquals(NovaErrorCode.UNAUTHENTICATED, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code) // not logged in yet
+            client.login()
+            end(transport, client)
+            assertEquals(NovaErrorCode.TRANSPORT_ERROR, asNova(runCatching { client.call("system.getStatus") }.exceptionOrNull()).code)
+        }
+    }
+
     @Test
     fun unsolicitedSessionExpiredEndsTheSessionButKeepsTheCredential() = runTest {
         val transport = FakeTransport().apply { responder = ::defaultRoute }
