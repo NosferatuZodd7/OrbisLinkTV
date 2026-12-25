@@ -244,8 +244,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   answers themselves, and whether etaHEN's DPI v1, when it is on, shows a notification on the PS5 each time 9090 is asked.
 - Previews (`session/PreviewStore.kt`), with no live connection: when the stream menu opens and when a session ends,
   the stream's last picture is copied (PixelCopy from its SurfaceView, 640 px wide, WebP at quality 70) into the
-  app's private storage, one file per console; never when the console said the picture cannot be shown, now or in
-  the last 10 s, and nothing when the copy fails. Never uploaded or logged. Settings > Appearance > "Save the last
+  app's private storage, one file per console; never once the console said the picture cannot be shown, until 10 s
+  after it says it can again (which it does not always) or a new session shows a picture, and nothing when the copy
+  fails. Never uploaded or logged. Settings > Appearance > "Save the last
   screen played" (`save_last_screen`, on by default); off deletes every one, Forget deletes that console's. An
   unlocked console that names its running game (discovery's title id) gives its icon once per title id, over the
   same FTP with short timeouts (`/user/appmeta/<TITLEID>/icon0.png`, PNG only, at most 1 MiB; `payloads/GameIcon.kt`);

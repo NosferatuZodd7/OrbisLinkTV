@@ -454,14 +454,16 @@ class StreamNavigationTest {
         waitForTag(STREAM_SURFACE_TAG, present = false)
     }
 
-    // The console says it cannot show this, and still does when the user leaves, minutes later.
+    // The console says it cannot show this and never the opposite, though pictures go on coming, until the user leaves.
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])
     fun protectedContentStillThereAtTheEndIsNotKept() {
         openStream()
         backend.sessions.single().frames = 100
         showBlocked(true)
+        showPicture()
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showPicture()
         disconnect()
         assertFalse(lastScreenKept())
     }
@@ -479,6 +481,19 @@ class StreamNavigationTest {
             rule.waitForIdle()
             Thread.sleep(10)
         }
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun justAfterProtectedContentEndsNothingIsKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showBlocked(false)
+        showPicture()
+        disconnect()
         assertFalse(lastScreenKept())
     }
 
