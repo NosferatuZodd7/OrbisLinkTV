@@ -375,7 +375,7 @@ internal class StoreWork(
             control.check()
             control.at(if (repairs) Stage.Repairing else Stage.HomeScreen, stoppable = false)
             val opened = openToAll(listOf(staging) + (archive.folders + archive.files.map { it.first }).map { "$staging/$it" })
-            val (left, copies) = onConsole { goLive(id, staging, archive, before) }
+            val (left, copies) = onConsole { goLive(app, staging, archive, before) }
             return StoreOutcome(if (!opened) R.string.hbstore_installed_app_closed else if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, left = left, copies = copies)
         } finally {
             endJob(staging)
@@ -458,7 +458,8 @@ internal class StoreWork(
      *
      * Returns what stayed behind, and every copy that is there now, by name.
      */
-    private fun goLive(id: String, staging: String, archive: AppArchive, before: Set<String>): Pair<List<String>, List<String>> {
+    private fun goLive(one: CatalogueApp, staging: String, archive: AppArchive, before: Set<String>): Pair<List<String>, List<String>> {
+        val id = one.titleId
         val version = NewVersion("$HOMEBREW/$id", archive.folders.mapTo(HashSet()) { "/$it" }, archive.files.mapTo(HashSet()) { "/${it.first}" })
         val kept = "$PREVIOUS/$id"
         files.makeDir(HOMEBREW)
@@ -475,8 +476,10 @@ internal class StoreWork(
         val aside = "$kept-moving-$newest"
         // The newest first: of two files with one name, that is the one in use.
         val copies = listOfNotNull(app?.copy(path = aside)) + moving.map { it.second } + earlier.filter { it.name == id }
-        // Last of all: another device's Storage may have deleted from it, down to here.
+        // Another device's Storage may have deleted from it, down to here.
         if (lacking(staging, archive).isNotEmpty()) throw StoreException(StoreFailure.SentNotWhole)
+        // Last of all, as that look takes long: another device may have put a newer version there meanwhile.
+        if (!one.sharesId && (Catalogue.compareContentVersions(one.contentVersion, files.folderVersion(id)) ?: 0) < 0) throw StoreException(StoreFailure.AppChanged)
         try {
             if (app != null) move(version.path, aside)
             move(staging, version.path)

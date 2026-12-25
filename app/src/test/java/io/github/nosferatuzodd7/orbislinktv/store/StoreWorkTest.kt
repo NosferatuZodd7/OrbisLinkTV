@@ -690,6 +690,40 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under("/data/homebrew"))
     }
 
+    /** Another device's app, on the same console. */
+    private fun another(files: ConsoleFiles = console) = StoreWork(files, FakeControl(), Unfinished(File.createTempFile("staged", null).apply { deleteOnExit() }), "ffffffff")
+
+    // Whenever it lands, down to the last look; the one request after it, the rename itself, is all that is left.
+    @Test
+    fun aNewerVersionAnotherDevicePutsThereMeanwhileStays() {
+        fun of(version: String) = param().decodeToString().replace("01.000.002", version).toByteArray()
+        val newer = zip("eboot.bin" to byteArrayOf(8, 8), "sce_sys/param.json" to of("01.000.003"), "data/1.dat" to byteArrayOf(1))
+        for (repairs in listOf(true, false)) for (lacks in if (repairs) listOf(true, false) else listOf(true)) {
+            var at = 0
+            while (true) {
+                clean()
+                console.file("$APP/eboot.bin", byteArrayOf(7)).file("$APP/sce_sys/param.json", if (repairs) param() else of("01.000.001"))
+                if (!lacks) console.file("$APP/data/1.dat", byteArrayOf(1))
+                var asked = 0
+                var hit = ""
+                console.loses = { call ->
+                    if (asked++ == at) {
+                        hit = call
+                        console.loses.let { mine -> console.loses = { false }; web.body(NEWER_URL, newer); another().installFolder(folderUpdate, CatalogueDetail("", "", "", NEWER_URL, hexOf("SHA-256", newer), ""), web.downloader, false); console.loses = mine }
+                    }
+                    false
+                }
+                val end = runCatching { if (repairs) repair(small) else installFolder(small, app = folderApp) }
+                console.loses = { false }
+                if (asked <= at) break
+                val run = "repairs $repairs, lacks $lacks, request $at '$hit': $end"
+                if (!hit.startsWith("rename $APP ")) assertTrue(run, console.files["$APP/sce_sys/param.json"]!!.decodeToString().contains("01.000.003"))
+                at++
+            }
+            assertTrue("$at", at > 10)
+        }
+    }
+
     @Test
     fun aRepairWithoutAnAnswerSaysNothingIsMissingAndDownloadsNothing() {
         for (at in listOf("list $APP", "list $APP/data/levels", "size $APP/data/levels/1.dat")) for ((refused, failure) in listOf(true to StoreFailure.ConsoleWouldNotRead, false to StoreFailure.ConsoleLost)) for (times in if (at.startsWith("size")) 0..0 else 0..1) {
@@ -2106,6 +2140,7 @@ class StoreWorkTest {
         val FAULTS = listOf("refused", "refused from there on", "lost", "lost from there on", "done without an answer", "done and lost", "killed")
         const val OWN = "$STAGING_DIR/0a1b2c3d"
         const val CUT = "$OWN/cut"
+        const val NEWER_URL = "https://files.example.com/newer.zip"
     }
 }
 
