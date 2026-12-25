@@ -350,6 +350,11 @@ class NovaConfigTest {
         same(mineOn, back.text())
         assertEquals(mineOn, back.text(backup))
 
+        // The copy is from before the LAN access was turned on: it, and what another app turned on, stay on.
+        val since = console("""{"schema_version":2,"bridge":{"lan_enabled":true,"port":7700},"mine":[],"features":{"disk_space":true}}""").apply { file(backup, mine.toByteArray()) }
+        assertTrue(since.turnOn(setOf(NovaSetting.Notices), NovaConfigChoice.BringBack))
+        same(mineOn.dropLast(1) + ""","features":{"disk_space":true,"notify":true}}""", since.text())
+
         // What was asked for is there already: nothing would be written, so nothing is asked.
         val done = console(defaults.replace("false", "true")).apply { file(backup, mineOn.toByteArray()) }
         assertFalse(done.turnOn())

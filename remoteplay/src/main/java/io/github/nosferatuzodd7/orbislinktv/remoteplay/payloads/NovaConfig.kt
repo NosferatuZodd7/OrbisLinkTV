@@ -81,7 +81,8 @@ class NovaConfig(
                 throw NovaConfigException(NovaConfigFailure.Failed, "could not read its backup: ${e.message}")
             }
             val differs = saved != null && lacks(there, saved)
-            if (differs && !brought && choice == NovaConfigChoice.BringBack) before = saved
+            // But what an app turned on since that copy stays on, the LAN access first: the copy is from before each change.
+            if (differs && !brought && choice == NovaConfigChoice.BringBack) before = merge(saved, on(there))
             val merged = merge(before, settings)
             if (!lost && plain(parse(current)) == plain(parse(merged))) {
                 if (tries == 0 || settled) return tries > 0 // a write whose answer was lost counts
@@ -246,6 +247,9 @@ class NovaConfig(
             }
             return lacks(plain(there), plain(kept), "")
         }
+
+        private fun on(text: String): Set<NovaSetting> =
+            parse(text).let { now -> NovaSetting.entries.filterTo(mutableSetOf()) { now?.optJSONObject(it.section)?.opt(it.key) == true } }
 
         /** Null for anything but a JSON object to the letter: org.json alone takes comments, 0x10 and text after the end. */
         private fun parse(text: String): JSONObject? = try {
