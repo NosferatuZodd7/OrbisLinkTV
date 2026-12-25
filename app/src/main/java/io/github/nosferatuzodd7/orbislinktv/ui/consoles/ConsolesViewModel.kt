@@ -420,10 +420,10 @@ class ConsolesViewModel(
                             consoles = consoles, isSearching = false, searchError = null,
                             searchTold = s.searchTold && (asked || s.searchError == null),
                             found = if (asked) consoles.size - s.consoles.size else s.found,
-                        ).withoutSleepers(it, waking.keys)
+                        )
                     },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
-                ).answered()
+                ).withoutSleepers(result.getOrDefault(emptyList()), waking.keys).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }
@@ -553,15 +553,15 @@ class ConsolesViewModel(
 private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
 
 /**
- * A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken
- * again, unless it is one still [waking]; one found awake has started.
+ * A console found in standby is not known to be unlocked any more, as it may wake without its enabler. One just woken can
+ * be woken again once it is no longer [waking], even when it is not [found]; one found awake has started.
  */
 private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Set<String>): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && (it.state == ConsoleState.Ready || (it.state == ConsoleState.Standby && it.id !in waking)) }),
+        selected = selected?.copy(wakeSent = selected.wakeSent && selected.consoleId in waking && found.none { it.id == selected.consoleId && it.state == ConsoleState.Ready }),
     )
 }
 

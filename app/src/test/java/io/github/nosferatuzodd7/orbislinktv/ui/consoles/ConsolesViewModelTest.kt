@@ -418,6 +418,21 @@ class ConsolesViewModelTest {
         assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
     }
 
+    // The network lost, nobody there, or only another console: it says nothing itself.
+    @Test
+    fun aConsoleThatNoLongerAnswersAtAllCanBeWokenAgain() {
+        for (nothing in listOf(Result.success(emptyList()), Result.success(listOf(Ps5)), Result.failure<List<Console>>(IllegalStateException("no network")))) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+            val viewModel = woken(repository)
+            repository.discovered = nothing
+            viewModel.lookQuietly()
+            dispatcher.scheduler.advanceTimeBy(60_000)
+            assertTrue("$nothing", viewModel.state.value.selected!!.wakeSent)
+            dispatcher.scheduler.advanceTimeBy(600_000)
+            assertFalse("$nothing", viewModel.state.value.selected!!.wakeSent)
+        }
+    }
+
     @Test
     fun anotherConsolePlayedOrWokenLeavesTheWaitForTheFirst() {
         val others = listOf<ConsolesViewModel.() -> Unit>(
