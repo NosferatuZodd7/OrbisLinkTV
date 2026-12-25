@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
@@ -204,6 +205,22 @@ class StoreAppTest {
         back()
         waitForFocus(string(R.string.console_store))
         assertTrue(shown("nexHEN"))
+    }
+
+    // The page goes on talking to the address it was opened at, which may be another console's by now.
+    @Test
+    fun aStoreWhoseConsoleIsFoundAtANewAddressCloses() {
+        repository.unlocks[Ps5.id] = Unlock.Hen("HEN", null)
+        openStore()
+        repository.discovered = Result.success(listOf(Ps5.copy(address = "192.0.2.77")))
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(5_000) { repository.discoverCalls == 2 }
+        repeat(2) { press(Key.DirectionUp) }
+        assertEquals(string(R.string.payloads_retry), focused())
+        ok()
+        rule.waitUntil(10_000) { shown(string(R.string.hbstore_lost_unlock)) }
+        assertTrue(shown("192.0.2.77"))
     }
 
     // It restarted under another jailbreak while its card was on screen: opening Payloads asks, and the card follows.
