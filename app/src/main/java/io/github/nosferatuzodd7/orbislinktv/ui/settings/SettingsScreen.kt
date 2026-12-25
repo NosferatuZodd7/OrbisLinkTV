@@ -338,7 +338,7 @@ private fun TransferChoices(appearance: Appearance, onAppearanceChange: (Appeara
         // Only a picture: nothing is on its way. Lower at Large, whose two lines of chips leave it less room over the page's end.
         val tall = if (OrbisTheme.uiSize == UiSize.Large) 140.dp else 200.dp
         Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(tall).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(horizontal = Spacing.XLarge, vertical = Spacing.Small).clearAndSetSemantics {}, Alignment.Center) {
-            TransferMeter(appearance.transfer, 0.62f, stopping = false, stringResource(R.string.app_name))
+            TransferMeter(appearance.transfer, 0.62f, stopping = false, "E") // a letter that is itself with its right side unlit
         }
         Text(stringResource(R.string.appearance_transfers_desc), Modifier.widthIn(max = 420.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
     }

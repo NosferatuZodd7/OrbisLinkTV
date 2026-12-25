@@ -1,5 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +105,8 @@ class AppearanceTest {
             rule.onNodeWithText(label).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             rule.waitForIdle()
             assertEquals(Appearance(transfer = look), AppearanceStore(prefs).load())
+            // The preview is a picture: nothing is on its way.
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertCountEquals(0)
         }
         prefs.edit().putString("transfer_look", "Reels").commit()
         assertEquals(TransferLook.Letters, store.load().transfer)
