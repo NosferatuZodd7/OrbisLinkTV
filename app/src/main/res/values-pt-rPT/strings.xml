@@ -128,7 +128,7 @@
     <string name="hbstore_installed_app_closed">%1$s está na consola, mas não foi possível abrir os ficheiros a todos. Se não arrancar (CE-107750-0), permite mudar permissões (CHMOD) no servidor FTP da consola e instala-a de novo.</string>
     <string name="hbstore_files_left">Alguns dos teus ficheiros podem não estar na versão nova. Continuam guardados na consola, em:\n%1$s</string>
     <string name="hbstore_copies_kept">As cópias anteriores ficam na consola, em %1$s (%2$s). Quando tiveres a certeza de que não falta nada na app, podes apagá-las em Definições › Armazenamento.</string>
-    <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha nas notificações dela.</string>
+    <string name="hbstore_install_followed">A consola está a instalar %1$s. Acompanha o progresso nas notificações da consola.</string>
     <string name="hbstore_tool_put">%1$s está na consola, em %2$s. Não foi executado: faz isso em Payloads.</string>
     <string name="hbstore_removed_app">%1$s foi removida da pasta do ecrã inicial. Os ficheiros continuam na consola, em:\n%2$s</string>
     <string name="console_trophies">Troféus</string>
@@ -158,7 +158,7 @@
     <string name="hbstore_maybe_installed">Talvez instalada</string>
     <string name="hbstore_maybe_installed_explain">A consola tem esta app na lista, mas não diz a versão: pode ainda estar a instalá-la. Se não abrir lá, apaga-a primeiro na consola.</string>
     <string name="hbstore_on_its_way">A caminho</string>
-    <string name="hbstore_on_its_way_explain">A consola já a tem para instalar. Acompanha nas notificações dela. Se não aparecer lá, volta a ver aqui mais tarde.</string>
+    <string name="hbstore_on_its_way_explain">A consola já a tem para instalar. Acompanha a instalação nas notificações da consola. Se não aparecer lá, volta a ver aqui mais tarde.</string>
     <string name="hbstore_install_from">Instalar de %1$s</string>
     <string name="hbstore_delete_to_update">Para a atualizares, apaga-a primeiro na consola.</string>
     <string name="hbstore_confirm_install_explain_no_size">Vai para a consola %1$s, de %2$s, através desta TV. Deixa a TV ligada, nesta app, até acabar.</string>
