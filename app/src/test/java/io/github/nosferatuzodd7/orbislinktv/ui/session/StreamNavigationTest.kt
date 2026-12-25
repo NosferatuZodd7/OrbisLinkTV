@@ -614,6 +614,37 @@ class StreamNavigationTest {
         assertFalse(lastScreenKept())
     }
 
+    // Told before the stream's first numbers are read, a second after it began.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentInTheFirstSecondIsNotKept() {
+        openStream()
+        assertEquals(null, RemotePlaySession.coordinator(rule.activity).stats.value)
+        backend.sessions.single().events.onContentBlocked(true)
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatBeginsDuringTheCopyIsNotKept() {
+        openStream()
+        showPicture()
+        CopyWorks.during = { backend.sessions.single().events.onContentBlocked(true) }
+        openMenuAndSave()
+        CopyWorks.during = {}
+        assertFalse(lastScreenKept())
+    }
+
+    private fun openMenuAndSave() {
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        repeat(20) { // the copy is saved off the main thread
+            rule.waitForIdle()
+            Thread.sleep(10)
+        }
+    }
+
     // Back pressed before the stream's numbers are read again.
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])
@@ -621,12 +652,7 @@ class StreamNavigationTest {
         openStream()
         showPicture()
         backend.sessions.single().events.onContentBlocked(true)
-        back()
-        waitForTag(STREAM_MENU_TAG)
-        repeat(20) { // the copy is saved off the main thread
-            rule.waitForIdle()
-            Thread.sleep(10)
-        }
+        openMenuAndSave()
         assertFalse(lastScreenKept())
     }
 

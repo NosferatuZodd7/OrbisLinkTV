@@ -184,21 +184,14 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
     val previews = remember { PreviewStore.create(context.applicationContext) }
     val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
-    val blocked = remember { booleanArrayOf(false) }
-    val blockedAt = remember { arrayOfNulls<Long>(1) }
-    // Null with no stream, or one with no picture yet: the surface still holds what the console last said it was.
-    val blockedNow = stats?.takeIf { it.contentBlocked || (it.fps ?: 0.0) > 0 }?.contentBlocked
-    LaunchedEffect(blockedNow) {
-        if (blockedNow == null) return@LaunchedEffect
-        if (blocked[0]) blockedAt[0] = SystemClock.elapsedRealtime()
-        blocked[0] = blockedNow
-    }
     val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
     suspend fun keepLastScreen() {
         val id = streamed[0]?.first ?: return
         val view = surfaceView[0] ?: return
-        if (!keepScreens || !mayKeepFrame(blocked[0], blockedAt[0], SystemClock.elapsedRealtime())) return
+        fun mayKeep() = mayKeepFrame(coordinator.pictureProtected, coordinator.lastProtectedAt, SystemClock.elapsedRealtime())
+        if (!keepScreens || !mayKeep()) return
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
+        if (!mayKeep()) return // told during the copy
         withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
     }
     LaunchedEffect(menu) { if (menu) keepLastScreen() }
@@ -246,7 +239,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        BlockedBanner(blockedNow == true)
+        BlockedBanner(stats?.contentBlocked == true)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,
