@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +15,11 @@ import kotlinx.coroutines.launch
 
 /** The Store's job under way, or how the last one ended, until [StoreJobs.dismiss]. [name]: what the job is about. */
 sealed interface StoreJob {
+    val console: Console
     val name: String
 
     data class Running(
+        override val console: Console,
         override val name: String,
         val stage: Stage = Stage.Checking,
         val doneBytes: Long = 0,
@@ -26,9 +30,10 @@ sealed interface StoreJob {
         val stoppable: Boolean = stage != Stage.Removing,
     ) : StoreJob
 
-    data class Done(override val name: String, val outcome: StoreOutcome) : StoreJob
-    data class Failed(override val name: String, val error: StoreException) : StoreJob
-    data class Cancelled(override val name: String) : StoreJob
+    data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob
+    /** [titleId]: of what it was installing, "" for any other job. */
+    data class Failed(override val console: Console, override val name: String, val error: StoreException, val titleId: String = "") : StoreJob
+    data class Cancelled(override val console: Console, override val name: String) : StoreJob
 }
 
 /**
@@ -43,24 +48,38 @@ class StoreJobs(
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 
+    private val handed = ConcurrentHashMap<Pair<String, String>, Long>()
+
+    /** [console] was given [titleId] to install, and how that goes cannot be followed. */
+    internal fun handedOver(console: Console, titleId: String) { handed[console.id to titleId] = now() }
+
+    /** [console] said how it went, or no longer has what it was given. */
+    internal fun arrived(console: Console, titleId: String) { handed -= console.id to titleId }
+
+    /**
+     * Whether [titleId] was handed to [console] and nothing was heard since. Not for ever, as it may have failed there:
+     * until the app's next start, or for so long that an install would have ended.
+     */
+    internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
+
     /** False, and nothing done, while another job runs. */
-    internal fun start(name: String, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome): Boolean {
+    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", work: (JobControl) -> StoreOutcome): Boolean {
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
-            if (_state.compareAndSet(current, StoreJob.Running(name, stage))) break
+            if (_state.compareAndSet(current, StoreJob.Running(console, name, stage))) break
         }
         scope.launch(io) {
             _state.value = try {
-                StoreJob.Done(name, work(Control { isActive }))
+                StoreJob.Done(console, name, foreseen { work(Control { isActive }) })
             } catch (_: StoreCancelled) {
-                StoreJob.Cancelled(name)
+                StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {
-                StoreJob.Failed(name, e)
+                StoreJob.Failed(console, name, e, titleId)
             }
         }.invokeOnCompletion { end ->
-            // Never left running: the scope ended before the work began, or the work broke in a way nobody foresaw.
-            if (end != null) _state.value = StoreJob.Cancelled(name)
+            // Never left running: the scope ended, maybe before the work began.
+            if (end != null) _state.value = StoreJob.Cancelled(console, name)
         }
         return true
     }
@@ -78,6 +97,10 @@ class StoreJobs(
             val running = _state.value as? StoreJob.Running ?: return
             if (_state.compareAndSet(running, change(running))) return
         }
+    }
+
+    private companion object {
+        const val ON_ITS_WAY_MS = 2 * 3_600_000L
     }
 
     private inner class Control(private val active: () -> Boolean) : JobControl {

@@ -19,6 +19,13 @@ internal fun <T> onConsole(refused: StoreFailure = StoreFailure.ConsoleWouldNotW
     throw StoreException(if (e.final) refused else StoreFailure.ConsoleLost)
 }
 
+/** What [block] reads; null when the console refuses it. A console gone is thrown. */
+internal fun <T> given(block: () -> T): T? = try {
+    block()
+} catch (e: FtpException) {
+    if (e.final) null else throw e
+}
+
 /** The entries of [dir]; null when the console has no such folder. */
 internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
     list(dir)
@@ -28,28 +35,35 @@ internal fun ConsoleFiles.listOrNull(dir: String): List<FtpEntry>? = try {
 
 /**
  * What is on the console, as OrbisLink reads it: the catalogue's app folders (PS5) with the version in their
- * param.json, and the packages, with a version only for the title IDs in [offered] (one small read each). Blocking.
+ * param.json, and the packages, with a version only for the title IDs in [offered] (one small read each). Null when it
+ * does not let one of the lists be read, which is not nothing: every console has [APPS]. Blocking.
  */
-fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): Installed = onConsole {
-    fun titles(dir: String) = files.listOrNull(dir).orEmpty().filter { it.isDirectory }.map { it.name }
-    fun small(path: String): ByteArray? = try {
-        files.fetch(path, maxBytes = 1 shl 20)
-    } catch (e: FtpException) {
-        if (e.final) null else throw e // a file it lacks is a version not known; a console gone is not
-    }
+fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): Installed? = onConsole { given {
+    fun titles(entries: List<FtpEntry>?) = entries.orEmpty().filter { it.isDirectory }.map { it.name }
     Installed(
-        folders = if (!isPs5) emptyMap() else titles(HOMEBREW).filter(::plainTitleId).associateWith { id ->
-            small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
-        },
-        packages = titles(APPS).map { it.uppercase() }.associateWith { id ->
-            if (id in offered) small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty() else ""
-        },
+        folders = if (!isPs5) emptyMap() else titles(files.listOrNull(HOMEBREW)).filter(::plainTitleId).associateWith(files::folderVersion),
+        packages = titles(files.list(APPS)).map { it.uppercase() }.associateWith { id -> if (id in offered) files.packageVersion(id) else "" },
+        cutUpdates = if (isPs5) files.cutUpdates() else emptySet(),
     )
-}
+} }
+
+private val CUT_UPDATE = Regex("([A-Z0-9]{9})-moving-[1-9][0-9]{0,5}")
+
+/** The title IDs of the app folders whose last update left files of the user's on their way, in [StoreWork.PREVIOUS] (`StoreWork.goLive`): the next install goes on with them. None when that cannot be read. */
+internal fun ConsoleFiles.cutUpdates(): Set<String> = given { listAll(StoreWork.PREVIOUS) }.orEmpty().mapNotNullTo(HashSet()) { CUT_UPDATE.matchEntire(it.name)?.groupValues?.get(1) }
+
+/** The version the console says of an app folder, or of a package; "" when it does not. */
+internal fun ConsoleFiles.folderVersion(id: String) = small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
+internal fun ConsoleFiles.packageVersion(id: String) = small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty()
+
+// A file it lacks is a version not known.
+private fun ConsoleFiles.small(path: String): ByteArray? = given { fetch(path, maxBytes = 1 shl 20) }
 
 internal fun param(bytes: ByteArray): JSONObject? = try {
     JSONObject(bytes.decodeToString().removePrefix("\uFEFF"))
 } catch (_: JSONException) {
+    null
+} catch (_: StackOverflowError) { // hundreds of thousands of arrays, one in another
     null
 }
 

@@ -16,13 +16,20 @@ import java.net.InetAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private object NoControl : JobControl {
-    override fun check() = Unit
+/** A reading's, that ends with the page it is for. */
+private class Reading(private val active: () -> Boolean) : JobControl {
+    override fun check() { if (!active()) throw StoreCancelled() }
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) = Unit
 }
 
-/** The Store's list for one console; an error is one store's, the other's apps still show. */
-data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>)
+/**
+ * The Store's list for one console; an error is one store's, the other's apps still show. [cut]: the title IDs whose
+ * installed version was removed for a new one that did not get there, and the user was not [ConsoleStore.told].
+ */
+data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>, val cut: List<String> = emptyList()) {
+    /** What the console has could not be read. */
+    val unread get() = rows.any { it.doubt == Doubt.NotRead }
+}
 
 /**
  * The Store of one unlocked console ([storeOffered] said so): what the screen asks. [dir] is app-private storage for
@@ -30,7 +37,7 @@ data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<Cata
  * returns false while another runs.
  */
 class ConsoleStore internal constructor(
-    private val console: Console,
+    val console: Console,
     unlock: Unlock.Hen,
     private val jobs: StoreJobs,
     private val dir: File,
@@ -42,6 +49,7 @@ class ConsoleStore internal constructor(
     private val packages: PackageStore = PackageStore(dir, packageWeb),
     private val counts: DownloadCounts = DownloadCounts(dir, packageWeb),
     private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
+    private val installer: (PackageInstaller) -> Installer = { Installer.of(it, ConsoleHttp(console.address, it.port)) },
     private val installed: () -> Unit = {},
 ) {
     /** [installation]: [InstallationId]'s. [installed]: told of each install that finished on the console. */
@@ -55,6 +63,8 @@ class ConsoleStore internal constructor(
 
     /** What the console's last probe found; whoever probes it again while the Store is open says so here. */
     @Volatile var unlock: Unlock.Hen = unlock
+
+    private val unfinished = Unfinished(File(dir, "staged-${console.id}"))
 
     val isPs5 get() = console.isPs5
 
@@ -70,15 +80,23 @@ class ConsoleStore internal constructor(
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, Unfinished(File(dir, "staged-${console.id}")), installation)
+    /** The user was told that the installed version of [titleId] is gone. */
+    fun told(titleId: String) = unfinished.replaced(titleId)
+
+    private fun work(control: JobControl) = StoreWork(files(unlock.port), control, unfinished, installation)
 
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
-    fun refresh(): StoreContents {
+    fun refresh(): StoreContents = foreseen {
         val folders = catalogue.refresh()
         val pkgs = packages.refresh()
-        val installed = readInstalled(files(unlock.port), console.isPs5, pkgs.apps.mapTo(HashSet()) { it.titleId })
-        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known())
-        return StoreContents(rows.inStoreOrder(), folders, pkgs)
+        val replacing = unfinished.replacing()
+        val installed = readInstalled(files(unlock.port), console.isPs5, (folders.apps.map { it.titleId } + pkgs.apps.map { it.titleId } + replacing).toSet())
+        // One the console has with its version is there, the old or the new; without it, it may be what came of the new one.
+        val (cut, there) = if (installed == null) emptyList<String>() to emptyList() else replacing.partition { installed.packages[it].isNullOrEmpty() }
+        there.forEach(::told)
+        installed?.packages?.forEach { (id, version) -> if (version.isNotEmpty()) jobs.arrived(console, id) }
+        val rows = storeRows(folders.apps, pkgs.apps, installed, console.isPs5, counts = counts.known(), onItsWay = { jobs.isOnItsWay(console, it) })
+        StoreContents(rows.inStoreOrder(), folders, pkgs, cut)
     }
 
     /**
@@ -88,16 +106,18 @@ class ConsoleStore internal constructor(
     suspend fun count(contents: StoreContents) = withContext(Dispatchers.IO) { counts.update(contents.packages.apps.map { it.titleId }) }
 
     /** What a catalogue app's own signed file says about it. Blocking. */
-    fun detail(app: CatalogueApp): CatalogueDetail = catalogue.detail(app.titleId)
+    fun detail(app: CatalogueApp): CatalogueDetail = foreseen { catalogue.detail(app.titleId) }
 
-    /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified. */
+    /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified, or that what is there may be another app ([StoreRow.mayReplaceAnother]). */
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
-        return jobs.start(name) { control ->
+        val titleId = source.folder?.titleId ?: source.pkg!!.titleId
+        return jobs.start(console, name, titleId = titleId) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
+            if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)
             val outcome = if (source.folder != null) {
-                work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb)
+                work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb, agreedToReplace)
             } else {
                 val address = try {
                     InetAddress.getByName(console.address)
@@ -106,23 +126,26 @@ class ConsoleStore internal constructor(
                 }
                 // The one that answers now: the user may have turned it on since the probe, or started another jailbreak.
                 val kind = answering() ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
-                work.installPackage(source.pkg!!, packageWeb, Installer.of(kind, ConsoleHttp(console.address, kind.port)), address, agreedToReplace)
+                work.installPackage(source.pkg!!, packageWeb, installer(kind), address, agreedToReplace)
             }
-            if (outcome.message != R.string.hbstore_install_followed) installed() // that one goes on there
+            if (outcome.message == R.string.hbstore_install_followed) jobs.handedOver(console, titleId) else installed() // that one goes on there
             outcome
         }
     }
 
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
-    fun remove(row: StoreRow): Boolean = jobs.start(row.name, Stage.Removing) { work(it).remove(row.titleId) }
+    fun remove(row: StoreRow): Boolean = jobs.start(console, row.name, Stage.Removing) { work(it).remove(row.titleId) }
 
-    /** What was left on the console's drives. Not while a job runs. Blocking. */
-    fun leftovers(): Leftovers = work(NoControl).leftovers()
+    /** What was left on the console's drives. Not while a job runs. Blocking; no longer [active], it throws after the request under way. */
+    fun leftovers(active: () -> Boolean): Leftovers = foreseen { work(Reading(active)).leftovers() }
 
-    fun removeLeftover(one: Leftover): Boolean = jobs.start(one.name, Stage.Removing) { work(it).removeLeftover(one) }
+    fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Removing) { control ->
+        // Without its file the console cannot install it: it can be given again.
+        work(control).removeLeftover(one).also { if (one.kind == Leftover.Kind.Handed) jobs.arrived(console, one.name.removeSuffix(".pkg")) }
+    }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
-    fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(offer.tool.label) { control ->
+    fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(console, offer.tool.label) { control ->
         require(offer.tool in tools.offered(console))
         work(control).putTool(toolFolder ?: throw StoreException(StoreFailure.ToolNoFolder), offer.fileName) { tools.download(offer) }
     }

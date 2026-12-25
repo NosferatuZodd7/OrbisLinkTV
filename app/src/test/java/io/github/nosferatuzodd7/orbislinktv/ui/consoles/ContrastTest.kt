@@ -190,7 +190,7 @@ class ContrastTest {
         Triple("console forget", 1) { Sheet(SelectedConsole(Ps4.id, confirmingForget = true)) },
         Triple("store details", 1) { Store(StoreStep.Details) },
         Triple("store remove", 1) { Store(StoreStep.ConfirmRemove) },
-        Triple("store stop", 1) { Store(StoreStep.ConfirmStop(StoreJob.Running("Loja de Exemplo", StoreStep.Stage.Installing))) },
+        Triple("store stop", 1) { Store(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Loja de Exemplo", StoreStep.Stage.Installing))) },
         Triple("accounts", 2) { PsnAccountsScreen(saved) },
         Triple("account delete", 1) { PsnAccountsScreen(saved.copy(confirmingDelete = account.accountId)) },
         Triple("accounts reset", 1) { PsnAccountsScreen(PsnAccountsUiState(error = PsnAccountsError.Unreadable, confirmingReset = true)) },

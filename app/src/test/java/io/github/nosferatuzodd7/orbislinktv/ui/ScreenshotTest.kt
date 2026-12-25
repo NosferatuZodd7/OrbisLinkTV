@@ -78,6 +78,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ExampleFolders
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ExamplePackages
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
@@ -90,6 +91,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
@@ -100,6 +102,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
+import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
@@ -1641,10 +1644,20 @@ class ScreenshotTest {
         val app = ps4Contents().rows[0]
         val long = ps4Contents().rows[2]
         val source = app.sources[0]
-        val running = StoreJob.Running(app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+        val running = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
         shot("details", string(R.string.hbstore_update), StoreSheet(app, description = app.description), contents = ps4Contents())
         shot("details-long", string(R.string.hbstore_install), StoreSheet(long, description = long.description))
-        shot("details-installed", string(R.string.hbstore_install_again), StoreSheet(ps4Contents().rows[1], description = ""))
+        shot("details-installed", string(R.string.hbstore_tag_installed) + " · 0.9", StoreSheet(ps4Contents().rows[1], description = ""))
+        val row = { installed: Installed, onItsWay: Boolean -> storeRows(emptyList(), ExamplePackages.take(1), installed, isPs5 = false, onItsWay = { onItsWay }).single() }
+        shot("details-newer-there", string(R.string.hbstore_error_newer_installed, app.name), StoreSheet(row(Installed(packages = mapOf(app.titleId to "1.3")), false), description = app.description))
+        shot("details-on-its-way", string(R.string.hbstore_on_its_way_explain), StoreSheet(row(Installed(), true), description = app.description))
+        shot("details-maybe-installed", string(R.string.hbstore_maybe_installed_explain), StoreSheet(row(Installed(packages = mapOf(app.titleId to "")), false), description = app.description))
+        shot("not-known", string(R.string.hbstore_console_unread), contents = ps4Contents(installed = null))
+        state = state.copy(elsewhere = StoreJob.Running(SampleConsoles[1], long.name, StoreStep.Stage.Installing))
+        shot("not-known-elsewhere", string(R.string.hbstore_console_unread))
+        shot("elsewhere", string(R.string.hbstore_elsewhere, long.name, SampleConsoles[1].name), contents = ps4Contents())
+        shot("elsewhere-details", string(R.string.hbstore_elsewhere_first), StoreSheet(app, description = app.description))
+        state = state.copy(elsewhere = null)
         shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
         shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))
         shot("progress", string(R.string.hbstore_stage_sending), StoreSheet(app, StoreStep.Working(running)))
@@ -1678,21 +1691,28 @@ class ScreenshotTest {
         shot("ps5-one-unreadable", "prosperostore.net")
         shot("ps5-one-refused", string(R.string.hbstore_source_refused, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
         shot("ps5-one-silent", string(R.string.hbstore_source_silent, "prosperostore.net"), contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
+        state = state.copy(elsewhere = StoreJob.Running(SampleConsoles[0], long.name, StoreStep.Stage.Installing))
+        shot("ps5-elsewhere-refused", "prosperostore.net", contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSignature)))
+        shot("ps5-elsewhere-both-kept", "PKG-Zone", contents = kept)
+        shot("ps5-elsewhere-kept", console, contents = kept.copy(catalogue = ps5Contents().catalogue))
+        state = state.copy(elsewhere = null, contents = ps5Contents(catalogue = failed(StoreFailure.CatalogueSilent)))
         press(Key.DirectionDown)
         shot("ps5-tools", "TITAN-CORE")
         val folder = ps5Contents().rows.first { it.titleId == "PPSA99999" }
         val coming = ps5Contents().rows.first { it.titleId == "PPSA99997" }
         shot("ps5-details", string(R.string.hbstore_remove), StoreSheet(folder, description = "A made-up app folder."), ps5Contents())
+        val half = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf(folder.titleId to "01.000.001"), cutUpdates = setOf(folder.titleId)), isPs5 = true).first { it.titleId == folder.titleId }
+        shot("ps5-details-update-cut", string(R.string.hbstore_error_update_cut, folder.name, "/data/orbislink/previous"), StoreSheet(half, description = "A made-up app folder."))
         shot("ps5-details-soon", string(R.string.hbstore_note_soon), StoreSheet(coming, description = ""))
-        val shared = folder.copy(update = false, sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
+        val shared = folder.copy(sources = folder.sources.map { it.copy(folder = it.folder!!.copy(sharesId = true)) })
         shot("ps5-confirm-shared-id", string(R.string.hbstore_confirm_shared_id, "PPSA99999"), StoreSheet(shared, StoreStep.ConfirmInstall(shared.sources[0])))
         shot("ps5-confirm-update", string(R.string.hbstore_confirm_close_first), StoreSheet(folder, StoreStep.ConfirmInstall(folder.sources[0])))
         shot("ps5-confirm-remove", "/data/orbislink/removed", StoreSheet(folder, StoreStep.ConfirmRemove))
-        shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name, StoreStep.Stage.Removing))))
+        shot("ps5-removing", string(R.string.hbstore_stage_removing), StoreSheet(folder, StoreStep.Working(StoreJob.Running(SampleConsoles[1], folder.name, StoreStep.Stage.Removing))))
         shot("ps5-removed", "/data/orbislink/removed", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_removed_app, "/data/orbislink/removed/PPSA99999"))))
         shot("ps5-done-files-left", "save.dat", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app, left = listOf("/data/orbislink/previous/PPSA99999/save.dat", "/data/orbislink/previous/PPSA99999/config")))))
         val most = List(3) { "/data/orbislink/previous/PPSA99999-1/savedata/profile$it/save.dat" }
-        shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(folder.name))))
+        shot("ps5-working", string(R.string.hbstore_stage_checking), StoreSheet(folder, StoreStep.Working(StoreJob.Running(SampleConsoles[1], folder.name))))
         shot("ps5-done-longest", "profile2", StoreSheet(folder, StoreStep.Done(folder.name, StoreOutcome(R.string.hbstore_installed_app_closed, left = most))))
         val stop = StoreException(StoreFailure.DeleteUnsure, "/data/orbislink/staging/PPSA99999/savedata/profile1", deleted = true)
         shot("ps5-delete-stopped", string(R.string.hbstore_part_deleted, folder.name), StoreSheet(folder, StoreStep.Failed(folder.name, stop, canRetry = true)))

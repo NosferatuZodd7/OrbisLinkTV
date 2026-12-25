@@ -4,9 +4,14 @@ import androidx.lifecycle.viewModelScope
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleHttp
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
+import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
+import io.github.nosferatuzodd7.orbislinktv.store.InstallStep
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
+import io.github.nosferatuzodd7.orbislinktv.store.Installer
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
@@ -15,8 +20,12 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
+import io.github.nosferatuzodd7.orbislinktv.store.sfo
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +43,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,6 +66,13 @@ class StoreViewModelTest {
     private var running = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2)
     private var probes = 0
     @Volatile private var ftpPort = 0
+    private val web = FakeStoreWeb()
+    private val tools by lazy { OfficialTools(temp.root, web.downloader, enabled = true) }
+
+    // Null, no installer answers.
+    private var installer: Installer? = null
+    private val installerCalls = CopyOnWriteArrayList<String>()
+    private val notes get() = Unfinished(File(temp.root, "staged-${Ps5.id}"))
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -67,21 +84,110 @@ class StoreViewModelTest {
     }
 
     private val viewModel by lazy {
-        val web = FakeStoreWeb()
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
-        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { null })
-        StoreViewModel(store, jobs, OfficialTools(temp.root, web.downloader, enabled = true), { probes++; running.takeIf { offered } })
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! })
+        StoreViewModel(store, jobs, tools, { probes++; running.takeIf { offered } })
     }
 
     private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
     private fun step() = viewModel.state.value.sheet?.step
 
     /** Runs until cancelled or [gate]. */
-    private fun install(stoppable: Boolean = true) = jobs.start("Jogo de Exemplo") { control ->
+    private fun install(stoppable: Boolean = true) = jobs.start(Ps5, "Jogo de Exemplo") { control ->
         control.at(Stage.Sending, 1, 10, stoppable)
         while (gate.count > 0) { control.check(); Thread.sleep(5) }
         StoreOutcome(R.string.hbstore_installed)
+    }
+
+    /** The console has 1.0 of the package, which its installer can remove for the Store's 2.0. */
+    private fun updatable(install: () -> Unit = {}) {
+        running = Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi)
+        installed("01.00")
+        web.body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+        installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+            override val takesPath = true
+            override val uninstalls = true
+            override fun check() = Unit
+            override fun uninstall(titleId: String) { installerCalls += "uninstall $titleId"; console.folders -= "/user/app/$titleId" }
+            override fun install(target: String) = "7".also { installerCalls += "install"; install() }
+            override fun progress(task: String) = InstallStep(true)
+        }
+    }
+
+    private fun installed(version: String) = console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to version))
+
+    /** Installs the package from its sheet, the question answered. */
+    private fun installFromItsSheet() {
+        val row = until { it.contents != null && !it.reading }.contents!!.rows.single()
+        viewModel.open(row)
+        viewModel.askInstall(row.sources.single())
+        viewModel.confirm()
+    }
+
+    @Test
+    fun aYesToAnUpdateRemovesTheInstalledVersionForTheNewOne() {
+        updatable()
+        installFromItsSheet()
+        until { it.sheet?.step is StoreStep.Done }
+        assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
+    }
+
+    // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
+    @Test
+    fun aReplacementThatFailedIsNotedUntilItsSheetIsClosed() {
+        updatable {
+            console.refuses = { if (it == "list /user/app") gate.await(); false }
+            throw StoreException(StoreFailure.CouldNotFetch)
+        }
+        installFromItsSheet()
+        assertTrue((until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.oldRemoved)
+        until { it.reading }
+        Thread.sleep(200)
+        assertEquals(listOf("LAPY00000"), notes.replacing())
+        viewModel.back()
+        gate.countDown()
+        until { !it.reading }
+        assertNull(step())
+        repeat(100) { if (notes.replacing().isNotEmpty()) Thread.sleep(20) }
+        assertEquals(emptyList<String>(), notes.replacing())
+    }
+
+    // Over a sheet the user has open it would take its place: the next reading says it.
+    @Test
+    fun aReplacementThatNeverEndedIsNotSaidOverAnOpenSheet() {
+        val row = until { it.contents != null && !it.reading }.contents!!.rows.single()
+        notes.replace("LAPY00000")
+        console.refuses = { gate.await(); false }
+        viewModel.readAgain()
+        viewModel.open(row)
+        gate.countDown()
+        until { !it.reading && it.contents!!.cut.isNotEmpty() }
+        assertEquals(StoreStep.Details, step())
+        viewModel.back()
+        viewModel.readAgain()
+        assertEquals(StoreFailure.ReplaceCut, (until { it.sheet != null }.sheet!!.step as StoreStep.Failed).error.failure)
+    }
+
+    // Installed since the list was read: once refused, the list shows it.
+    @Test
+    fun aListThatWasOldIsReadAgain() {
+        updatable()
+        console.folders -= "/user/app/LAPY00000"
+        for ((there, failure) in listOf("02.00" to StoreFailure.AlreadyInstalled, "03.00" to StoreFailure.NewerInstalled)) {
+            until { it.contents != null && !it.reading && it.contents.rows.single().installedAs == null }
+            val row = viewModel.state.value.contents!!.rows.single()
+            viewModel.open(row)
+            viewModel.askInstall(row.sources.single())
+            installed(there)
+            viewModel.confirm()
+            assertEquals(failure, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+            until { it.contents!!.rows.single().installedAs == InstalledAs.Package }
+            viewModel.back()
+            console.folders -= "/user/app/LAPY00000"
+            viewModel.readAgain()
+        }
+        assertEquals(emptyList<String>(), console.log + installerCalls)
     }
 
     @Test
@@ -115,6 +221,27 @@ class StoreViewModelTest {
         viewModel.back()
         gate.countDown()
         until { it.sheet?.step is StoreStep.Done }
+    }
+
+    // Closed in the seconds when the installed version goes: minutes of installing follow, which can be stopped.
+    @Test
+    fun aJobThatCanBeStoppedAgainIsShownAgainWithItsApp() {
+        val row = until { it.contents != null }.contents!!.rows.single()
+        viewModel.open(row)
+        jobs.start(Ps5, "Jogo de Exemplo") { control ->
+            var done = 0L
+            while (gate.count > 0) { control.at(Stage.Replacing, ++done, 1_000_000, stoppable = false); Thread.sleep(5) }
+            control.at(Stage.Installing, 1, 10)
+            while (true) { control.check(); Thread.sleep(5) }
+            @Suppress("UNREACHABLE_CODE") StoreOutcome(R.string.hbstore_installed)
+        }
+        until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Replacing }
+        viewModel.back()
+        Thread.sleep(500) // it is told five times a second
+        assertNull(step())
+        gate.countDown()
+        val sheet = until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Installing }.sheet!!
+        assertEquals("LAPY00000", sheet.row?.titleId) // the question before a stop goes by it
     }
 
     @Test
@@ -184,11 +311,62 @@ class StoreViewModelTest {
         until { it.contents != null }
         val seen = mutableListOf<StoreStep?>()
         offered = false
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.ConsoleLost) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.ConsoleLost) }
         val state = until { it.lost.also { _ -> seen += step() } }
         assertNull(state.sheet)
         assertTrue(seen.none { it is StoreStep.Failed })
         assertNull(jobs.state.value) // nor when it opens again
+    }
+
+    // Where the user's files are, or that the installed version is gone, is known only to the job that ended.
+    @Test
+    fun whatAJobLeftOnTheConsoleIsSaidAlsoWhenTheConsoleIsLost() {
+        until { it.contents != null }
+        offered = false
+        for (error in listOf(StoreException(StoreFailure.UpdateCut, "/x"), StoreException(StoreFailure.RemovalCut, "/x"), StoreException(StoreFailure.ConsoleLost, oldRemoved = true))) {
+            jobs.start(Ps5, "Jogo de Exemplo") { throw error }
+            val said = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+            assertEquals(error.failure to error.oldRemoved, said.error.failure to said.error.oldRemoved)
+            assertFalse(said.canRetry)
+            assertTrue(viewModel.state.value.lost)
+            viewModel.back()
+            assertNull(viewModel.state.value.sheet)
+        }
+    }
+
+    @Test
+    fun howAJobEndedStaysWhenTheConsoleIsLostAfterIt() {
+        running = Unlock.Hen("HEN", null) // silent: asked again after the job
+        until { it.contents != null }
+        offered = false
+        jobs.start(Ps5, "Jogo de Exemplo") { StoreOutcome(R.string.hbstore_installed_app, left = listOf("/x")) }
+        assertTrue(until { it.lost }.sheet?.step is StoreStep.Done)
+    }
+
+    @Test
+    fun aReadingThatBreaksInAnUnforeseenWayIsAnError() {
+        console.refuses = { throw IllegalStateException() }
+        assertEquals(StoreFailure.Unexpected, until { it.error != null }.error!!.failure)
+        console.refuses = { false }
+        viewModel.readAgain()
+        until { it.contents != null }
+    }
+
+    // The app was closed in the middle of a replacement.
+    @Test
+    fun aReplacementThatNeverEndedIsSaidOnce() {
+        Unfinished(File(temp.root, "staged-${Ps5.id}")).replace("LAPY00000")
+        val failed = until { it.sheet != null }.sheet!!.step as StoreStep.Failed
+        assertEquals("Jogo de Exemplo" to StoreFailure.ReplaceCut, failed.name to failed.error.failure)
+        assertFalse(failed.canRetry)
+        until { !it.reading }
+        viewModel.back()
+        console.refuses = { gate.await(); false }
+        viewModel.readAgain()
+        until { it.reading }
+        gate.countDown()
+        until { !it.reading }
+        assertNull(viewModel.state.value.sheet)
     }
 
     @Test
@@ -214,6 +392,18 @@ class StoreViewModelTest {
         assertEquals(false, until { it.error != null }.reading)
     }
 
+    // Read, and refused: nothing says that it is installed, that it is not, nor that a disk is full, and it can still be installed.
+    @Test
+    fun aConsoleThatDoesNotLetItsListBeReadIsNotKnownYet() {
+        console.refuses = { it == "list /user/app" }
+        val page = until { it.contents != null || it.error != null }
+        assertNull(page.error)
+        val row = page.contents!!.rows.single()
+        assertEquals(null to Doubt.NotRead, row.installedAs to row.doubt)
+        assertEquals(1, row.ready(false).size)
+        assertTrue(page.contents.unread)
+    }
+
     // The user turns it on while reading the message: Try again asks who answers now, and all that hangs from it follows.
     @Test
     fun anInstallerThatWokeUpIsFoundByTryAgain() {
@@ -237,7 +427,7 @@ class StoreViewModelTest {
 
         // Another jailbreak since: a failure asks too, and the page never keeps the one before.
         running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5)
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.DpiOff) }
         until { it.sheet?.step is StoreStep.Failed }
         assertEquals("/data/ps5_autoloader", viewModel.state.value.toolFolder)
     }
@@ -248,7 +438,7 @@ class StoreViewModelTest {
         until { it.contents != null }
         assertEquals(1337, ftpPort)
         running = Unlock.Hen("GoldHEN", null)
-        jobs.start("Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
+        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
         val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
         assertEquals(viewModel.state.value.silent, error.failure)
         assertTrue(error.oldRemoved && error.failure != StoreFailure.NexhenSilent)
@@ -279,12 +469,67 @@ class StoreViewModelTest {
     }
 
     @Test
+    fun aToolThatBreaksInAnUnforeseenWayIsAnError() {
+        until { it.contents != null }
+        fun failure() = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure
+        web.breaks = "api.github.com"
+        viewModel.openTool(OfficialTool.TitanCore)
+        assertEquals(StoreFailure.Unexpected, failure())
+        web.breaks = null
+        web.body(
+            "https://api.github.com/repos/devchmod/TITAN-CORE/releases/latest",
+            """{"tag_name":"v1.0","assets":[{"name":"titan.elf","browser_download_url":"https://github.com/devchmod/TITAN-CORE/releases/download/v1.0/titan.elf","digest":"sha256:${"0".repeat(64)}"}]}""",
+        )
+        viewModel.retry()
+        until { it.sheet?.step is StoreStep.ConfirmTool }
+        File(temp.root, "official-tools.json").mkdir() // where the yes is kept
+        viewModel.confirm()
+        assertEquals(StoreFailure.Unexpected, failure())
+    }
+
+    @Test
     fun aConsoleLostWhileItsInstallerIsAskedAgainClosesThePage() {
         running = Unlock.Hen("HEN", null)
         until { it.contents != null }
         offered = false
         viewModel.readAgain()
         until { it.lost }
+    }
+
+    // Another console's job says what it is and where, and its end is for its own console's page.
+    @Test
+    fun anotherConsolesJobNeitherHoldsThisListNorEndsHere() {
+        jobs.start(Ps4, "Jogo de Exemplo") { it.at(Stage.Installing, stoppable = false); gate.await(); throw StoreException(StoreFailure.ConsoleLost) }
+        val page = until { it.contents != null }
+        assertNull(page.sheet)
+        assertEquals(Ps4 to "Jogo de Exemplo", page.elsewhere?.let { it.console to it.name })
+        viewModel.open(page.contents!!.rows.single())
+        assertEquals(StoreStep.Details, step())
+        gate.countDown()
+        until { it.elsewhere == null }
+        assertEquals(StoreStep.Details, step())
+        assertEquals(0, probes)
+        assertEquals(Ps4, (jobs.state.value as StoreJob.Failed).console) // still there for its own page
+    }
+
+    @Test
+    fun aJobAskedForWhileAnotherConsolesRunsWaitsForItAndStoppingTheWaitStopsNothingThere() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        val row = until { it.contents != null }.contents!!.rows.single()
+        jobs.start(Ps4, "Jogo de Exemplo") { gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }
+        viewModel.open(row)
+        viewModel.askInstall(row.sources.single())
+        viewModel.confirm()
+        viewModel.back()
+        assertTrue(step() is StoreStep.ConfirmStop)
+        viewModel.confirm()
+        assertEquals(StoreStep.Details, step())
+        viewModel.askRemove()
+        viewModel.confirm()
+        assertFalse((jobs.state.value as StoreJob.Running).cancelling)
+        gate.countDown()
+        until { it.sheet?.step is StoreStep.Done }
+        assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
     }
 
     @Test

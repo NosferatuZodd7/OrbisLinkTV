@@ -553,6 +553,11 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   FTP server, and the speed of a file that crosses the network twice).
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
+  Cancel is taken up to that moment, not while the old one is removed. Whatever ends the install after it, a stop too,
+  the end says that the old one is gone; when the answer to the removal is lost, `/user/app` is looked at for it.
+  Nothing keeps the app alive in the background, so the question asks to stay in it, and the title is kept in the app's storage from
+  before the removal until the new version is installed or the user closed what says that the old one is gone: when the app was closed
+  before that, the Store's next reading of that console says it.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
   confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications.
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
@@ -601,8 +606,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     another device is updating and takes from the same copies. One still "moving" is said again by the next update.
   - A listing refused before anything moves stops the install. A rename without an answer was done only if the new name
     is there and the old one is seen gone.
-  - An update that fails with the app or the user's files not back in place says which copy they are in, and that
-    installing again brings them back.
+  - An update that fails with the app or the user's files not back in place says which copy they are in, and that the
+    next install or update brings them back. So the version installed is offered again while a "moving" copy of its title is
+    there, and only then.
   - Known limit: the TV app killed during the last renames can leave a file in `<ID>-<n>` that nobody was told about.
   - Links are moved or deleted as links and never followed. Both PS5 servers (ftpsrv and etaHEN's, by their source) list
     what a link leads to (`stat`): a link to a folder arrives as a folder. So whatever is listed as a folder, the top one
@@ -648,22 +654,23 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   list of apps…" is shown while it is read again.
 - **A card** has the name, two lines of description (a catalogue app: its kind, as the catalogue's list has no
   descriptions) and one line: version, size and author; "Installed · 1.2" (an app folder: "Installed", as the
-  console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; or why it is not for this
+  console only knows its content version, 01.000.000, which is not the store's 1.3; its sheet says the same); "Update to 1.2"; "On its way" or "Maybe installed" (listed without a version); or why it is not for this
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
-  first focus is on Install or Update, on Close when there is nothing newer, and on the safe answer in a confirmation. Remove
+  first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
   is there only for an app folder, a red line under the table, as is another store's Install. An update the console's installer cannot do has no button: a line says
-  to delete the app on the console first. An app that shares its title ID with another one asks more before it is
-  installed over an installed folder: the console keeps only one of the two, and both use the same saved data. A long text
+  to delete the app on the console first. An app that shares its title ID with another one is offered whatever version is there, and asks more before it is
+  installed over an installed folder, or when what is there could not be read: the console keeps only one of the two, and both use the same saved data. A long text
   opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.
 - **Progress**: a filled bar with the amounts while bytes move, else the launch's crossing bar (none with the system's "Remove
   animations"). Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends. The TV stays awake while a
+  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. The TV stays awake while a
   job runs, or waits for a reading to end, and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
+  An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 
 ## Trophy Vault (owner decisions, 2026-12-21)
 

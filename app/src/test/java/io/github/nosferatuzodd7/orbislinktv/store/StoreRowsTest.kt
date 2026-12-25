@@ -7,8 +7,6 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,22 +81,60 @@ class StoreRowsTest {
         assertFalse(row(emptyList(), listOf(pkg("LAPY00000", version = "1.1")), Installed(packages = mapOf("LAPY00000" to "1.0"))).update) // PS4 only
     }
 
-    // ── installed on the console ────────────────────────────────────────────────
-
-    private fun sfo(vararg values: Pair<String, String>): ByteArray {
-        val keys = values.joinToString("") { it.first + "\u0000" }.toByteArray()
-        val keysAt = 0x14 + 16 * values.size
-        val b = ByteBuffer.allocate(keysAt + keys.size + 16 * values.size).order(ByteOrder.LITTLE_ENDIAN)
-        b.putInt(0x46535000).putInt(0x101).putInt(keysAt).putInt(keysAt + keys.size).putInt(values.size)
-        var key = 0
-        values.forEachIndexed { i, (name, value) ->
-            b.putShort(key.toShort()).putShort(0x0204).putInt(value.length + 1).putInt(16).putInt(16 * i)
-            key += name.length + 1
+    // Of what the console has, only a newer version is offered, and each store's goes by its own version.
+    @Test
+    fun whatTheConsoleHasIsNotOfferedOnlyANewerVersionOfTheSameKind() {
+        fun offered(catalogue: List<CatalogueApp>, packages: List<PackageApp>, installed: Installed, replaces: Boolean = true) =
+            storeRows(catalogue, packages, installed, isPs5 = true).single().ready(replaces).map { it.origin }
+        val folder = folder("PPSA99999", version = "01.000.002")
+        for ((there, offers) in listOf("01.000.001" to 1, "01.000.002" to 0, "01.000.003" to 0, "" to 0)) {
+            assertEquals(there, offers, offered(listOf(folder), emptyList(), Installed(folders = mapOf("PPSA99999" to there))).size)
         }
-        b.put(keys)
-        values.forEachIndexed { i, (_, value) -> b.position(keysAt + keys.size + 16 * i); b.put(value.toByteArray()) }
-        return b.array()
+        val pkg = pkg("PPSA99999", version = "2.0")
+        for ((there, offers) in listOf("1.0" to 1, "2.0" to 0, "2.00" to 0, "3.0" to 0)) {
+            assertEquals(there, offers, offered(emptyList(), listOf(pkg), Installed(packages = mapOf("PPSA99999" to there))).size)
+        }
+        // In both stores and installed as a package: the newer package, and the folder never beside it.
+        val both = Installed(packages = mapOf("PPSA99999" to "1.0"))
+        assertEquals(listOf(Origin.Packages), offered(listOf(folder), listOf(pkg), both))
+        assertEquals(emptyList<Origin>(), offered(listOf(folder), listOf(pkg), both, replaces = false))
+        // Installed as a folder, a package of the same title has nothing there to be newer than.
+        val folderThere = storeRows(listOf(folder), listOf(pkg), Installed(folders = mapOf("PPSA99999" to "01.000.002"), packages = mapOf("PPSA99999" to "1.0")), isPs5 = true).single()
+        assertEquals(false to 0, folderThere.update to folderThere.ready(true).size)
+        // An update cut halfway: the app is not in its place, whatever the home screen kept of it.
+        val cut = storeRows(listOf(folder), emptyList(), Installed(packages = mapOf("PPSA99999" to "")), isPs5 = true).single()
+        assertEquals(1, cut.ready(false).size)
+        assertNull(cut.installedAs ?: cut.doubt)
     }
+
+    // The one there may be the other app: its version says nothing, and only the question lets it be replaced, also when nobody knows what is there.
+    @Test
+    fun anAppWhoseIdAnotherOneUsesIsOfferedOverWhateverIsThereAndAsked() {
+        val app = folder("PPSA99999", version = "01.000.002").copy(sharesId = true)
+        for (there in listOf("01.000.001", "01.000.002", "02.000.000", "")) {
+            val row = storeRows(listOf(app), listOf(pkg("PPSA99999")), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true).single()
+            assertEquals(there, listOf(Origin.Catalogue), row.ready(true).map { it.origin })
+            assertTrue(there, row.mayReplaceAnother(row.sources[0]))
+        }
+        fun asked(installed: Installed?) = storeRows(listOf(app), listOf(pkg("PPSA99999")), installed, isPs5 = true).single().let { row -> row.sources.map(row::mayReplaceAnother) }
+        assertEquals(listOf(true, false), asked(null))
+        assertEquals(listOf(false, false), asked(Installed()))
+    }
+
+    // The console lists it from the first moment of an install, maybe another device's: neither installed nor to be sent.
+    @Test
+    fun aPackageWhoseVersionCannotBeReadIsNotSaidToBeInstalledNorOffered() {
+        val console = FakeConsole().file("/user/app/LAPY00000/app.pkg", "1")
+        fun row() = storeRows(emptyList(), listOf(pkg("LAPY00000")), readInstalled(console, isPs5 = false, offered = setOf("LAPY00000"))!!, isPs5 = false).single()
+        assertNull(row().installedAs)
+        assertEquals(Doubt.NoVersion, row().doubt)
+        assertEquals(0, row().ready(true).size)
+        console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+        assertEquals(InstalledAs.Package, row().installedAs)
+        assertNull(row().doubt)
+    }
+
+    // ── installed on the console ────────────────────────────────────────────────
 
     @Test
     fun whatIsInstalledIsReadFromTheConsole() {
@@ -107,13 +143,27 @@ class StoreRowsTest {
             .folder("/data/homebrew/PPSA99998").folder("/data/homebrew/saves")
             .folder("/user/app/LAPY00000").folder("/user/app/LAPY00001")
             .file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.05", "TITLE" to "Jogo de Exemplo", "VERSION" to "01.00"))
-        val ps5 = readInstalled(console, isPs5 = true, offered = setOf("LAPY00000"))
+        val ps5 = readInstalled(console, isPs5 = true, offered = setOf("LAPY00000"))!!
         assertEquals(mapOf("PPSA99999" to "01.000.003", "PPSA99998" to ""), ps5.folders)
         assertEquals(mapOf("LAPY00000" to "01.05", "LAPY00001" to ""), ps5.packages)
-        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = false, offered = emptySet()).folders)
+        assertEquals(emptyMap<String, String>(), readInstalled(console, isPs5 = false, offered = emptySet())!!.folders)
 
         assertEquals("01.10", sfoVersion(sfo("APP_VER" to "01.05", "VERSION" to "01.10")))
         assertEquals("", sfoVersion(byteArrayOf(1, 2, 3)))
+
+        // Nested without end: a version not known.
+        console.file("/data/homebrew/PPSA99999/sce_sys/param.json", "{\"a\":" + "[".repeat(500_000))
+        assertEquals("", readInstalled(console, isPs5 = true, offered = emptySet())!!.folders["PPSA99999"])
+
+        // Every console has /user/app: one that does not open it said nothing of what it has. An app folder's may not be there yet.
+        for (refused in listOf("/user/app", "/data/homebrew")) {
+            console.refuses = { it == "list $refused" }
+            assertNull(refused, readInstalled(console, isPs5 = true, offered = emptySet()))
+        }
+        console.refuses = { false }
+        console.folders -= "/user/app"
+        assertNull(readInstalled(console, isPs5 = true, offered = emptySet()))
+        assertEquals(Installed(), readInstalled(FakeConsole(), isPs5 = true, offered = emptySet()))
 
         console.gone = true
         assertEquals(StoreFailure.ConsoleLost, failureOf { readInstalled(console, isPs5 = true, offered = emptySet()) })

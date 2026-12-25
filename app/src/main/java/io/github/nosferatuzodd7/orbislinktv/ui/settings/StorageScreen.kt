@@ -47,6 +47,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
@@ -69,6 +70,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,8 +87,16 @@ data class StorageUiState(
     val error: StoreException? = null,
 )
 
-/** What OrbisLink left on the unlocked consoles: read when the page opens, deleted one at a time and only when asked. */
-class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private val jobs: StoreJobs, private val io: CoroutineDispatcher = Dispatchers.IO) : ViewModel() {
+/**
+ * What OrbisLink left on the unlocked consoles: read when the page opens, deleted one at a time and only when asked. [now]:
+ * the consoles unlocked by then, the one given asked again first.
+ */
+class StorageViewModel(
+    private var stores: Map<Console, ConsoleStore>,
+    private val jobs: StoreJobs,
+    private val now: suspend (Console) -> Map<Console, ConsoleStore>,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
     private val _state = MutableStateFlow(StorageUiState(stores.keys.toList()))
     val state: StateFlow<StorageUiState> = _state.asStateFlow()
     private var reading: Job? = null
@@ -102,22 +112,28 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
 
     fun lookAgain() {
         _state.update { it.copy(note = null) }
-        look()
+        look(again = true)
     }
 
     /** After the job under way and the reading before it: a console's FTP server does not take kindly to two at once. */
-    private fun look() {
-        val store = stores[_state.value.chosen] ?: return
+    private fun look(again: Boolean = false) {
+        val chosen = _state.value.chosen ?: return
         val before = reading
         before?.cancel()
         _state.update { it.copy(busy = true, error = null) }
         reading = viewModelScope.launch {
             before?.join()
             if (jobs.state.value is StoreJob.Running) _state.update { it.copy(waits = true) }
-            val end = jobs.state.first { it !is StoreJob.Running }
+            val end = jobs.state.first { it !is StoreJob.Running }?.takeIf { it.console.id == chosen.id }
             // How a job of the Store's ended may say where files of the user's are, and a deletion here takes its place in [jobs].
             _state.update { it.copy(waits = false, note = if (deleting || end == null) it.note else end) }
-            val found = withContext(io) { runCatching { store.leftovers() } }
+            if (again) {
+                // One no longer unlocked stays: its reading says what is wrong.
+                stores = now(chosen).let { found -> if (found.keys.any { it.id == chosen.id }) found else found + (chosen to stores.getValue(chosen)) }
+                _state.update { it.copy(consoles = stores.keys.toList(), chosen = stores.keys.first { one -> one.id == chosen.id }) }
+            }
+            val store = stores.entries.first { it.key.id == chosen.id }.value
+            val found = withContext(io) { runCatching { store.leftovers { isActive } } }
             val error = found.exceptionOrNull()
             if (error != null && error !is StoreException) throw error
             _state.update { it.copy(busy = false, left = found.getOrNull(), error = error as StoreException?) }
@@ -132,7 +148,11 @@ class StorageViewModel(private val stores: Map<Console, ConsoleStore>, private v
         val s = _state.value
         val one = s.asked ?: return
         _state.update { it.copy(asked = null, note = null) }
-        if (!stores.getValue(s.chosen!!).removeLeftover(one)) return look() // a job began meanwhile
+        if (!stores.getValue(s.chosen!!).removeLeftover(one)) {
+            // A job began meanwhile: the list says so, and comes after it.
+            _state.update { it.copy(note = StoreJob.Done(s.chosen, one.name, StoreOutcome(R.string.hbstore_nothing_deleted))) }
+            return look()
+        }
         _state.update { it.copy(busy = true) }
         deleting = true
         viewModelScope.launch {

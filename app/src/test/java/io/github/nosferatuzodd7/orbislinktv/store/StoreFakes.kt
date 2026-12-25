@@ -12,6 +12,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -162,6 +164,9 @@ class FakeStoreWeb {
     val cuts = ArrayDeque<Int>()
     var down = false
 
+    /** Addresses with this in them fail in a way nobody foresaw. */
+    @Volatile var breaks: String? = null
+
     /** Whether a whole file comes with its size. */
     var sized = true
 
@@ -180,6 +185,7 @@ class FakeStoreWeb {
         override fun disconnect() {}
         override fun usingProxy() = false
         override fun getResponseCode(): Int {
+            check(breaks?.let { it in name } != true)
             if (down) throw IOException("no route")
             if (!told) {
                 told = true
@@ -211,3 +217,19 @@ fun failureOf(block: () -> Unit): StoreFailure = try {
 }
 
 fun hexBytes(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+/** A param.sfo with these texts. */
+internal fun sfo(vararg values: Pair<String, String>): ByteArray {
+    val keys = values.joinToString("") { it.first + "\u0000" }.toByteArray()
+    val keysAt = 0x14 + 16 * values.size
+    val b = ByteBuffer.allocate(keysAt + keys.size + 16 * values.size).order(ByteOrder.LITTLE_ENDIAN)
+    b.putInt(0x46535000).putInt(0x101).putInt(keysAt).putInt(keysAt + keys.size).putInt(values.size)
+    var key = 0
+    values.forEachIndexed { i, (name, value) ->
+        b.putShort(key.toShort()).putShort(0x0204).putInt(value.length + 1).putInt(16).putInt(16 * i)
+        key += name.length + 1
+    }
+    b.put(keys)
+    values.forEachIndexed { i, (_, value) -> b.position(keysAt + keys.size + 16 * i); b.put(value.toByteArray()) }
+    return b.array()
+}

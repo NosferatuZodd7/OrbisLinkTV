@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.Origin
@@ -86,6 +87,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.label
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
@@ -116,7 +118,9 @@ data class StoreUiState(
     val tools: List<OfficialTool> = emptyList(),
     /** Where a tool goes on this console. */
     val toolFolder: String = "",
-    /** The console is no longer unlocked: the page closes. */
+    /** The job under way on another console: until it ends nothing begins here. */
+    val elsewhere: StoreJob.Running? = null,
+    /** The console is no longer unlocked: the page closes, once a [sheet] that is still open was closed. */
     val lost: Boolean = false,
 )
 
@@ -143,6 +147,7 @@ sealed interface StoreStep {
     enum class Stage(@param:StringRes val label: Int) {
         Checking(R.string.hbstore_stage_checking),
         Sending(R.string.hbstore_stage_sending),
+        Replacing(R.string.hbstore_stage_replacing),
         Installing(R.string.hbstore_stage_installing),
         HomeScreen(R.string.hbstore_stage_home),
         Removing(R.string.hbstore_stage_removing),
@@ -164,7 +169,8 @@ interface StoreEvents {
 @Composable
 fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Unit) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(state.lost) { if (state.lost) onDone() }
+    val closes = state.lost && state.sheet == null
+    LaunchedEffect(closes) { if (closes) onDone() }
     // A TV that goes to sleep takes the download with it, its sheet open or closed.
     val view = LocalView.current
     val job by viewModel.job.collectAsState()
@@ -207,17 +213,22 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
             Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+            // An installer that does not answer matters again once something can be installed here.
+            val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
+            val unread = contents?.unread == true && !state.reading
+            // Where room is short the list says it, if there is any left.
+            state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
                     // Its Try again asks the installer too: one line at a time.
-                    val silent = state.silent?.takeIf { !state.reading }
-                    if (state.error != null || silent != null) {
+                    if (state.error != null || unread || silent != null) {
                         // One line for all that was not read: with two of them the first card has no room at Large.
                         val stores = listOf(Origin.Catalogue to contents.catalogue, Origin.Packages to contents.packages)
                             .filter { (_, list) -> list.error != null && list.apps.isEmpty() || list.kept }.joinToString { it.first.label }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
                             val line = when {
+                                unread -> stringResource(R.string.hbstore_console_unread)
                                 state.error == null -> stringResource(if (tight()) R.string.hbstore_silent_brief else silent!!.message)
                                 stores.isEmpty() -> stringResource(R.string.hbstore_not_read_again)
                                 else -> stringResource(R.string.hbstore_neither_read_again, stores)
@@ -230,6 +241,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                     StoreList(
                         state,
                         contents,
+                        consoleName,
                         returnTo,
                         lastCard,
                         takesFocus = sheet == null,
@@ -265,6 +277,11 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
         sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
 }
+
+/** What another console's job is, for the page of [here]. */
+@Composable
+private fun StoreJob.Running.elsewhere(here: String): String =
+    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else R.string.hbstore_elsewhere, name, label(console, listOf(console, console.copy(name = here))))
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable
@@ -323,6 +340,7 @@ private fun kindLabel(kind: String): String = when (kind) {
 private fun StoreList(
     state: StoreUiState,
     contents: StoreContents,
+    consoleName: String,
     returnTo: String?,
     lastCard: Array<String>,
     takesFocus: Boolean,
@@ -341,17 +359,19 @@ private fun StoreList(
     val tight = tight()
     val both = tight && state.error == null && kept.size + refused.size > 1
     val unread = when {
-        tight && (state.reading || state.silent != null) -> emptyList()
+        tight && (state.reading || state.silent != null || contents.unread) -> emptyList()
         both -> listOf(stringResource(R.string.hbstore_no_new_lists, Origin.Packages.label, Origin.Catalogue.label))
         else -> refused
     }
     when {
+        // A notice, of the console or of a store, goes first.
+        state.elsewhere != null && tight -> state.elsewhere.elsewhere(consoleName).takeIf { unread.isEmpty() && state.error == null && (!contents.unread || state.reading) }
         state.reading -> stringResource(R.string.hbstore_reading)
-        state.error != null || both || state.silent != null && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
+        state.error != null || both || (state.silent != null || contents.unread) && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
-        else -> stringResource(R.string.hbstore_hint)
-    }?.let { Text(it, style = small, color = muted) }
+        else -> stringResource(R.string.hbstore_hint).takeIf { state.elsewhere == null }
+    }?.let { Text(it, style = small, color = muted, maxLines = if (state.elsewhere != null && tight) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
 
     val filters = buildList {
         add(ALL)
@@ -484,7 +504,8 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
     val note = row.briefNote()
     val (tags, tone, icon) = when {
-        row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.version)), colors.text, OrbisIcons.Refresh)
+        row.update -> Triple(listOf(stringResource(R.string.hbstore_update_to, row.sources.first { it.newer }.version)), colors.text, OrbisIcons.Refresh)
+        row.doubt != null && row.doubt != Doubt.NotRead -> Triple(listOf(stringResource(row.doubt.brief), row.version), colors.textMuted, null)
         row.installedAs != null -> Triple(listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion), colors.ok, OrbisIcons.Check)
         note != null -> Triple(listOf(stringResource(note), row.version), colors.textMuted, null)
         // The author last: a long one is cut, never the size.
@@ -515,16 +536,16 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.update) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.doubt, state.elsewhere == null) { first.requestFocus() }
     SideSheet {
         when (step) {
-            StoreStep.Details -> row?.let { details(it, sheet.description, state.replacesPackages, state.silent, first, events) }.orEmpty()
+            StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
             is StoreStep.ConfirmInstall -> {
                 val name = row?.name.orEmpty()
                 val source = step.source
                 // Over what may be another app, its version says nothing of an update.
-                val another = row?.mayReplaceAnother == true
-                val update = row?.update == true && source.version.isNotBlank() && !another
+                val another = row?.mayReplaceAnother(source) == true
+                val update = source.newer && source.version.isNotBlank() && !another
                 val size = source.size()
                 val explain = if (size.isBlank()) stringResource(R.string.hbstore_confirm_install_explain_no_size, consoleName, source.origin.label)
                 else stringResource(R.string.hbstore_confirm_install_explain, consoleName, size, source.origin.label)
@@ -617,11 +638,12 @@ private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, s
 
 /** An app: what it is, its facts in a table, and what is asked for less often as lines (another store's, Remove). Back come the foot's actions. */
 @Composable
-private fun details(row: StoreRow, description: String?, replacesPackages: Boolean, silent: StoreFailure?, first: FocusRequester, events: StoreEvents): List<SheetAction> {
+private fun details(row: StoreRow, description: String?, state: StoreUiState, consoleName: String, first: FocusRequester, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
-    val ready = row.ready(replacesPackages)
-    val source = ready.firstOrNull() ?: row.sources.first()
+    val can = row.ready(state.replacesPackages)
+    val ready = if (state.elsewhere == null) can else emptyList()
+    val source = can.firstOrNull() ?: row.sources.firstOrNull { it.newer } ?: row.sources.first()
     Title(row.name)
     Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
     Column {
@@ -629,13 +651,22 @@ private fun details(row: StoreRow, description: String?, replacesPackages: Boole
         DetailLine(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label })
         source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it) }
         DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version })
-        val installed = if (row.installedAs == null) stringResource(R.string.hbstore_not_installed) else row.comparableVersion.ifBlank { stringResource(R.string.hbstore_tag_installed) }
+        val installed = when {
+            row.doubt != null -> stringResource(row.doubt.brief)
+            row.installedAs == null -> stringResource(R.string.hbstore_not_installed)
+            else -> listOf(stringResource(R.string.hbstore_tag_installed), row.comparableVersion).filter { it.isNotBlank() }.joinToString(" · ")
+        }
         DetailLine(R.string.hbstore_on_console, installed)
     }
     // What stands in the way: a package's silent installer, or that no store can put it on this console.
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
-        silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(silent.message)
+        row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
+        (can.isNotEmpty() || row.installedAs == InstalledAs.Folder) && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
+        // Over what may be another app, its version says nothing.
+        row.sources.any { it.older && !row.mayReplaceAnother(it) } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
+        row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
+        state.silent != null && row.sources.any { it.pkg != null && it.installable } -> stringResource(state.silent.message)
         ready.isNotEmpty() -> null
         row.update -> stringResource(R.string.hbstore_delete_to_update)
         row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
@@ -645,24 +676,19 @@ private fun details(row: StoreRow, description: String?, replacesPackages: Boole
     val installs = ready.map { each ->
         when {
             ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
-            row.update -> stringResource(R.string.hbstore_update)
-            row.installedAs != null -> stringResource(R.string.hbstore_install_again)
+            each.newer -> stringResource(R.string.hbstore_update)
             else -> stringResource(R.string.hbstore_install)
         }
     }
     Column {
         ready.zip(installs).drop(1).forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }) }
-        if (row.installedAs == InstalledAs.Folder) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
+        if (row.installedAs == InstalledAs.Folder && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, look = SheetLook.DangerLine)
     }
-    // Up to date, there is nothing to press for: the focus is on Close.
-    val installFirst = row.offersFirst && ready.isNotEmpty()
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first.takeIf { installFirst }) { events.askInstall(it) } },
-        SheetAction(stringResource(R.string.sheet_close), first.takeUnless { installFirst }, onClick = events::back),
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first) { events.askInstall(it) } },
+        SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, onClick = events::back),
     )
 }
-
-private val StoreRow.offersFirst get() = installedAs == null || update
 
 /**
  * The launch's bar under Play ([drawProgress]) in the content colour: filled up to [fraction], or, when nobody knows how

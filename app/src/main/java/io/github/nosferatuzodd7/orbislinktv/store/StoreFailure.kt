@@ -35,11 +35,13 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ConsoleLost(R.string.hbstore_error_console_lost),
     FtpSilent(R.string.hbstore_error_ftp_silent),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
+    ConsoleWouldNotRead(R.string.hbstore_error_read),
     DeleteUnsure(R.string.hbstore_error_delete_unsure),
     DeleteRefused(R.string.hbstore_error_delete_refused),
     UpdateCut(R.string.hbstore_error_update_cut),
     AppChanged(R.string.hbstore_error_app_changed),
     RemovalCut(R.string.hbstore_error_removal_cut),
+    ReplaceCut(R.string.hbstore_error_replace_cut),
     LeftoverChanged(R.string.storage_changed),
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),
@@ -63,7 +65,14 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     AlreadyDownloading(R.string.hbstore_error_downloading),
     DiscInstalled(R.string.hbstore_error_disc),
     AlreadyInstalled(R.string.hbstore_error_installed),
+    NewerInstalled(R.string.hbstore_error_newer_installed),
     Running(R.string.hbstore_error_running),
+
+    // By the user, once the installed version was gone; before that a stop is no failure.
+    Stopped(R.string.hbstore_error_stopped),
+
+    // What nobody foresaw.
+    Unexpected(R.string.nova_setup_unexpected),
 
     // Official tools (test builds).
     ToolSilent(R.string.hbstore_error_tool_silent),
@@ -72,6 +81,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ToolChanged(R.string.hbstore_error_tool_changed),
     ToolNotKept(R.string.hbstore_error_tool_not_kept),
     ToolNoFolder(R.string.hbstore_error_tool_no_folder),
+    ToolIsFolder(R.string.hbstore_error_tool_is_folder),
     ;
 
     companion object {
@@ -114,4 +124,11 @@ class StoreException(val failure: StoreFailure, val detail: String = "", val old
         context.getString(failure.message, app, if (failure == StoreFailure.DeleteUnsure || failure == StoreFailure.DeleteRefused) detail.removePrefix("${StoreWork.ROOT}/") else detail),
         if (oldRemoved) context.getString(R.string.hbstore_old_removed) else null,
     ).joinToString(" ")
+}
+
+/** What nobody foresaw in [block] ends as a failure with its sentence, not as the end of the app. */
+internal fun <T> foreseen(block: () -> T): T = try {
+    block()
+} catch (e: Exception) {
+    throw if (e is StoreException || e is StoreCancelled) e else StoreException(StoreFailure.Unexpected).apply { initCause(e) }
 }
