@@ -144,6 +144,8 @@ class ConsolesViewModel(
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
+    /** The last discovery failed, or no console answered it. */
+    private var nobody = false
     private var storeAnswered = false
 
     /** Done loading once both the first discovery and the stored registrations have answered, whatever they said. */
@@ -380,14 +382,23 @@ class ConsolesViewModel(
 
     /**
      * One more discovery after [wait], with nothing said of it: a console was sent to rest, did not answer, or the app was
-     * away. What it finds shows on the consoles' cards.
+     * away. What it finds shows on the consoles' cards. When nobody answers, one more: the TV's network may not be up yet.
      */
     fun lookQuietly(wait: Long = 0) {
         viewModelScope.launch {
             delay(wait)
-            search?.join() // it may have begun before the console changed
-            search()
+            look()
+            if (nobody) {
+                delay(NETWORK_UP_MS)
+                look()
+            }
         }
+    }
+
+    private suspend fun look() {
+        search?.join() // it may have begun before the console changed
+        search()
+        search?.join()
     }
 
     private fun search() {
@@ -395,6 +406,7 @@ class ConsolesViewModel(
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
             discoveryAnswered = true
+            nobody = result.getOrNull().isNullOrEmpty()
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
             _state.update { s ->
                 result.fold(
@@ -545,6 +557,9 @@ private const val GOING_DOWN_MS = 20_000L
 
 // shortcut: not measured on a console. Two minutes is well over a start from rest, and short enough for one that never woke.
 private const val WAKING_MS = 120_000L
+
+// shortcut: not measured on a TV. One whose network takes longer needs Search again, or a Play that finds nobody.
+private const val NETWORK_UP_MS = 10_000L
 
 private fun Throwable.storeError(): ConsolesError? = when (this) {
     is CredentialsUnreadableException -> ConsolesError.StoreUnreadable

@@ -188,6 +188,18 @@ class StreamNavigationTest {
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }
 
+    // The TV wakes with the app in front and its network is not up yet.
+    @Test
+    fun theAppBackInFrontBeforeTheNetworkLooksOnceMore() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        repository.discovered = Result.failure(java.io.IOException("no network"))
+        awayAndBack()
+        idle(2)
+        repository.discovered = asleep
+        idle(600)
+        waitForWake(discoveries = 3)
+    }
+
     @Test
     fun playThatFindsNobodyLooksForTheConsolesAgain() {
         openStreamConnecting()

@@ -310,6 +310,25 @@ class ConsolesViewModelTest {
         assertEquals(listOf(Ps5.id, "0A1B2C3D4E6F"), repository.unlockCalls)
     }
 
+    // The TV wakes and its network is not up yet.
+    @Test
+    fun aQuietSearchThatFindsNobodyIsMadeOnceMore() {
+        for (nobody in listOf(Result.failure(IllegalStateException("no network")), Result.success(emptyList<Console>()))) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+            val viewModel = viewModel(repository)
+            repository.discovered = nobody
+            viewModel.lookQuietly()
+            assertEquals(2, repository.discoverCalls)
+            dispatcher.scheduler.advanceTimeBy(600_000)
+            assertEquals(3, repository.discoverCalls)
+
+            repository.discovered = Result.success(listOf(Ps5))
+            viewModel.lookQuietly()
+            dispatcher.scheduler.advanceTimeBy(600_000)
+            assertEquals(4, repository.discoverCalls)
+        }
+    }
+
     private fun woken(repository: FakeRemotePlayRepository) = viewModel(repository.apply { registered += Ps4.id }).apply {
         openConsole(Ps4.id)
         wake()
