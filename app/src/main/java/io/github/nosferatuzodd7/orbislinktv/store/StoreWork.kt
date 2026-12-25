@@ -48,19 +48,21 @@ internal class Unfinished(private val file: File) {
 
     fun all(): Set<String> = lines().filterTo(HashSet()) { it.startsWith("/") }
 
-    operator fun plusAssign(path: String) = write(lines() - (HANDED + path) + path)
-    operator fun minusAssign(path: String) = write(lines() - path - (HANDED + path))
+    operator fun plusAssign(path: String) = change { it - (HANDED + path) + path }
+    operator fun minusAssign(path: String) = change { it - path - (HANDED + path) }
 
     fun isHanded(path: String) = HANDED + path in lines()
-    fun hand(path: String) = write(lines() - path + (HANDED + path))
+    fun hand(path: String) = change { it - path + (HANDED + path) }
 
     fun replacing(): List<String> = lines().filter { it.startsWith(REPLACING) }.map { it.removePrefix(REPLACING) }
-    fun replace(titleId: String) = write(lines() + (REPLACING + titleId))
-    fun replaced(titleId: String) = write(lines() - (REPLACING + titleId))
+    fun replace(titleId: String) = change { it + (REPLACING + titleId) }
+    fun replaced(titleId: String) = change { it - (REPLACING + titleId) }
 
-    private fun write(lines: Set<String>) {
+    // One at a time: the page notes what the user was told while a job may be under way.
+    @Synchronized
+    private fun change(edit: (Set<String>) -> Set<String>) {
         // Lost, they stay on the console: never one here that is not to be deleted.
-        runCatching { file.replaceWith(lines.joinToString("\n").toByteArray()) }.onFailure { file.delete() }
+        runCatching { file.replaceWith(edit(lines()).joinToString("\n").toByteArray()) }.onFailure { file.delete() }
     }
 
     private companion object {
@@ -141,7 +143,7 @@ internal class StoreWork(
     private fun replace(titleId: String, installer: Installer, install: () -> Boolean): Boolean {
         control.at(Stage.Replacing, stoppable = false)
         control.check() // the last look: no stop is taken from the line above on
-        unfinished.replace(titleId) // until an end that says how it went: the app may be closed before
+        unfinished.replace(titleId) // until it is installed or the user was told ([ConsoleStore.told]): the app may be closed before
         var removed = false
         try {
             talking(installer) { uninstall(titleId) }
@@ -150,8 +152,11 @@ internal class StoreWork(
         } catch (e: Exception) {
             // It may have been done and only its answer lost.
             if (!removed) removed = runCatching { files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
-            if (!removed) throw e
-            unfinished.replaced(titleId)
+            if (!removed) {
+                // Refused, it was not begun, and an app gone later went by the user. Any other end may still see it done.
+                if (e is StoreException && e.failure !in setOf(installer.silent, StoreFailure.ConsoleLost, StoreFailure.InstallerChanged)) unfinished.replaced(titleId)
+                throw e
+            }
             val failed = e as? StoreException ?: StoreException(if (e is StoreCancelled) StoreFailure.Stopped else StoreFailure.Unexpected)
             throw StoreException(failed.failure, failed.detail, oldRemoved = true)
         }

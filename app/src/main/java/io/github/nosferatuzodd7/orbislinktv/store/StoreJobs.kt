@@ -31,7 +31,8 @@ sealed interface StoreJob {
     ) : StoreJob
 
     data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob
-    data class Failed(override val console: Console, override val name: String, val error: StoreException) : StoreJob
+    /** [titleId]: of what it was installing, "" for any other job. */
+    data class Failed(override val console: Console, override val name: String, val error: StoreException, val titleId: String = "") : StoreJob
     data class Cancelled(override val console: Console, override val name: String) : StoreJob
 }
 
@@ -62,7 +63,7 @@ class StoreJobs(
     internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
 
     /** False, and nothing done, while another job runs. */
-    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome): Boolean {
+    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", work: (JobControl) -> StoreOutcome): Boolean {
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
@@ -74,7 +75,7 @@ class StoreJobs(
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {
-                StoreJob.Failed(console, name, e)
+                StoreJob.Failed(console, name, e, titleId)
             }
         }.invokeOnCompletion { end ->
             // Never left running: the scope ended, maybe before the work began.

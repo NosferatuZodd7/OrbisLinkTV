@@ -133,6 +133,26 @@ class StoreViewModelTest {
         assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
     }
 
+    // Closed with the page in the background, the app never showed that end: it is noted until the user answers it, and then not said again by a reading already under way.
+    @Test
+    fun aReplacementThatFailedIsNotedUntilItsSheetIsClosed() {
+        updatable {
+            console.refuses = { if (it == "list /user/app") gate.await(); false }
+            throw StoreException(StoreFailure.CouldNotFetch)
+        }
+        installFromItsSheet()
+        assertTrue((until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.oldRemoved)
+        until { it.reading }
+        Thread.sleep(200)
+        assertEquals(listOf("LAPY00000"), notes.replacing())
+        viewModel.back()
+        gate.countDown()
+        until { !it.reading }
+        assertNull(step())
+        repeat(100) { if (notes.replacing().isNotEmpty()) Thread.sleep(20) }
+        assertEquals(emptyList<String>(), notes.replacing())
+    }
+
     // Over a sheet the user has open it would take its place: the next reading says it.
     @Test
     fun aReplacementThatNeverEndedIsNotSaidOverAnOpenSheet() {

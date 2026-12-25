@@ -24,7 +24,7 @@ private class Reading(private val active: () -> Boolean) : JobControl {
 
 /**
  * The Store's list for one console; an error is one store's, the other's apps still show. [cut]: the title IDs whose
- * installed version was removed for a new one that did not get there, and nobody was told.
+ * installed version was removed for a new one that did not get there, and the user was not [ConsoleStore.told].
  */
 data class StoreContents(val rows: List<StoreRow>, val catalogue: StoreList<CatalogueApp>, val packages: StoreList<PackageApp>, val cut: List<String> = emptyList()) {
     /** What the console has could not be read. */
@@ -80,7 +80,7 @@ class ConsoleStore internal constructor(
     /** The tools to offer here: none outside test builds, none for a PS4. */
     fun offered(tools: OfficialTools): List<OfficialTool> = tools.offered(console)
 
-    /** The user was told of one of [StoreContents.cut]. */
+    /** The user was told that the installed version of [titleId] is gone. */
     fun told(titleId: String) = unfinished.replaced(titleId)
 
     private fun work(control: JobControl) = StoreWork(files(unlock.port), control, unfinished, installation)
@@ -112,7 +112,7 @@ class ConsoleStore internal constructor(
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
         val titleId = source.folder?.titleId ?: source.pkg!!.titleId
-        return jobs.start(console, name) { control ->
+        return jobs.start(console, name, titleId = titleId) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
             if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)

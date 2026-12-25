@@ -17,6 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.foreseen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -57,6 +58,9 @@ class StoreViewModel(
     private var again: (() -> Unit)? = null
     // The sheet of a job nobody can stop was closed: its progress stays out of the way until it ends.
     private var hidden = false
+    // The title whose installed version the open sheet says is gone: noted on this TV until the user has answered it, as the page may not be in view.
+    private var telling: String? = null
+    private val told = HashSet<String>()
 
     init {
         viewModelScope.launch {
@@ -93,9 +97,10 @@ class StoreViewModel(
                 _state.update { s ->
                     s.copy(contents = contents, reading = false, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
                 }
-                contents.cut.firstOrNull()?.takeIf { _state.value.sheet == null }?.let { cut ->
+                // One told while this was being read is still among them.
+                contents.cut.firstOrNull { it !in told }?.takeIf { _state.value.sheet == null }?.let { cut ->
+                    telling = cut
                     show(StoreStep.Failed(contents.rows.firstOrNull { it.titleId == cut }?.name ?: cut, StoreException(StoreFailure.ReplaceCut), canRetry = false))
-                    withContext(io) { store.told(cut) }
                 }
                 if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
             } catch (e: StoreException) {
@@ -140,6 +145,7 @@ class StoreViewModel(
             is StoreJob.Failed -> {
                 val lost = lost()
                 if (lost && !job.error.oldRemoved && job.error.failure !in CUT) return
+                if (job.error.oldRemoved) telling = job.titleId
                 show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost))
                 if (!lost && (job.error.oldRemoved || job.error.failure in LIST_IS_OLD)) read()
             }
@@ -244,6 +250,7 @@ class StoreViewModel(
     }
 
     override fun retry() {
+        answered()
         again?.invoke()
     }
 
@@ -266,7 +273,17 @@ class StoreViewModel(
         }
     }
 
-    private fun close() = _state.update { it.copy(sheet = null) }
+    private fun close() {
+        answered()
+        _state.update { it.copy(sheet = null) }
+    }
+
+    private fun answered() {
+        val titleId = telling ?: return
+        telling = null
+        told += titleId
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable + io) { store.told(titleId) } } // the page may close with its sheet
+    }
 
     private companion object {
         /** The app may be out of its place, and only the error says where it is. */

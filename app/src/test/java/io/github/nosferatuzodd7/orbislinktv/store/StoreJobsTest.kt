@@ -195,29 +195,61 @@ class StoreJobsTest {
         assertEquals(null to 1, offered())
     }
 
+    private val rpiWeb = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+
+    /** A PS4's Store, whose installer removes the installed LAPY00000 (0.90) for its 1.0. */
+    private fun ps4Store(console: FakeConsole, jobs: StoreJobs = this.jobs, onUninstall: () -> Unit = { console.folders -= "/user/app/LAPY00000" }, onInstall: () -> Unit = {}) = ConsoleStore(
+        Ps4.copy(address = "127.0.0.1"), Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi), jobs, temp.root, "0a1b2c3d", { console }, rpiWeb.downloader, rpiWeb.downloader,
+        packages = PackageStore(temp.root, rpiWeb.downloader) { listOf(mapOf("id" to "LAPY00000", "version" to "1.0", "package" to "https://api.pkg-zone.com/x")) }, answering = { PackageInstaller.Rpi },
+        installer = {
+            object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
+                override val takesPath = true
+                override val uninstalls = true
+                override fun check() = Unit
+                override fun uninstall(titleId: String) = onUninstall()
+                override fun install(target: String) = "7".also { onInstall() }
+                override fun progress(task: String) = InstallStep(true)
+            }
+        },
+    )
+
+    private fun oldOnPs4() = FakeConsole().file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
+
+    private fun ConsoleStore.update() = install(refresh().rows.single().sources.single(), agreedToReplace = true)
+
+    // It failed with nobody at the page, and the app was closed before the user came back.
+    @Test
+    fun aReplacementThatFailedIsKnownAtTheNextStartUntilItWasSaid() {
+        val console = oldOnPs4()
+        ps4Store(console, onInstall = { throw StoreException(StoreFailure.CouldNotFetch) }).update()
+        assertTrue(ended(StoreJob.Failed::class.java).error.oldRemoved)
+        val next = ps4Store(console, StoreJobs(scope))
+        assertEquals(listOf("LAPY00000"), next.refresh().cut)
+        next.told("LAPY00000")
+        assertEquals(emptyList<String>(), next.refresh().cut)
+    }
+
+    // Refused, it was never done: gone later, it went by the user. Without an answer, the console may only have been slow.
+    @Test
+    fun aRemovalTheConsoleRefusedIsNotSaidToBeDone() {
+        for ((failure, cut) in listOf(StoreFailure.Running to emptyList(), StoreFailure.RpiClosed to listOf("LAPY00000"))) {
+            val console = oldOnPs4()
+            val store = ps4Store(console, onUninstall = { throw StoreException(failure) })
+            store.update()
+            assertEquals(failure to false, ended(StoreJob.Failed::class.java).error.let { it.failure to it.oldRemoved })
+            jobs.dismiss()
+            console.folders -= "/user/app/LAPY00000"
+            assertEquals("$failure", cut, store.refresh().cut)
+        }
+    }
+
     // The app is closed once the installed version is gone: its next start says so, until that was shown.
     @Test
     fun aReplacementThatNeverEndedIsKnownAtTheNextStart() {
-        val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
-        val console = FakeConsole().file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "00.90")).folder("/user/app/LAPY00000")
-        fun store(jobs: StoreJobs) = ConsoleStore(
-            Ps4.copy(address = "127.0.0.1"), Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi), jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader,
-            packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "version" to "1.0", "package" to "https://api.pkg-zone.com/x")) }, answering = { PackageInstaller.Rpi },
-            installer = {
-                object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
-                    override val takesPath = true
-                    override val uninstalls = true
-                    override fun check() = Unit
-                    override fun uninstall(titleId: String) { console.folders -= "/user/app/$titleId" }
-                    override fun install(target: String) = "7".also { started.countDown(); gate.await() }
-                    override fun progress(task: String) = InstallStep(true)
-                }
-            },
-        )
-        val store = store(jobs)
-        store.install(store.refresh().rows.single().sources.single(), agreedToReplace = true)
+        val console = oldOnPs4()
+        ps4Store(console, onInstall = { started.countDown(); gate.await() }).update()
         assertTrue(started.await(5, TimeUnit.SECONDS))
-        val next = store(StoreJobs(scope))
+        val next = ps4Store(console, StoreJobs(scope))
         assertEquals(listOf("LAPY00000"), next.refresh().cut)
         console.refuses = { it == "list /user/app" }
         assertEquals(emptyList<String>(), next.refresh().cut) // not known
