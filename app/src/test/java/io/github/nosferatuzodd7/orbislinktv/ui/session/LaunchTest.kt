@@ -429,9 +429,11 @@ class NoControllerHintTest : LaunchTestBase(animations = true) {
     // After 6 s the line says the connection is still going, and how to stop it.
     @Test
     fun aLongConnectSaysItIsStillGoing() {
-        play()
+        waitForPlay()
+        val pressed = rule.mainClock.currentTime
+        play() // the light crossing the name takes some of the test's time
         rule.mainClock.autoAdvance = false
-        rule.mainClock.advanceTimeBy(5_000)
+        rule.mainClock.advanceTimeBy(pressed + 5_000 - rule.mainClock.currentTime)
         assertTrue(rule.onAllNodesWithText(string(R.string.session_still_connecting)).fetchSemanticsNodes().isEmpty())
         rule.mainClock.advanceTimeBy(1_500)
         assertTrue(rule.onAllNodesWithText(string(R.string.session_still_connecting)).fetchSemanticsNodes().isNotEmpty())

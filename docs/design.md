@@ -147,8 +147,13 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   opaque panel under it (7.5:1), or the scrim: on 26% white it is 4.5:1 even over black.
 - Billboard (Consoles): the hero console bottom-weighted on the left, at most 46% of the width (a meta line, 24 dp
   gaps and no dots: state, "Not registered", the unlock, the kind and the IP address in tabular figures at 72%; on
-  overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
-  1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play, Wake, Register this TV; Add by IP address with no console) that keeps its
+  overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two
+  lines, its letters made of dots of light (`ui/theme/DotLight.kt`; whole px, 5 at 1080p; ordinary type at 36 sp,
+  under 14 rows of dots for a capital, or with a letter Archivo has not) whose strength goes with the state's word
+  (Ready 1, Standby 0.88, Unknown 0.74): from one state or console to the next only the dots that differ change, from
+  the top, in 0.45 s, and while it connects it is no stronger than in Standby and one light crosses it once (1.9 s);
+  with no animations or motion Off, at once and none; the last session as "Last played today, 1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play,
+  Wake, Register this TV; Add by IP address with no console) that keeps its
   place and size in every state (176–240 dp, Play and Wake one width, centred; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
 unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of

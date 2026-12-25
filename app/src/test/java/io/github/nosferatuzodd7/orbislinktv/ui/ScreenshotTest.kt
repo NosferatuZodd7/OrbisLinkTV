@@ -73,6 +73,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.light
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
@@ -215,6 +218,13 @@ class ScreenshotTest {
     /** Saves the screen once it shows [title] (a substring of some text on it): a shot of the wrong screen fails here. */
     private fun save(name: String, title: String): Bitmap {
         rule.waitForIdle()
+        // A name's dots are found on another thread.
+        val names = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(LitBy)).fetchSemanticsNodes().map { it.config[LitBy] }
+        if (names.isNotEmpty()) {
+            rule.waitUntil(10_000) { names.all { it.shown != null } }
+            Thread.sleep(200)
+            rule.waitForIdle()
+        }
         assertTrue("$name: no \"$title\" on screen", rule.onAllNodesWithText(title, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir).mkdirs()
@@ -720,6 +730,79 @@ class ScreenshotTest {
         rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
         assertTrue("${layout.single().layoutInput.style.fontSize}", layout.single().layoutInput.style.fontSize.value < 56f)
         assertTrue(layout.single().lineCount <= 2)
+    }
+
+    /**
+     * The hero's name in dots: in each state, at each interface size (accents, two lines, and in ordinary type at 36 sp or
+     * with letters Archivo has not), while it connects, and half way to another console.
+     */
+    private fun heroInDots(tag: String) {
+        val names = listOf("Sala PS4", "Quarto PS5", "Escritório PS5", "Consola da sala de estar ao pé da janela", "Avó Ângela: Função É", "リビングのPS5")
+        val consoles = names.mapIndexed { i, name -> SampleConsoles[i % 3].copy(id = "A1B2C3D4E5F$i", name = name, state = ConsoleState.Ready) }
+        var hero by mutableStateOf(consoles[0])
+        var launching by mutableStateOf<Launching?>(null)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size) {
+                Surface(Modifier.fillMaxSize().ambientBackground(OrbisTheme.colors, OrbisTheme.appearance), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    OrbitBackground(OrbisTheme.appearance, videoAllowed = false, billboard = true)
+                    Scrims()
+                    Box(Modifier.padding(overscanPadding())) {
+                        ConsolesScreen(
+                            ConsolesUiState(consoles.map { if (it.id == hero.id) hero else it }, registeredIds = consoles.map { it.id }.toSet(), selected = SelectedConsole(hero.id)),
+                            object : ConsolesEvents {},
+                            lastSession = { if (it == consoles[0].id) LastSession(System.currentTimeMillis() - 26 * 3_600_000L, 72 * 60_000L, 1080, 60) else null },
+                            launching = launching,
+                        )
+                    }
+                }
+            }
+        }
+        fun lamp() = rule.onNode(androidx.compose.ui.test.isHeading()).fetchSemanticsNode().config.getOrNull(LitBy)
+        for (state in ConsoleState.entries) {
+            hero = hero.copy(state = state)
+            save("name-${state.name.lowercase()}$tag", hero.name)
+            assertEquals("the light says the state", state.light(), lamp()!!.shown!!.to.max(), 0f)
+        }
+        for (each in UiSize.entries) for ((i, console) in consoles.withIndex()) {
+            size = each
+            hero = console
+            save("name-$i-${each.name.lowercase()}$tag", console.name)
+            assertEquals("${console.name} at $each in dots", !(i == 5 || i == 3 && each == UiSize.Large), lamp() != null)
+        }
+        size = UiSize.Medium
+        hero = consoles[0]
+        save("name-before-connecting$tag", hero.name)
+        rule.mainClock.autoAdvance = false
+        launching = Launching(hero.id)
+        rule.mainClock.advanceTimeBy(700)
+        for (i in 0..5) {
+            save("name-connecting-$i$tag", hero.name)
+            assertTrue("the light crosses the name", lamp()!!.moving)
+            assertEquals("a little weaker, for it to show", ConsoleState.Standby.light(), lamp()!!.shown!!.to.max(), 0f)
+            assertTrue("and no dot goes out under it", lamp()!!.shown!!.run { now.indices.all { now[it] >= to[it] - 0.001f } })
+            rule.mainClock.advanceTimeBy(300)
+        }
+        rule.mainClock.advanceTimeBy(4_000)
+        assertTrue("and only once", !lamp()!!.moving)
+        launching = null
+        rule.mainClock.advanceTimeBy(1_000)
+        hero = consoles[1]
+        val lamp = rule.onAllNodes(androidx.compose.ui.test.isHeading()).fetchSemanticsNodes().first().config[LitBy] // two names while they cross-fade
+        while (!lamp.moving) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(5) }
+        for (i in 0..7) {
+            save("name-changing-$i$tag", hero.name)
+            rule.mainClock.advanceTimeBy(64)
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun heroInDots1080p() = heroInDots("")
+
+    @Test @Config(qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
+    fun heroInDotsLargeText1080p() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        heroInDots("-en-text130")
     }
 
     // Pseudo-locale (longer strings, accented glyphs) at Large.

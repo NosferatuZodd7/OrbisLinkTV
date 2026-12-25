@@ -84,6 +84,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DangerText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.dotStamps
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PremiereColors
@@ -102,6 +104,7 @@ import javax.imageio.ImageIO
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Every text of the Consoles screen, in each of its states, against the brightest its backdrop can be under it: the
@@ -335,13 +338,15 @@ internal fun check(node: SemanticsNode, backdrop: Fixture, focusFill: Color? = n
     val y1 = min(H - 1, ((bounds.bottom - 1) / cell).toInt())
     if (x1 < x0 || y1 < y0) return null
     val need = if (style.fontSize.value <= 20f && !passing) 7.0 else 4.5 // a light goes by in a moment
+    // A name in dots: what a letter's stroke gives on the whole, dark between the dots, in the weakest light.
+    val dots = if (LitBy in node.config) ConsoleState.entries.minOf { it.light() }.let { light -> dotStamps(5)[(light * 32).roundToInt()].map { Color(0xFFF4F3F0).copy(alpha = it / 255f * light) } } else null
     var worst = Double.MAX_VALUE
     for (y in y0..y1) for (x in x0..x1) {
         var bg = backdrop.pixels?.get(y * W + x)?.let { rgb(it).map { c -> c * (1 - backdrop.veil) } } ?: listOf(0f, 0f, 0f)
         if (page != null) for (layer in page.at((x + 0.5f) * cell, (y + 0.5f) * cell, passing)) bg = over(bg, layer)
         for (layer in layers) bg = over(bg, layer)
-        val fg = over(bg, style.color)
-        worst = min(worst, contrast(luminance(fg), luminance(bg)))
+        val fg = dots?.map { luminance(over(bg, it)) }?.average() ?: luminance(over(bg, style.color))
+        worst = min(worst, contrast(fg, luminance(bg)))
     }
     return if (worst >= need) "" else "\"$text\" ${"%.2f".format(worst)}:1 < $need:1 (${style.fontSize})"
 }
