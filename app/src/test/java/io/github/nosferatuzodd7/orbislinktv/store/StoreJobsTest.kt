@@ -162,7 +162,7 @@ class StoreJobsTest {
                     override val takesPath = true
                     override val stops = true
                     override fun check() = Unit
-                    override fun install(target: String) = "7".also { started.countDown() }
+                    override fun install(target: String) = "7"
                     override fun progress(task: String) = InstallStep(false)
                     override fun stop(task: String) = false
                 }
@@ -172,11 +172,14 @@ class StoreJobsTest {
         val row = { store.refresh().rows.single() }
         fun offered() = row().let { it.doubt to it.ready(false).size }
         val source = row().sources.single()
-        store.install(source, agreedToReplace = false)
-        started.await(5, TimeUnit.SECONDS)
-        jobs.cancel()
-        assertEquals(R.string.hbstore_install_followed, ended(StoreJob.Done::class.java).outcome.message)
-        jobs.dismiss()
+        fun give() {
+            store.install(source, agreedToReplace = false)
+            runBlocking { withTimeout(10_000) { jobs.state.first { (it as? StoreJob.Running)?.stage == Stage.Installing } } }
+            jobs.cancel()
+            assertEquals(R.string.hbstore_install_followed, ended(StoreJob.Done::class.java).outcome.message)
+            jobs.dismiss()
+        }
+        give()
 
         assertEquals(Doubt.OnItsWay to 0, offered())
         assertEquals(null to 1, store(Ps5.copy(id = "0A1B2C3D4E6F"), FakeConsole()).refresh().rows.single().let { it.doubt to it.ready(false).size })
@@ -192,6 +195,19 @@ class StoreJobsTest {
         console.file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
         assertEquals(InstalledAs.Package, row().installedAs)
         console.folders -= "/user/app/LAPY00000" // deleted there since
+        assertEquals(null to 1, offered())
+
+        // Its file deleted by the user in Settings: the console no longer has what to install.
+        give()
+        val file = store.leftovers { true }.items.last { it.kind == Leftover.Kind.Handed }
+        console.refuses = { it.startsWith("delete ") }
+        store.removeLeftover(file)
+        ended(StoreJob.Failed::class.java)
+        jobs.dismiss()
+        assertEquals(Doubt.OnItsWay to 0, offered())
+        console.refuses = { false }
+        store.removeLeftover(file)
+        ended(StoreJob.Done::class.java)
         assertEquals(null to 1, offered())
     }
 

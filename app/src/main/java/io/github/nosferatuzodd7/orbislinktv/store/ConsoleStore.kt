@@ -139,7 +139,10 @@ class ConsoleStore internal constructor(
     /** What was left on the console's drives. Not while a job runs. Blocking; no longer [active], it throws after the request under way. */
     fun leftovers(active: () -> Boolean): Leftovers = foreseen { work(Reading(active)).leftovers() }
 
-    fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Removing) { work(it).removeLeftover(one) }
+    fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Removing) { control ->
+        // Without its file the console cannot install it: it can be given again.
+        work(control).removeLeftover(one).also { if (one.kind == Leftover.Kind.Handed) jobs.arrived(console, one.name.removeSuffix(".pkg")) }
+    }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
     fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(console, offer.tool.label) { control ->

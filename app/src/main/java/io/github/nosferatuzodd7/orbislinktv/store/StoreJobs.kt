@@ -53,7 +53,7 @@ class StoreJobs(
     /** [console] was given [titleId] to install, and how that goes cannot be followed. */
     internal fun handedOver(console: Console, titleId: String) { handed[console.id to titleId] = now() }
 
-    /** [console] said how it went. */
+    /** [console] said how it went, or no longer has what it was given. */
     internal fun arrived(console: Console, titleId: String) { handed -= console.id to titleId }
 
     /**
