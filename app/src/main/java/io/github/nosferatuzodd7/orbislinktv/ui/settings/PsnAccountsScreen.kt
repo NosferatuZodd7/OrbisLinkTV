@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.settings
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +45,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
+import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -109,7 +115,10 @@ fun PsnAccountsScreen(
         cancelledDelete = null
     }
 
-    Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+    // With the form open the whole page scrolls: at the larger sizes it is taller than the screen. The list scrolls by itself.
+    val scroll = rememberScrollState()
+    val formOpen = !confirming && state.error == null && state.form != null
+    Column(modifier.fillMaxSize().then(if (formOpen) Modifier.verticalScroll(scroll) else Modifier), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
         // About 64 characters a line at 17 sp.
         Text(stringResource(R.string.accounts_help), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
@@ -119,7 +128,7 @@ fun PsnAccountsScreen(
             state.confirmingDelete != null -> Confirm(R.string.accounts_delete_question, R.string.accounts_delete, entry, { cancelDelete() }, onDelete)
             state.confirmingForgetPasscode != null ->
                 Confirm(R.string.accounts_passcode_forget_question, R.string.accounts_passcode_forget, entry, onCancelForgetPasscode, onForgetPasscode)
-            state.form != null -> AccountFormView(state, entry, onSubmit, onCloseForm)
+            state.form != null -> AccountFormView(state, entry, scroll, onSubmit, onCloseForm)
             else -> AccountList(state, entry, { deleteFocus.getOrPut(it) { FocusRequester() } }, onAdd, onEdit, onAskDelete, onAskForgetPasscode)
         }
     }
@@ -221,6 +230,7 @@ private fun PanelRow(title: String, detail: String?, actions: @Composable RowSco
 private fun AccountFormView(
     state: PsnAccountsUiState,
     firstFocus: FocusRequester,
+    page: ScrollState,
     onSubmit: (String, String) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -240,7 +250,7 @@ private fun AccountFormView(
             readOnly = false,
             focusRequester = firstFocus,
             onSubmit = if (editing) submit else null,
-            modifier = Modifier.semantics { contentDescription = nameLabel },
+            modifier = Modifier.showsPageTop(page).semantics { contentDescription = nameLabel },
         )
         if (editing) {
             Text(stringResource(R.string.accounts_editing_id, accountLabel(PsnAccount(form.editingId!!))))
@@ -255,8 +265,12 @@ private fun AccountFormView(
                 modifier = Modifier.semantics { contentDescription = idLabel },
             )
         }
-        form.accountError?.let { ErrorText(stringResource(it.messageRes())) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
+        form.accountError?.let {
+            val shown = remember { BringIntoViewRequester() }
+            LaunchedEffect(form) { shown.bringIntoView() } // the focus stays on the field, over it
+            ErrorText(stringResource(it.messageRes()), Modifier.bringIntoViewRequester(shown))
+        }
+        Row(Modifier.padding(bottom = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) { // room for a focused one to grow
             OrbisButton(onClick = submit) { Text(stringResource(R.string.accounts_save)) }
             OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
