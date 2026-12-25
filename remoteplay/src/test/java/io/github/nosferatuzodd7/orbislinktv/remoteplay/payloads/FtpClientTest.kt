@@ -453,6 +453,18 @@ class FtpClientTest {
         assertEquals("/data/payloads/goldhen.bin", entries.first { it.name == "goldhen.bin" }.path)
     }
 
+    /** What a server does not say is not known: neither open nor closed. */
+    @Test
+    fun tellsWhatIsOpenToEveryone() {
+        for ((mode, open) in listOf("drwxrwxrwx" to true, "-rwxrwxrwt" to true, "-rwxrwxrwx+" to true, "drwxr-xr-x" to false, "-rwxrwxrw-" to false, "-rwxrwxrwT" to false, "-rwSrwxrwx" to false, "---------x" to false, "-something" to null)) {
+            assertEquals(mode, open, FtpClient.parseListing("$mode 1 root root 1 Mar 15 2024 a\r\n", "/data").single().open)
+        }
+        assertEquals(null, FtpClient.parseListing("01-15-24  10:22AM  5  a\r\n", "/data").single().open)
+        for ((fact, open) in listOf("UNIX.mode=0777;" to true, "UNIX.mode=777;" to true, "unix.mode=100777;" to true, "UNIX.mode=0755;" to false, "UNIX.mode=x;" to null, "perm=adfrw;" to null)) {
+            assertEquals(fact, open, FtpClient.parseMachineListing("type=file;size=1;$fact a\r\n", "/data").single().open)
+        }
+    }
+
     /** Without its spaces, a name is that of another file or folder. */
     @Test
     fun keepsTheSpacesAroundAName() {

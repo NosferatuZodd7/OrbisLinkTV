@@ -22,6 +22,8 @@ data class FtpEntry(
     val isSymlink: Boolean = false,
     /** Its date as the server writes it: only good to tell whether it is still the same one. */
     val modified: String = "",
+    /** Whether everyone may do anything with it, as after [ConsoleFiles.openToAll]; null when the server does not say. */
+    val open: Boolean? = null,
 )
 
 /**
@@ -489,6 +491,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 var typed = false
                 var size = 0L
                 var modified = ""
+                var open: Boolean? = null
                 for (fact in line.substring(0, space).split(';')) {
                     val eq = fact.indexOf('='); if (eq == -1) continue
                     val key = fact.substring(0, eq).lowercase()
@@ -497,6 +500,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                         "type" -> { type = value.lowercase(); typed = true }
                         "size", "sizd" -> size = value.toLongOrNull() ?: 0
                         "modify" -> modified = value
+                        "unix.mode" -> open = value.toIntOrNull(8)?.let { it and 0x1FF == 0x1FF }
                     }
                 }
                 if (!typed || type == "cdir" || type == "pdir") continue
@@ -509,6 +513,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                         isDirectory = isDir,
                         isSymlink = type.contains("slink") || type.contains("symlink"),
                         modified = modified,
+                        open = open,
                     ),
                 )
             }
@@ -516,6 +521,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         }
 
         private val BEFORE_NAME = Regex("^(?:\\S+\\s+){7}\\S+\\s")
+        private val MODE = Regex("^.(?:[r-][w-][xsS-]){2}[r-][w-][xtT-]")
 
         // Field order of a Unix LIST: drwxr-xr-x  2 user group  4096 Jan 01 00:00 name with spaces
         private fun parseUnixLine(line: String): FtpEntry? {
@@ -532,7 +538,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 val arrow = name.indexOf(" -> ")
                 if (arrow != -1) name = name.substring(0, arrow)
             }
-            return FtpEntry(name = name, path = "", size = fields[4].toLongOrNull() ?: 0, isDirectory = first == 'd', isSymlink = symlink, modified = fields.subList(5, 8).joinToString(" "))
+            return FtpEntry(name = name, path = "", size = fields[4].toLongOrNull() ?: 0, isDirectory = first == 'd', isSymlink = symlink, modified = fields.subList(5, 8).joinToString(" "), open = MODE.find(fields[0])?.value?.drop(1)?.none { it in "-ST" })
         }
 
         // MS-DOS format, in case some server uses it: 01-01-70  00:00AM       <DIR>          name
