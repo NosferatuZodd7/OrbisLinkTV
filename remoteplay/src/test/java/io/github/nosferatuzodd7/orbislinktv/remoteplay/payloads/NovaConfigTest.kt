@@ -15,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 /** NOVA's settings file, over a real FTP connection to a made-up console: never lost, never half, nobody's keys undone. */
 @RunWith(RobolectricTestRunner::class) // org.json and JsonReader
@@ -28,7 +30,7 @@ class NovaConfigTest {
     private val mine = """{"schema_version": 2, "bridge": {"lan_enabled": false, "port": 7711}, "mine": [1, 2.5, null, "\u00e9/"]}"""
     private val mineOn = mine.replace("false", "true")
 
-    private val servers = mutableListOf<MockFtp>()
+    private val servers = CopyOnWriteArrayList<MockFtp>()
 
     private fun console(config: String? = mine, noSize: Boolean = false) = MockFtp(mlsd = false, live = true, noSize = noSize).also {
         it.folders += listOf("/data", "/data/nova")
@@ -168,35 +170,44 @@ class NovaConfigTest {
 
     @Test
     fun itSurvivesAConnectionLostAtEverySingleCommand() {
-        for (noRenameOver in listOf(false, true)) for (answered in listOf(true, false)) {
-            var cut = 0
-            while (true) {
-                val ftp = console()
-                var commands = 0
-                val refused: (String) -> String? = { if (noRenameOver && it == "RNTO $path" && ftp.has(path)) "550 File exists\r\n" else null }
-                // From this command on the console is gone; or it does this one, says nothing, and answers again.
-                if (answered) ftp.answers = { if (commands++ >= cut) "".also { ftp.hangsUp = true } else refused(it) }
-                else {
-                    ftp.answers = refused
-                    ftp.mutes = { line -> line.substringBefore(' ') in listOf("SIZE", "MKD", "RNFR", "RNTO", "DELE") && commands++ == cut }
-                }
-                ftp.failure()
-                val reached = commands > cut
-                val where = "no rename over a file: $noRenameOver, gone: $answered, command $cut"
-                assertTrue(where, ftp.kept())
-                ftp.hangsUp = false; ftp.answers = refused; ftp.mutes = { false }
-                // It answers again: the next press ends it, and one more changes nothing.
-                repeat(2) {
-                    assertNull(where, ftp.failure())
-                    same(mineOn, ftp.text())
-                    assertTrue(where, ftp.kept())
-                }
-                ftp.close()
-                if (!reached) break
-                assertTrue("it never ends", ++cut < 400)
+        // Most of it is waiting for a console that says nothing: many at once, or it takes minutes.
+        val pool = Executors.newFixedThreadPool(16)
+        try {
+            for (noRenameOver in listOf(false, true)) for (answered in listOf(true, false)) {
+                val reached = mutableListOf<Boolean>()
+                while (false !in reached && reached.size < 400)
+                    reached += List(32) { reached.size + it }.map { cut -> pool.submit<Boolean> { lostAt(cut, noRenameOver, answered) } }.map { it.get() }
+                assertTrue("not every command was lost once: $reached", reached.indexOf(false) > 8)
             }
-            assertTrue(cut > 8)
+        } finally {
+            pool.shutdownNow()
         }
+    }
+
+    /** Whether the change got as far as command [cut], which is the one that was lost. */
+    private fun lostAt(cut: Int, noRenameOver: Boolean, answered: Boolean): Boolean {
+        val ftp = console()
+        var commands = 0
+        val refused: (String) -> String? = { if (noRenameOver && it == "RNTO $path" && ftp.has(path)) "550 File exists\r\n" else null }
+        // From this command on the console is gone; or it does this one, says nothing, and answers again.
+        if (answered) ftp.answers = { if (commands++ >= cut) "".also { ftp.hangsUp = true } else refused(it) }
+        else {
+            ftp.answers = refused
+            ftp.mutes = { line -> line.substringBefore(' ') in listOf("SIZE", "MKD", "RNFR", "RNTO", "DELE") && commands++ == cut }
+        }
+        ftp.failure()
+        val reached = commands > cut
+        val where = "no rename over a file: $noRenameOver, gone: $answered, command $cut"
+        assertTrue(where, ftp.kept())
+        ftp.hangsUp = false; ftp.answers = refused; ftp.mutes = { false }
+        // It answers again: the next press ends it, and one more changes nothing.
+        repeat(2) {
+            assertNull(where, ftp.failure())
+            same(mineOn, ftp.text())
+            assertTrue(where, ftp.kept())
+        }
+        ftp.close()
+        return reached
     }
 
     @Test
