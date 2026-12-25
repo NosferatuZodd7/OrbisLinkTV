@@ -377,7 +377,8 @@ class OtherConsoleTest {
             override fun check() { box() }
             override fun uninstall(titleId: String) { box().run { done += "uninstall"; disk.folders -= "/user/app/$titleId" } }
             override fun install(target: String) = "7".also { box().run { done += "install"; if (target !in disk.files) throw StoreException(StoreFailure.Refused) } }
-            override fun progress(task: String) = InstallStep(box().run { polls++ > 2 })
+            // The other one has a task of the same number, which failed.
+            override fun progress(task: String) = if (box() == a) InstallStep(polls++ > 2) else throw StoreException(StoreFailure.Refused)
             override fun stop(task: String) = box().done.add("stop")
             private var polls = 0
         }
