@@ -79,11 +79,11 @@ private fun together(own: List<GroupPackage>, there: InstalledTitle?, known: Boo
     fun parts(kind: PackageKind) = own.filter { it.kind == kind }.map { it.part() }
     fun there(kind: PartKind) = there?.parts.orEmpty().filter { it.kind == kind }
     val version = there?.version.orEmpty()
-    // One the console starts by itself has no package to list, and is there all the same.
-    val installed = there != null && (there.parts.isEmpty() || there(PartKind.App).isNotEmpty())
+    // What the console lists is there, also when none of its files says "app": one it starts by itself, or whose folder did not open.
+    val installed = there != null
 
     // A game goes by its title ID alone, an update by its version, or by its size when one of the two does not say it.
-    val games = parts(PackageKind.Game).once().marked(there(PartKind.App), "") { _, _ -> true }.newestFirst()
+    val games = parts(PackageKind.Game).once().marked(there(PartKind.App), "") { _, _ -> true }.map { it.copy(installed = installed) }.newestFirst()
     val updates = parts(PackageKind.Update).once().marked(there(PartKind.Patch), version) { part, have ->
         if (part.version.isEmpty() || version.isEmpty()) part.size == have.size else compareVersions(part.version, version) == 0
     }.newestFirst()
@@ -111,11 +111,11 @@ private fun List<GroupPart>.newestFirst() = sortedWith { a, b -> compareVersions
 private fun List<GroupPart>.once() = fold(emptyList<GroupPart>()) { kept, part -> if (kept.any { it.sameFile(part) }) kept else kept + part }
 
 /**
- * A DLC is the same by its label, and its newest version is the one kept.
+ * A DLC is the same by its label, or by its name too where it has none, and its newest version is the one kept.
  * shortcut: quadratic in the DLC of one title (2,000 take 0.2 s on a PC), a map by label if a title ever has thousands.
  */
 private fun List<GroupPart>.onceByLabel() = fold(emptyList<GroupPart>()) { kept, part ->
-    val twin = kept.indexOfFirst { if (it.label.isEmpty()) it.sameFile(part) else it.label.equals(part.label, ignoreCase = true) }
+    val twin = kept.indexOfFirst { if (it.label.isEmpty()) it.sameFile(part) && it.title == part.title else it.label.equals(part.label, ignoreCase = true) }
     if (twin < 0) kept + part else kept.mapIndexed { i, one -> if (i == twin && compareVersions(part.version, one.version) > 0) part else one }
 }
 

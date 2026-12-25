@@ -13,7 +13,7 @@ class TitleGroupsTest {
         for ((case, packages, installed, expected) in lines.drop(1)) {
             assertEquals(case, expected, groupTitles(packages.split(" ; ").map(::packageOf), installedOf(installed)).joinToString(" / ", transform = ::said))
         }
-        assertEquals(29, lines.size - 1)
+        assertEquals(43, lines.size - 1)
     }
 
     @Test
