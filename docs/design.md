@@ -47,12 +47,17 @@ gets no features outside this list:
   and approves the coherence before implementation; at the end, captures side by side with the existing screens, EN and
   pt-PT, at 1920×1080.
 - receiving a Remote Play registration from the PC (orbislink-transfer);
+- **the games** (owner rule, 2026-12-25; none of it is built yet): the PC's library and the console's, seen from the TV,
+  where a game with its updates and DLC is one entry; asking for an install; a `.pkg` sent from the phone, only in
+  passing; the console's captures, seen as they are and never decrypted; and removing a PS5 game through ShadowMountPlus,
+  that one action only. The TV stores no games and converts nothing: only the PC does. What a console has, or has on its
+  way, is never offered (`library/InstallRules.kt`), and nobody chooses the console for the person;
 - **NOVA** (experimental, test builds only): its status, events, free space, notices and permissions and, since the
   scope change of 2026-12-24, connecting, reconnecting and updating it from the TV with the PC app's rules ("NOVA on
   the console" below). Choosing a file and removing NOVA from the console stay on the PC; "Forget" is on this TV only.
 
 Out of scope for the TV, even read-only: the console environment (etaHEN/ShadowMountPlus settings, firmware advice),
-ShadowMountPlus pages, captures, saves, fPKG/keys, converters, file managers. Those live in the PC app only. A request
+ShadowMountPlus pages, saves, fPKG/keys, converters, file managers. Those live in the PC app only. A request
 that would widen this scope goes to the owner first. Sections below that predate this rule are history where they
 disagree with it.
 

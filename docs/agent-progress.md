@@ -32,7 +32,7 @@ Built, each with its automated tests:
 
 The maintainer's, unless a document is named. A request beyond them goes to the maintainer first.
 
-- **Scope:** design.md, "Scope". Out: game files and saves, captures, a file manager, converters, building or signing
+- **Scope:** design.md, "Scope". Out: storing games, saves, a file manager, converters, building or signing
   games, keys, internet play.
 - **Languages:** English for the default interface, code, commits and docs; pt-PT as the complete second interface.
 - **Licence:** AGPL-3.0-or-later with the OpenSSL permission (ADR-0002). **Platform:** Android 9 and later, three ABIs
