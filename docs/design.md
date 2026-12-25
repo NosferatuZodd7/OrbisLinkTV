@@ -221,7 +221,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
   Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
-- Unlocked: after each discovery the app asks every ready console once, off the main thread, for its FTP greeting
+- Unlocked: after each discovery (one that nobody asked for skips the consoles already told) the app asks every ready
+  console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
   not asked again, a PS5's two are asked together). No answer from either is "Remote Play only"; an installer that answers

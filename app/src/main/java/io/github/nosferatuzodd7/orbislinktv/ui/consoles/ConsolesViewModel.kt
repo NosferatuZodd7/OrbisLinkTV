@@ -18,10 +18,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUn
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccountStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +70,7 @@ data class AddConsoleForm(
 data class ConsolesUiState(
     /** Every console seen since the screen opened, one per id, in the order first seen. */
     val consoles: List<Console> = emptyList(),
+    /** The first search, or one the person asked for: [ConsolesViewModel.lookQuietly] does not say that it searches. */
     val isSearching: Boolean = false,
     val searchError: ConsolesError? = null,
     val addForm: AddConsoleForm? = null,
@@ -110,7 +113,8 @@ private fun trophiesReachable(console: Console, unlock: Unlock?) = console.state
 internal fun ConsolesUiState.accountOf(consoleId: String): String? = accountIds.entries.firstOrNull { it.key.equals(consoleId, ignoreCase = true) }?.value
 
 /**
- * Discovers consoles once when created and again on [searchAgain]; no polling.
+ * Discovers consoles once when created, again on [searchAgain], and quietly when one may have changed on its own
+ * ([lookQuietly]); no polling.
  * Created once per Consoles back stack entry, so recomposition and configuration changes do not search again.
  */
 class ConsolesViewModel(
@@ -241,6 +245,11 @@ class ConsolesViewModel(
             is SessionState.Disconnected -> session.takeIf { it.reason != EndReason.UserStopped } to session.console.id
             else -> null to null
         }
+        when (session) {
+            is SessionState.Failed -> if (session.error == SessionError.Unreachable || session.error == SessionError.ConnectTimeout) lookQuietly()
+            is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) lookQuietly(GOING_DOWN_MS)
+            else -> Unit
+        }
         _state.update { s ->
             s.copy(
                 selected = s.selected?.let { selected ->
@@ -336,19 +345,36 @@ class ConsolesViewModel(
     }
 
     override fun searchAgain() {
-        if (search?.isActive == true) return
         // A failed search keeps its error until this one answers: the hero keeps Search again in its slot meanwhile.
         _state.update { it.copy(isSearching = true) }
+        search()
+    }
+
+    /**
+     * One more discovery after [wait], with nothing said of it: a console was sent to rest, did not answer, or the app was
+     * away. What it finds shows on the consoles' cards.
+     */
+    fun lookQuietly(wait: Long = 0) {
+        viewModelScope.launch {
+            delay(wait)
+            search?.join() // it may have begun before the console changed
+            search()
+        }
+    }
+
+    private fun search() {
+        if (search?.isActive == true) return
         search = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.discoverConsoles() }
             discoveryAnswered = true
+            val asked = _state.value.isSearching // by the person, meanwhile perhaps
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null).withoutSleepers() },
-                    onFailure = { s.copy(isSearching = false, searchError = ConsolesError.DiscoveryFailed) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, it), isSearching = false, searchError = null).withoutSleepers(it) },
+                    onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
                 ).answered()
             }
-            if (result.isSuccess) probeUnlocks()
+            if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }
     }
 
@@ -369,15 +395,15 @@ class ConsolesViewModel(
      * Which enabler each ready console runs, and whether it has trophies: after a discovery, when a tile takes the focus
      * ([lookAgain]), before the Store or the trophies open ([openStore], [openTrophies]) and before Payloads reads its
      * list or runs a file ([answeringHen]). A console keeps what was found before while it is asked again, so its label
-     * never flickers; one in standby is not asked.
+     * never flickers; one in standby is not asked. [onlyUnknown]: not those it knows, which a Store job may be sending to.
      */
-    private fun probeUnlocks() {
+    private fun probeUnlocks(onlyUnknown: Boolean = false) {
         if (probing?.isActive == true) return
         probing = viewModelScope.launch {
             val asked = mutableSetOf<String>()
             // Read the list each time round: a console added by address meanwhile is asked too.
             while (true) {
-                val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked } ?: break
+                val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked && !(onlyUnknown && it.id in _state.value.unlocks) } ?: break
                 asked += console.id
                 if (console.id !in waiting) probe(console.id)
             }
@@ -460,7 +486,7 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers() },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it)) },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -473,9 +499,18 @@ class ConsolesViewModel(
 // shortcut: consoles that stop answering stay listed until the app restarts; drop them when a rescan is authoritative.
 private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
 
-/** A console found in standby is not known to be unlocked any more: it may wake without its enabler. */
-private fun ConsolesUiState.withoutSleepers() =
-    consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet().let { ready -> copy(unlocks = unlocks.filterKeys { it in ready }, trophies = trophies intersect ready) }
+/** A console [found] in standby is not known to be unlocked any more, as it may wake without its enabler, and can be woken again. */
+private fun ConsolesUiState.withoutSleepers(found: List<Console>): ConsolesUiState {
+    val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
+    return copy(
+        unlocks = unlocks.filterKeys { it in ready },
+        trophies = trophies intersect ready,
+        selected = selected?.copy(wakeSent = selected.wakeSent && found.none { it.id == selected.consoleId && it.state == ConsoleState.Standby }),
+    )
+}
+
+// shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
+private const val GOING_DOWN_MS = 20_000L
 
 private fun Throwable.storeError(): ConsolesError? = when (this) {
     is CredentialsUnreadableException -> ConsolesError.StoreUnreadable

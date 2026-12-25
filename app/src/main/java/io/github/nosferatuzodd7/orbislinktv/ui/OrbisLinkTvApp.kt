@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
@@ -67,6 +69,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -320,6 +325,19 @@ fun OrbisLinkTvApp(
     // A key pressed on the stream while the launch's cover still hides it (Back opens the menu): the cover goes at once.
     val keyDuringReveal = remember { BooleanArray(1) }
 
+    // Back in front (Home, sleep), a console may have gone to rest or changed its address: they are looked for again.
+    val consolesInApp = remember { arrayOfNulls<ConsolesViewModel>(1) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var away = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START && away) consolesInApp[0]?.lookQuietly()
+            away = event == Lifecycle.Event.ON_STOP
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     // Gamepad shoulder buttons: L1/R1 open the previous/next tab at once; read with the pad's layout, as MainActivity
     // reads Cross and Circle. Never printed on screen.
     val shoulderTabs = Modifier.onPreviewKeyEvent { event ->
@@ -393,6 +411,7 @@ fun OrbisLinkTvApp(
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
                         val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
+                        SideEffect { consolesInApp[0] = consoles }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
                         // The pages say the console's name without its address.

@@ -284,6 +284,44 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun aQuietSearchSaysNothingUnlessThePersonAsksMeanwhile() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        val before = viewModel.state.value
+        repository.discoveryGate = CompletableDeferred()
+        repository.discovered = Result.failure(IllegalStateException("no network"))
+        viewModel.lookQuietly()
+        assertEquals(before, viewModel.state.value)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(before, viewModel.state.value) // it failed
+
+        repository.discoveryGate = CompletableDeferred()
+        viewModel.lookQuietly()
+        viewModel.searchAgain()
+        assertTrue(viewModel.state.value.isSearching)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(3, repository.discoverCalls)
+        assertEquals(ConsolesError.DiscoveryFailed, viewModel.state.value.searchError)
+
+        // A console known to be unlocked is not asked again: its FTP server may be busy with a Store job.
+        repository.discovered = Result.success(listOf(Ps5, Ps5.copy(id = "0A1B2C3D4E6F")))
+        viewModel.lookQuietly()
+        assertEquals(2, viewModel.state.value.consoles.size)
+        assertEquals(listOf(Ps5.id, "0A1B2C3D4E6F"), repository.unlockCalls)
+    }
+
+    @Test
+    fun aConsoleWokenBeforeAndAsleepAgainCanBeWokenAgain() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id }
+        val viewModel = viewModel(repository)
+        viewModel.openConsole(Ps4.id)
+        viewModel.wake()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        viewModel.lookQuietly()
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+    }
+
+    @Test
     fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
         val viewModel = viewModel(repository)
