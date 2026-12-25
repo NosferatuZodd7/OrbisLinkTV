@@ -74,6 +74,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ToolChanged(R.string.hbstore_error_tool_changed),
     ToolNotKept(R.string.hbstore_error_tool_not_kept),
     ToolNoFolder(R.string.hbstore_error_tool_no_folder),
+    ToolIsFolder(R.string.hbstore_error_tool_is_folder),
     ;
 
     companion object {

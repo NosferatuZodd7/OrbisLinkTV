@@ -1484,6 +1484,38 @@ class StoreWorkTest {
         }
     }
 
+    @Test
+    fun aFolderWithTheToolsNameIsLeftAsItIs() {
+        val folder = "/data/etaHEN/payloads"
+        console.file("$folder/titan.elf/notes.txt", "mine")
+        val e = assertThrows(StoreException::class.java) { work.putTool(folder, "titan.elf") { byteArrayOf(1) } }
+        assertEquals(StoreFailure.ToolIsFolder to "$folder/titan.elf", e.failure to e.detail)
+        assertEquals(setOf("titan.elf/notes.txt"), console.under(folder))
+        assertEquals(emptyList<String>(), console.log)
+    }
+
+    // Whatever fails, on a server that renames over a file: an earlier run's "-old" neither takes the place of the tool in use nor brings back one the user deleted.
+    @Test
+    fun anOlderToolThatStayedAsideNeverComesBack() {
+        val folder = "/data/etaHEN/payloads"
+        val bad = ArrayList<String>()
+        for (before in listOf(null, "now")) for (aside in listOf(null, "older")) for (how in listOf("lost", "refused", "done without an answer")) for (at in 0..9) {
+            console.files.clear()
+            console.folder(folder)
+            before?.let { console.file("$folder/titan.elf", it) }
+            aside?.let { console.file("$folder/titan.elf.orbislink-0a1b2c3d-old", it) }
+            var calls = 0
+            val fault = { call: String -> call.isNotEmpty() && calls++ == at }
+            console.loses = if (how == "lost") fault else { _ -> false }
+            console.refuses = if (how == "refused") fault else { _ -> false }
+            console.mutes = if (how == "done without an answer") fault else { _ -> false }
+            val done = runCatching { work.putTool(folder, "titan.elf") { "new".toByteArray() } }.isSuccess
+            val now = console.files["$folder/titan.elf"]?.decodeToString()
+            if (now != "new" && (done || now != before)) bad += "$before in place, $aside aside, $how at $at: $now"
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
     /** The PS5's servers list a link as the folder it leads to. */
     @Test
     fun aGameSeenThroughALinkInTheStagingIsNotDeleted() {

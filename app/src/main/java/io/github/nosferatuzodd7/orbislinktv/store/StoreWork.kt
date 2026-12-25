@@ -535,23 +535,26 @@ internal class StoreWork(
             // Not names the payload menus list, and no other device's.
             val part = "$target.orbislink-$installation-new"
             val old = "$target.orbislink-$installation-old" // the earlier one, set aside
-            var aside = false
+            val there = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(folder) }.associateBy { it.name }
+            if (there[fileName]?.isDirectory == true) throw StoreException(StoreFailure.ToolIsFolder, target)
+            val left = old.substringAfterLast('/') in there // of an earlier run
+            // What may go back: with a tool in place, or one deleted since, the earlier run ended well (its new file is gone too) and its old one is out of date.
+            var aside = left && part.substringAfterLast('/') in there && fileName !in there
             try {
                 files.upload(part) { it.write(bytes) }
-                val names = onConsole(StoreFailure.ConsoleWouldNotRead) { files.listAll(folder) }.map { it.name }
-                val left = old.substringAfterLast('/') in names // of a run that stopped before its end
-                aside = left || fileName in names
-                if (fileName in names) {
+                if (fileName in there) {
                     if (left) files.delete(old)
+                    aside = true
                     move(target, old)
                 }
                 move(part, target)
             } catch (e: Exception) {
                 if (aside) runCatching { files.rename(old, target) }
-                runCatching { files.delete(part) }
+                // Not back: the new file stays too, and the next run knows by it that this one did not end.
+                runCatching { if (!aside || listed(target) != null) files.delete(part) }
                 throw e
             }
-            if (aside) runCatching { files.delete(old) }
+            if (left || aside) runCatching { files.delete(old) }
         }
         return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
     }

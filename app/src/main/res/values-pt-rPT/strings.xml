@@ -111,6 +111,7 @@
     <string name="hbstore_error_tool_changed">Este lançamento de %1$s indica agora um ficheiro diferente do que foi verificado antes com a mesma versão. Não foi transferido.</string>
     <string name="hbstore_error_tool_not_kept">Esta TV não conseguiu guardar a verificação de %1$s, por isso nada foi posto na consola. A TV pode não ter espaço.</string>
     <string name="hbstore_error_tool_no_folder">Não se sabe que jailbreak está a correr na consola, por isso nada foi escrito. Com o etaHEN, liga o DPI v2. Com o nexHEN, liga o servidor de pacotes. Depois tenta de novo.</string>
+    <string name="hbstore_error_tool_is_folder">Há uma pasta na consola com o nome da ferramenta, %2$s. Nada foi alterado.</string>
     <string name="hbstore_note_soon">Em breve</string>
     <string name="hbstore_note_not_folder">Não é uma pasta de app</string>
     <string name="hbstore_note_ps5_folder">Para a PS5: uma pasta de app que o ShadowMountPlus põe no ecrã inicial</string>
