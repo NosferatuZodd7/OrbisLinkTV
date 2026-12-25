@@ -98,7 +98,7 @@ class PsnAccountsFocusTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f), LocalBringIntoViewSpec provides PivotBringIntoView) {
                 OrbisLinkTvTheme(UiSize.Large) {
                     Box(Modifier.padding(overscanPadding()).height(200.dp).clipToBounds()) {
-                        PsnAccountsScreen(state, onSubmit = { _, _ -> state = state.copy(form = AccountForm(accountError = AccountIdError.Invalid)) })
+                        PsnAccountsScreen(state, onSubmit = { _, _ -> state = state.copy(form = AccountForm(accountError = AccountIdError.OpenPsid)) })
                     }
                 }
             }
@@ -108,7 +108,7 @@ class PsnAccountsFocusTest {
         press(Key.DirectionDown) // the account ID
         rule.onNode(isFocused()).performImeAction()
         rule.waitForIdle()
-        assertWhole(rule.onNodeWithText(string(R.string.error_invalid_account_id)))
+        assertWhole(rule.onNodeWithText(string(R.string.error_account_id_openpsid)))
         assertWhole(rule.onNode(isFocused())) // with the field it is about
         press(Key.DirectionDown)
         assertEquals(string(R.string.accounts_save), focused())

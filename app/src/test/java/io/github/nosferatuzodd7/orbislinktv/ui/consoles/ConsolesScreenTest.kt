@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.AppearanceStore
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -39,6 +42,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -56,7 +60,9 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
 import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -301,6 +307,18 @@ class ConsolesScreenTest {
     }
 
     @Test
+    fun whatIsSaidOfOneOfTwoConsolesWithOneNameSaysWhich() {
+        val twin = Ps5.copy(id = "0A1B2C3D4E6F", address = "192.0.2.24")
+        val name = "${Ps5.name} (…2.20)"
+        var state by mutableStateOf(ConsolesUiState(listOf(Ps5, twin), selected = SelectedConsole(Ps5.id, error = ConsolesError.NoAnswer)))
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        rule.onNodeWithText(string(R.string.consoles_no_answer, name)).assertExists()
+        state = state.copy(consoles = listOf(Ps5.copy(state = ConsoleState.Standby), twin))
+        rule.waitForIdle()
+        rule.onNode(SemanticsMatcher.expectValue(StateAnnouncement, "$name, ${string(R.string.console_standby)}")).assertExists()
+    }
+
+    @Test
     fun startOrMenuOpensTheSheetOfTheFocusedConsole() {
         show(registeredThree)
         enter()
@@ -434,14 +452,32 @@ class ConsolesScreenTest {
             rule.onNode(isFocused()).assert(hasText(outcome))
             assertEquals(outcome, announced())
         }
+        fun alerts() = rule.onAllNodes(SemanticsMatcher.expectValue(TileIcon, OrbisIcons.Alert), useUnmergedTree = true).fetchSemanticsNodes().size
         search(Result.failure(IllegalStateException("no network")), string(R.string.search_failed))
+        assertEquals(1, alerts())
         search(Result.success(listOf(Ps5)), string(R.string.search_nothing_new))
+        assertEquals(0, alerts())
         search(Result.success(listOf(Ps5, Ps4, office)), rule.activity.resources.getQuantityString(R.plurals.search_found, 2, 2))
 
         press(Key.DirectionLeft) // read, and left behind
         press(Key.DirectionRight)
         assertFocused(R.string.consoles_search_again)
         assertEquals("", announced())
+    }
+
+    // "Procurar novamente", at the largest size with the system's larger text: these tests' text does not wrap as a TV's does.
+    @Test
+    fun theRowsOwnTilesHaveRoomForTwoLines() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                OrbisLinkTvTheme(UiSize.Large) { ConsolesScreen(ConsolesUiState(listOf(Ps5)), object : ConsolesEvents {}) }
+            }
+        }
+        val layout = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText(string(R.string.consoles_search_again)) and hasAnySibling(SemanticsMatcher.keyIsDefined(TileIcon)), useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        val (style, density, room) = layout.single().layoutInput.let { Triple(it.style, it.density, it.constraints.maxHeight) }
+        val lines = with(density) { 2 * style.lineHeight.toPx() }
+        assertTrue("$room px for $lines", room >= lines)
     }
 
     private fun tipCard() = rule.onAllNodes(hasContentDescription(string(R.string.promo_pc_card_description))).fetchSemanticsNodes()

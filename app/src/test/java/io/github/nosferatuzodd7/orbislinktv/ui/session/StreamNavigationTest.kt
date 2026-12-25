@@ -137,6 +137,16 @@ class StreamNavigationTest {
         assertEquals(2, repository.discoverCalls) // once, not on a timer
     }
 
+    @Test
+    fun afterAShutDownTheCardOffersWakeOnceItAnswersAsAsleep() {
+        openStream()
+        backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
+        waitForText(string(R.string.session_ended_console))
+        repository.discovered = asleep
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        waitForWake(discoveries = 2)
+    }
+
     /** Asleep since the app was last in front: its card offers Wake, and it is pressed. */
     private fun wake() {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
@@ -166,8 +176,8 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { backend.sessions.size == 1 }
         backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
         waitForText(string(R.string.session_error_unreachable))
+        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
         idle(5)
-        assertEquals(3, repository.discoverCalls)
         repository.discovered = Result.success(listOf(Ps5))
         idle(60)
         press(Key.DirectionCenter)
@@ -179,8 +189,8 @@ class StreamNavigationTest {
     fun wakeThenHomeAndBackKeepsPlayUntilItIsClearThatItNeverWoke() {
         wake()
         awayAndBack()
+        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
         idle(60)
-        assertEquals(3, repository.discoverCalls)
         assertEquals(string(R.string.hero_play), rule.focusedLabel())
         waitForText(string(R.string.console_wake_sent))
         idle(120)
@@ -194,6 +204,7 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         repository.discovered = Result.failure(java.io.IOException("no network"))
         awayAndBack()
+        rule.waitUntil(5_000) { repository.discoverCalls == 2 }
         idle(2)
         repository.discovered = asleep
         idle(600)

@@ -310,6 +310,17 @@ class ConsolesViewModelTest {
         assertEquals(listOf(Ps5.id, "0A1B2C3D4E6F"), repository.unlockCalls)
     }
 
+    // It may have begun before the console changed.
+    @Test
+    fun aQuietSearchAskedForDuringAnotherIsMadeAfterIt() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { discoveryGate = CompletableDeferred() }
+        val viewModel = viewModel(repository)
+        viewModel.lookQuietly()
+        assertEquals(1, repository.discoverCalls)
+        repository.discoveryGate!!.complete(Unit)
+        assertEquals(2, repository.discoverCalls)
+    }
+
     // The TV wakes and its network is not up yet.
     @Test
     fun aQuietSearchThatFindsNobodyIsMadeOnceMore() {

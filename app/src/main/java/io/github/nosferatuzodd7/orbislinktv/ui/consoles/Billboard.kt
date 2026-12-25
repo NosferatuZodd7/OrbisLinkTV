@@ -752,6 +752,9 @@ private fun SearchAnnouncer(told: String?) =
 
 internal val SearchAnnouncement = SemanticsPropertyKey<String>("SearchAnnouncement")
 
+/** The pictogram of one of the row's own tiles, for tests. */
+internal val TileIcon = SemanticsPropertyKey<ImageVector>("TileIcon")
+
 /** What the hero's live region last said, for tests. */
 internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement")
 
@@ -1286,7 +1289,7 @@ private fun UtilityTile(icon: ImageVector, label: String, words: () -> Float, on
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(32.dp))
+            Icon(icon, contentDescription = null, Modifier.size(32.dp).semantics { this[TileIcon] = icon })
             Text(label, Modifier.graphicsLayer { alpha = words() }, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
