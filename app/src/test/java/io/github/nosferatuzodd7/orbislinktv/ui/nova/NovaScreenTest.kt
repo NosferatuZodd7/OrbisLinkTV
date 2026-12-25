@@ -108,6 +108,7 @@ class NovaScreenTest {
         override fun decline() { asked += "decline"; state = state.copy(offer = null) }
         override fun answer(choice: NovaConfigChoice) { asked += "$choice"; state = state.copy(settingsDiffer = false) }
         override fun cancel() { asked += "cancel" }
+        override fun readDetails() { asked += "details" }
         override fun pair() { asked += "pair" }
         override fun cancelPairing() { asked += "cancelPairing" }
         override fun forget() { asked += "forget" }
@@ -520,7 +521,15 @@ class NovaScreenTest {
         rule.waitForIdle()
         turnTo(NovaExamples.settingsDiffer)
         back()
-        assertEquals(listOf("BringBack", "KeepThere", "Ask"), asked)
+        // The same with a button, from either answer.
+        for (way in listOf(listOf(Key.DirectionUp), listOf(Key.DirectionRight, Key.DirectionUp))) {
+            turnTo(NovaExamples.settingsDiffer)
+            way.forEach(::press)
+            assertFocused(R.string.nova_settings_not_now)
+            press(Key.DirectionCenter)
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("BringBack", "KeepThere", "Ask", "Ask", "Ask"), asked)
         absent(R.string.nova_settings_question)
     }
 
@@ -549,11 +558,23 @@ class NovaScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         rule.waitForIdle()
-        assertEquals(listOf("forget"), asked)
+        assertEquals(listOf("details", "details", "forget"), asked)
         turnTo(NovaExamples.unpaired)
         assertFocused(R.string.nova_pair)
         openDetails()
         absent(R.string.nova_forget)
+    }
+
+    @Test
+    fun theDetailsAreReadAgainEachTimeTheyAreOpened() {
+        page(NovaExamples.connected)
+        repeat(2) {
+            assertEquals(it, asked.size)
+            openDetails()
+            back()
+            assertFocused(R.string.nova_details)
+        }
+        assertEquals(listOf("details", "details"), asked)
     }
 
     // Regression: the code came under the details, and closing them left nothing with the focus.
@@ -727,6 +748,9 @@ class NovaScreenTest {
         val internal = { rule.onNode(hasText(string(R.string.nova_disk_internal))).fetchSemanticsNode().boundsInRoot }
         shown(string(R.string.nova_disk_reading))
         val at = internal()
+        // The external one was quicker to say that it is not there.
+        turnTo(NovaExamples.connected.copy(disks = listOf(NovaDisk("external", null))))
+        rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText(string(R.string.nova_disk_reading))).assertIsDisplayed()
         turnTo(NovaExamples.connected)
         assertEquals(at, internal())
         rule.onNode(hasText(string(R.string.nova_disk_internal)) and hasText("120.4\u00A0GB") and hasText("free of 395.2\u00A0GB")).assertIsDisplayed()

@@ -3,6 +3,10 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -152,7 +156,7 @@ class PayloadsEngineTest {
         assertTrue(other.stored.isEmpty())
     }
 
-    private fun engine(t: FakeTransport, loaderOk: Boolean) =
+    private fun engine(t: PayloadTransport, loaderOk: Boolean) =
         PayloadsEngine(Kind.PS5, host, t, FakeLoader(loaderOk))
 
     private fun item(name: String, path: String, port: Int? = 9021) = PayloadItem(
@@ -236,6 +240,140 @@ class PayloadsEngineTest {
         assertEquals("[default]\n/data/GoldHEN/plugins/afr.prx=true\n", String(t.stored["/data/GoldHEN/plugins.ini"]!!))
     }
 
+    private val list = "/data/ps5_autoloader/autoload.txt"
+    private fun listed(name: String) = item(name, "/data/ps5_autoloader/$name").copy(bootMechanism = AutoStart.LIST, configPath = list)
+
+    // Regression: a line in another encoding came back as another name, and its payload no longer started.
+    @Test
+    fun aBootChangeLeavesEveryOtherByteOfTheListAsItWas() {
+        val other = byteArrayOf('j'.code.toByte(), 0xE9.toByte()) + ".elf\n".toByteArray()
+        for (own in listOf("outro.elf", "ação.elf")) {
+            val t = FakeTransport().apply { files[list] = other }
+            val e = engine(t, loaderOk = true)
+            assertEquals(BootResult.Changed(true), e.setBoot(listed(own), on = true))
+            assertArrayEquals(other + "$own\n".toByteArray(), t.files[list])
+            assertEquals(BootResult.Changed(false), e.setBoot(listed(own), on = false))
+            assertArrayEquals(other, t.files[list])
+        }
+        // A file whose own name is not UTF-8 is known here by another name: nothing can be said, or written, of it.
+        val t = FakeTransport().apply { files[list] = other }
+        for (on in listOf(true, false)) assertEquals(BootResult.Failed, engine(t, loaderOk = true).setBoot(listed("j\uFFFD.elf"), on))
+        assertArrayEquals(other, t.files[list])
+    }
+
+    // The console may go away at any moment of a change. The list is then the one before or the one after, whole; where
+    // the server does not rename over a file it may be missing, and the next change finds every line of the others again.
+    @Test
+    fun aBootListIsReplacedWholeOrLeftAsItWas() {
+        val before = "kstuff.elf\n!1000\nwebsrv.elf\n"
+        val without = "kstuff.elf\n"
+        for (refusesOver in listOf(false, true)) for (blinks in listOf(false, true)) for (cut in listOf(false, true)) for (at in 0..20) {
+            val case = "no rename over a file: $refusesOver, back at once: $blinks, change $at, done: $cut"
+            val t = FakeTransport().apply { text(list, before); this.refusesOver = refusesOver; this.blinks = blinks }
+            var changes = 0
+            t.dies = { if (changes++ == at) cut else null }
+            val said = engine(t, loaderOk = true).setBoot(listed("websrv.elf"), on = false)
+            val there = t.files[list]?.decodeToString()
+            assertTrue("$case: $there", there == before || there == without || (there == null && refusesOver))
+            if (said == BootResult.Changed(false)) assertEquals(case, without, there)
+            t.gone = false
+            t.dies = { null }
+            assertEquals(case, BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("outro.elf"), on = true))
+            assertEquals(case, (if (there == before) before else without) + "outro.elf\n", t.files[list]!!.decodeToString())
+            assertEquals(case, setOf(list), t.files.keys)
+        }
+    }
+
+    // A copy that a change left behind is no list: with the list gone since, what it says does not start again.
+    @Test
+    fun aLineTakenOutNeverComesBackFromACopySetAside() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\nwebsrv.elf\n"); refusesOver = true }
+        t.dies = { call -> if (call.startsWith("delete") && t.files[list]?.decodeToString() == "kstuff.elf\n") false else null }
+        assertEquals(BootResult.Changed(false), engine(t, loaderOk = true).setBoot(listed("websrv.elf"), on = false))
+        t.gone = false
+        t.dies = { null }
+        t.delete(list) // another app, or the person
+        assertEquals(BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("outro.elf"), on = true))
+        assertEquals("outro.elf\n", t.files[list]!!.decodeToString())
+        assertEquals(setOf(list), t.files.keys)
+    }
+
+    // A full disk, and one whose server says that all is well.
+    @Test
+    fun aListThatDidNotFitIsNotPutInPlace() {
+        for (reply in listOf("552 No space left", "226 Transfer complete")) {
+            val ftp = MockFtp(mlsd = true, live = true).apply { file(list, "kstuff.elf\n".toByteArray()); room = 12; fullReply = reply; start() }
+            try {
+                assertEquals(reply, BootResult.Failed, engine(FtpClient(FtpClient.Config("127.0.0.1", ftp.port)), loaderOk = true).setBoot(listed("websrv.elf"), on = true))
+                assertEquals(reply, "kstuff.elf\n", ftp.content(list)!!.decodeToString())
+                assertFalse(reply, ftp.has("$list.orbislink-new"))
+            } finally {
+                ftp.close()
+            }
+        }
+    }
+
+    @Test
+    fun whatAnotherAppWritesDuringABootChangeStays() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        t.dies = { if (it.startsWith("store")) t.text(list, "kstuff.elf\nfrom-the-pc.elf\n"); null }
+        assertEquals(BootResult.Failed, engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\nfrom-the-pc.elf\n", t.files[list]!!.decodeToString())
+    }
+
+    @Test
+    fun aBootChangeWhoseLastAnswerIsLostIsNotSaidToHaveFailed() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n"); blinks = true }
+        t.dies = { if (it.startsWith("rename")) true else null }
+        assertEquals(BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\na.elf\n", t.files[list]!!.decodeToString())
+    }
+
+    // The server takes no new file under the list's name, with the old one set aside or not: that one goes back at once.
+    @Test
+    fun aRefusedSecondRenamePutsTheListBack() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val refuses = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) = if (from.endsWith("-new")) throw FtpException("no", final = true) else t.rename(from, to)
+        }
+        assertEquals(BootResult.Failed, engine(refuses, loaderOk = true).setBoot(listed("a.elf"), on = true))
+        assertEquals("kstuff.elf\n", t.files[list]?.decodeToString())
+        assertEquals(setOf(list), t.files.keys)
+    }
+
+    // Both upload under the same name: the first to rename puts the other's list in the place.
+    @Test
+    fun ofTwoTvsThatChangeAListAtOnceOnlyTheOneWhoseChangeIsThereSaysSo() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val firstIsReady = CountDownLatch(1)
+        val secondStored = CountDownLatch(1)
+        val firstRenamed = CountDownLatch(1)
+        val first = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) { firstIsReady.countDown(); secondStored.await(5, TimeUnit.SECONDS); t.rename(from, to) }
+        }
+        val second = object : PayloadTransport by t {
+            override fun store(path: String, bytes: ByteArray) { firstIsReady.await(5, TimeUnit.SECONDS); t.store(path, bytes); secondStored.countDown(); firstRenamed.await(5, TimeUnit.SECONDS) }
+        }
+        var secondSaid: BootResult? = null
+        val other = thread { secondSaid = engine(second, loaderOk = true).setBoot(listed("b.elf"), on = true) }
+        val firstSaid = engine(first, loaderOk = true).setBoot(listed("a.elf"), on = true)
+        firstRenamed.countDown()
+        other.join()
+        assertEquals("kstuff.elf\nb.elf\n", t.files[list]!!.decodeToString())
+        assertEquals(BootResult.Failed to BootResult.Changed(true), firstSaid to secondSaid)
+        assertEquals(setOf(list), t.files.keys)
+    }
+
+    // Another TV adds a line to the new list right after: the change is there all the same.
+    @Test
+    fun aBootChangeThatAnotherOneFollowsAtOnceIsDone() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\n") }
+        val followed = object : PayloadTransport by t {
+            override fun rename(from: String, to: String) { t.rename(from, to); t.text(list, "kstuff.elf\na.elf\nb.elf\n") }
+        }
+        assertEquals(BootResult.Changed(true), engine(followed, loaderOk = true).setBoot(listed("a.elf"), on = true))
+    }
+
     // The owner's scope rule for the TV: start-at-boot only orders files already on the console. It writes an empty
     // marker or the activator's own list/ini naming that file; it never sends a payload's bytes, never touches the
     // payload itself and never reads anything but the config it edits.
@@ -253,7 +391,7 @@ class PayloadsEngineTest {
             val loader = FakeLoader(accepts = true)
             PayloadsEngine(Kind.PS5, host, t, loader).setBoot(payload, on)
             val marker = payload.path + ".auto_start"
-            val allowed = if (payload.bootMechanism == AutoStart.MARKER) setOf(marker) else setOf(payload.configPath)
+            val allowed = if (payload.bootMechanism == AutoStart.MARKER) setOf(marker) else setOf(payload.configPath, payload.configPath + ".orbislink-new")
             assertTrue("${payload.name} on=$on wrote ${t.stored.keys}", allowed.containsAll(t.stored.keys))
             assertTrue(t.stored[marker]?.isEmpty() ?: true)
             assertTrue("${payload.name} on=$on deleted ${t.deleted}", allowed.containsAll(t.deleted))

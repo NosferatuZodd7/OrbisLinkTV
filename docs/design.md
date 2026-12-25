@@ -221,9 +221,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   tile reaches it; Up and Back return to the tile focused
   last (so does the card going away while focused), Left, Right and Down do nothing, and the hero stays the last console. OK opens a side sheet (640 dp, like a
   console's): the mark and the name, what the app does and how to get it (EN and pt-PT), a screenshot of the PC app
-  made with a fake console, the releases page as a 164 dp QR code (1 px per module from
-  `scripts/make-promo-assets.py`, drawn unfiltered on a 72% white tile, so it is never the focus white) with
-  `github.com/NosferatuZodd7/OrbisLink/releases` under it, and at the foot Close (focused first) and Don't show again. Back closes
+  made with a fake console, the releases page as a QR code of up to 164 dp (1 px per module from
+  `scripts/make-promo-assets.py`, drawn unfiltered, a whole number of pixels a module, on a 72% white tile, so it is never the focus white) with
+  `github.com/NosferatuZodd7/OrbisLink/releases` under it, always whole (at Large with large system text the QR stands beside the text, without the screenshot), and at the foot Close (focused first) and Don't show again. Back closes
   it onto the card. Don't show again removes the card at once (200 ms collapse), with no confirmation, and turns off
   Settings > Appearance > "Tip about OrbisLink for PC" (`show_sibling_tip`, on by default), the one way back. Local
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
@@ -396,7 +396,9 @@ contrast, the D-pad order unchanged.
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
   returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
-  A boot list the console did not take whole is a failure and goes back as it was.
+  A boot list is replaced whole or left as it was (uploaded beside it, read back, renamed over it). On a server that does
+  not rename over a file the old one is set aside first: cut between those two renames, there is no list until the next
+  change finishes it. What its other lines say keeps every byte; line ends of two kinds come back as one.
   Screenshots: `docs/screenshots/payloads-*` (`payloads-grouped.png` shows a boot-enabled card).
 - NOVA (experimental, only in builds with the experimental switch; a registered console's page > NOVA, after Payloads).
   A full-height page like Consoles, on the scene: the top bar shows only while it has the focus, whatever the size (the

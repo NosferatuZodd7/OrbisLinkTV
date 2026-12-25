@@ -146,6 +146,7 @@ interface NovaEvents {
     /** Which of NOVA's settings stay ([NovaUiState.settingsDiffer]); Ask is neither, for now. */
     fun answer(choice: NovaConfigChoice) {}
     fun cancel() {}
+    fun readDetails() {}
     fun pair() {}
     fun submitCode(code: String) {}
     fun cancelPairing() {}
@@ -224,6 +225,7 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
             } else {
                 Page(console, state, events, window, main, details, typed[0], onBar && sheet == null, sheet != null, onDone) {
                     back[0] = if (it == NovaSheet.Details) details else main
+                    if (it == NovaSheet.Details) events.readDetails()
                     opened = it
                 }
             }
@@ -650,7 +652,6 @@ private fun FreeSpace(console: Console, state: NovaUiState, opening: Boolean, la
     val there = state.disks.filter { it.space != null || !it.read }
     val none = stringResource(
         when {
-            there.isEmpty() && state.disks.isNotEmpty() -> R.string.nova_disk_absent
             waiting -> R.string.nova_disk_waiting
             there.isEmpty() && (reads || opening) -> R.string.nova_disk_reading
             else -> R.string.nova_disk_unread
@@ -923,6 +924,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
             NovaSheet.Settings -> {
                 SheetTitle(stringResource(R.string.nova_settings_question))
                 Text(stringResource(R.string.nova_settings_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+                SheetButton(stringResource(R.string.nova_settings_not_now), leave)
                 listOf(
                     SheetAction(stringResource(R.string.nova_settings_keep), first) { events.answer(NovaConfigChoice.KeepThere) },
                     SheetAction(stringResource(R.string.nova_settings_bring_back)) { events.answer(NovaConfigChoice.BringBack) },

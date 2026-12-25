@@ -7,12 +7,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -22,14 +24,17 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.IntSize
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,18 +63,19 @@ class PayloadsScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var pending by mutableStateOf<PendingAction?>(null)
+    private var message by mutableStateOf<PayloadOutcome?>(null)
     private val boots = mutableListOf<Pair<String, Boolean>>()
 
     private fun string(@StringRes id: Int) = rule.activity.getString(id)
 
-    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin)) {
+    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin), size: UiSize = UiSize.Medium) {
         rule.setContent {
-            OrbisLinkTvTheme {
+            OrbisLinkTvTheme(size) {
                 PayloadsScreen(
                     consoleName = "PS4",
                     state = PayloadsState.Ready(items, emptyList(), activator = Activator.NEXHEN),
                     pending = pending,
-                    message = null,
+                    message = message,
                     onExecute = { pending = PendingAction.Execute(it) },
                     onBoot = { item, on -> boots += item.name to on },
                     onConfirm = {},
@@ -199,6 +205,29 @@ class PayloadsScreenTest {
         rule.waitForIdle()
         assertTrue(!dialogOpen())
         assertCardFocused(Linked)
+    }
+
+    // 8 dp is 13.6 px at Small: a module takes 13 px, and the QR has its 41 of them whole.
+    @Test
+    fun aQrModuleIsAWholeNumberOfPixelsAtEverySize() {
+        show(listOf(Linked), UiSize.Small)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        val size = rule.onNode(hasContentDescription(rule.activity.getString(R.string.payloads_qr_description, Linked.name))).fetchSemanticsNode().size
+        assertEquals(IntSize(41 * 13, 41 * 13), size)
+    }
+
+    // The focus is on the card when the result comes: TalkBack says it only as a change of a region that was there before.
+    @Test
+    fun theResultOfAPayloadIsSaidWhileTheFocusStaysOnItsCard() {
+        show()
+        val region = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val before = rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id
+        message = PayloadOutcome.Executed(Elf.name)
+        rule.onNode(region and hasAnyDescendant(hasText(rule.activity.getString(R.string.payloads_sent, Elf.name))), useUnmergedTree = true).assertExists()
+        assertEquals(before, rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id)
+        assertCardFocused(Elf)
     }
 
     // Payloads named only (jailbreaks and the like) and unknown ones have no page: no View on phone, no QR.

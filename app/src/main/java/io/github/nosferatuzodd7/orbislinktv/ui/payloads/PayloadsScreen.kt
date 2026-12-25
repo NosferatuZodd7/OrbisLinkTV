@@ -10,6 +10,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -66,7 +70,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
 
 @Composable
 fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () -> Unit) {
@@ -126,8 +132,13 @@ fun PayloadsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-            Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
-            message?.let { Text(it.text(), color = it.color()) }
+            Column {
+                Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+                // Here before there is a result: TalkBack says what changes in it, with the focus elsewhere.
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    message?.let { Text(it.text(), Modifier.padding(top = Spacing.Medium), color = it.color()) }
+                }
+            }
 
             if (pending != null) {
                 ConfirmBlock(pending, onConfirm, onCancel)
@@ -303,7 +314,7 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
             return@Box
         }
         Column(
-            Modifier.widthIn(max = 560.dp)
+            Modifier.widthIn(max = if (largest()) 720.dp else 560.dp)
                 .panel(colors, MaterialTheme.shapes.large, raised = true)
                 .padding(Spacing.XLarge)
                 .focusProperties { onExit = { cancelFocusChange() } }
@@ -312,12 +323,13 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
             Text(heading(item), style = type.headlineSmall, color = colors.text)
-            Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, style = type.bodyMedium, color = colors.textMuted)
+            // Laid out after the rest: were there no room for all of it, the warnings and the buttons still have theirs.
+            Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.textMuted, overflow = TextOverflow.Ellipsis)
             if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
             if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
                 Text(stringResource(R.string.payloads_no_loader), style = type.bodySmall, color = colors.textMuted)
             }
-            Row(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
                 val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
                 val firstOnce = { i: Int -> if (i == firstButton) Modifier.focusRequester(firstFocus) else Modifier }
@@ -342,7 +354,7 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
 
 /**
  * A payload's official page as a QR code to scan from the sofa, with its address under it, and Close, focused. The QR
- * is 8 dp a module (16 px on a 1080p TV), black on its own white quiet zone, so it reads the same in every theme.
+ * is up to 8 dp a module (16 px on a 1080p TV), black on its own white quiet zone, so it reads the same in every theme.
  */
 @Composable
 private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () -> Unit) {
@@ -360,10 +372,11 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            val code = ImageBitmap.imageResource(qr)
             Image(
-                ImageBitmap.imageResource(qr),
+                code,
                 stringResource(R.string.payloads_qr_description, item.name),
-                Modifier.size(PayloadQrSize),
+                Modifier.weight(1f, fill = false).qrSize(code, PayloadQrSize),
                 filterQuality = FilterQuality.None,
             )
             Text(item.source.removePrefix("https://"), style = type.bodyMedium.copy(fontFamily = MonoFamily), color = colors.text)
@@ -392,7 +405,7 @@ internal fun payloadPageQr(source: String): Int? = when (source) {
     else -> null
 }
 
-// 41 modules (version 4 and the quiet zone) at 8 dp each: 656 px on a 1080p TV, bigger than the PC tip's 200 dp.
+// 41 modules (version 4 and the quiet zone) at 8 dp each: 656 px on a 1080p TV, bigger than the PC tip's 164 dp.
 private val PayloadQrSize = 328.dp
 
 /** The confirmation for a pending Run or Boot change, with Cancel focused (the safe option). */

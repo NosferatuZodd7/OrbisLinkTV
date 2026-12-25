@@ -13,14 +13,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -240,6 +244,16 @@ internal fun largest() = OrbisTheme.uiSize.factor * LocalDensity.current.fontSca
 fun overscanPadding(): PaddingValues {
     val factor = OrbisTheme.uiSize.factor
     return PaddingValues(horizontal = 48.dp / factor, vertical = 27.dp / factor)
+}
+
+/**
+ * The size of [qr], a picture with one pixel a module: up to [size], less where the room is less, and always the same
+ * whole number of screen pixels a module, so that every one is as wide as the next.
+ */
+internal fun Modifier.qrSize(qr: ImageBitmap, size: Dp): Modifier = layout { measurable, constraints ->
+    val side = minOf(size.roundToPx(), constraints.maxWidth, constraints.maxHeight) / qr.width * qr.width
+    val placed = measurable.measure(Constraints.fixed(side, side))
+    layout(side, side) { placed.place(0, 0) }
 }
 
 /** A focus ring's width (fields, tiles): never a 1 dp stroke. */
