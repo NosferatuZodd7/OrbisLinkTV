@@ -170,6 +170,40 @@ class RegistrationScreenTest {
         assertMoreFocused(Ps5.name)
     }
 
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun backOnThePinStepGoesToTheAccountStepWithItsNumberKept() {
+        show()
+        openForRegistration(0)
+        press(Key.DirectionCenter)
+        typeDigits("1234567890123456789")
+        okKeypad()
+        rule.onNodeWithText(string(R.string.register_step, 2, 2)).assertExists()
+        back()
+        rule.onNodeWithText(string(R.string.register_step, 1, 2)).assertExists()
+        rule.onNodeWithText("1234567890123456789").assertExists()
+        rule.onNode(isFocused()).assertTextEquals("1")
+        okKeypad() // as it is
+        rule.onNodeWithText(string(R.string.register_step, 2, 2)).assertExists()
+        typeDigits("12345678")
+        okKeypad()
+        assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)
+    }
+
+    @Test
+    fun backOnThePinStepOfASavedAccountGoesToTheAccountsAndThenLeaves() {
+        show(accountStore(PsnAccount(base64Of("5"), "PlayerOne")))
+        openForRegistration(0)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.register_step, 2, 2)).assertExists()
+        back()
+        rule.onNodeWithText(string(R.string.register_step, 1, 2)).assertExists()
+        rule.onNode(isFocused()).assertTextEquals("PlayerOne")
+        back()
+        rule.onNodeWithText(string(R.string.register_step, 1, 2)).assertDoesNotExist()
+    }
+
     @Test
     fun otherFormatUsesTheSystemKeyboardAndTheSharedParser() {
         show()
@@ -182,6 +216,9 @@ class RegistrationScreenTest {
         rule.onNode(isFocused()).performImeAction()
 
         rule.onNode(isFocused()).assertTextEquals("1") // moved to the PIN keypad
+        back() // the field again, with its text
+        rule.onNode(isFocused()).assert(hasText("0x112210F47DE98115"))
+        rule.onNode(isFocused()).performImeAction()
         typeDigits("12345678")
         okKeypad()
         assertEquals(listOf(Triple(Ps5.id, "12345678", base64Of("1234567890123456789"))), repository.registerCalls)

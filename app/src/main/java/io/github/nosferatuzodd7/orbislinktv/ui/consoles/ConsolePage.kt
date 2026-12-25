@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
@@ -129,7 +130,13 @@ private fun RegistrationFlow(
     var entry by remember(selected.consoleId) { mutableStateOf<AccountEntry?>(null) }
     var accountError by remember(selected.consoleId) { mutableStateOf<String?>(null) }
 
-    val proceed = { id: String -> chosen = id; accountError = null; entry = null; step = RegStep.Pin }
+    // What was typed outlives the step: Back from the PIN finds it as it was.
+    var digits by remember(selected.consoleId) { mutableStateOf("") }
+    val otherText = remember(selected.consoleId) { TextFieldState() }
+    var returned by remember(selected.consoleId) { mutableStateOf(false) }
+
+    val proceed = { id: String -> chosen = id; accountError = null; step = RegStep.Pin }
+    BackHandler(enabled = step == RegStep.Pin && !selected.isBusy) { returned = true; step = RegStep.Account }
     // The localized messages, resolved here (a Composable) so the lambda below can pick without stringResource.
     val invalidMessage = stringResource(R.string.error_invalid_account_id)
     val openPsidMessage = stringResource(R.string.error_account_id_openpsid)
@@ -142,18 +149,25 @@ private fun RegistrationFlow(
 
     Text(stringResource(R.string.register_step, step.ordinal + 1, RegStep.entries.size), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.textMuted)
     when (step) {
-        RegStep.Account -> AccountStep(
-            savedAccounts = savedAccounts,
-            entry = entry,
-            accountError = accountError,
-            isBusy = selected.isBusy,
-            primaryFocus = primaryFocus,
-            onUse = { id -> proceed(id) },
-            onNewAccount = { accountError = null; entry = AccountEntry.Decimal },
-            onOtherFormat = { accountError = null; entry = AccountEntry.Other },
-            onEnter = tryParse,
-            page = page,
-        )
+        RegStep.Account -> {
+            // Back on a saved account; a typed one brings the focus to its own control (AccountStep).
+            LaunchedEffect(Unit) { if (returned && entry == null) primaryFocus.requestFocus() }
+            AccountStep(
+                savedAccounts = savedAccounts,
+                entry = entry,
+                accountError = accountError,
+                isBusy = selected.isBusy,
+                primaryFocus = primaryFocus,
+                digits = digits,
+                onDigits = { digits = it },
+                otherText = otherText,
+                onUse = { id -> entry = null; proceed(id) },
+                onNewAccount = { accountError = null; entry = AccountEntry.Decimal },
+                onOtherFormat = { accountError = null; entry = AccountEntry.Other },
+                onEnter = tryParse,
+                page = page,
+            )
+        }
         RegStep.Pin -> PinStep(console, selected.isBusy, primaryFocus, page) { pin -> chosen?.let { events.register(pin, it) } }
     }
 }
@@ -162,6 +176,9 @@ private fun RegistrationFlow(
 private fun AccountStep(
     savedAccounts: List<PsnAccount>,
     entry: AccountEntry?,
+    digits: String,
+    onDigits: (String) -> Unit,
+    otherText: TextFieldState,
     accountError: String?,
     isBusy: Boolean,
     primaryFocus: FocusRequester,
@@ -174,11 +191,12 @@ private fun AccountStep(
     val keypadFocus = remember { FocusRequester() }
     val otherFieldFocus = remember { FocusRequester() }
     LaunchedEffect(entry) {
-        when (entry) {
-            AccountEntry.Decimal -> keypadFocus.requestFocus()
-            AccountEntry.Other -> otherFieldFocus.requestFocus()
-            null -> Unit
+        val control = when (entry) {
+            AccountEntry.Decimal -> keypadFocus
+            AccountEntry.Other -> otherFieldFocus
+            null -> return@LaunchedEffect
         }
+        repeat(2) { control.requestFocus() } // back from the PIN step, the page gives the first one to its first control
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(stringResource(R.string.register_account_help))
@@ -201,20 +219,18 @@ private fun AccountStep(
         }
         when (entry) {
             AccountEntry.Decimal -> {
-                var digits by remember { mutableStateOf("") }
                 Text(stringResource(R.string.register_account_decimal_hint))
-                NumericKeypad(digits, { digits = it }, { onEnter(digits) }, maxLength = 20, firstKeyFocus = keypadFocus, enabled = !isBusy)
+                NumericKeypad(digits, onDigits, { onEnter(digits) }, maxLength = 20, firstKeyFocus = keypadFocus, enabled = !isBusy)
             }
             AccountEntry.Other -> {
-                val text = rememberTextFieldState()
                 Text(stringResource(R.string.register_account_other_hint))
                 val label = stringResource(R.string.register_account_label)
                 RemoteTextField(
-                    text,
+                    otherText,
                     keyboardType = KeyboardType.Ascii,
                     readOnly = isBusy,
                     focusRequester = otherFieldFocus,
-                    onSubmit = { onEnter(text.text.toString()) },
+                    onSubmit = { onEnter(otherText.text.toString()) },
                     modifier = Modifier.semantics { contentDescription = label },
                 )
             }
