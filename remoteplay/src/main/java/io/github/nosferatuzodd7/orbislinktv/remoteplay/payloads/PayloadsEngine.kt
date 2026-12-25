@@ -101,8 +101,10 @@ class PayloadsEngine(
         }
         val before = try {
             // Not there, with both of these: a change that was cut between its two renames. The new one takes the place.
-            if (fetched(path) == null && listed(path + OLD) && listed(path + NEW)) transport.rename(path + NEW, path)
-            fetched(path)
+            fetched(path) ?: run {
+                if (listed(path + OLD) && listed(path + NEW)) transport.rename(path + NEW, path)
+                fetched(path)
+            }
         } catch (e: FtpException) {
             return BootResult.Failed
         }
@@ -137,7 +139,8 @@ class PayloadsEngine(
      * it, as [NovaConfig] does. What is set aside for a server that does not rename over a file is only ever put back here,
      * never read later: it has the lines the person took out.
      * shortcut: two TVs that change the same list in the same second use the same name beside it, and one change may be lost
-     * ([config] then says that it failed); where the server does not rename over a file, other lines too. FTP has no lock.
+     * ([config] then says that it failed, unless the two uploads overlapped); where the server does not rename over a file,
+     * the whole list too. FTP has no lock.
      */
     private fun replace(path: String, was: ByteArray?, text: ByteArray) {
         val part = path + NEW

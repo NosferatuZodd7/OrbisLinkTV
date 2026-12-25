@@ -364,6 +364,21 @@ class PayloadsEngineTest {
         assertEquals(setOf(list), t.files.keys)
     }
 
+    // Its two renames, on a server that does not rename over a file: no list to be read is not one without the line.
+    @Test
+    fun aListThatAnotherTvIsReplacingIsNotTakenForNone() {
+        val t = FakeTransport().apply { text(list, "kstuff.elf\nold.elf\n"); refusesOver = true }
+        var reads = 0
+        val between = object : PayloadTransport by t {
+            override fun fetch(path: String, maxBytes: Int): ByteArray {
+                if (path == list && ++reads == 2) t.files.remove(list)
+                return try { t.fetch(path, maxBytes) } finally { if (path == list && reads == 2) t.text(list, "kstuff.elf\nold.elf\nb.elf\n") }
+            }
+        }
+        assertEquals(BootResult.Failed, engine(between, loaderOk = true).setBoot(listed("old.elf"), on = false))
+        assertEquals("kstuff.elf\nold.elf\nb.elf\n", t.files[list]!!.decodeToString())
+    }
+
     // Another TV adds a line to the new list right after: the change is there all the same.
     @Test
     fun aBootChangeThatAnotherOneFollowsAtOnceIsDone() {
