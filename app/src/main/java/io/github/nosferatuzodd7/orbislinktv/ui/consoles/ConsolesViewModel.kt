@@ -151,6 +151,8 @@ class ConsolesViewModel(
     private val waking = mutableMapOf<String, Job>()
     // The consoles being registered, woken or forgotten, by id: also while the card of another is open.
     private val busy = mutableSetOf<String>()
+    // What went wrong on a console while the card of another was open, by id: its own says it when it is opened.
+    private val untold = mutableMapOf<String, ConsolesError>()
     // Title ids whose icon was asked for already, this app start; declared before init, which may probe at once.
     private val iconsAsked = mutableSetOf<String>()
     private var discoveryAnswered = false
@@ -194,7 +196,8 @@ class ConsolesViewModel(
     }
 
     override fun openConsole(consoleId: String) {
-        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy, wakeSent = consoleId in waking)) }
+        val error = untold.remove(consoleId)
+        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy, error = error, wakeSent = consoleId in waking)) }
         loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
         lookAgain(consoleId)
     }
@@ -381,20 +384,17 @@ class ConsolesViewModel(
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
             busy -= console.id
+            val error = result.exceptionOrNull()?.takeIf { it.storeError() == null }?.registrationError()
+            if (error != null && _state.value.selected?.consoleId != console.id) untold[console.id] = error
             _state.update { s ->
                 val done = s.onCard(console.id) { it.copy(isBusy = false) }
                 result.fold(
                     onSuccess = { onSuccess(done, it) },
                     onFailure = { e ->
-                        val storeError = e.storeError()
-                        when {
-                            storeError != null -> done.copy(storeError = storeError)
+                        if (error == null) done.copy(storeError = e.storeError()) else done.copy(
                             // Our list was stale: show the registration form again.
-                            e is RegistrationException.NotRegistered -> done.copy(
-                                registeredIds = done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet(),
-                            ).onCard(console.id) { it.copy(error = ConsolesError.NotRegistered) }
-                            else -> done.onCard(console.id) { it.copy(error = e.registrationError()) }
-                        }
+                            registeredIds = if (error == ConsolesError.NotRegistered) done.registeredIds.filterNot { it.equals(console.id, ignoreCase = true) }.toSet() else done.registeredIds,
+                        ).onCard(console.id) { it.copy(error = error) }
                     },
                 )
             }

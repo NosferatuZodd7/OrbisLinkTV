@@ -114,6 +114,14 @@ class ConsolesViewModelTest {
             assertTrue("$i", before.isBusy)
             gates.getValue(Ps4.id).complete(Unit)
             assertEquals("$i", before, viewModel.state.value.selected)
+            // Its own card says it, once.
+            val said = when (failure) { null -> null; wrongPin -> ConsolesError.WrongPin; is RegistrationException.NotRegistered -> ConsolesError.NotRegistered; else -> ConsolesError.NoAnswer }
+            for (error in listOf(said, null)) {
+                viewModel.openConsole(Ps4.id)
+                assertEquals("$i", error, viewModel.state.value.selected!!.error)
+                viewModel.openConsole(Ps5.id)
+                assertNull("$i", viewModel.state.value.selected!!.error)
+            }
         }
     }
 
