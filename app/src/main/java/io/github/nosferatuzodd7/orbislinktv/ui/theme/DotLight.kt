@@ -55,7 +55,7 @@ import kotlin.math.sin
 internal data class Dot(val col: Int, val row: Int, val light: Float)
 
 // Archivo's capitals and small letters, as a share of the type's size (its OS/2 table).
-private const val CAP = 0.686f
+internal const val CAP = 0.686f
 private const val SMALL = 0.526f
 
 /** Fewer rows of dots than this in a capital, and a name is a sign to decipher. */
@@ -259,25 +259,30 @@ internal class DotChange(was: List<Dot>, text: List<Dot>, strength: Float) {
 
     /** The dots as they are now, [pitch] px each, into [px]: (cols * pitch) x (rows * pitch) colours. */
     fun paint(px: IntArray, pitch: Int, stamps: Array<IntArray>) {
-        for (i in now.indices) {
-            if (from[i] == 0f && to[i] == 0f) continue
-            val v = min(1f, now[i])
-            val hot = ((now[i] - 0.85f) * 2.5f).coerceIn(0f, 1f)
-            val rgb = tone(244, 255, heat[i], hot) shl 16 or (tone(243, 190, heat[i], hot) shl 8) or tone(240, 112, heat[i], hot)
-            val alpha = if (v > 0.04f) v else 0f
-            val stamp = stamps[(v * STEPS).roundToInt()]
-            val corner = (i / cols * cols * pitch + i % cols) * pitch
-            for (p in stamp.indices) px[corner + p / pitch * cols * pitch + p % pitch] = (stamp[p] * alpha).roundToInt() shl 24 or rgb
-        }
+        for (i in now.indices) if (from[i] != 0f || to[i] != 0f) paintDot(px, i, cols, pitch, stamps, now[i], heat[i])
     }
 }
 
-private fun bell(x: Float) = exp(-x * x)
+/** Dot [i] of a picture [cols] dots wide, in its [pitch] x [pitch] px of [px]: its light, over 1 at its hottest, and how warm it is. */
+internal fun paintDot(px: IntArray, i: Int, cols: Int, pitch: Int, stamps: Array<IntArray>, light: Float, heat: Float) {
+    val v = min(1f, light)
+    val hot = ((light - 0.85f) * 2.5f).coerceIn(0f, 1f)
+    val rgb = tone(244, 255, heat, hot) shl 16 or (tone(243, 190, heat, hot) shl 8) or tone(240, 112, heat, hot)
+    paintDot(px, i, cols, pitch, stamps[(v * STEPS).roundToInt()], rgb, if (v > 0.04f) v else 0f)
+}
+
+/** The same with its shape, its colour and how much of it shows. */
+internal fun paintDot(px: IntArray, i: Int, cols: Int, pitch: Int, stamp: IntArray, rgb: Int, alpha: Float) {
+    val corner = (i / cols * cols * pitch + i % cols) * pitch
+    for (p in stamp.indices) px[corner + p / pitch * cols * pitch + p % pitch] = (stamp[p] * alpha).roundToInt() shl 24 or rgb
+}
+
+internal fun bell(x: Float) = exp(-x * x)
 
 /** From white to warm by [heat], then to pure white by [hot]. */
 private fun tone(white: Int, warm: Int, heat: Float, hot: Float): Int = (white + (warm - white) * heat).let { it + (255 - it) * hot }.roundToInt()
 
-private const val STEPS = 32
+internal const val STEPS = 32
 
 /** The shape (0..255) of a dot on its [pitch] x [pitch] px, for each of [STEPS] lights: the brighter, the larger. */
 internal fun dotStamps(pitch: Int) = Array(STEPS + 1) { step ->
@@ -319,7 +324,7 @@ internal fun glow(light: FloatArray, cols: Int, rows: Int): IntArray {
     return IntArray(w * h) { (255 * 0.24f * all[it]).roundToInt() shl 24 or 0xFAD6AA }
 }
 
-private fun picture(px: IntArray, width: Int): Bitmap = createBitmap(width, px.size / width).also { it.setPixels(px, 0, width, 0, 0, width, it.height) }
+internal fun picture(px: IntArray, width: Int): Bitmap = createBitmap(width, px.size / width).also { it.setPixels(px, 0, width, 0, 0, width, it.height) }
 
 /** A change and its pictures. [place]: where the text's left edge and its last baseline are. */
 private class Lit(val change: DotChange, val pitch: Int, val place: State<Offset>) {
@@ -415,12 +420,18 @@ internal class DotLamp {
         drawImage(glow, dstOffset = corner - IntOffset(EDGE * pitch, EDGE * pitch), dstSize = IntSize(glow.width * pitch, glow.height * pitch), alpha = alpha, filterQuality = FilterQuality.Low)
 }
 
-/** A lamp that moves only on a page in front and not [covered], with the system's animations and the app's motion on; else each change is there at once. */
+/** Whether light moves: only on a page in front and not [covered], with the system's animations and the app's motion on. */
+@Composable
+internal fun lightMoves(covered: Boolean): Boolean {
+    val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    return inFront && !covered && remember(inFront) { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
+}
+
+/** A lamp that moves only where light does ([lightMoves]); else each change is there at once. */
 @Composable
 internal fun rememberDotLamp(covered: Boolean): DotLamp {
     val lamp = remember { DotLamp() }
-    val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
-    val moves = inFront && !covered && remember(inFront) { ValueAnimator.areAnimatorsEnabled() } && OrbisTheme.appearance.motion != Motion.Off
+    val moves = lightMoves(covered)
     LaunchedEffect(lamp.moving, moves) {
         if (lamp.moving && !moves) lamp.settle()
         while (lamp.moving) withFrameNanos(lamp::step)

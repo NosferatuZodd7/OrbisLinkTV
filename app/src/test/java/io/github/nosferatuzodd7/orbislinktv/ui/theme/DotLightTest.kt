@@ -17,7 +17,7 @@ import java.io.File
 class DotLightTest {
     private val archivo = Font.createFont(Font.TRUETYPE_FONT, File("src/main/res/font/archivo_semicondensed_extrabold.ttf"))
 
-    private class JvmPen(font: Font, size: Float) : Pen {
+    internal class JvmPen(font: Font, size: Float) : Pen {
         private val font = font.deriveFont(size).deriveFont(mapOf(TextAttribute.KERNING to TextAttribute.KERNING_ON, TextAttribute.TRACKING to -0.005f))
         private fun BufferedImage.pen() = createGraphics().also {
             it.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)

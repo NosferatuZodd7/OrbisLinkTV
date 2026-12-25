@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
-import android.animation.ValueAnimator
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -54,9 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +74,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetLook
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
-import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
@@ -93,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DecimalFormatSymbols
@@ -598,7 +589,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 Text(stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
                 // How much is only known while bytes move.
                 val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
-                ProgressLine(if (known) job.doneBytes.toFloat() / job.totalBytes else null)
+                TransferMeter(OrbisTheme.appearance.transfer, if (known) job.doneBytes.toFloat() / job.totalBytes else null, job.cancelling, job.name)
                 if (known) {
                     Text(
                         stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
@@ -691,21 +682,6 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
         ready.firstOrNull()?.let { SheetAction(installs.first(), first) { events.askInstall(it) } },
         SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, onClick = events::back),
     )
-}
-
-/**
- * The launch's bar under Play ([drawProgress]) in the content colour: filled up to [fraction], or, when nobody knows how
- * much is left, one segment crossing. As on the billboard the system's "Remove animations" takes that one away; the
- * filled bar is information and stays.
- */
-@Composable
-private fun ProgressLine(fraction: Float?) {
-    val color = OrbisTheme.colors.text
-    val info = Modifier.fillMaxWidth().height(Spacing.Small).semantics { progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate }
-    if (fraction != null) return Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, 0f, fraction) })
-    if (!remember { ValueAnimator.areAnimatorsEnabled() }) return
-    val sweep = rememberInfiniteTransition(label = "store progress").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
-    Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, sweep.value) })
 }
 
 @Composable

@@ -11,10 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -40,7 +42,9 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +101,24 @@ class StoreScreenTest {
     private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun focusedOn(text: String) = assertTrue(focused(), focused().startsWith(text))
+
+    // The look chosen in Settings changes the drawing alone: same words, same amount for TalkBack, once, and same button.
+    @Test
+    fun aTransferSaysTheSameInItsFourLooks() {
+        var look by mutableStateOf(TransferLook.Original)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(transfer = look)) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
+        fun said(job: StoreJob.Running): List<Any?> {
+            state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job)))
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            val amount = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            return rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() } + amount
+        }
+        val jobs = listOf(sending, sending.copy(cancelling = true), StoreJob.Running(Ps4, "Jogo de Exemplo"), StoreJob.Running(Ps4, "Jogo de Exemplo", cancelling = true))
+        val today = jobs.map(::said)
+        assertEquals(listOf(ProgressBarRangeInfo(0.37f, 0f..1f), ProgressBarRangeInfo(0.37f, 0f..1f), ProgressBarRangeInfo.Indeterminate, ProgressBarRangeInfo.Indeterminate), today.map { it.last() })
+        for (next in TransferLook.entries) { look = next; assertEquals("$next", today, jobs.map(::said)) }
+    }
 
     @Test
     fun theFocusGoesBackToTheCardWhoseSheetClosed() {

@@ -76,6 +76,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.light
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.PcTipSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
@@ -803,6 +804,92 @@ class ScreenshotTest {
     fun heroInDotsLargeText1080p() {
         RuntimeEnvironment.setFontScale(1.3f)
         heroInDots("-en-text130")
+    }
+
+    /**
+     * The four looks of a transfer: in the Store's sheet (an amount, none, stopping), and chosen in Settings, whose page stands
+     * still while the focus goes along them. transfer-<look>-<what>-<tag>.png.
+     */
+    private fun transfers(tag: String, size: UiSize = UiSize.Medium) {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val app = ps4Contents().rows[0]
+        val sending = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 10_087_301, 27_262_976, 3_355_443)
+        var look by mutableStateOf(Appearance())
+        var job by mutableStateOf<StoreJob.Running?>(null)
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(SampleConsoles)) }
+        rule.setContent {
+            OrbisLinkTvTheme(size, look) {
+                if (job == null) OrbisLinkTvApp(uiSize = size, appearance = look, onAppearanceChange = { look = it })
+                else Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    OrbitBackground(look, videoAllowed = false)
+                    Scrims()
+                    Box(Modifier.padding(overscanPadding())) { StoreScreen(SampleConsoles[0].name, StoreUiState(ps4Contents(), sheet = StoreSheet(app, StoreStep.Working(job!!))), object : StoreEvents {}, onDone = {}) }
+                }
+            }
+        }
+        // Dots are found on another thread: some real time for each frame.
+        fun later(seconds: Float): Bitmap {
+            rule.mainClock.autoAdvance = false
+            repeat((seconds * 60).toInt()) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(4) }
+            return rule.onRoot().captureToImage().asAndroidBitmap()
+        }
+        fun stands(what: String) = assertTrue("$what stands still", later(0f).sameAs(later(0.5f)))
+        fun shot(name: String, title: String) { later(2.1f); save("transfer-$name-$tag", title) }
+        openTab(R.string.nav_settings)
+        press(Key.DirectionDown)
+        repeat(10) { if (focusedText()?.startsWith(string(R.string.settings_appearance)) != true) press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        fun onLooks() = rule.onNodeWithText(string(R.string.transfer_original)).fetchSemanticsNode().positionInRoot.y == rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot.y
+        repeat(12) { if (!onLooks()) press(Key.DirectionDown) }
+        repeat(3) { if (focusedText() != string(R.string.transfer_original)) press(Key.DirectionLeft) }
+        val tops = mutableSetOf<Float>()
+        for ((next, label) in TransferLook.entries.zip(listOf(R.string.transfer_original, R.string.transfer_letters, R.string.transfer_orbit, R.string.transfer_cover))) {
+            if (focusedText() != string(label)) press(Key.DirectionRight)
+            // On the second line of chips, at Large.
+            if (focusedText() != string(label)) press(Key.DirectionDown)
+            if (focusedText() != string(label)) press(Key.DirectionLeft)
+            assertEquals(string(label), focusedText())
+            rule.mainClock.autoAdvance = false // a light that moves for ever stops for the clock that goes by itself
+            press(Key.DirectionCenter)
+            shot("settings-${next.name.lowercase()}", string(R.string.appearance_transfers_desc))
+            assertEquals(next, look.transfer)
+            tops += rule.onNodeWithText(string(R.string.appearance_transfers)).fetchSemanticsNode().positionInRoot.y
+            rule.mainClock.autoAdvance = true
+        }
+        assertEquals("the page moved: $tops", 1, tops.size)
+        for (next in TransferLook.entries) {
+            look = look.copy(transfer = next)
+            job = sending
+            shot("${next.name.lowercase()}-sending", string(R.string.hbstore_stage_sending))
+            job = sending.copy(name = "Emulador de Exemplo de Consolas") // on two lines, and the amount is still seen
+            shot("${next.name.lowercase()}-long-name", job!!.name)
+            val amount = rule.onNodeWithText("/s", substring = true).fetchSemanticsNode()
+            assertEquals("$next: the amount is cut", amount.size.height.toFloat(), amount.boundsInRoot.height, 1f)
+            job = sending.copy(cancelling = true)
+            shot("${next.name.lowercase()}-stopping", string(R.string.hbstore_stopping))
+            stands("$next stopping")
+            job = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Replacing)
+            shot("${next.name.lowercase()}-unknown", string(R.string.hbstore_stage_replacing))
+            if (next == TransferLook.Original) continue // its segment goes on with the app's motion off, as before
+            assertTrue("$next moves", !later(0f).sameAs(later(0.5f)))
+            look = look.copy(motion = Motion.Off)
+            for (each in listOf(job!!, sending)) { job = each; later(1f); stands("$next with motion off") }
+            look = look.copy(motion = Motion.Video)
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun transfers1080p() = transfers("pt")
+
+    @Test fun transfersEn() = transfers("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-tvdpi")
+    fun transfersSmall720p() = transfers("pt-small-720p", UiSize.Small)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun transfersLargest1080p() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        transfers("pt-large-text130", UiSize.Large)
     }
 
     // Pseudo-locale (longer strings, accented glyphs) at Large.

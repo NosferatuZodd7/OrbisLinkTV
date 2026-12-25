@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
@@ -91,6 +92,22 @@ class AppearanceTest {
     }
 
     @Test
+    fun theTransfersLookIsChosenInSettingsKeptAndLettersOtherwise() {
+        val store = AppearanceStore(prefs)
+        assertEquals(TransferLook.Letters, store.load().transfer)
+        var appearance by mutableStateOf(store.load())
+        rule.setContent { OrbisLinkTvTheme(appearance = appearance) { SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it; store.save(it) }) } }
+        focusAppearance()
+        for ((label, look) in listOf("Original" to TransferLook.Original, "Letters" to TransferLook.Letters, "Cover" to TransferLook.Cover)) {
+            rule.onNodeWithText(label).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitForIdle()
+            assertEquals(Appearance(transfer = look), AppearanceStore(prefs).load())
+        }
+        prefs.edit().putString("transfer_look", "Reels").commit()
+        assertEquals(TransferLook.Letters, store.load().transfer)
+    }
+
+    @Test
     fun theSiblingTipComesBackFromSettings() {
         var appearance by mutableStateOf(Appearance(siblingTip = false))
         rule.setContent { OrbisLinkTvTheme(appearance = appearance) { SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it }) } }
@@ -131,7 +148,7 @@ class AppearanceTest {
         }
         focusAppearance()
         rule.onNodeWithText("Indigo").assertDoesNotExist()
-        rule.onNodeWithText("Orbit").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onAllNodesWithText("Orbit")[0].performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         rule.onNodeWithText("Indigo").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
