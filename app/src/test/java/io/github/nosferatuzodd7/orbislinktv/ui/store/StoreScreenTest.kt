@@ -719,7 +719,7 @@ class StoreScreenTest {
         }
     }
 
-    // One job at a time: what runs on another console is said, by its address too when both have one name, and nothing is offered meanwhile.
+    // One job at a time: what runs on another console is said, by the name its page has, and nothing is offered meanwhile.
     @Test
     fun aJobOnAnotherConsoleIsSaidAndNothingIsOfferedUntilItEnds() {
         show(ps5Contents())
@@ -729,7 +729,7 @@ class StoreScreenTest {
             assertTrue(shown(line))
             assertFalse(shown(string(StoreFailure.NoInstallerPs5.message))) // it matters once something can be installed here
         }
-        state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4"), "Jogo de Exemplo", StoreStep.Stage.Removing))
+        state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4 (…2.31)"), "Jogo de Exemplo", StoreStep.Stage.Removing))
         assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (…2.31)")))
         state = state.copy(silent = null, sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
         assertEquals(string(R.string.sheet_close), focused())

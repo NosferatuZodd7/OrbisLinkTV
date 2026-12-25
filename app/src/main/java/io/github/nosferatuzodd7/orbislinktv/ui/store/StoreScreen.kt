@@ -87,7 +87,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.drawProgress
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.FocusedButton
 import io.github.nosferatuzodd7.orbislinktv.ui.payloads.InfoCard
-import io.github.nosferatuzodd7.orbislinktv.ui.settings.label
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
@@ -217,7 +216,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
             val unread = contents?.unread == true && !state.reading
             // Where room is short the list says it, if there is any left.
-            state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(consoleName), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
+            state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control: with none, focus falls to the tab row.
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
@@ -278,10 +277,10 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
     }
 }
 
-/** What another console's job is, for the page of [here]. */
+/** What another console's job is, for this one's page: its name comes told apart from another of the same name. */
 @Composable
-private fun StoreJob.Running.elsewhere(here: String): String =
-    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else R.string.hbstore_elsewhere, name, label(console, listOf(console, console.copy(name = here))))
+private fun StoreJob.Running.elsewhere(): String =
+    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else R.string.hbstore_elsewhere, name, console.name)
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable
@@ -365,7 +364,7 @@ private fun StoreList(
     }
     when {
         // A notice, of the console or of a store, goes first.
-        state.elsewhere != null && tight -> state.elsewhere.elsewhere(consoleName).takeIf { unread.isEmpty() && state.error == null && (!contents.unread || state.reading) }
+        state.elsewhere != null && tight -> state.elsewhere.elsewhere().takeIf { unread.isEmpty() && state.error == null && (!contents.unread || state.reading) }
         state.reading -> stringResource(R.string.hbstore_reading)
         state.error != null || both || (state.silent != null || contents.unread) && (tight || kept.isEmpty()) -> null // the one line says it all, and the room is the cards'
         kept.isNotEmpty() -> kept.joinToString("\n")
@@ -662,7 +661,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
         row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
-        (can.isNotEmpty() || row.installedAs == InstalledAs.Folder) && state.elsewhere != null -> state.elsewhere.elsewhere(consoleName) + " " + stringResource(R.string.hbstore_elsewhere_first)
+        (can.isNotEmpty() || row.installedAs == InstalledAs.Folder) && state.elsewhere != null -> state.elsewhere.elsewhere() + " " + stringResource(R.string.hbstore_elsewhere_first)
         // Over what may be another app, its version says nothing.
         row.sources.any { it.older && !row.mayReplaceAnother(it) } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
         row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
