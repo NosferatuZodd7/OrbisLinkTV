@@ -6,7 +6,7 @@ enum class Refusal {
     Installed,
     Queued,
 
-    /** The console has a newer update, or one is on its way. */
+    /** The console has this version already, by the game itself or by a newer update, or a newer one is on its way or asked for as well. */
     Older,
 
     /** A PS5 package, for a PS4. */
@@ -17,8 +17,8 @@ enum class Refusal {
     NoRoom,
 }
 
-/** One console as it is now. [installed] null: it could not be read, which is not nothing. [queued]: waiting for it, or going there now. [freeBytes] null: not known. */
-data class InstallTarget(val isPs5: Boolean, val installed: List<InstalledTitle>?, val queued: List<GroupPackage> = emptyList(), val freeBytes: Long? = null)
+/** One console as it is now. [isPs5] null: it never said. [installed] null: it could not be read, which is not nothing. [queued]: waiting for it, or going there now. [freeBytes] null: not known. */
+data class InstallTarget(val isPs5: Boolean?, val installed: List<InstalledTitle>?, val queued: List<GroupPackage> = emptyList(), val freeBytes: Long? = null)
 
 /** [goes]: in the order that installs. [refused]: in the order they were asked. [nothing]: why none goes, [missingBytes] more with [Refusal.NoRoom]; null when some does. */
 data class InstallPlan(val goes: List<GroupPackage>, val refused: List<Pair<GroupPackage, Refusal>>, val nothing: Refusal?, val missingBytes: Long = 0)
@@ -49,7 +49,7 @@ fun whatGoes(asked: List<GroupPackage>, target: InstallTarget): InstallPlan {
 
 /** Why this one does not go, or null; [along]: what was asked for together with it. Room is not looked at: it is a matter of all that goes ([whatGoes]). */
 fun refusalOf(one: GroupPackage, target: InstallTarget, along: List<GroupPackage> = emptyList()): Refusal? {
-    if (one.titleId.startsWith("PPSA", ignoreCase = true) && !target.isPs5) return Refusal.OnlyPs5
+    if (one.isPs5 && target.isPs5 == false) return Refusal.OnlyPs5
     val there = target.installed?.firstOrNull { sameId(it.titleId, one.titleId) }
     if (there != null && one.isOn(there)) return Refusal.Installed
     if (target.queued.any { it.sameAs(one) }) return Refusal.Queued
@@ -81,5 +81,5 @@ private fun GroupPackage.sameAs(other: GroupPackage) = when {
     kind != other.kind || !titleId.equals(other.titleId, ignoreCase = true) -> false
     kind == PackageKind.Update -> if (version.isEmpty() || other.version.isEmpty()) size == other.size else compareVersions(version, other.version) == 0
     kind == PackageKind.Dlc -> if (label.isEmpty() || other.label.isEmpty()) title == other.title && size == other.size else label.equals(other.label, ignoreCase = true)
-    else -> title == other.title && version == other.version && size == other.size
+    else -> title == other.title && size == other.size // a theme often says no version
 }

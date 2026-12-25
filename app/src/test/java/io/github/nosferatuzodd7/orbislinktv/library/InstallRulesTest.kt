@@ -29,6 +29,15 @@ class InstallRulesTest {
         assertEquals(InstallPlan(emptyList(), emptyList(), null), whatGoes(emptyList(), empty))
     }
 
+    /** The table tells a PS5 package by its title ID; in the app its header does, and a console may not have said its type yet. */
+    @Test
+    fun onlyAPs5PackageForAPs4IsOfTheWrongType() {
+        val ps5 = packagesOf("g1|game|ELJM00001|1.00||40|Game").single().copy(isPs5 = true)
+        fun why(one: GroupPackage, isPs5: Boolean?) = refusalOf(one, InstallTarget(isPs5, installed = emptyList()))
+        assertEquals(listOf(Refusal.OnlyPs5, null, null), listOf(false, true, null).map { why(ps5, it) })
+        assertNull(why(ps5.copy(titleId = "PPSA00001", isPs5 = false), isPs5 = false))
+    }
+
     private fun said(plan: InstallPlan) = plan.goes.joinToString(" ") { it.id }.ifEmpty { "-" } +
         plan.refused.joinToString("") { (one, why) -> " / ${one.id} ${WORDS[why]}" } +
         plan.nothing?.let { " = ${WORDS[it]}" }.orEmpty() + if (plan.nothing == Refusal.NoRoom) " ${plan.missingBytes}" else ""

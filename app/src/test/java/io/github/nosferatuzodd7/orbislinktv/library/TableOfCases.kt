@@ -8,7 +8,7 @@ internal fun tableOfCases(name: String): List<List<String>> =
 internal fun packagesOf(cell: String): List<GroupPackage> = if (cell == "-") emptyList() else cell.split(" ; ").map { text ->
     val (id, kind, titleId, version, label) = text.split('|')
     val (size, title) = text.split('|').drop(5)
-    GroupPackage(id, PACKAGES[kind] ?: PackageKind.Other, titleId, title, version, label, size.toLong())
+    GroupPackage(id, PACKAGES[kind] ?: PackageKind.Other, titleId, title, version, isPs5 = titleId.startsWith("PPSA"), label, size.toLong())
 }
 
 /** Null for "?": the console was not read. */

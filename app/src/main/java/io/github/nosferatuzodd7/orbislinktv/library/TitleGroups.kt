@@ -6,8 +6,9 @@ import java.math.BigInteger
 /** What a package brings, as its header says. [Disc] (one that the PC makes into a game) and [Other] (a theme) are entries of their own. */
 enum class PackageKind { Game, Disc, Update, Dlc, Other }
 
-/** A package that can be installed. [id]: the caller's. [title]: a DLC's is its own name, not the game's. [label]: a DLC's, from its content ID. */
-data class GroupPackage(val id: String, val kind: PackageKind, val titleId: String, val title: String, val version: String, val label: String = "", val size: Long = 0)
+/** A package that can be installed. [id]: the caller's. [title]: a DLC's is its own name, not the game's. [label]: a DLC's, from its content ID.
+ * [isPs5]: from its header, as not every PS5 title ID is a PPSA one. */
+data class GroupPackage(val id: String, val kind: PackageKind, val titleId: String, val title: String, val version: String, val isPs5: Boolean, val label: String = "", val size: Long = 0)
 
 enum class PartKind { App, Patch, Addon }
 
