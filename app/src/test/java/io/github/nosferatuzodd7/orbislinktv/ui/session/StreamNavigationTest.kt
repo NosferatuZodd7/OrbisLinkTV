@@ -241,7 +241,8 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { repository.discoverCalls == 2 }
         idle(2)
         repository.discovered = asleep
-        idle(600)
+        // The look that found nobody ends on a thread of its own, and only then its wait begins.
+        rule.waitUntil(5_000) { idle(60); repository.discoverCalls == 3 }
         waitForWake(discoveries = 3)
     }
 
