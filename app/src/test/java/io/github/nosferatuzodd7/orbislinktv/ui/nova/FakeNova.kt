@@ -80,7 +80,7 @@ fun novaViewModel(
     transport: NovaTransport,
     store: NovaCredentialStore,
     io: CoroutineDispatcher,
-    setup: NovaSetup = NovaSetup(NovaReleases(File(context.cacheDir, "no-nova"), FakeStoreWeb().downloader), store, CoroutineScope(io), "0a1b2c3d", { transport }, { emptyList() }, { false }, io),
+    setup: NovaSetup = NovaSetup(NovaReleases(File(context.cacheDir, "no-nova"), FakeStoreWeb().downloader), store, CoroutineScope(io), "0a1b2c3d", { transport }, { true }, { emptyList() }, { false }, io),
     console: Console = Ps5,
     now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) = NovaViewModel(NovaClient(transport, store, NOVA_CLIENT_NAME), store, console, setup, NovaChoiceStore.create(context), io, now)

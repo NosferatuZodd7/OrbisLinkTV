@@ -58,7 +58,7 @@ class StorageScreenTest {
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val jobs = StoreJobs(scope)
+    private val jobs = StoreJobs(scope, { true })
     private val staging = "/data/orbislink/staging"
     private val first = FakeConsole().file("$staging/ffffffff/7/Jogo de Exemplo.exfat.orbislink-part", "1234").file("/data/orbislink/previous/PPSA99999-2/eboot.bin", "123")
     private val second = FakeConsole()

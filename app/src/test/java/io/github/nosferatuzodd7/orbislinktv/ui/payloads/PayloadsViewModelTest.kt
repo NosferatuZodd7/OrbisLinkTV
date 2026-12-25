@@ -35,7 +35,7 @@ class PayloadsViewModelTest {
     @Test
     fun eachReadingAsksWhichJailbreakAnswersForItsLoaderRules() = runBlocking {
         var answers: String? = "nexHEN"
-        val viewModel = PayloadsViewModel(Ps4, transport = both, hen = { answers })
+        val viewModel = PayloadsViewModel(Ps4, { true }, transport = both, hen = { answers })
         suspend fun port() = withTimeout(10_000) { viewModel.state.first { it is PayloadsState.Ready } as PayloadsState.Ready }.items.single().port
         assertEquals(9021, port())
         for ((now, port) in listOf("GoldHEN" to 9090, "nexHEN" to 9021, "GoldHEN" to 9090, null to 9021)) { // with no answer, the folders: nexHEN's strict rules

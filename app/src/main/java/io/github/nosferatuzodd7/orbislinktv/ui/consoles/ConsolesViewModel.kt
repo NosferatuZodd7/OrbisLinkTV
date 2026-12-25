@@ -215,7 +215,7 @@ class ConsolesViewModel(
         if (error != null) return _state.update { it.copy(selected = it.selected?.copy(error = error, wakeSent = false)) }
         runOnSelected(
             console,
-            call = { repository.registerConsole(console, pin, accountId) },
+            call = { onlyOn(console) { repository.registerConsole(console, pin, accountId) } },
             // A newly entered account is saved for next time (the base64 the registration stored); step 3 adds the name.
             onSuccessIo = { registration -> saveAccount(registration.accountId) },
         ) { s, registration ->
@@ -239,9 +239,16 @@ class ConsolesViewModel(
 
     override fun wake() {
         val console = selectedConsole() ?: return
-        runOnSelected(console, call = { repository.wakeConsole(console) }, onSuccessIo = { waitForTheWake(console.id) }) { s, _ ->
+        runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console.id) }) { s, _ ->
             s.onCard(console.id) { it.copy(wakeSent = true) }
         }
+    }
+
+    /** [call], unless another console has [console]'s address by now: this one is then looked for. */
+    private suspend fun <T> onlyOn(console: Console, call: suspend () -> Result<T>): Result<T> {
+        if (repository.isStill(console)) return call()
+        lookQuietly()
+        return Result.failure(RegistrationException.NoAnswer(console.address))
     }
 
     private fun waitForTheWake(consoleId: String) {
@@ -470,17 +477,22 @@ class ConsolesViewModel(
             while (true) {
                 val console = _state.value.consoles.firstOrNull { it.state == ConsoleState.Ready && it.id !in asked && (askKnown || it.id !in _state.value.unlocks) } ?: break
                 asked += console.id
-                if (console.id !in waiting) probe(console.id)
+                if (console.id !in waiting) probe(console.id, justSearched = true)
             }
         }
     }
 
     /** One at a time, in the order asked, off the main thread: the HEN servers dislike parallel connections. */
-    private suspend fun probe(consoleId: String) {
+    private suspend fun probe(consoleId: String, justSearched: Boolean = false) {
         waiting += consoleId
         try {
             oneProbe.withLock {
                 val console = _state.value.consoles.firstOrNull { it.id == consoleId && it.state == ConsoleState.Ready } ?: return
+                if (!withContext(ioDispatcher) { repository.isStill(console) }) {
+                    _state.update { s -> s.copy(consoles = s.consoles.map { if (it == console) it.copy(state = ConsoleState.Unknown) else it }).withoutSleepers(waking.keys) }
+                    if (!justSearched) lookQuietly() // for where it is now
+                    return
+                }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
@@ -502,19 +514,19 @@ class ConsolesViewModel(
 
     override fun openTrophies(console: Console, open: (Console) -> Unit) = openIf(::trophiesStillOffered, console, open)
 
-    private fun openIf(stillOffered: suspend (String) -> Boolean, console: Console, open: (Console) -> Unit) {
+    private fun openIf(stillOffered: suspend (Console) -> Boolean, console: Console, open: (Console) -> Unit) {
         if (opening?.isActive == true) return
         opening = viewModelScope.launch {
-            if (stillOffered(console.id) && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
+            if (stillOffered(console) && _state.value.selected?.consoleId == console.id) open(console) // else the user moved on meanwhile
         }
     }
 
     /** Asks the console once more, before its Store opens and when something went wrong in it; false: its hero says why it closed. */
-    suspend fun storeStillOffered(consoleId: String): Boolean = stillOffered(consoleId, R.string.hbstore_lost_unlock, ::storeOffered)
+    suspend fun storeStillOffered(console: Console): Boolean = stillOffered(console, R.string.hbstore_lost_unlock, ::storeOffered)
 
     /** As [storeStillOffered], for its trophies: a console still unlocked opens them, and they say what there is to read. */
-    suspend fun trophiesStillOffered(consoleId: String): Boolean =
-        stillOffered(consoleId, R.string.trophies_lost_unlock, ::trophiesReachable)
+    suspend fun trophiesStillOffered(console: Console): Boolean =
+        stillOffered(console, R.string.trophies_lost_unlock, ::trophiesReachable)
 
     /** Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer). */
     suspend fun answeringHen(consoleId: String): String? {
@@ -522,10 +534,12 @@ class ConsolesViewModel(
         return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.name
     }
 
-    private suspend fun stillOffered(consoleId: String, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
+    private suspend fun stillOffered(console: Console, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
+        val consoleId = console.id
         probe(consoleId)
         val now = _state.value
-        if (now.consoles.firstOrNull { it.id == consoleId }?.let { offered(it, now.unlocks[it.id]) } == true) return true
+        // At the address its page talks to, which another console may have when it was found at a new one.
+        if (now.consoles.firstOrNull { it.id == consoleId && it.address == console.address }?.let { offered(it, now.unlocks[it.id]) } == true) return true
         val why = if ((now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true) R.string.hbstore_error_ftp_silent else closed
         _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }
         return false
@@ -562,8 +576,10 @@ class ConsolesViewModel(
 }
 
 // A console found again (rescan, or by address after a scan) replaces its old entry in place: same id, fresher data.
+// One not found again, whose address another console has now, is not known to be on any more: nothing of it is offered.
 // shortcut: consoles that stop answering stay listed until the app restarts; drop them when a rescan is authoritative.
-private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old + new).associateBy { it.id }.values.toList()
+private fun merge(old: List<Console>, new: List<Console>): List<Console> =
+    (old.map { if (new.any { other -> other.address == it.address }) it.copy(state = ConsoleState.Unknown) else it } + new).associateBy { it.id }.values.toList()
 
 /**
  * A console found in standby is not known to be unlocked any more, as it may wake without its enabler. One just woken can

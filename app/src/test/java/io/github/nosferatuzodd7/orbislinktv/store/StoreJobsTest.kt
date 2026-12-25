@@ -37,7 +37,7 @@ class StoreJobsTest {
     @get:Rule val temp = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.Default)
     private var clock = 0L
-    private val jobs = StoreJobs(scope, now = { clock })
+    private val jobs = StoreJobs(scope, { true }, now = { clock })
     private val started = CountDownLatch(1)
     private val gate = CountDownLatch(1)
 
@@ -239,7 +239,7 @@ class StoreJobsTest {
         val console = oldOnPs4()
         ps4Store(console, onInstall = { throw StoreException(StoreFailure.CouldNotFetch) }).update()
         assertTrue(ended(StoreJob.Failed::class.java).error.oldRemoved)
-        val next = ps4Store(console, StoreJobs(scope))
+        val next = ps4Store(console, StoreJobs(scope, { true }))
         assertEquals(listOf("LAPY00000"), next.refresh().cut)
         next.told("LAPY00000")
         assertEquals(emptyList<String>(), next.refresh().cut)
@@ -265,7 +265,7 @@ class StoreJobsTest {
         val console = oldOnPs4()
         ps4Store(console, onInstall = { started.countDown(); gate.await() }).update()
         assertTrue(started.await(5, TimeUnit.SECONDS))
-        val next = ps4Store(console, StoreJobs(scope))
+        val next = ps4Store(console, StoreJobs(scope, { true }))
         assertEquals(listOf("LAPY00000"), next.refresh().cut)
         console.refuses = { it == "list /user/app" }
         assertEquals(emptyList<String>(), next.refresh().cut) // not known

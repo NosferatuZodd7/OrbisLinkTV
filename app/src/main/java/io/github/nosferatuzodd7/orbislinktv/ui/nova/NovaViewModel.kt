@@ -289,7 +289,7 @@ class NovaViewModel(
         // Logged in, or given up before: a pairing begins on a fresh connection.
         if (client.state.value != NovaState.Connected) {
             _state.update { it.copy(facts = it.facts.copy(session = false)) }
-            client.connect()
+            connected()
         }
         val scopes = if (_state.value.choices.notices) NovaSetup.NOTICE_SCOPES else emptyList()
         val begun = try {
@@ -385,10 +385,14 @@ class NovaViewModel(
         val pairing = store.load()
         val kept = type?.let(setup.releases::keptTag)
         _state.update { it.copy(granted = pairing?.grantedScopes.orEmpty(), facts = it.facts.copy(paired = pairing != null, kept = kept)) }
-        val hello = client.connect()
+        val hello = connected()
         _state.update { it.copy(facts = it.facts.copy(answers = true, full = false, running = hello.bridgeRelease, runningBase = hello.bridgeVersion)) }
         if (pairing == null) _state.update { it.copy(step = NovaStep.Unpaired) } else login()
     }
+
+    /** Neither another console's NOVA is shown as this one's, nor paired with in its place. */
+    private suspend fun connected() =
+        if (setup.isStill(console)) client.connect() else throw NovaException(NovaErrorCode.TRANSPORT_ERROR, "another console has its address")
 
     private suspend fun login() {
         val ready = try {

@@ -269,6 +269,27 @@ class ConsolesViewModelTest {
         assertEquals(1, opened.size)
     }
 
+    // Its address is another console's by now: nothing is offered there, and it is looked for once, not for as long as two say they have one address.
+    @Test
+    fun aConsoleWhoseAddressAnotherOneHasIsLookedForOnceAndOffersNothing() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337) }
+        val viewModel = viewModel(repository)
+        viewModel.openConsole(Ps5.id)
+        repository.moved += Ps5.id
+        val searched = repository.discoverCalls
+        viewModel.openStore(Ps5) { throw AssertionError("opened at ${it.address}") }
+        assertEquals(searched + 1, repository.discoverCalls)
+        assertEquals(ConsoleState.Unknown to emptySet<String>(), viewModel.state.value.run { consoles.single().state to unlocks.keys })
+        assertEquals(R.string.hbstore_lost_unlock, viewModel.state.value.selected!!.closed)
+
+        repository.moved.clear()
+        repository.discovered = Result.success(listOf(Ps5.copy(address = "192.0.2.77")))
+        viewModel.lookQuietly()
+        assertEquals(setOf(Ps5.id), viewModel.state.value.unlocks.keys)
+        // A page still open at the old address is not one of this console.
+        assertEquals(false to true, runBlocking { viewModel.storeStillOffered(Ps5) to viewModel.storeStillOffered(Ps5.copy(name = "Sala", address = "192.0.2.77")) })
+    }
+
     // The same probe, one step longer: only an unlocked console is asked for its trophies, and never beside another probe.
     @Test
     fun theTrophiesAreAskedAboutOnlyOnAnUnlockedConsoleAndGoWithItsUnlock() {

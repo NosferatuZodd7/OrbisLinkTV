@@ -171,7 +171,7 @@ class StoreAppTest {
         waitForFocus(string(R.string.consoles_add_cancel))
         press(Key.DirectionRight)
         ok()
-        rule.waitUntil(5_000) { RemotePlaySession.storeJobs().state.value is StoreJob.Running }
+        rule.waitUntil(5_000) { RemotePlaySession.storeJobs(rule.activity).state.value is StoreJob.Running }
         repeat(3) { if (focused() != string(R.string.nav_settings)) { back(); rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } }
         press(Key.DirectionLeft)
         rule.mainClock.advanceTimeBy(500)

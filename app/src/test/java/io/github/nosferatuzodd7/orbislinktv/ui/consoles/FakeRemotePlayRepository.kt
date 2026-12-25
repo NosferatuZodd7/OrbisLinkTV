@@ -38,6 +38,11 @@ class FakeRemotePlayRepository(
         return answers[address]?.let { Result.success(it) } ?: Result.failure(IOException("No answer from $address"))
     }
 
+    /** The consoles whose address another one has now. */
+    val moved = mutableSetOf<String>()
+
+    override suspend fun isStill(console: Console) = console.id !in moved
+
     /** Console ids this fake is registered on. */
     val registered = mutableSetOf<String>()
     var registrationsFailure: Throwable? = null

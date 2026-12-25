@@ -35,6 +35,12 @@ interface RemotePlayRepository {
     /** Asks one address directly: consoles on another subnet, or networks that drop broadcast. */
     suspend fun addConsole(address: String): Result<Console>
 
+    /**
+     * False only when another console answers at [console]'s address now, as after the router gave it away: asked before
+     * anything is done on a console, so that it is the one on the screen. With no answer, what is done says so itself.
+     */
+    suspend fun isStill(console: Console): Boolean = addConsole(console.address).getOrNull()?.id?.equals(console.id, ignoreCase = true) != false
+
     // Registration and wake-up (decision D9). Defaults keep existing fakes compiling. Besides
     // RegistrationException, these fail with the store's typed errors: CredentialsUnreadableException
     // (offer forgetAllRegistrations) and CredentialsUnavailableException (offer retry, never reset).

@@ -53,6 +53,8 @@ sealed interface PayloadOutcome {
  */
 class PayloadsCoordinator(
     private val engine: PayloadsEngine,
+    /** False when another console has this one's address by now ([io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill]). */
+    private val isStill: suspend () -> Boolean,
     /** For the blocking FTP/loader calls. */
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
     /** Asks the console, before each reading and each run, which enabler runs: it may have restarted under another ([PayloadsEngine.loadCatalog]). */
@@ -105,6 +107,10 @@ class PayloadsCoordinator(
     suspend fun confirm(): PayloadOutcome? {
         val action = _pending.value ?: return null
         _pending.value = null
+        if (!isStill()) return when (action) {
+            is PendingAction.Execute -> PayloadOutcome.ExecuteFailed(action.item.name)
+            is PendingAction.Boot -> PayloadOutcome.BootFailed(action.item.name)
+        }
         return when (action) {
             is PendingAction.Execute -> {
                 // The console may have restarted under another enabler since the list was read, and the port is that one's.
