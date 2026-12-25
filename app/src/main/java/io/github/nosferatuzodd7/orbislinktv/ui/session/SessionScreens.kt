@@ -154,9 +154,11 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
-    // Only while the menu (or the picture adjustment) is closed does input go to the console; opening it releases everything.
-    DisposableEffect(menu || adjusting) {
-        val input = if (menu || adjusting) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
+    // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
+    // one releases everything.
+    val controls = menu || adjusting || state is SessionState.AwaitingLoginPin
+    DisposableEffect(controls) {
+        val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
         onDispose {
             if (StreamInput.active === input) StreamInput.active = null
@@ -182,13 +184,20 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // ends; never protected content, never with the setting off, and nothing at all when the copy fails.
     val previews = remember { PreviewStore.create(context.applicationContext) }
     val surfaceView = remember { arrayOfNulls<SurfaceView>(1) }
+    val blocked = remember { booleanArrayOf(false) }
     val blockedAt = remember { arrayOfNulls<Long>(1) }
-    LaunchedEffect(stats?.contentBlocked) { if (stats?.contentBlocked == true) blockedAt[0] = SystemClock.elapsedRealtime() }
+    // Null with no stream, or one with no picture yet: the surface still holds what the console last said it was.
+    val blockedNow = stats?.takeIf { it.contentBlocked || (it.fps ?: 0.0) > 0 }?.contentBlocked
+    LaunchedEffect(blockedNow) {
+        if (blockedNow == null) return@LaunchedEffect
+        if (blocked[0]) blockedAt[0] = SystemClock.elapsedRealtime()
+        blocked[0] = blockedNow
+    }
     val keepScreens by rememberUpdatedState(OrbisTheme.appearance.saveLastScreen)
     suspend fun keepLastScreen() {
         val id = streamed[0]?.first ?: return
         val view = surfaceView[0] ?: return
-        if (!keepScreens || !mayKeepFrame(stats?.contentBlocked == true, blockedAt[0], SystemClock.elapsedRealtime())) return
+        if (!keepScreens || !mayKeepFrame(blocked[0], blockedAt[0], SystemClock.elapsedRealtime())) return
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
         withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
     }
@@ -237,7 +246,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
             is SessionState.Stopping -> Status(stringResource(R.string.session_stopping))
             else -> Unit
         }
-        BlockedBanner(stats?.contentBlocked == true)
+        BlockedBanner(blockedNow == true)
         (state as? SessionState.AwaitingLoginPin)?.let {
             LoginPinPrompt(
                 retry = it.retry,

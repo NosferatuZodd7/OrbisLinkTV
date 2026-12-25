@@ -296,6 +296,28 @@ class ControllerManagerTest {
         assertEquals(Triple(7, 0, 0), devices.rumbles.last())
     }
 
+    // Stick noise from another pad, even inside the dead zone, makes it the one in use while the first still shakes.
+    @Test
+    fun theStopGoesToThePadThatRumbles() {
+        val devices = FakeInputDevices(dualSense(), ds4())
+        val manager = ControllerManager(devices).apply { start() }
+        fun rumble7ThenTouch8() {
+            devices.rumbles.clear()
+            manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_A, true)
+            manager.rumble(200, 200)
+            manager.onMotion(8, GAMEPAD) { 0.01f }
+        }
+        rumble7ThenTouch8()
+        manager.rumble(0, 0)
+        assertEquals(listOf(Triple(7, 200, 200), Triple(7, 0, 0)), devices.rumbles)
+        rumble7ThenTouch8()
+        manager.releaseAll()
+        assertEquals(listOf(Triple(7, 200, 200), Triple(7, 0, 0)), devices.rumbles)
+        rumble7ThenTouch8()
+        manager.rumble(90, 0) // goes on, on the pad now in use
+        assertEquals(listOf(Triple(7, 200, 200), Triple(7, 0, 0), Triple(8, 90, 0)), devices.rumbles)
+    }
+
     @Test
     fun rumbleWithoutInputYetGoesToTheFirstGamepadThatCanRumble() {
         val devices = FakeInputDevices(dualSense().copy(hasRumble = false), ds4())

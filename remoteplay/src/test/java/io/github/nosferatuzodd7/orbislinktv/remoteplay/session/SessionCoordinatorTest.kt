@@ -680,6 +680,115 @@ class SessionCoordinatorTest {
         assertNull(c.stats.value)
     }
 
+    // The last screen is refused by it, so it does not wait for the next read; one from a session that is over says nothing.
+    @Test
+    fun protectedContentIsToldAtOnceAndOnlyByTheSessionThatRuns() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val first = backend.last
+        first.events.onContentBlocked(false)
+        assertNull(c.stats.value) // no numbers yet
+        advanceTimeBy(1_001)
+        first.events.onContentBlocked(true)
+        assertTrue(c.stats.value!!.contentBlocked)
+        advanceTimeBy(1_000)
+        assertTrue(c.stats.value!!.contentBlocked)
+        first.events.onContentBlocked(false)
+        assertFalse(c.stats.value!!.contentBlocked)
+
+        first.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        advanceTimeBy(5_000)
+        backend.last.events.onConnected()
+        advanceTimeBy(1_001)
+        first.events.onContentBlocked(true)
+        advanceTimeBy(1_000)
+        assertFalse(c.stats.value!!.contentBlocked)
+    }
+
+    /** What one session does before it ends, from the moment it was opened. */
+    private enum class Fate { NoAnswer, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
+
+    private fun TestScope.live(c: SessionCoordinator, s: FakeSession, fate: Fate) {
+        if ("Passcode" in fate.name) {
+            s.events.onLoginPinRequested(incorrect = false)
+            runCurrent()
+            assertTrue(c.state.value is SessionState.AwaitingLoginPin)
+            if (fate != Fate.DropAtPasscode) c.submitLoginPin("1234".toCharArray())
+            runCurrent()
+        }
+        if ("Before" in fate.name || "After" in fate.name) {
+            s.events.onConnected()
+            runCurrent()
+            assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+        }
+        if ("After" in fate.name) repeat(3) {
+            s.frames += if (fate == Fate.DropAfterOneFrame) (if (it == 0) 1 else 0) else 60
+            advanceTimeBy(timeouts.statsIntervalMs)
+            runCurrent()
+        }
+        when (fate) {
+            Fate.StallBeforePicture -> advanceTimeBy(timeouts.stallMs + 1_000)
+            Fate.NoAnswer, Fate.PasscodeNoAnswer -> s.events.onQuit(QuitReason.CtrlConnectFailed)
+            Fate.Refused, Fate.PasscodeRefused -> s.events.onQuit(QuitReason.PsnRegistFailed)
+            else -> s.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        }
+        runCurrent()
+    }
+
+    /** Each session meets its fate in turn; after each, the attempt that follows, or the [error] it all ends with. */
+    private fun story(error: SessionError?, vararg fates: Pair<Fate, Int?>) = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        fates.forEachIndexed { i, (fate, attempt) ->
+            val at = "${fates.map { it.first }}, session ${i + 1}"
+            assertEquals(at, i + 1, backend.sessions.size)
+            live(c, backend.last, fate)
+            assertEquals(at, attempt, (c.state.value as? SessionState.Reconnecting)?.attempt)
+            if (attempt == null) assertEquals(at, SessionState.Failed(TestConsole, error!!), c.state.value)
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+            runCurrent()
+        }
+        if (error == null) return@runTest
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(fates.size, backend.sessions.size) // over for good
+    }
+
+    // Connecting is not enough for the attempts to start over: a picture has to have run.
+    @Test
+    fun onlyAPictureStartsTheAttemptsOver() {
+        for (fate in listOf(Fate.DropBeforePicture, Fate.StallBeforePicture, Fate.DropAfterOneFrame)) {
+            story(SessionError.ConnectionLost, fate to 1, fate to 2, fate to 3, fate to null)
+        }
+        story(null, *Array(8) { Fate.DropAfterPicture to 1 })
+        story(
+            SessionError.Unreachable, Fate.DropBeforePicture to 1, Fate.NoAnswer to 2, Fate.DropAfterPicture to 1,
+            Fate.DropBeforePicture to 2, Fate.NoAnswer to 3, Fate.NoAnswer to null,
+        )
+    }
+
+    // A passcode typed (or still asked for) while reconnecting changes nothing in what the next drop does.
+    @Test
+    fun aPasscodeWhileReconnectingKeepsTheAttemptsLeft() {
+        story(
+            SessionError.Unreachable, Fate.DropAfterPicture to 1, Fate.PasscodeNoAnswer to 2, Fate.DropAtPasscode to 3,
+            Fate.PasscodeDropAfterPicture to 1, Fate.PasscodeDropBeforePicture to 2, Fate.NoAnswer to 3, Fate.PasscodeNoAnswer to null,
+        )
+        // Before any stream it is final, as without a passcode.
+        story(SessionError.Unreachable, Fate.PasscodeNoAnswer to null)
+        story(SessionError.ConnectionLost, Fate.DropAtPasscode to null)
+    }
+
+    @Test
+    fun aRefusalWhileReconnectingIsFinal() {
+        for (fate in listOf(Fate.Refused, Fate.PasscodeRefused)) {
+            story(SessionError.SessionRefused, Fate.DropAfterPicture to 1, fate to null)
+            story(SessionError.SessionRefused, Fate.DropBeforePicture to 1, Fate.NoAnswer to 2, fate to null)
+        }
+    }
+
     @Test
     fun staleEventsFromAClosedSessionAreIgnored() = runTest {
         val backend = FakeBackend()
@@ -713,6 +822,20 @@ class SessionCoordinatorTest {
         c.onRumble = { l, r -> got += l to r }
         backend.last.events.onRumble(10, 20)
         assertEquals(listOf(10 to 20), got)
+    }
+
+    // The console's own stop cannot come once the stream is lost.
+    @Test
+    fun aLostStreamStopsTheRumble() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val got = mutableListOf<Pair<Int, Int>>()
+        c.onRumble = { l, r -> got += l to r }
+        backend.last.events.onRumble(255, 255)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        assertTrue(c.state.value is SessionState.Reconnecting)
+        assertEquals(listOf(255 to 255, 0 to 0), got)
     }
 
     @Test

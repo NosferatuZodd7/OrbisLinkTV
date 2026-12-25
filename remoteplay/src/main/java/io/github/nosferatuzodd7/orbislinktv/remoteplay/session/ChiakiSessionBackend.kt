@@ -36,11 +36,11 @@ internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvent
 }
 
 /**
- * The registration a session uses for [consoleId]: the first one stored for it.
+ * The registration used for [consoleId] by a session and by wake-up: the newest one, stored last, which its card shows.
  * shortcut: one PSN account per console is assumed; offer a choice when several accounts registered the same console.
  */
 internal fun registrationFor(consoleId: String, stored: List<RegisteredConsole>): RegisteredConsole =
-    stored.firstOrNull { it.hostId.equals(consoleId, ignoreCase = true) } ?: throw SessionStartException(SessionError.NotRegistered)
+    stored.lastOrNull { it.hostId.equals(consoleId, ignoreCase = true) } ?: throw SessionStartException(SessionError.NotRegistered)
 
 /** [RemotePlaySessionBackend] on chiaki-lib (session-jni.c). Runs on a real TV only: the JVM has no libchiakijni. */
 class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.hardware.input.InputManager
+import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerProfile
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
@@ -18,6 +24,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionEvents
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionRequest
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionStartException
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowSurfaceView
 import java.util.concurrent.CopyOnWriteArrayList
 
 /* A session backend and one gamepad for the app's JVM tests: no native code, no console (Robolectric). */
@@ -117,4 +126,26 @@ internal object NoPads : InputDeviceSource {
     override fun setListener(listener: InputManager.InputDeviceListener?) = Unit
 
     override fun rumble(id: Int, left: Int, right: Int) = Unit
+}
+
+/** A SurfaceView whose surface is there, as on a TV (Robolectric's never is). */
+@Implements(SurfaceView::class)
+internal class SurfaceThere : ShadowSurfaceView() {
+    private val valid by lazy { Surface(SurfaceTexture(0)) }
+
+    @Implementation
+    override fun getHolder(): SurfaceHolder = object : SurfaceHolder by fakeSurfaceHolder {
+        override fun getSurface(): Surface = valid
+    }
+}
+
+/** Every copy of the surface succeeds. */
+@Implements(PixelCopy::class)
+internal class CopyWorks {
+    companion object {
+        @JvmStatic
+        @Implementation
+        fun request(source: SurfaceView, dest: Bitmap, listener: PixelCopy.OnPixelCopyFinishedListener, handler: Handler) =
+            listener.onPixelCopyFinished(PixelCopy.SUCCESS)
+    }
 }

@@ -27,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
 
 /** A device as AudioManager lists it, with [name] as its product name. */
@@ -69,6 +70,17 @@ class MicRouteLegacyTest {
         app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED)
         assertNull(route.awaitReady { true })
         assertFalse(route.lost())
+    }
+
+    // Its owner may have named it after themselves, and a log can go with a bug report.
+    @Test
+    fun theHeadsetsNameIsNotLogged() {
+        inputs(device(TYPE_BLUETOOTH_SCO, "Example Headset"))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+        assertNull(route.begin())
+        val lines = ShadowLog.getLogs().mapNotNull { it.msg }
+        assertTrue(lines.toString(), lines.any { "Microphone input: Bluetooth headset" in it })
+        assertEquals(emptyList<String>(), lines.filter { "Example Headset" in it })
     }
 
     @Test
@@ -119,8 +131,8 @@ class MicRouteLegacyTest {
         shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
         val patient = MicRoute(app, scoWaitMs = MicRoute.SCO_SETTLE_MS * 3)
         app.scoState(AudioManager.SCO_AUDIO_STATE_CONNECTED) // up for another client: the platform says nothing new
+        val start = System.nanoTime() // before begin(), which the settle time counts from
         assertNull(patient.begin())
-        val start = System.nanoTime()
         assertNull(patient.awaitReady { true })
         assertTrue((System.nanoTime() - start) / 1_000_000 >= MicRoute.SCO_SETTLE_MS)
         assertFalse(patient.lost())

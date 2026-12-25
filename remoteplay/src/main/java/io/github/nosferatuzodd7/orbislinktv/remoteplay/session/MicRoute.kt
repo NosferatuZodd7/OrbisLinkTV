@@ -86,7 +86,7 @@ class MicRoute(context: Context, private val scoWaitMs: Long = SCO_WAIT_MS) {
             return MicProblem.NoSco
         }
         input = device
-        Log.i(TAG, "Microphone input: ${typeName(device.type)}, ${device.productName}")
+        Log.i(TAG, "Microphone input: ${typeName(device.type)}") // never its name: often its owner's
         return null
     }
 

@@ -81,6 +81,9 @@ class ControllerManager(
     /** The gamepad that last sent input: rumble goes to it. */
     private var lastActive: Int? = null
 
+    /** The gamepad last made to rumble, until it is stopped: not always the one in use by then. */
+    private var rumbling: Int? = null
+
     private val listener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = refresh()
 
@@ -184,13 +187,15 @@ class ControllerManager(
         touchpadClick = null
         touchpadTouch = null
         publish()
-        lastActive?.let { source.rumble(it, 0, 0) }
+        rumble(0, 0)
     }
 
     /** Rumble from the console, to the gamepad in use (decision D10: DualSense haptics arrive as DS4 rumble). */
     fun rumble(left: Int, right: Int) {
-        val id = lastActive ?: _controllers.value.firstOrNull { it.hasRumble }?.id ?: return
-        source.rumble(id, left.coerceIn(0, 255), right.coerceIn(0, 255))
+        val id = if (left > 0 || right > 0) lastActive ?: _controllers.value.firstOrNull { it.hasRumble }?.id else null
+        rumbling?.takeIf { it != id }?.let { source.rumble(it, 0, 0) }
+        rumbling = id
+        if (id != null) source.rumble(id, left.coerceIn(0, 255), right.coerceIn(0, 255))
     }
 
     private fun gamepad(id: Int) = _controllers.value.firstOrNull { it.id == id } ?: source.gamepad(id)

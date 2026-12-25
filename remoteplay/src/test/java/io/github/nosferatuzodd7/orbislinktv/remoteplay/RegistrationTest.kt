@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnreadableException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.RegisteredConsole
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -158,6 +159,17 @@ class RegistrationTest {
 
         native.wakeResult = 11
         assertTrue(repository.wakeConsole(ps5).exceptionOrNull() is RegistrationException.Unavailable)
+    }
+
+    @Test
+    fun `with two accounts on a console, wake sends the newest one's key`() = runBlocking {
+        val native = FakeNative { blob(RegistBlob.OK) }
+        val repository = repository(native)
+        repository.registerConsole(ps5, "12345678", "1").ok()
+        val newest = "99887766".toByteArray().copyOf(16)
+        store.save(RegisteredConsole(ps5.id, "Sala", "AQIDBAUGBwg=", true, 1000100, newest, rpKey, 2))
+        repository.wakeConsole(ps5).getOrThrow()
+        assertArrayEquals(newest, native.woke!!.second)
     }
 
     @Test

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.session
 
+import android.content.res.Configuration
+import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -8,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,21 +30,30 @@ import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
+import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -342,12 +354,245 @@ class StreamNavigationTest {
         assertTrue(session.input.last().isIdle) // Create still held, kept back
     }
 
+    // The console can ask for its passcode again after a drop: the prompt is then over the stream, and the pad drives it.
+    @Test
+    fun thePasscodePromptWhileReconnectingTakesTheController() {
+        openStream()
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        val again = backend.sessions.last()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        again.events.onLoginPinRequested(incorrect = false)
+        waitForTag(LOGIN_PIN_TAG)
+        waitForTag(STREAM_SURFACE_TAG)
+        rule.waitUntil(5_000) { rule.focusedLabel() == "1" }
+        val sent = again.input.size
+        fun tap(keyCode: Int) {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) rule.runOnUiThread {
+                rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, keyCode, 0, 0, PAD_ID, 0, 0, GAMEPAD))
+            }
+            rule.waitForIdle()
+        }
+        tap(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("2", rule.focusedLabel())
+        tap(KeyEvent.KEYCODE_BUTTON_A) // Cross types
+        waitForText("•")
+        assertTrue(again.input.drop(sent).all { it.isIdle }) // nothing of it went to the console
+
+        repeat(3) { tap(KeyEvent.KEYCODE_BUTTON_A) }
+        repeat(3) { tap(KeyEvent.KEYCODE_DPAD_DOWN) }
+        tap(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(string(R.string.keypad_ok), rule.focusedLabel())
+        tap(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { again.submittedPins.toList() == listOf("2222") }
+        again.events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        waitForTag(LOGIN_PIN_TAG, present = false)
+        tap(KeyEvent.KEYCODE_BUTTON_B) // and the pad is the game's again
+        assertTrue(again.input.any { it.buttons == ControllerState.MOON })
+    }
+
+    // The pad repeats a held button and then lets it go: the prompt never saw it pressed.
+    @Test
+    fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {
+        openStream()
+        fun cross(action: Int, repeat: Int = 0) {
+            rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
+            rule.waitForIdle()
+        }
+        fun drop() {
+            val before = backend.sessions.size
+            backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            rule.waitUntil(10_000) { backend.sessions.size > before }
+            waitForTag(LOGIN_PIN_TAG, present = false)
+            rule.waitForIdle()
+        }
+        fun prompt() {
+            backend.sessions.last().events.onLoginPinRequested(incorrect = false)
+            waitForTag(LOGIN_PIN_TAG)
+            rule.waitUntil(5_000) { rule.focusedLabel() == "1" }
+        }
+        fun typed(dots: String) = assertEquals(dots, rule.onAllNodesWithText("•", substring = true).fetchSemanticsNodes().joinToString { it.config[SemanticsProperties.Text].single().text })
+
+        cross(KeyEvent.ACTION_DOWN)
+        drop()
+        prompt()
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        cross(KeyEvent.ACTION_UP)
+        typed("")
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_UP)
+        typed("•") // the first new press already types
+
+        // Pressed in the prompt, let go in the game: the next one held in the game is still the game's.
+        cross(KeyEvent.ACTION_DOWN)
+        drop()
+        cross(KeyEvent.ACTION_UP)
+        cross(KeyEvent.ACTION_DOWN)
+        prompt()
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        cross(KeyEvent.ACTION_UP)
+        typed("")
+    }
+
+    private fun lastScreenKept() = PreviewStore.create(RuntimeEnvironment.getApplication()).snapshot(Ps5.id).exists()
+
+    private fun showBlocked(blocked: Boolean) {
+        backend.sessions.single().events.onContentBlocked(blocked)
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.contentBlocked == blocked }
+        rule.waitForIdle()
+    }
+
+    private fun showPicture() {
+        rule.waitUntil(5_000) { backend.sessions.last().frames++; (RemotePlaySession.coordinator(rule.activity).stats.value?.fps ?: 0.0) > 0 }
+        rule.waitForIdle()
+    }
+
+    private fun disconnect() {
+        RemotePlaySession.coordinator(rule.activity).stop()
+        waitForTag(STREAM_SURFACE_TAG, present = false)
+    }
+
+    // The console says it cannot show this and never the opposite, though pictures go on coming, until the user leaves.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentStillThereAtTheEndIsNotKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        showPicture()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showPicture()
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    // Back pressed before the stream's numbers are read again.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatJustBeganIsNotKeptWhenTheMenuOpens() {
+        openStream()
+        showPicture()
+        backend.sessions.single().events.onContentBlocked(true)
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        repeat(20) { // the copy is saved off the main thread
+            rule.waitForIdle()
+            Thread.sleep(10)
+        }
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun justAfterProtectedContentEndsNothingIsKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showBlocked(false)
+        showPicture()
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    // The surface goes on holding what it had while the stream is down.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThereWhenTheStreamDroppedIsNotKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Reconnecting }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentStaysUntilTheNextSessionShowsAPicture() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        backend.sessions.last().events.onConnected() // and no frame
+        rule.waitUntil(5_000) { RemotePlaySession.coordinator(rule.activity).stats.value?.contentBlocked == false }
+        rule.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        disconnect()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun protectedContentThatEndedLongAgoLetsTheLastScreenBeKept() {
+        openStream()
+        backend.sessions.single().frames = 100
+        showBlocked(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        showBlocked(false)
+        showPicture()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        disconnect()
+        assertTrue(lastScreenKept())
+    }
+
     @Test
     fun streamEndingShowsWhyOnTheBillboard() {
         openStream()
-        backend.sessions.single().events.onQuit(io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason.StreamConnectionRemoteShutdown)
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
         waitForText(string(R.string.session_ended_console))
         waitForTag(STREAM_SURFACE_TAG, present = false)
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+    }
+}
+
+/** A keyboard or a remote that connects or drops mid-game: up to Android 16 an activity that does not handle it is recreated, which ends the session. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StreamDeviceChangeTest {
+    @After fun tearDown() = RemotePlaySession.reset()
+
+    @Test
+    fun aKeyboardOrRemoteThatConnectsLeavesTheStreamAlone() {
+        val backend = FakeBackend()
+        RemotePlaySession.reset()
+        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        sessionBackendFactory = { backend }
+        inputDevicesFactory = { NoPads }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val coordinator = RemotePlaySession.coordinator(activity)
+        fun until(what: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            while (!what()) {
+                assertTrue("timed out", System.nanoTime() < end)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+        }
+        coordinator.start(Ps5, StreamSettings())
+        until { backend.sessions.isNotEmpty() }
+        backend.sessions.single().events.onConnected()
+        until { coordinator.state.value is SessionState.Streaming }
+
+        val changes = mapOf<String, Configuration.() -> Unit>(
+            "keyboard" to { keyboard = if (keyboard == Configuration.KEYBOARD_QWERTY) Configuration.KEYBOARD_NOKEYS else Configuration.KEYBOARD_QWERTY },
+            "keyboardHidden" to { keyboardHidden = if (keyboardHidden == Configuration.KEYBOARDHIDDEN_YES) Configuration.KEYBOARDHIDDEN_NO else Configuration.KEYBOARDHIDDEN_YES },
+            "navigation" to { navigation = if (navigation == Configuration.NAVIGATION_DPAD) Configuration.NAVIGATION_NONAV else Configuration.NAVIGATION_DPAD },
+            "touchscreen" to { touchscreen = if (touchscreen == Configuration.TOUCHSCREEN_FINGER) Configuration.TOUCHSCREEN_NOTOUCH else Configuration.TOUCHSCREEN_FINGER },
+        )
+        for ((name, change) in changes) {
+            controller.configurationChange(Configuration(activity.resources.configuration).apply(change))
+            assertSame("$name recreated the activity", activity, controller.get())
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SessionState.Streaming(Ps5), coordinator.state.value)
+        assertFalse(backend.sessions.single().closed)
     }
 }

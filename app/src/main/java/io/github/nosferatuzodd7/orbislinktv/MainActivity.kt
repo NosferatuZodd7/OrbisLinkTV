@@ -58,11 +58,16 @@ class MainActivity : ComponentActivity() {
     // takes its buttons; during a stream, gamepad input goes to the console before anything else sees it (StreamInput).
     // RestrictedApi: a false positive, super is the public Activity.dispatchKeyEvent that androidx.core re-declares.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        ControllerTestInput.active?.onKey(event) == true ||
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val taken = ControllerTestInput.active?.onKey(event) == true ||
             RemotePlaySession.padLayouts(this).onKey(event, RemotePlaySession.controllers(this).controllers.value) ||
-            StreamInput.active?.onKey(event) == true ||
-            super.dispatchKeyEvent(event)
+            StreamInput.active?.onKey(event) == true
+        if (taken && crossOrCircle(event) == PadButton.Cross) crossPressed = false
+        return taken || super.dispatchKeyEvent(event)
+    }
+
+    /** Whether the Cross held now was pressed here: one held since the game (a passcode prompt opened) presses nothing. */
+    private var crossPressed = false
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         ControllerTestInput.active?.onMotion(event) == true ||
@@ -84,13 +89,19 @@ class MainActivity : ComponentActivity() {
     // D-pad keys and the remote's keys go on as before. The left stick needs nothing: Compose leaves joystick motion
     // unhandled and the system turns it into D-pad keys. L1/R1 are in OrbisLinkTvApp.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (crossOrCircle(event)) {
-        PadButton.Cross -> true.also { window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)) }
+        PadButton.Cross -> true.also {
+            if (event.repeatCount == 0) crossPressed = true
+            if (crossPressed) window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER))
+        }
         PadButton.Circle -> true.also { event.startTracking() }
         else -> isGamepadButton(event) || super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (crossOrCircle(event)) {
-        PadButton.Cross -> true.also { window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)) }
+        PadButton.Cross -> true.also {
+            if (crossPressed) window.decorView.dispatchKeyEvent(event.withKeyCode(KeyEvent.KEYCODE_DPAD_CENTER))
+            crossPressed = false
+        }
         // Only a press that started here: not the release of a Circle a screen took (held to leave the controller test).
         PadButton.Circle -> true.also { if (event.isTracking && !event.isCanceled) onBackPressedDispatcher.onBackPressed() }
         else -> isGamepadButton(event) || super.onKeyUp(keyCode, event)

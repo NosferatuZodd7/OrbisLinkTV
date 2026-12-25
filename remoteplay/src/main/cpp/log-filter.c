@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Port of OrbisLink (beta) isHexdumpLine (src/orbislink/stream/chiaki_log_bridge.cpp)
-// and redactSensitive (src/orbislink/common/log.cpp). This is the single sink every
-// app log passes through (chiaki-log.c forward() calls it for the native callback,
-// and no Kotlin code logs), so the masking below is the app's one redaction point.
+// and redactSensitive (src/orbislink/common/log.cpp). Every native log
+// line passes through it (chiaki-log.c forward() calls it for the native callback).
+// Kotlin's own lines (Log.i and the like) do not: they must carry nothing private.
 
 #include "log-filter.h"
 
