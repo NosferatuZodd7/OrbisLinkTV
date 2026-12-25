@@ -500,7 +500,7 @@ internal class StoreWork(
         }
         // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
         // it may be another device's, or have files of the user's. Without an answer nothing is known to be missing.
-        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.SentNotWhole) else cut()
+        if (runCatching { lacking(version.path, archive) }.getOrNull().orEmpty().isNotEmpty()) throw if (copies.isEmpty()) StoreException(StoreFailure.AppNotWhole) else cut()
 
         var gone = false
         val left = copies.map { copy ->

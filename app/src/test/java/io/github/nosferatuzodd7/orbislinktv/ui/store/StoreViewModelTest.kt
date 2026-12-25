@@ -208,6 +208,33 @@ class StoreViewModelTest {
         until { s -> s.contents!!.rows.single { it.titleId == "PPSA99999" }.update }
     }
 
+    // What is in the app's place by then is not what the list shows: it is read again, and Try again, which would be refused, is not there.
+    @Test
+    fun aNewAppThatLostFilesOrThatAnotherDevicePutThereIsShownAsItIs() {
+        catalogue()
+        val app = "/data/homebrew/PPSA99999"
+        fun row() = until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == "PPSA99999" }
+        for ((event, change, end) in listOf(
+            Triple("rename ", { console.files.keys.removeAll { it.startsWith("/data/orbislink/staging/") && it.endsWith("/eboot.bin") } }, StoreFailure.AppNotWhole to false),
+            Triple("mkdir /data/homebrew", { console.file("$app/sce_sys/param.json", VERSION); true }, StoreFailure.AppChanged to true),
+        )) {
+            assertNull(event, row().installedAs)
+            viewModel.open(row())
+            viewModel.askInstall(row().ready(false).single())
+            console.loses = { if (it.startsWith(event)) change(); false }
+            viewModel.confirm()
+            val failed = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+            console.loses = { false }
+            assertEquals(event, end, failed.error.failure to failed.canRetry)
+            until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.repairable != null }
+            viewModel.back()
+            console.files.keys.removeAll { it.startsWith("$app/") }
+            console.folders.removeAll { it.startsWith(app) }
+            viewModel.readAgain()
+            until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.installedAs == null }
+        }
+    }
+
     // Two presses before the TV draws again: the second run would end saying that nothing was missing, in place of what the first one did.
     @Test
     fun aSecondPressOnRepairOrTryAgainBeginsNothing() {

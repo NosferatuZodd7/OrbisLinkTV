@@ -1011,11 +1011,36 @@ class StoreWorkTest {
             val run = "$start, repairs $repairs"
             val e = assertThrows(run, StoreException::class.java) { if (repairs) repair(small) else installFolder(small) }
             console.loses = { false }
-            assertEquals(run, if (start == "nothing") StoreFailure.SentNotWhole to "" else StoreFailure.UpdateCut to MOVING, e.failure to e.detail)
+            assertEquals(run, if (start == "nothing") StoreFailure.AppNotWhole to "" else StoreFailure.UpdateCut to MOVING, e.failure to e.detail)
             assertEquals(run, if (repairs) R.string.hbstore_repaired else R.string.hbstore_installed_app, (if (repairs) repair(small) else installFolder(small)).message)
             assertEquals(run, "mine".takeIf { start != "nothing" }, saves())
             assertEquals(run, "new", console.files["$APP/new.dat"]?.decodeToString())
             assertTrue(run, "$APP/sce_sys/param.json" in console.files)
+        }
+    }
+
+    // The new app is in its place by then, and what its page has for it depends on what it lost: the sentence is true of each.
+    @Test
+    fun aNewAppThatLostFilesOnItsWayInIsEndedByWhatItsPageOffers() {
+        for ((lost, shared, offers) in listOf(
+            Triple("data/1.dat", false, "Repair"), Triple("sce_sys/param.json", false, "Remove"),
+            Triple("data/1.dat", true, "Install"), Triple("sce_sys/param.json", true, "Install"),
+        )) {
+            clean()
+            val app = folderApp.copy(sharesId = shared)
+            val sent = "$OWN/${jobs + 1}"
+            var over = false
+            console.loses = { if (!over && it.startsWith("rename ")) { over = true; console.files -= "$sent/$lost" }; false }
+            val e = assertThrows(StoreException::class.java) { installFolder(small, app = app) }
+            console.loses = { false }
+            val run = "$lost, shared $shared"
+            assertEquals(run, StoreFailure.AppNotWhole, e.failure)
+            for (said in words { e.text(it, "Jogo de Exemplo") }) assertTrue(said, "Jogo de Exemplo" in said && '%' !in said)
+            fun row() = storeRows(listOf(app), emptyList(), readInstalled(console, isPs5 = true, emptySet()), isPs5 = true).single()
+            assertEquals(run, offers, if (row().repairable != null) "Repair" else if (row().ready(false).isNotEmpty()) "Install" else "Remove".takeIf { row().installedAs == InstalledAs.Folder })
+            if (offers == "Remove") work.remove("PPSA99999")
+            if (offers == "Repair") repair(small) else installFolder(small, app = app, agreed = row().mayReplaceAnother(row().ready(false).single()))
+            assertEquals(run, setOf("eboot.bin", "sce_sys/param.json", "data/1.dat"), console.under(APP))
         }
     }
 
