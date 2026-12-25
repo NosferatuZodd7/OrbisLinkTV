@@ -40,8 +40,8 @@ typedef struct
 void oltv_discovery_result_init(OltvDiscoveryResult *result);
 void oltv_discovery_result_fini(OltvDiscoveryResult *result);
 
-// Asks one address (IPv4, IPv6 or a name) on the PS4 and PS5 ports and waits at
-// most timeout_ms for the first answer. ps4_port != 0 replaces 987 and skips
+// Asks one address (IPv4, IPv6 or a name) on the PS4 and PS5 ports, a few times
+// in timeout_ms, until the first answer. ps4_port != 0 replaces 987 and skips
 // the PS5 port: only for tests (a fake console on an unprivileged port).
 // CHIAKI_ERR_SUCCESS with result->count == 0 means nobody answered;
 // CHIAKI_ERR_PARSE_ADDR, the address does not resolve; anything else, no socket.

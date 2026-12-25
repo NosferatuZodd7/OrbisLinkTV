@@ -32,7 +32,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     ArchiveDamaged(R.string.hbstore_error_archive),
 
     // The console and its installer.
-    ConsoleLost(R.string.hbstore_error_console_lost),
+    ConsoleLost(R.string.session_error_unreachable),
     FtpSilent(R.string.hbstore_error_ftp_silent),
     ConsoleWouldNotWrite(R.string.hbstore_error_write),
     ConsoleWouldNotRead(R.string.hbstore_error_read),

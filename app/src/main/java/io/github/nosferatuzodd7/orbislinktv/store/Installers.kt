@@ -20,7 +20,7 @@ internal data class InstallStep(val finished: Boolean, val doneBytes: Long = 0, 
  * (tests/fixtures/providers) are the tests' here. None was tried on a console from the TV yet. Failures are
  * [StoreException]s: [silent] when nothing answers on the port.
  */
-internal abstract class Installer(protected val http: ConsoleHttp, val silent: StoreFailure) {
+internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailure) {
     /** Installs a file already on the console, by its path; otherwise it wants an address to download from. */
     abstract val takesPath: Boolean
 

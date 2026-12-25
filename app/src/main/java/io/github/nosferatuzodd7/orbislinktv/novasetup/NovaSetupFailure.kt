@@ -28,6 +28,8 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     NoKeptFile(R.string.nova_setup_no_kept_file),
 
     // The console.
+    /** Silent when asked who it is, or another one has its address. */
+    ConsoleSilent(R.string.session_error_unreachable),
     JailbreakInactive(R.string.nova_setup_jailbreak_inactive),
     ConfigRefused(R.string.nova_setup_config_refused),
     Files(R.string.nova_setup_files),

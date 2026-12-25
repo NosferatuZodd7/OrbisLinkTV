@@ -91,11 +91,30 @@ class PayloadsCoordinatorTest {
         val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
         val files = t.files.keys.toSet()
         c.askExecute(item)
-        assertEquals(PayloadOutcome.ExecuteFailed("etahen.elf"), c.confirm())
+        assertEquals(PayloadOutcome.NoAnswer("etahen.elf"), c.confirm())
         c.askBoot(item, true)
-        assertEquals(PayloadOutcome.BootFailed("etahen.elf"), c.confirm())
+        assertEquals(PayloadOutcome.NoAnswer("etahen.elf"), c.confirm())
         assertNull(c.pending.value)
         assertEquals(0 to files, loader.sends.size to t.files.keys)
+    }
+
+    // The file takes a while to read: the yes from before that is not one for the send.
+    @Test
+    fun aConsoleSilentAtTheVeryLastGetsNoPayloadAndKeepsItsBootList() = runTest {
+        val t = transportWithOnePs5Payload()
+        val loader = FakeLoader(true)
+        var silent = false
+        val c = PayloadsCoordinator(PayloadsEngine(Kind.PS5, host, t, loader, isStill = { !silent }), { true }, UnconfinedTestDispatcher())
+        c.refresh()
+        fun item(name: String) = (c.state.value as PayloadsState.Ready).items.first { it.name == name }
+        silent = true
+        c.askExecute(item("etahen.elf"))
+        assertEquals(PayloadOutcome.NoAnswer("etahen.elf") to 0, c.confirm() to loader.sends.size)
+        val before = t.files.mapValues { it.value.decodeToString() }
+        for (name in listOf("etahen.elf", "kstuff.elf")) { // a marker beside it, and a list
+            c.askBoot(item(name), true)
+            assertEquals(PayloadOutcome.BootFailed(name) to before, c.confirm() to t.files.mapValues { it.value.decodeToString() })
+        }
     }
 
     // An open page kept GoldHEN's port for a console that restarted under nexHEN, and the other way round.

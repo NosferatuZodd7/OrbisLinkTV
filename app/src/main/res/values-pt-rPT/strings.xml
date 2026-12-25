@@ -78,7 +78,6 @@
     <string name="hbstore_error_several_apps">O arquivo de %1$s tem mais do que uma pasta de app, por isso não se sabe qual instalar.</string>
     <string name="hbstore_error_other_app">O arquivo tem outra app (%2$s), não %1$s. Nada foi instalado.</string>
     <string name="hbstore_error_archive">O arquivo de %1$s está danificado. Nada foi instalado.</string>
-    <string name="hbstore_error_console_lost">A consola deixou de responder. Pode ter sido desligada ou reiniciada.</string>
     <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
     <string name="hbstore_error_read">A consola não deixou ler o que tem. Nada foi alterado.</string>

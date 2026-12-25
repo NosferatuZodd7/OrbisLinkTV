@@ -12,6 +12,9 @@ enum class RunFailure {
 
     /** The file could not be read from the console (gone, or larger than the limit). */
     FETCH,
+
+    /** The console did not say who it is, or is another one. */
+    NO_ANSWER,
 }
 
 sealed interface ExecuteResult {
@@ -38,12 +41,16 @@ sealed interface BootResult {
 class PayloadsEngine(
     private val kind: Kind,
     private val host: String,
-    private val transport: PayloadTransport,
+    transport: PayloadTransport,
     private val loader: LoaderSender,
     /** A payload must be no bigger than this to be sent (they are small; this stops a huge file eating memory). */
     private val maxExecuteBytes: Int = 16 shl 20,
     private val maxConfigBytes: Int = 1 shl 20,
+    /** For sure ([io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill]). Blocking. */
+    private val isStill: () -> Boolean = { true },
 ) {
+    private val transport: PayloadTransport = SureChanges(transport, isStill)
+
     /** [hen]: the enabler that answers on the console now ([Unlock.Hen.name]); null when none said its name. */
     fun loadCatalog(hen: String? = null): Catalog = PayloadCatalog.load(kind, transport, maxConfigBytes, hen)
 
@@ -55,6 +62,7 @@ class PayloadsEngine(
         } catch (e: FtpException) {
             return ExecuteResult.Failed(RunFailure.FETCH)
         }
+        if (!isStill()) return ExecuteResult.Failed(RunFailure.NO_ANSWER) // reading it may have taken long
         // A loader port that does not answer is "not supported on this payload/activator", not a silent failure.
         return if (loader.send(host, port, bytes).sent) ExecuteResult.Sent
         else ExecuteResult.Failed(RunFailure.NOT_SUPPORTED)

@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -140,6 +141,20 @@ class InstallersTest {
         assertEquals(StoreFailure.RpiClosed, failureOf { RpiInstaller(http()).install("http://192.0.2.10/x") })
         assertEquals(StoreFailure.DpiOff, failureOf { EtahenInstaller(http()).install("/data/x.pkg") })
         assertEquals(StoreFailure.NexhenSilent, failureOf { NexhenInstaller(http()).progress("/data/x.pkg") })
+    }
+
+    /** A connection may wait for seconds, for whoever gets the address meanwhile: who is there is asked once it is open, before a word of the request. */
+    @Test
+    fun whoIsThereIsAskedWithTheConnectionOpen() {
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 2_000
+            var there: Socket? = null
+            val http = ConsoleHttp("127.0.0.1", server.localPort).apply {
+                opened = { there = server.accept(); throw StoreException(StoreFailure.ConsoleLost) }
+            }
+            assertEquals(StoreFailure.ConsoleLost, assertThrows(StoreException::class.java) { RpiInstaller(http).uninstall("LAPY00000") }.failure)
+            assertEquals(-1, there!!.use { it.getInputStream().read() })
+        }
     }
 
     // ── which of them answers ───────────────────────────────────────────────────

@@ -19,6 +19,9 @@ internal class ConsoleHttp(private val host: String, private val port: Int, priv
     /** [local]: the TV's address on the network the console is on. */
     class Reply(val status: Int, val body: String, val local: InetAddress)
 
+    /** Called with each request's connection open and nothing sent yet: from here on only who is there now can get it. May throw. */
+    var opened: () -> Unit = {}
+
     fun get(path: String): Reply = ask("GET", path, null, "")
 
     fun postJson(path: String, body: String): Reply = ask("POST", path, "application/json", body)
@@ -27,6 +30,7 @@ internal class ConsoleHttp(private val host: String, private val port: Int, priv
 
     private fun ask(method: String, path: String, type: String?, body: String): Reply = Socket().use { socket ->
         socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+        opened()
         val bytes = body.toByteArray()
         val head = buildString {
             append("$method $path HTTP/1.1\r\nHost: $host:$port\r\nConnection: close\r\n")

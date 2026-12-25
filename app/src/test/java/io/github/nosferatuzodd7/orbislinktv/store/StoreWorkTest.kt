@@ -267,6 +267,27 @@ class StoreWorkTest {
         }
     }
 
+    /** One call may be many requests, each a connection of its own: another console may get the address between any two. */
+    @Test
+    fun noRequestOfAnInstallersCallIsForAnotherConsole() {
+        web.body(url, pkg)
+        val rpi = listOf("is_exists", "is_exists", "uninstall_patch", "uninstall_game", "install", "get_task_progress", "stop_task", "unregister_task").map { "POST /api/$it" }
+        val nexhen = listOf("GET /state", "POST /api/install", "GET /state", "POST /cancel?id=7", "POST /remove?id=7")
+        control.cancelAt = { stage, done -> stage == Stage.Installing && done > 0 }
+        for ((make, all) in listOf(::RpiInstaller to rpi, ::NexhenInstaller to nexhen)) for (before in 0..all.size) {
+            if (make == ::RpiInstaller) installed() else console.folders -= "/user/app/LAPY00000"
+            FakeInstallerPort { call, _ ->
+                val item = if (call.startsWith("POST /remove")) "" else """{"id":7,"target":"$OWN/$jobs/LAPY00000.pkg","state":"installing","pct":50.0}"""
+                200 to """{ "status": "success", "exists": "true", "task_id": 7, "error": 0, "length_total": 100, "transferred_total": 50, "items": [$item] }"""
+            }.use { port ->
+                control.still = { port.asked.size < before || before == all.size }
+                val end = runCatching { install(installer = make(ConsoleHttp("127.0.0.1", port.port)), agreed = true) }.exceptionOrNull()
+                assertEquals("$end", all.take(before), port.asked.map { it.first })
+            }
+            control.reset()
+        }
+    }
+
     @Test
     fun anInstallerThatTakesAddressesGetsTheStagedFileFromThisTv() {
         web.body(url, pkg)
@@ -2332,12 +2353,12 @@ class StoreWorkTest {
 class FakeControl(var cancelAt: (Stage, Long) -> Boolean = { _, _ -> false }) : JobControl {
     val stages = CopyOnWriteArrayList<Stage>()
     var stoppable = true
-    var still: () -> Boolean = { true }
+    var still: (sure: Boolean) -> Boolean = { true }
     private var cancelled = false
     fun reset() { cancelled = false }
     fun cancel() { cancelled = true }
     override fun check() { if (cancelled) throw StoreCancelled() }
-    override fun isStill() = still()
+    override fun isStill(sure: Boolean) = still(sure)
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
         if (stages.lastOrNull() != stage) stages += stage
         this.stoppable = stoppable

@@ -437,6 +437,7 @@ private fun PayloadOutcome.text(): String = when (this) {
     is PayloadOutcome.ExecuteNotSupported ->
         port?.let { stringResource(R.string.payloads_not_supported, name, it) } ?: stringResource(R.string.payloads_no_loader)
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
+    is PayloadOutcome.NoAnswer -> stringResource(R.string.session_error_unreachable)
     is PayloadOutcome.BootChanged ->
         if (on) stringResource(R.string.payloads_boot_changed_on, name) else stringResource(R.string.payloads_boot_changed_off, name)
     is PayloadOutcome.BootNotSupported -> stringResource(R.string.payloads_boot_not_supported)
