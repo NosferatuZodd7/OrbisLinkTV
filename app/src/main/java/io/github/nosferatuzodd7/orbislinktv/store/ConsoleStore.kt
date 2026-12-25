@@ -16,8 +16,9 @@ import java.net.InetAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private object NoControl : JobControl {
-    override fun check() = Unit
+/** A reading's, that ends with the page it is for. */
+private class Reading(private val active: () -> Boolean) : JobControl {
+    override fun check() { if (!active()) throw StoreCancelled() }
     override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) = Unit
 }
 
@@ -135,8 +136,8 @@ class ConsoleStore internal constructor(
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
     fun remove(row: StoreRow): Boolean = jobs.start(console, row.name, Stage.Removing) { work(it).remove(row.titleId) }
 
-    /** What was left on the console's drives. Not while a job runs. Blocking. */
-    fun leftovers(): Leftovers = foreseen { work(NoControl).leftovers() }
+    /** What was left on the console's drives. Not while a job runs. Blocking; no longer [active], it throws after the request under way. */
+    fun leftovers(active: () -> Boolean): Leftovers = foreseen { work(Reading(active)).leftovers() }
 
     fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Removing) { work(it).removeLeftover(one) }
 

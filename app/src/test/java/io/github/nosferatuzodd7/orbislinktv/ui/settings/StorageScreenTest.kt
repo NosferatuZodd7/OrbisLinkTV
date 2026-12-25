@@ -32,6 +32,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,10 +70,15 @@ class StorageScreenTest {
     private fun until(what: (StorageUiState) -> Boolean) { rule.waitUntil(10_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes(); what(viewModel.state.value) }; rule.waitForIdle() }
     private fun settled() = until { !it.busy }
 
+    /** The consoles unlocked by the time it looks again; null, the same. */
+    private var now: Map<io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, ConsoleStore>? = null
+
+    private fun store(console: io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, port: Int = 1337, files: (Int) -> FakeConsole) =
+        FakeStoreWeb().downloader.let { web -> ConsoleStore(console, Unlock.Hen("etaHEN", null, port = port), jobs, temp.root, "0a1b2c3d", files, web, web) }
+
     private fun page(vararg consoles: Pair<io.github.nosferatuzodd7.orbislinktv.remoteplay.Console, FakeConsole>) {
-        val web = FakeStoreWeb().downloader
-        val stores = consoles.associate { (console, files) -> console to ConsoleStore(console, Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, "0a1b2c3d", { files }, web, web) }
-        viewModel = StorageViewModel(stores, jobs)
+        val stores = consoles.associate { (console, files) -> console to store(console) { files } }
+        viewModel = StorageViewModel(stores, jobs, { now ?: stores })
         rule.setContent { OrbisLinkTvTheme { StorageRoute(viewModel) } }
         rule.waitForIdle()
     }
@@ -209,6 +216,69 @@ class StorageScreenTest {
         settled()
         assertEquals(1, first.files.size)
         assertEquals(other to null, viewModel.state.value.let { it.chosen to it.note })
+    }
+
+    // A Store job that begins then would be a second one at the same FTP server.
+    @Test
+    fun closingThePageStopsItsReading() {
+        val asked = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        val calls = AtomicInteger()
+        first.loses = { if (it.startsWith("list ") && calls.incrementAndGet() == 2) { asked.countDown(); gate.await() }; false }
+        page(Ps5 to first)
+        assertTrue(asked.await(5, TimeUnit.SECONDS))
+        viewModel.viewModelScope.cancel()
+        gate.countDown()
+        Thread.sleep(500)
+        assertEquals(2, calls.get())
+    }
+
+    // Another jailbreak since the page opened, with its FTP server on another port, and another console unlocked.
+    @Test
+    fun lookingAgainIsAtTheConsolesAsTheyAreNow() {
+        val dead = FakeConsole().apply { gone = true }
+        page(Ps5 to dead)
+        settled()
+        assertEquals(StoreFailure.ConsoleLost, viewModel.state.value.error!!.failure)
+        val moved = Ps5.copy(address = "192.0.2.99")
+        now = mapOf(moved to store(moved, port = 2121) { if (it == 2121) first else dead }, other to store(other) { second })
+        press(Key.DirectionCenter)
+        settled()
+        assertEquals(null, viewModel.state.value.error)
+        assertEquals(moved to 2, viewModel.state.value.let { it.chosen to it.left!!.items.size })
+        assertEquals(listOf(moved, other), viewModel.state.value.consoles)
+        // One no longer unlocked stays on the page, with what its reading says.
+        first.gone = true
+        now = mapOf(other to store(other) { second })
+        press(Key.DirectionDown)
+        viewModel.lookAgain()
+        settled()
+        assertEquals(moved to StoreFailure.ConsoleLost, viewModel.state.value.let { it.chosen to it.error?.failure })
+    }
+
+    @Test
+    fun aYesThatFindsAnotherJobUnderWayIsAnswered() {
+        page(Ps5 to first)
+        settled()
+        val one = viewModel.state.value.left!!.items.first()
+        viewModel.ask(one)
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        viewModel.agree()
+        until { it.waits }
+        rule.onNodeWithText(string(R.string.hbstore_nothing_deleted, one.name)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.storage_waits)).assertIsDisplayed()
+        gate.countDown()
+        settled()
+        assertEquals(2, viewModel.state.value.left!!.items.size)
+    }
+
+    @Test
+    fun aReadingThatBreaksInAnUnforeseenWayIsAnError() {
+        first.loses = { throw IllegalStateException() }
+        page(Ps5 to first)
+        settled()
+        assertEquals(StoreFailure.Unexpected, viewModel.state.value.error?.failure)
     }
 
     @Test

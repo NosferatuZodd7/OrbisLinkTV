@@ -1547,6 +1547,19 @@ class StoreWorkTest {
     }
 
     @Test
+    fun aCutTransferIsNotSaidToBeGivenToTheConsoleWhenTheTvCouldNotNoteIt() {
+        val file = File.createTempFile("staged", null).apply { deleteOnExit() }
+        val inTheWay = File(file.path + ".part").apply { mkdir(); deleteOnExit() }
+        val work = StoreWork(console, control, Unfinished(file), "0a1b2c3d", newJob = { "1" }, sleep = {})
+        web.body(url, pkg)
+        console.diesAfter = 90_000
+        assertEquals(StoreFailure.ConsoleLost, failureOf { work.installPackage(app, web.downloader, TestInstaller(), loopback, false) })
+        console.gone = false
+        assertEquals(Leftover.Kind.Mine, work.leftovers().items.single().kind)
+        inTheWay.delete()
+    }
+
+    @Test
     fun anotherFileOfTheSameSizeIsNotTheOneThatWasListed() {
         val path = "$STAGING_DIR/LAPY00001.pkg"
         console.file(path, "123")

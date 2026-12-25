@@ -588,9 +588,11 @@ fun OrbisLinkTvApp(
                         val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                         StorageRoute(
                             viewModel {
-                                val now = consoles.state.value
-                                val stores = now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
-                                StorageViewModel(stores, RemotePlaySession.storeJobs())
+                                val stores = {
+                                    val now = consoles.state.value
+                                    now.consoles.filter { storeOffered(it, now.unlocks[it.id]) }.associateWith { consoleStore(context, it, now.unlocks.getValue(it.id) as Unlock.Hen) }
+                                }
+                                StorageViewModel(stores(), RemotePlaySession.storeJobs(), now = { console -> consoles.answeringHen(console.id); stores() })
                             },
                         )
                     }

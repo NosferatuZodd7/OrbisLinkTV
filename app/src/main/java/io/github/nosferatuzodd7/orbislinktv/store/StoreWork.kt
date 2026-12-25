@@ -40,16 +40,19 @@ internal class StoreCancelled : Exception()
 
 /**
  * What this TV has under way on one console, a line each in [file], for when the app is closed before its end. A staging
- * folder it is sending: a later run may delete these. One that was given to an installer to read is not here any more, and
- * only the user deletes it (Storage). And a title ID whose installed version is removed for a new one.
+ * folder it is sending: a later run may delete these. One that was given to an installer to read, which only the user
+ * deletes (Storage). And a title ID whose installed version is removed for a new one.
  */
 internal class Unfinished(private val file: File) {
     private fun lines(): Set<String> = runCatching { file.readLines().toSet() }.getOrDefault(emptySet())
 
     fun all(): Set<String> = lines().filterTo(HashSet()) { it.startsWith("/") }
 
-    operator fun plusAssign(path: String) = write(lines() + path)
-    operator fun minusAssign(path: String) = write(lines() - path)
+    operator fun plusAssign(path: String) = write(lines() - (HANDED + path) + path)
+    operator fun minusAssign(path: String) = write(lines() - path - (HANDED + path))
+
+    fun isHanded(path: String) = HANDED + path in lines()
+    fun hand(path: String) = write(lines() - path + (HANDED + path))
 
     fun replacing(): List<String> = lines().filter { it.startsWith(REPLACING) }.map { it.removePrefix(REPLACING) }
     fun replace(titleId: String) = write(lines() + (REPLACING + titleId))
@@ -61,6 +64,7 @@ internal class Unfinished(private val file: File) {
     }
 
     private companion object {
+        const val HANDED = "handed "
         const val REPLACING = "replacing "
     }
 }
@@ -119,7 +123,7 @@ internal class StoreWork(
             control.check()
             val finished = (if (installer.takesPath) null else serve(staged, size, console, installer.local!!)).use { server ->
                 val install = {
-                    if (installer.takesPath) unfinished -= job // whatever becomes of this run, it may be read from here on
+                    if (installer.takesPath) unfinished.hand(job) // whatever becomes of this run, it may be read from here on
                     follow(installer, server?.url ?: staged, app.titleId, size, server)
                 }
                 if (installed) replace(app.titleId, installer, install) else install()
@@ -603,6 +607,7 @@ internal class StoreWork(
         val found = ArrayList<Leftover>()
         var whole = true
         fun <T> reading(otherwise: T, block: () -> T): T = try {
+            control.check()
             block()
         } catch (e: FtpException) {
             if (!e.final) throw e
@@ -621,7 +626,7 @@ internal class StoreWork(
             if ("staging" in there) for (entry in list("$drive/orbislink/staging")) when {
                 !entry.isDirectory || !entry.name.matches(INSTALLATION) -> add(Leftover.Kind.OldNames, entry, entry.name.takeIf { !it.matches(OLD_JOB) })
                 entry.path != own -> list(entry.path).forEach { add(Leftover.Kind.Other, it, null) }
-                else -> list(entry.path).forEach { add(if (it.path in unfinished.all()) Leftover.Kind.Mine else Leftover.Kind.Handed, it, null) }
+                else -> list(entry.path).forEach { add(if (unfinished.isHanded(it.path)) Leftover.Kind.Handed else Leftover.Kind.Mine, it, null) }
             }
             for ((folder, kind) in listOf("previous" to Leftover.Kind.Previous, "removed" to Leftover.Kind.Removed)) {
                 if (folder in there) list("$drive/orbislink/$folder").forEach {
@@ -637,7 +642,10 @@ internal class StoreWork(
     private fun sizeOf(entry: FtpEntry, depth: Int = 0): Long = when {
         !entry.isDirectory -> entry.size
         entry.isSymlink || depth > 12 -> 0
-        else -> files.listAll(entry.path).sumOf { sizeOf(it, depth + 1) }
+        else -> {
+            control.check()
+            files.listAll(entry.path).sumOf { sizeOf(it, depth + 1) }
+        }
     }
 
     /** Deletes [one], if it is still what was listed: something that is being written to is not. */
