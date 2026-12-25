@@ -724,6 +724,23 @@ class StoreWorkTest {
         }
     }
 
+    // The folder it is in has just listed it: a passing 550 says nothing of what is in it.
+    @Test
+    fun aFolderThatIsListedAndDoesNotOpenIsNotMissing() {
+        for (folder in listOf(APP, "$APP/data", "$APP/data/levels")) {
+            whole()
+            val before = disk()
+            var seen = 0
+            val once = object : ConsoleFiles by console {
+                override fun listAll(dir: String) = if (dir == folder && seen++ == 1) throw FtpException("no such folder", final = true, missing = true) else console.listAll(dir)
+            }
+            web.body(zipUrl, good)
+            assertEquals(folder, StoreFailure.ConsoleWouldNotRead, failureOf { another(once).installFolder(folderApp, CatalogueDetail("", "", "", zipUrl, hexOf("SHA-256", good), ""), web.downloader, false, repairs = true) })
+            assertEquals(before, disk())
+            assertEquals(web.asked.size, web.ranges.size)
+        }
+    }
+
     @Test
     fun aRepairWithoutAnAnswerSaysNothingIsMissingAndDownloadsNothing() {
         for (at in listOf("list $APP", "list $APP/data/levels", "size $APP/data/levels/1.dat")) for ((refused, failure) in listOf(true to StoreFailure.ConsoleWouldNotRead, false to StoreFailure.ConsoleLost)) for (times in if (at.startsWith("size")) 0..0 else 0..1) {

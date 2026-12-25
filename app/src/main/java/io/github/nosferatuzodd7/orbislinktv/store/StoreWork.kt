@@ -398,13 +398,15 @@ internal class StoreWork(
     /**
      * What of [archive] the app's folder [folder] on the console has not, or has as something else or at another size: each
      * a path inside it, "" for the folder itself. Not in a listing is missing; without an answer it throws, and nothing is.
-     * [closed] gets the whole path of each that is there and is not, or may not be, open to everyone.
+     * [closed], for an app that was just listed, gets the whole path of each that is there and is not, or may not be, open
+     * to everyone; there, a folder that is listed and is then said not to exist is no answer either.
      */
     private fun lacking(folder: String, archive: AppArchive, closed: MutableList<String>? = null): List<String> = onConsole(StoreFailure.ConsoleWouldNotRead) {
         val there = HashMap<String, FtpEntry>()
         val lacks = ArrayList<String>()
         for (path in listOf("") + archive.folders) {
-            val entries = if (path.isEmpty() || there[path]?.isDirectory == true) ifThere { files.listAll("$folder/$path".removeSuffix("/")) } else null
+            val list = { files.listAll("$folder/$path".removeSuffix("/")) }
+            val entries = if (path.isNotEmpty() && there[path]?.isDirectory != true) null else if (closed != null) list() else ifThere(list)
             if (entries == null) lacks += path else entries.forEach { there["$path/${it.name}".removePrefix("/")] = it }
         }
         for ((path, entry) in archive.files) {
