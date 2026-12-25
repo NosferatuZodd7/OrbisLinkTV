@@ -538,6 +538,44 @@ class StreamNavigationTest {
         assertTrue(again.input.any { it.buttons == ControllerState.MOON })
     }
 
+    // The menu and the picture adjustment are drawn over the prompt, and hold its focus.
+    @Test
+    fun thePasscodePromptClosesWhatIsOpenOverTheStream() {
+        openStream()
+        for (open in listOf(STREAM_MENU_TAG, REST_CONFIRM_TAG, PICTURE_ADJUST_TAG)) {
+            back()
+            waitForTag(STREAM_MENU_TAG)
+            if (open == REST_CONFIRM_TAG) moveTo(R.string.stream_rest)
+            if (open == PICTURE_ADJUST_TAG) moveTo(R.string.stream_picture)
+            if (open != STREAM_MENU_TAG) press(Key.DirectionCenter)
+            waitForTag(open)
+            val before = backend.sessions.size
+            backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            rule.waitUntil(10_000) { backend.sessions.size > before }
+            waitForTag(open) // a drop alone leaves it
+            val again = backend.sessions.last()
+            again.events.onLoginPinRequested(incorrect = false)
+            waitForTag(LOGIN_PIN_TAG)
+            rule.waitForIdle()
+            assertTrue(open, rule.onAllNodesWithTag(open).fetchSemanticsNodes().isEmpty())
+            assertEquals(open, "1", rule.focusedLabel())
+
+            repeat(4) { press(Key.DirectionCenter) }
+            repeat(3) { press(Key.DirectionDown) }
+            press(Key.DirectionRight)
+            press(Key.DirectionRight)
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { again.submittedPins.toList() == listOf("1111") }
+            again.events.onConnected()
+            rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+            waitForTag(LOGIN_PIN_TAG, present = false)
+            assertTrue(open, rule.onAllNodesWithTag(open).fetchSemanticsNodes().isEmpty())
+            key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_DOWN, GAMEPAD) // the pad is the game's again
+            key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_UP, GAMEPAD)
+            rule.waitUntil(5_000) { again.input.any { it.buttons == ControllerState.MOON } }
+        }
+    }
+
     // The pad repeats a held button and then lets it go: the prompt never saw it pressed.
     @Test
     fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {

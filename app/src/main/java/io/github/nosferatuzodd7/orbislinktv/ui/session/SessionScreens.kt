@@ -154,9 +154,17 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         pictureStore.savePicture(picture)
     }
 
+    // Both are drawn over the passcode prompt, which needs the focus.
+    val asked = state is SessionState.AwaitingLoginPin
+    LaunchedEffect(asked) {
+        if (!asked) return@LaunchedEffect
+        menu = false
+        if (adjusting) endAdjust()
+    }
+
     // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
     // one releases everything.
-    val controls = menu || adjusting || state is SessionState.AwaitingLoginPin
+    val controls = menu || adjusting || asked
     DisposableEffect(controls) {
         val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
         StreamInput.active = input
