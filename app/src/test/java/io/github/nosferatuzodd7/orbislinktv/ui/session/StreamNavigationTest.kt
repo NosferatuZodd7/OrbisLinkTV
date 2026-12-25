@@ -56,8 +56,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /** Into the stream screen and out again, with a fake session backend: no native code, no console (Robolectric). */
 @OptIn(ExperimentalTestApi::class)
@@ -679,9 +681,25 @@ class StreamNavigationTest {
     private fun openMenuAndSave() {
         back()
         waitForTag(STREAM_MENU_TAG)
-        repeat(20) { // the copy is saved off the main thread
-            rule.waitForIdle()
-            Thread.sleep(10)
+        letItSave()
+    }
+
+    private fun letItSave() = repeat(20) { // the copy is saved off the main thread
+        rule.waitForIdle()
+        Thread.sleep(10)
+    }
+
+    /** The picture on its way to the disk waits, in a pipe nobody reads, until what this returns is called. */
+    private fun slowDisk(): () -> Unit {
+        val file = PreviewStore.create(RuntimeEnvironment.getApplication()).snapshot(Ps5.id)
+        file.parentFile!!.mkdirs()
+        val pipe = File(file.parentFile, file.name + ".part")
+        assertEquals(0, ProcessBuilder("mkfifo", pipe.path).start().waitFor())
+        return {
+            val reader = thread { pipe.inputStream().use { it.readBytes() } }
+            reader.join(5_000)
+            assertFalse("nothing was being saved", reader.isAlive)
+            letItSave()
         }
     }
 
@@ -721,6 +739,44 @@ class StreamNavigationTest {
         showBlocked(true)
         rule.waitUntil(5_000) { !lastScreenKept() }
     }
+
+    // Back opens the menu, and Back again closes it before the picture is on the disk.
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureSavedAfterTheMenuClosedIsTakenBackToo() {
+        openStream()
+        showPicture()
+        val save = slowDisk()
+        openMenuAndSave()
+        back()
+        waitForTag(STREAM_MENU_TAG, present = false)
+        save()
+        assertTrue(lastScreenKept())
+        ShadowSystemClock.advanceBy(Duration.ofMillis(500))
+        showBlocked(true)
+        letItSave()
+        assertFalse(lastScreenKept())
+    }
+
+    private fun warnedWhileSaving(close: Boolean) {
+        openStream()
+        showPicture()
+        val save = slowDisk()
+        openMenuAndSave()
+        if (close) back()
+        waitForTag(STREAM_MENU_TAG, present = !close)
+        showBlocked(true)
+        save()
+        assertFalse(lastScreenKept())
+    }
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureWarnedAboutWhileItIsSavedIsNotKept() = warnedWhileSaving(close = false)
+
+    @Test
+    @Config(shadows = [SurfaceThere::class, CopyWorks::class])
+    fun aPictureWarnedAboutWhileItIsSavedAfterTheMenuClosedIsNotKept() = warnedWhileSaving(close = true)
 
     @Test
     @Config(shadows = [SurfaceThere::class, CopyWorks::class])

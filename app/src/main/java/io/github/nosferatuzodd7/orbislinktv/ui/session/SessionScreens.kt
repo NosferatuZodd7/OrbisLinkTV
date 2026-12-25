@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.session
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import io.github.nosferatuzodd7.orbislinktv.session.mayKeepFrame
 import io.github.nosferatuzodd7.orbislinktv.session.copyFrame
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
@@ -211,9 +212,12 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         if (!keepScreens || !mayKeep()) return
         val frame = withTimeoutOrNull(500) { copyFrame(view) } ?: return
         if (!mayKeep()) return // told during the copy
-        withContext(Dispatchers.IO) { previews.saveSnapshot(id, frame) }
         keptAt[0] = SystemClock.elapsedRealtime()
-        if (!mayKeep()) withContext(Dispatchers.IO) { previews.deleteSnapshot(id) } // told while it was saved
+        // Not cancelled by the menu closing: what is saved is always looked at again.
+        withContext(NonCancellable + Dispatchers.IO) {
+            previews.saveSnapshot(id, frame)
+            if (!mayKeep()) previews.deleteSnapshot(id) // told while it was saved
+        }
     }
     val blocked = stats?.contentBlocked == true
     LaunchedEffect(blocked) {
