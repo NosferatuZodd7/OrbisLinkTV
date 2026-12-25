@@ -504,6 +504,30 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun aConsoleJustWokenKeepsItsWakeWhenTheFocusPassesOverAnother() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5)))
+        val viewModel = woken(repository)
+        fun wakeSent(): Boolean {
+            viewModel.openConsole(Ps5.id)
+            assertFalse(viewModel.state.value.selected!!.wakeSent)
+            viewModel.openConsole(Ps4.id)
+            return viewModel.state.value.selected!!.wakeSent
+        }
+        assertTrue(wakeSent())
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertFalse(wakeSent()) // it never woke
+
+        // Awake meanwhile, and asleep again: the wake was for the first time.
+        viewModel.wake()
+        for (state in listOf(ConsoleState.Ready, ConsoleState.Standby)) {
+            viewModel.openConsole(Ps5.id)
+            repository.discovered = Result.success(listOf(Ps4.copy(state = state), Ps5))
+            viewModel.lookQuietly()
+            assertFalse("$state", wakeSent())
+        }
+    }
+
+    @Test
     fun aSecondWakeHasItsOwnTwoMinutes() {
         val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
         dispatcher.scheduler.advanceTimeBy(90_000)

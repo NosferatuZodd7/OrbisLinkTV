@@ -194,7 +194,7 @@ class ConsolesViewModel(
     }
 
     override fun openConsole(consoleId: String) {
-        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy)) }
+        _state.update { it.copy(selected = SelectedConsole(consoleId, isBusy = consoleId in busy, wakeSent = consoleId in waking)) }
         loadAccounts() // the form shows saved accounts; refresh in case Settings changed them since the screen opened
         lookAgain(consoleId)
     }
@@ -256,6 +256,10 @@ class ConsolesViewModel(
     /** The console was up since: it answers as asleep only when it went to rest again. */
     private fun awake(consoleId: String) {
         waking.remove(consoleId)?.cancel()
+    }
+
+    private fun found(console: Console) {
+        if (console.state == ConsoleState.Ready) awake(console.id)
     }
 
     override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
@@ -418,6 +422,7 @@ class ConsolesViewModel(
             discoveryAnswered = true
             nobody = result.getOrNull().isNullOrEmpty()
             val asked = _state.value.isSearching // by the person, meanwhile perhaps
+            result.getOrNull()?.forEach(::found)
             _state.update { s ->
                 result.fold(
                     onSuccess = {
@@ -430,7 +435,7 @@ class ConsolesViewModel(
                         )
                     },
                     onFailure = { s.copy(isSearching = false, searchError = if (asked) ConsolesError.DiscoveryFailed else s.searchError) },
-                ).withoutSleepers(result.getOrDefault(emptyList()), waking.keys).answered()
+                ).withoutSleepers(waking.keys).answered()
             }
             if (result.isSuccess) probeUnlocks(onlyUnknown = !asked)
         }
@@ -544,9 +549,10 @@ class ConsolesViewModel(
         _state.update { it.copy(addForm = form.copy(address = address, isAdding = true, error = null)) }
         add = viewModelScope.launch {
             val result = withContext(ioDispatcher) { repository.addConsole(address) }
+            result.onSuccess(::found)
             _state.update { s ->
                 result.fold(
-                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(listOf(it), waking.keys) },
+                    onSuccess = { s.copy(consoles = merge(s.consoles, listOf(it)), addForm = null).withoutSleepers(waking.keys) },
                     onFailure = { s.copy(addForm = s.addForm?.copy(isAdding = false, error = ConsolesError.NoAnswer)) },
                 )
             }
@@ -561,14 +567,14 @@ private fun merge(old: List<Console>, new: List<Console>): List<Console> = (old 
 
 /**
  * A console found in standby is not known to be unlocked any more, as it may wake without its enabler. One just woken can
- * be woken again once it is no longer [waking], even when it is not [found]; one found awake has started.
+ * be woken again once it is no longer [waking], even when it is not found.
  */
-private fun ConsolesUiState.withoutSleepers(found: List<Console>, waking: Set<String>): ConsolesUiState {
+private fun ConsolesUiState.withoutSleepers(waking: Set<String>): ConsolesUiState {
     val ready = consoles.filter { it.state == ConsoleState.Ready }.map { it.id }.toSet()
     return copy(
         unlocks = unlocks.filterKeys { it in ready },
         trophies = trophies intersect ready,
-        selected = selected?.copy(wakeSent = selected.wakeSent && selected.consoleId in waking && found.none { it.id == selected.consoleId && it.state == ConsoleState.Ready }),
+        selected = selected?.copy(wakeSent = selected.wakeSent && selected.consoleId in waking),
     )
 }
 
