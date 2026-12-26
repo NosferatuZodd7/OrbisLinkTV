@@ -184,7 +184,7 @@ class ControllerManager(
      * shortcut: one finger, as [ControllerState.touch]; chiaki takes two, for the few games that pinch.
      */
     private fun MotionEvent.hasFirstFinger() = isCapturedTouchpad(source) && when (actionMasked) {
-        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> true
+        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_BUTTON_RELEASE -> true
         MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> actionIndex > 0
         else -> false
     }

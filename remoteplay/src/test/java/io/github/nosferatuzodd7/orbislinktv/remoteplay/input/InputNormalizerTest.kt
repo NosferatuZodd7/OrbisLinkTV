@@ -432,8 +432,10 @@ class AndroidInputDevicesTest {
     @Test
     fun aFingerThatSlidesOnTheTouchpadIsSentAsItMovesAndLifts() {
         val touchpad = InputDeviceBuilder.newBuilder().setId(9).setName("Touchpad").setVendorId(0x054C).setProductId(0x0CE6).setDescriptor("t").setSources(InputDevice.SOURCE_TOUCHPAD)
-        touchpad.addMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_TOUCHPAD, 0f, 1919f, 0f, 0f, 0f)
-        touchpad.addMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_TOUCHPAD, 0f, 1079f, 0f, 0f, 0f)
+        for (source in listOf(InputDevice.SOURCE_TOUCHPAD, InputDevice.SOURCE_MOUSE)) {
+            touchpad.addMotionRange(MotionEvent.AXIS_X, source, 0f, 1919f, 0f, 0f, 0f)
+            touchpad.addMotionRange(MotionEvent.AXIS_Y, source, 0f, 1079f, 0f, 0f, 0f)
+        }
         system.addInputDevice(touchpad.build())
         manager.start()
         val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
@@ -451,6 +453,8 @@ class AndroidInputDevicesTest {
         assertEquals(100, send(MotionEvent.ACTION_DOWN, 100f))
         assertEquals(700, send(MotionEvent.ACTION_MOVE, 700f))
         assertEquals(700, send(MotionEvent.ACTION_BUTTON_PRESS, 700f, buttons = MotionEvent.BUTTON_PRIMARY))
+        assertEquals(750, send(MotionEvent.ACTION_MOVE, 750f, buttons = MotionEvent.BUTTON_PRIMARY))
+        assertEquals(750, send(MotionEvent.ACTION_BUTTON_RELEASE, 750f)) // the finger is still there
         assertEquals(800, send(MotionEvent.ACTION_MOVE, 800f))
         assertNull(send(MotionEvent.ACTION_UP, 800f))
         for (gone in listOf(MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP)) {
