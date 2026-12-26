@@ -628,8 +628,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
     Either stays in the copy. A relative link out of the app's folder leads nowhere once that folder is set aside, so
-    it is one of the first kind. A name with a backslash or a control character in the app's own folder refuses its
-    whole listing, and the update with it.
+    it is one of the first kind. A name with a backslash (but not as half of a Shift_JIS character) or a control
+    character in the app's own folder refuses its whole listing, and the update with it.
   - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
     the user's files go on by themselves, they stay in the copy), and that
     each server takes names with `..` inside.

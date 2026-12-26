@@ -123,7 +123,7 @@ class FtpClientTest {
             assertTrue(all[1].isSymlink && !all[1].isDirectory)
             assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999")) // the payload menu's stays strict
 
-            for (name in listOf("a/b", "a\\b", "a\u0001b")) {
+            for (name in listOf("a/b", "a\\b", "a\u0001b", "\u00e9\\b", "\uD83D\uDE00\\b")) {
                 server!!.dir("/data/homebrew/PPSA99999", nodes + MockFtp.Node(name))
                 assertTrue(assertThrows(FtpException::class.java) { c.listAll("/data/homebrew/PPSA99999") }.final)
                 assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999"))
@@ -367,7 +367,7 @@ class FtpClientTest {
     // Files copied from an old PC: the bytes of their names are no UTF-8, and only those very bytes name them.
     @Test
     fun aNameThatIsNotUtf8IsSentAsItWasListed() {
-        for (mlsd in listOf(false, true)) for ((charset, name) in listOf(Charsets.ISO_8859_1 to "Cora\u00e7\u00e3o", Charsets.ISO_8859_1 to "\u00e7\u00e3\u00bf \u00c0\u00af", Charsets.UTF_8 to "Cora\u00e7\u00e3o \uD83D\uDE00")) {
+        for (mlsd in listOf(false, true)) for ((charset, name) in listOf(Charsets.ISO_8859_1 to "Cora\u00e7\u00e3o", Charsets.ISO_8859_1 to "\u00e7\u00e3\u00bf \u00c0\u00af", charset("Shift_JIS") to "\u30bd\u30cb\u30c3\u30af", charset("Shift_JIS") to "\u30bd", Charsets.UTF_8 to "Cora\u00e7\u00e3o \uD83D\uDE00")) {
             val s = MockFtp(mlsd, live = true, charset = charset).also { server = it; it.start() }
             s.folders += listOf("/roms", "/roms/$name")
             s.file("/roms/$name/$name.gba", ByteArray(3))

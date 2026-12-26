@@ -179,7 +179,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     override fun list(dir: String): List<FtpEntry> = entries(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
 
     override fun listAll(dir: String): List<FtpEntry> = entries(dir).onEach {
-        if (!PayloadPaths.oneSegment(it.name)) throw FtpException("a name that is not one path segment", final = true)
+        if (!PayloadPaths.oneSegment(it.name.replace(HALF_BACKSLASH, "_"))) throw FtpException("a name that is not one path segment", final = true)
     }
 
     private fun entries(dir: String): List<FtpEntry> = session { s ->
@@ -459,6 +459,9 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         // A character of UTF-8, or one byte that is of none.
         private val NOT_ASCII = Regex("[\u00C2-\u00DF][\u0080-\u00BF]|[\u00E0-\u00EF][\u0080-\u00BF]{2}|[\u00F0-\u00F4][\u0080-\u00BF]{3}|[\u0080-\u00FF]")
+
+        // In Shift_JIS a character's second byte may be a backslash's; its first is one that [decoded] keeps.
+        private val HALF_BACKSLASH = Regex("[\\uDC80-\\uDCFF]\\\\")
 
         /** What a server says. A name on its disk may not be UTF-8: a byte that is not stays as U+DC00 and its value, which no text has, for [encoded] to send back. */
         private fun decoded(bytes: ByteArray): String = NOT_ASCII.replace(bytes.toString(StandardCharsets.ISO_8859_1)) {
