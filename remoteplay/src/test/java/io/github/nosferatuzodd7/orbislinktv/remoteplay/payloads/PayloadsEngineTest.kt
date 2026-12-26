@@ -108,10 +108,12 @@ class PayloadsEngineTest {
 
         // The same on a PS5: a .bin is listed but has no loader (9090 is nexHEN's package server there).
         val t5 = FakeTransport()
-        t5.dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf"), entry("/data/nexHEN/payloads", "b.bin"))
+        t5.dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf"), entry("/data/nexHEN/payloads", "c.self"))
+        t5.dir("/data/etaHEN/payloads", entry("/data/etaHEN/payloads", "b.bin"))
         val ps5 = PayloadCatalog.load(Kind.PS5, t5)
         assertEquals(PayloadLayout.Activator.NEXHEN, ps5.activator)
         assertEquals(9021, ps5.items.first { it.name == "a.elf" }.port)
+        assertEquals(9021, ps5.items.firstOrNull { it.name == "c.self" }?.port)
         assertEquals(null, ps5.items.first { it.name == "b.bin" }.port)
         assertFalse(ps5.items.first { it.name == "b.bin" }.sendable)
     }

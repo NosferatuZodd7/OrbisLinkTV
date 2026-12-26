@@ -42,7 +42,7 @@ class PayloadLayoutTest {
         assertNull(PayloadLayout.loaderPort(Kind.PS5, eta, "config.ini"))
     }
 
-    // nexHEN (README, docs/configuration.md): ELF loader 9021 on both consoles; BIN loader 9090 on the PS4 only, and on
+    // nexHEN (README, docs/configuration.md): ELF loader 9021 on both consoles, .self too on a PS5; BIN loader 9090 on the PS4 only, and on
     // a PS5 9090 is its package server. An ELF must never go to 9090 there.
     @Test
     fun nexhenSendsElfToItsElfLoaderAndBinOnlyToThePs4BinLoader() {
@@ -51,6 +51,10 @@ class PayloadLayoutTest {
         assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, nex, "ftpsrv.ELF"))
         assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, nex, "ps4debug.bin"))
         assertNull(PayloadLayout.loaderPort(Kind.PS5, nex, "payload.bin"))
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, nex, "ftpsrv.self"))
+        assertNull(PayloadLayout.loaderPort(Kind.PS4, nex, "ftpsrv.self")) // its guide: ELF and BIN there
+        assertEquals(listOf(".elf", ".self"), PayloadLayout.folders(Kind.PS5)[0].extensions)
+        assertEquals(listOf(".elf", ".bin"), PayloadLayout.folders(Kind.PS4)[0].extensions)
         for (kind in Kind.entries) {
             for (file in listOf("a.elf", "b.bin", "c.self", "d.lua", "e.jar", "f.js", "g.prx")) {
                 val port = PayloadLayout.loaderPort(kind, nex, file)
@@ -140,6 +144,20 @@ class PayloadLayoutTest {
         assertEquals("v2.4b18.3", PayloadLayout.payloadVersion("GoldHEN_v2.4b18.3.bin"))
         assertEquals("v1.10", PayloadLayout.payloadVersion("kstuff-lite_v1.10.elf"))
         assertEquals("", PayloadLayout.payloadVersion("ps4debug.bin"))
+    }
+
+    // What their authors' pages said in December 2026.
+    @Test
+    fun saysWhichFirmwareAPs5PayloadIsFor() {
+        fun says(file: String, words: String) = assertTrue(file, words in PayloadLayout.knownPayload(file)?.text.orEmpty())
+        says("etaHEN-2.5B.bin", "no public release since December 2025")
+        says("ps5debug-NG_v1.3.4.elf", "3.00 to 14.42")
+        says("OnionHEN.elf", "4.03 to 13.60")
+        assertFalse("9020" in PayloadLayout.knownPayload("OnionHEN.elf")!!.text) // it answers only the console itself
+        says("kstuff-ng_v1.05.elf", "1.00 to 13.60")
+        says("nexHEN_v1.50.elf", "PS4 and PS5")
+        says("pldmgr.elf", "Payload Manager")
+        says("kraken-mount.elf", "Kraken Mount")
     }
 
     @Test

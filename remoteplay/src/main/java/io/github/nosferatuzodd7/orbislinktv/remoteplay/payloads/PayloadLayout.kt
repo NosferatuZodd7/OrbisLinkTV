@@ -40,7 +40,7 @@ object PayloadLayout {
             Folder("goldhen-plugins", "/data/GoldHEN/plugins", listOf(".prx"), AutoStart.INI, "/data/GoldHEN/plugins.ini"),
         )
         Kind.PS5 -> listOf(
-            Folder(NEXHEN_PAYLOADS, "/data/nexHEN/payloads", listOf(".elf", ".bin")),
+            Folder(NEXHEN_PAYLOADS, "/data/nexHEN/payloads", listOf(".elf", ".self")),
             Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
             Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
             Folder("autoloader", "/data/ps5_autoloader", listOf(".elf", ".bin", ".lua", ".js", ".jar"), AutoStart.LIST, "/data/ps5_autoloader/autoload.txt"),
@@ -66,8 +66,8 @@ object PayloadLayout {
 
     /**
      * The loader port that takes this file now, or null when no loader of [activator] takes it (the menu then offers no
-     * Run). nexHEN: ELF loader 9021; its BIN loader 9090 is PS4-only (on a PS5, 9090 is its package server, so nothing
-     * goes there). GoldHEN: its BinLoader 9090 takes .bin and .elf. etaHEN, or a PS5 whose activator is not known: ELF
+     * Run). nexHEN: ELF loader 9021, for .self too on a PS5; its BIN loader 9090 is PS4-only (on a PS5, 9090 is its package
+     * server, so nothing goes there). GoldHEN: its BinLoader 9090 takes .bin and .elf. etaHEN, or a PS5 whose activator is not known: ELF
      * 9021, .bin 9020, .lua 9026, .jar 9025, .js 50000. A PS4 whose activator is not known: only ELF, to 9021, since 9090
      * may not be a loader there.
      */
@@ -76,6 +76,7 @@ object PayloadLayout {
         return when {
             activator == Activator.NEXHEN -> when (ext) {
                 ".elf" -> 9021
+                ".self" -> if (kind == Kind.PS5) 9021 else null
                 ".bin" -> if (kind == Kind.PS4) 9090 else null
                 else -> null
             }
@@ -272,7 +273,7 @@ object PayloadLayout {
     }
 
     // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a
-    // source is the project's page, never a download address. Ported verbatim from payload_layout.cpp (Dec 2026).
+    // source is the project's page, never a download address. Ported from payload_layout.cpp (Dec 2026).
     // Public for the app's PayloadQrTest and scripts/make-payload-qrs.py: each source has a QR made at build time.
     val KNOWN = listOf(
         KnownPayload("afr", "Redirects a game's files to /data/, for mods (Application File Redirector).", ""),
@@ -304,10 +305,28 @@ object PayloadLayout {
         KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
         KnownPayload(
             "etahen",
-            "etaHEN: the PS5's homebrew enabler (FTP, the package installer, cheats, plugins).",
+            "etaHEN: a PS5 homebrew enabler (FTP, the package installer, cheats, plugins), with no public release since " +
+                "December 2025.",
             "https://github.com/etaHEN/etaHEN",
         ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
+        KnownPayload(
+            "kstuff-ng|kstuff_ng",
+            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its author lists firmware 1.00 to 13.60. " +
+                "Never run two kstuffs at the same time.",
+            "",
+        ),
+        KnownPayload("nexhen|nexhen-ps4|nexhen-ps5", "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload(
+            "pldmgr|payload-manager|payload_manager|payloadmanager",
+            "Payload Manager: keeps payloads on the PS5 and starts them, from its own page on port 8084 of the console.",
+            "",
+        ),
+        KnownPayload(
+            "kraken-mount|kraken_mount|krakenmount",
+            "Kraken Mount: mounts game images on a PS5. Not to be loaded together with TITAN-CORE.",
+            "",
+        ),
         KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),
         KnownPayload("shadowmountplus|shadowmount", "Mounts game images, and puts homebrew app folders on the home screen.", ""),
         KnownPayload("ps5debug", "A debugger for PS5 cheat tools.", ""),
@@ -325,13 +344,13 @@ object PayloadLayout {
         KnownPayload(
             "ps5debug-ng|ps5debug_ng",
             "ps5debug-NG: a debugger for PS5 cheat tools that works with ps5debug's clients (port 744). Its authors list " +
-                "firmware 3.00 to 13.60.",
+                "firmware 3.00 to 14.42.",
             "https://github.com/Pharaoh2k/ps5debug-NG",
         ),
         KnownPayload(
             "onionhen",
             "OnionHEN: a PS5 homebrew enabler with a Toolbox in the settings (payloads, plugins, cheats). Load your own " +
-                "kstuff first; afterwards it takes payloads on port 9020.",
+                "kstuff first. Its author lists firmware 4.03 to 13.60.",
             "https://github.com/aydencharles/onionHEN",
         ),
         // Carries the hypervisor jailbreak and fakelibs: named only, never linked or explained (project rule).
