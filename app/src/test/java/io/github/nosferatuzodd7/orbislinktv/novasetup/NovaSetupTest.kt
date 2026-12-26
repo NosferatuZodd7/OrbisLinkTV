@@ -433,6 +433,9 @@ class NovaSetupTest {
         FakeLoaderPort(PS4_ELF.size) {}.use { ps4 ->
             assertEquals(WrongLoader, setup(port = ps4.port).connects(console = ps5.copy(isPs5 = false)).failure!!.failure)
             assertEquals(1, ps4.received.size)
+            pairedBefore()
+            disk.gone = true
+            assertEquals(LanUnsure, setup(port = ps4.port).reconnects(console = ps5.copy(isPs5 = false)).failure!!.failure)
         }
     }
 
@@ -502,10 +505,6 @@ class NovaSetupTest {
         bridge.down = silence
         runs = {}
         assertEquals(LanUnsure, setup().reconnects().failure!!.failure)
-        NovaReleases(temp.root, hen.web.downloader).run { agree(find(NovaConsole.Ps4)) }
-        FakeLoaderPort(PS4_ELF.size) {}.use { ps4 ->
-            assertEquals(LanUnsure, setup(port = ps4.port).reconnects(console = ps5.copy(isPs5 = false)).failure!!.failure)
-        }
         disk.gone = false
         assertEquals(NotStartedPs5, setup().reconnects().failure!!.failure)
         runs = { bridge.down = null }

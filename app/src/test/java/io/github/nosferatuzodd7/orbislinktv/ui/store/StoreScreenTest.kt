@@ -181,7 +181,7 @@ class StoreScreenTest {
         val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
         fun said(job: StoreJob.Running): List<Any?> {
             state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job)))
-            assertEquals(string(R.string.consoles_add_cancel), focused())
+            assertEquals(string(if (job.cancelling) R.string.sheet_close else R.string.consoles_add_cancel), focused())
             val stops = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(meter().id)!!.isScreenReaderFocusable
             return rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() } + stops + meter().config[SemanticsProperties.ProgressBarRangeInfo]
         }
