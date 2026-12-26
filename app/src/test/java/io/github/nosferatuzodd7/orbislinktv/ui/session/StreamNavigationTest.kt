@@ -29,6 +29,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
@@ -67,7 +68,8 @@ import kotlin.concurrent.thread
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class StreamNavigationTest {
     private val backend = FakeBackend()
-    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id }
+    private val answers = mutableMapOf<String, Console>()
+    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)), answers).apply { registered += Ps5.id }
 
     init {
         RemotePlaySession.reset()
@@ -180,21 +182,52 @@ class StreamNavigationTest {
         rule.waitForIdle()
     }
 
-    // A console that is starting still answers as asleep: its card keeps Play, and what was said of the wake-up.
+    // A console that is starting still answers as asleep, or not at all, and refuses a session at first.
     @Test
-    fun wakePlayTooSoonThenPlayAgain() {
+    fun playRightAfterTheWakeConnectsOnceTheConsoleIsUp() {
         wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { backend.sessions.size == 1 }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { idle(5); repository.wakeCalls.size >= 3 }
+        assertTrue(backend.sessions.isEmpty())
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(5); backend.sessions.size == 1 }
+        val sent = repository.wakeCalls.size
+        backend.sessions.last().events.onConnected()
+        waitForTag(STREAM_SURFACE_TAG)
+        idle(60)
+        assertEquals(sent to 1, repository.wakeCalls.size to backend.sessions.size)
+    }
+
+    @Test
+    fun playOnAConsoleThatNeverWakesSaysSoAndItsCardOffersWakeAgain() {
+        wake()
+        press(Key.DirectionCenter)
+        rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
         backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
         waitForText(string(R.string.session_error_unreachable))
-        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
-        idle(5)
-        repository.discovered = Result.success(listOf(Ps5))
-        idle(60)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+    }
+
+    @Test
+    fun backWhileItStartsCancelsThePlayAndTheWake() {
+        wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { backend.sessions.size == 2 }
-        assertEquals(1, repository.wakeCalls.size)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        back()
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        idle(120)
+        assertEquals(1 to 0, repository.wakeCalls.size to backend.sessions.size)
+    }
+
+    @Test
+    fun theWakeIsNotSentAgainOnceTheAppIsLeft() {
+        wake()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        val sent = repository.wakeCalls.size
+        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5)); Thread.sleep(20) }
+        assertEquals(sent, repository.wakeCalls.size)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
     }
 
     @Test
@@ -215,7 +248,7 @@ class StreamNavigationTest {
         wake()
         repository.discovered = Result.success(listOf(Ps5))
         idle(300)
-        rule.waitUntil(5_000) { repository.discoverCalls == 3 }
+        rule.waitUntil(5_000) { idle(1); repository.discoverCalls == 3 }
         waitForText(string(R.string.console_ready))
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }
@@ -224,6 +257,9 @@ class StreamNavigationTest {
     fun wokenPlayedAndLeftTheCardSaysThatItIsReady() {
         wake()
         repository.discovered = Result.success(listOf(Ps5))
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(5); string(R.string.console_ready).let { rule.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() } }
+        idle(5)
         openStream()
         rule.runOnUiThread { RemotePlaySession.coordinator(rule.activity).stop() }
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }

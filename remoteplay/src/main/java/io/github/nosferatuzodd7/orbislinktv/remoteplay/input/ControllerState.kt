@@ -45,8 +45,8 @@ data class ControllerState(
 
     val isIdle get() = this == IDLE
 
-    /** With the touchpad clicked, the finger defaults to the right half (Start in PS2 classics); without, no finger. */
-    fun withClickTouch() = copy(touch = if (isPressed(TOUCHPAD)) touch ?: TOUCH_RIGHT else null)
+    /** With the touchpad clicked and no finger known, one on the right half (Start in PS2 classics). */
+    fun withClickTouch() = if (isPressed(TOUCHPAD) && touch == null) copy(touch = TOUCH_RIGHT) else this
 
     /**
      * Two controllers driving one session (chiaki's `chiaki_controller_state_or`): buttons OR-ed, the stronger trigger,

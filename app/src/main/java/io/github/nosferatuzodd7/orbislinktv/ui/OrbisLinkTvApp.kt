@@ -334,6 +334,7 @@ fun OrbisLinkTvApp(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START && away) consolesInApp[0]?.lookQuietly()
             away = event == Lifecycle.Event.ON_STOP
+            if (away) consolesInApp[0]?.left()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -430,7 +431,7 @@ fun OrbisLinkTvApp(
                             onPlay = { console, from, art ->
                                 microphone.beforeStream { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (coordinator.start(console.named(), streamSettings.load())) {
+                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id))) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }
