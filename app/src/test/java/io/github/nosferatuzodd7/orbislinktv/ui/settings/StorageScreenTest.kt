@@ -290,6 +290,24 @@ class StorageScreenTest {
         rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
     }
 
+    @Test
+    fun lookingAgainDuringADeletionIsDoneAfterIt() {
+        page(Ps5 to first, other to second)
+        settled()
+        val gate = CountDownLatch(1)
+        first.loses = { if (it.startsWith("delete ")) gate.await(); false }
+        viewModel.ask(viewModel.state.value.left!!.items.first())
+        viewModel.agree()
+        now = mapOf(Ps5 to store(Ps5) { first })
+        viewModel.lookAgain()
+        rule.waitForIdle()
+        gate.countDown()
+        settled()
+        assertEquals(listOf(Ps5), viewModel.state.value.consoles)
+        assertEquals(1, viewModel.state.value.left!!.items.size)
+        rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
+    }
+
     // A Store job that begins then would be a second one at the same FTP server.
     @Test
     fun closingThePageStopsItsReading() {
