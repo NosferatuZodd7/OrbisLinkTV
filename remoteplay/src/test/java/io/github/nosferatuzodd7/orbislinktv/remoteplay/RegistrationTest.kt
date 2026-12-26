@@ -102,7 +102,9 @@ class RegistrationTest {
             0x80108b10.toInt() to RejectReason.InUse,
             0x80108b15.toInt() to RejectReason.ConsoleCrashed,
             0x80108b11.toInt() to RejectReason.VersionMismatch,
-            0 to RejectReason.Other,
+            0x80108b03.toInt() to RejectReason.NotReady,
+            0x80108b12.toInt() to RejectReason.NotReady,
+            0x80108bff.toInt() to RejectReason.Other,
         )
         for ((code, reason) in cases) {
             val error = repository(FakeNative { blob(RegistBlob.REJECTED, code) }).registerConsole(ps5, "12345678", "1").exceptionOrNull()

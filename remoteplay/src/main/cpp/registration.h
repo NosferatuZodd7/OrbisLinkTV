@@ -28,8 +28,8 @@ void oltv_refusal_log_init(OltvRefusalLog *refusal, ChiakiLog *forward);
 typedef enum
 {
 	OLTV_REGIST_OK = 0,
-	OLTV_REGIST_REJECTED = 1,      // the console said no; reason as in OltvRefusalLog, or 0
-	OLTV_REGIST_TIMEOUT = 2,       // no outcome within the time given
+	OLTV_REGIST_REJECTED = 1,      // the console said no; reason as in OltvRefusalLog
+	OLTV_REGIST_TIMEOUT = 2,       // the console said nothing, or not within the time given
 	OLTV_REGIST_START_FAILED = 3,  // chiaki_regist_start failed; error holds its ChiakiErrorCode
 	OLTV_REGIST_CANCELED = 4,
 } OltvRegistOutcome;

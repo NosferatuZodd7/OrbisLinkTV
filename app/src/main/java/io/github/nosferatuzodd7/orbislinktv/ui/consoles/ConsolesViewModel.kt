@@ -44,7 +44,7 @@ enum class ConsolesError {
 
     // Registration and wake-up.
     InvalidPin, InvalidAccountId, WrongPin, AccountNotRecognised, ConsoleInUse, ConsoleCrashed, VersionMismatch,
-    Rejected, NotRegistered, RemotePlayUnavailable,
+    NotReady, Rejected, NotRegistered, RemotePlayUnavailable,
 
     // The credential store: unreadable offers "Forget all registrations", unavailable offers retry only.
     StoreUnreadable, StoreUnavailable,
@@ -759,6 +759,7 @@ private fun Throwable.registrationError(): ConsolesError = when (this) {
         RejectReason.InUse -> ConsolesError.ConsoleInUse
         RejectReason.ConsoleCrashed -> ConsolesError.ConsoleCrashed
         RejectReason.VersionMismatch -> ConsolesError.VersionMismatch
+        RejectReason.NotReady -> ConsolesError.NotReady
         RejectReason.Other -> ConsolesError.Rejected
     }
     else -> ConsolesError.RemotePlayUnavailable // RegistrationException.Unavailable, or anything unexpected

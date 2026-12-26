@@ -583,6 +583,7 @@
     <string name="error_console_in_use">O Remote Play da consola está a ser usado por outro dispositivo. Fecha essa sessão e tenta novamente.</string>
     <string name="error_console_crashed">O Remote Play da consola falhou. Reinicia a consola e tenta novamente.</string>
     <string name="error_version_mismatch">A consola não aceitou a versão do Remote Play. Atualiza a consola e tenta novamente.</string>
+    <string name="error_not_ready">A consola não está pronta para registar um dispositivo. Confirma que o Remote Play está ligado nas definições dela e que o utilizador desta conta tem a sessão iniciada na consola.</string>
     <string name="error_rejected">A consola rejeitou o registo. Verifica o PIN (válido durante alguns minutos), o ID da conta PSN e se a consola está na mesma rede.</string>
     <string name="error_not_registered">Esta TV ainda não está registada nessa consola.</string>
     <string name="error_remote_play_unavailable">Não foi possível iniciar o Remote Play. Tenta novamente.</string>

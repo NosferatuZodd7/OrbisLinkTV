@@ -28,8 +28,11 @@ ChiakiTarget oltv_target_for(bool ps5, const char *system_version)
 static void sniff(ChiakiLogLevel level, const char *message, void *user)
 {
 	OltvRefusalLog *refusal = user;
+	static const char no[] = "Regist received HTTP code "; // the reason follows, if the console gave one
 	static const char why[] = "Reported Application Reason: ";
-	if(strncmp(message, why, sizeof(why) - 1) == 0)
+	if(strncmp(message, no, sizeof(no) - 1) == 0)
+		refusal->reason = CHIAKI_RP_APPLICATION_REASON_UNKNOWN;
+	else if(strncmp(message, why, sizeof(why) - 1) == 0)
 	{
 		const uint32_t reason = (uint32_t)strtoul(message + sizeof(why) - 1, NULL, 16);
 		refusal->reason = reason ? reason : CHIAKI_RP_APPLICATION_REASON_UNKNOWN;
@@ -76,7 +79,7 @@ static void finished(ChiakiRegistEvent *event, void *user)
 		case CHIAKI_REGIST_EVENT_TYPE_FINISHED_FAILED:
 		default:
 			attempt->result->reason = attempt->refusal.reason;
-			attempt->result->outcome = OLTV_REGIST_REJECTED;
+			attempt->result->outcome = attempt->refusal.reason ? OLTV_REGIST_REJECTED : OLTV_REGIST_TIMEOUT;
 			break;
 	}
 	attempt->done = true;
