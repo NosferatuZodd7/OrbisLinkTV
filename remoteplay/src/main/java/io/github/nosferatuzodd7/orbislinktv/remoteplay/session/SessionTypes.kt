@@ -13,7 +13,7 @@ enum class Resolution(val chiakiPreset: Int, val width: Int, val height: Int, va
     P1080(4, 1920, 1080, 15000),
 }
 
-/** `ChiakiCodec`. HEVC only when the TV has a decoder for it ([StreamSettings.resolve]); a PS4 only sends H.264. */
+/** `ChiakiCodec`. HEVC only when the TV has a hardware decoder for it ([StreamSettings.resolve]); a PS4 only sends H.264. */
 enum class VideoCodec(val chiakiValue: Int, val mime: String) {
     H264(0, "video/avc"),
     H265(1, "video/hevc"),
@@ -35,7 +35,7 @@ data class StreamSettings(
 
     val effectiveBitrateKbps get() = bitrateKbps ?: resolution.defaultBitrateKbps
 
-    /** What is actually requested: H.264 for a PS4, or when this TV cannot decode HEVC. */
+    /** What is actually requested: H.264 for a PS4, or when this TV's hardware cannot decode HEVC. */
     fun resolve(isPs5: Boolean, hevcDecoder: Boolean) =
         if (codec == VideoCodec.H265 && (!isPs5 || !hevcDecoder)) copy(codec = VideoCodec.H264) else this
 
@@ -207,6 +207,6 @@ interface RemotePlaySessionBackend {
     /** Blocking: loads the console's registration, sets up decoders and starts chiaki. Throws [SessionStartException]. */
     fun open(request: SessionRequest, events: SessionEvents): BackendSession
 
-    /** Whether this TV can decode HEVC (MediaCodecList). */
+    /** Whether this TV has a hardware HEVC decoder (MediaCodecList). */
     fun hevcDecoderAvailable(): Boolean
 }
