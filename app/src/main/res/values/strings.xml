@@ -37,6 +37,7 @@
     <string name="hbstore_elsewhere">Installing %1$s on %2$s.</string>
     <string name="hbstore_elsewhere_removing">Removing %1$s from %2$s.</string>
     <string name="hbstore_elsewhere_repairing">Repairing %1$s on %2$s.</string>
+    <string name="hbstore_elsewhere_deleting">Deleting %1$s, which OrbisLink left on %2$s.</string>
     <string name="hbstore_elsewhere_first">One console at a time: when it ends, you can go on here.</string>
     <string name="hbstore_installed">Installed on the console.</string>
     <string name="hbstore_update_to">Update to %1$s</string>
@@ -61,6 +62,7 @@
     <string name="hbstore_stage_installing">The console is installing</string>
     <string name="hbstore_stage_home">Putting it on the home screen</string>
     <string name="hbstore_stage_removing">Removing it from the console</string>
+    <string name="hbstore_stage_deleting">Deleting what OrbisLink left on the console</string>
     <string name="hbstore_stage_looking">Checking the app\'s files on the console</string>
     <string name="hbstore_stage_repairing">Repairing it on the console</string>
     <string name="hbstore_progress">%1$s of %2$s · %3$s/s</string>
@@ -395,10 +397,10 @@
     <string name="nova_setup_settings_not_kept">NOVA\'s settings did not stay as they were set: another device, or NOVA itself, changed them each time. Close OrbisLink on the other devices and try again.</string>
     <string name="nova_setup_port_closed">Port 9021 is closed or the console is not answering. Check that the jailbreak\'s ELF loader is running.</string>
     <string name="nova_setup_wrong_loader">The console took the file but NOVA did not start. What listens on port 9021 may not be an ELF loader: turn on your jailbreak\'s.</string>
+    <string name="nova_setup_lan_unsure">The console took the file, but this TV does not see NOVA. The console does not answer over FTP, so NOVA\'s LAN access could not be turned on: restart it, run the jailbreak with FTP on, and reconnect.</string>
     <string name="nova_setup_started_elsewhere">NOVA is already running on the console, so nothing was sent. Pair with it: the code appears on the console\'s screen.</string>
     <string name="nova_setup_still_running">NOVA is running on the console, so nothing was sent. Pair again to give it the permission: the code appears on the console\'s screen. The pairing this TV has goes on working.</string>
     <string name="nova_setup_occupied">Something already answers on NOVA\'s port and did not let this TV in, so nothing was sent. Close another app that uses NOVA, or restart the console, and try again.</string>
-    <string name="nova_setup_lan_unsure">The console took the file, but this TV does not see NOVA. The console does not answer over FTP, so NOVA\'s LAN access could not be turned on: restart it, run the jailbreak with FTP on, and reconnect.</string>
     <string name="nova_setup_old_elf">The NOVA running on the console is older than this app\'s. Restart the console, run the jailbreak again and connect NOVA.</string>
     <string name="nova_setup_no_code">NOVA started but did not hand this app a pairing code. Pair with it: the code appears on the console\'s screen.</string>
     <string name="nova_setup_pairing">NOVA started but did not accept this TV. Pair with it: the code appears on the console\'s screen.</string>
@@ -900,5 +902,5 @@
     <string name="storage_console">Console</string>
     <string name="storage_size">Size</string>
     <string name="storage_date">Date</string>
-    <string name="storage_deleted">%1$s was deleted from the console.</string>
+    <string name="storage_deleted">%1$s was deleted from what OrbisLink left on the console.</string>
 </resources>

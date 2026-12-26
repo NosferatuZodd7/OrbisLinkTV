@@ -150,6 +150,8 @@ sealed interface StoreStep {
         Installing(R.string.hbstore_stage_installing),
         HomeScreen(R.string.hbstore_stage_home),
         Removing(R.string.hbstore_stage_removing),
+        /** What OrbisLink left there, from Settings › Storage. */
+        Deleting(R.string.hbstore_stage_deleting),
         Looking(R.string.hbstore_stage_looking),
         Repairing(R.string.hbstore_stage_repairing),
     }
@@ -282,8 +284,15 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
 
 /** What another console's job is, for this one's page: its name comes told apart from another of the same name. */
 @Composable
-private fun StoreJob.Running.elsewhere(): String =
-    stringResource(if (stage == StoreStep.Stage.Removing) R.string.hbstore_elsewhere_removing else if (repairs) R.string.hbstore_elsewhere_repairing else R.string.hbstore_elsewhere, name, console.name)
+private fun StoreJob.Running.elsewhere(): String = stringResource(
+    when {
+        stage == StoreStep.Stage.Removing -> R.string.hbstore_elsewhere_removing
+        stage == StoreStep.Stage.Deleting -> R.string.hbstore_elsewhere_deleting
+        repairs -> R.string.hbstore_elsewhere_repairing
+        else -> R.string.hbstore_elsewhere
+    },
+    name, console.name,
+)
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable

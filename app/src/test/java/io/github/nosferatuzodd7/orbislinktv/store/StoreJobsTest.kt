@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowSystemClock
 
 /** One job at a time, on real threads: the work blocks. */
@@ -221,6 +222,24 @@ class StoreJobsTest {
         assertTrue(jobs.isOnItsWay(Ps5, "LAPY00000"))
         ShadowSystemClock.simulateDeepSleep(Duration.ofHours(3))
         assertFalse(jobs.isOnItsWay(Ps5, "LAPY00000"))
+    }
+
+    // An open Store shows it too, under the app's name: the app itself stays.
+    @Test
+    fun aDeletionInStorageIsNotSaidToRemoveTheApp() {
+        val console = FakeConsole().file("/data/homebrew/PPSA99999/eboot.bin", "x").file("/data/orbislink/previous/PPSA99999-1/eboot.bin", "x")
+        val store = ps4Store(console)
+        val copy = store.leftovers { true }.items.single()
+        console.refuses = { if (it.startsWith("delete ")) gate.await(); false }
+        assertTrue(store.removeLeftover(copy))
+        val context = RuntimeEnvironment.getApplication()
+        val running = jobs.state.value as StoreJob.Running
+        assertFalse(running.stoppable)
+        assertTrue("OrbisLink" in context.getString(running.stage.label))
+        gate.countDown()
+        val end = ended(StoreJob.Done::class.java)
+        assertTrue("OrbisLink" in end.outcome.text(context, end.name))
+        assertEquals(setOf("PPSA99999/eboot.bin"), console.under("/data/homebrew"))
     }
 
     private val rpiWeb = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")

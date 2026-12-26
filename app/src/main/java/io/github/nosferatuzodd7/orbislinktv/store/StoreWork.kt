@@ -793,7 +793,7 @@ internal class StoreWork(
 
     /** Deletes [one], if it is still what was listed and asked about: something that is being written to is not. */
     fun removeLeftover(one: Leftover): StoreOutcome {
-        control.at(Stage.Removing, stoppable = false)
+        control.at(Stage.Deleting, stoppable = false)
         val same = onConsole(StoreFailure.ConsoleWouldNotRead) { ifThere { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } } }
         if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
         // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.

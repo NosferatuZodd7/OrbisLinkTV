@@ -29,7 +29,7 @@ sealed interface StoreJob {
         val bytesPerSecond: Long = 0,
         val cancelling: Boolean = false,
         /** False past the point where cancelling still stops anything. */
-        val stoppable: Boolean = stage != Stage.Removing,
+        val stoppable: Boolean = stage != Stage.Removing && stage != Stage.Deleting,
         /** A repair, which begins with that stage, in all of its stages. */
         val repairs: Boolean = stage == Stage.Looking,
     ) : StoreJob
