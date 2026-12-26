@@ -93,7 +93,7 @@ class UnlockTest {
     fun onionhenIsToldFromEtahenByItsFolderAndChangesNothingOnAPs4() {
         fun probed(console: Console, port: Int, data: List<FtpEntry>?, installer: PackageInstaller? = null) =
             UnlockProbe({ installer }) { _, at -> if (at == port) "220 Service is ready" to data else null }.probe(console)
-        assertEquals(Unlock.Hen("OnionHEN", null, 1337, folderOnly = true), probed(ps5, 1337, dir("onionhen", "pkg")))
+        assertEquals(Unlock.Hen("OnionHEN", null, 1337, folderOnly = true, onionhenAlone = true), probed(ps5, 1337, dir("onionhen", "pkg")))
         assertEquals(Unlock.Hen("HEN", null, 1337, etahenLeft = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN")))
         assertEquals(Unlock.Hen("etaHEN", null, 1337), probed(ps5, 1337, dir("etaHEN")))
         assertEquals(Unlock.Hen("etaHEN", null, 1337, maybeOnionhen = true), probed(ps5, 1337, null))

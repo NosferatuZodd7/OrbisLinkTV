@@ -252,7 +252,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 
   The version shown is the greeting's, only when it names the same jailbreak. A PS4 is never asked on 9090, where a payload
   loader may listen. The name on the card, the Store's installer, the folder tools go to and Payloads' loader rules (when
-  a jailbreak answered with its name; else its folders, nexHEN's strictest rules first and OnionHEN's last, or etaHEN's when it is etaHEN or OnionHEN on 1337) all follow this. OnionHEN counts only on a PS5. The cases are one
+  a jailbreak answered with its name; else its folders, nexHEN's strictest rules first and OnionHEN's last; on 1337 or with DPI v2, when no greeting names etaHEN: OnionHEN's when its folder is in `/data` and etaHEN's is not, else etaHEN's) all follow this. OnionHEN counts only on a PS5. The cases are one
   table, the same file in both apps' tests (`app/src/test/resources/jailbreak_cases.tsv`). **Por confirmar** on a console: the
   answers themselves, and whether etaHEN's DPI v1, when it is on, shows a notification on the PS5 each time 9090 is asked.
 - Previews (`session/PreviewStore.kt`), with no live connection: when the stream menu opens and when a session ends,

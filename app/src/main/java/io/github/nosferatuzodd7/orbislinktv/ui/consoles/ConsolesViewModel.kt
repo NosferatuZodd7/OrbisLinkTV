@@ -618,11 +618,17 @@ class ConsolesViewModel(
 
     /**
      * Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer).
-     * etaHEN's or OnionHEN's on 1337, not known which: etaHEN, so that a nexHEN folder left there does not decide the loaders.
+     * On etaHEN's port or with its DPI v2 it is etaHEN or OnionHEN, whose folder in /data tells: a nexHEN folder left there does not decide the loaders.
      */
     suspend fun answeringHen(consoleId: String): String? {
         probe(consoleId)
-        return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.run { if (name == UnlockDetect.OTHER && etahenLeft && port == 1337) "etaHEN" else name }
+        val hen = _state.value.unlocks[consoleId] as? Unlock.Hen ?: return null
+        return when {
+            hen.onionhenAlone -> "OnionHEN"
+            hen.folderOnly -> null
+            hen.name == UnlockDetect.OTHER && hen.etahenLeft && hen.port == 1337 -> "etaHEN"
+            else -> hen.name
+        }
     }
 
     private suspend fun stillOffered(console: Console, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {

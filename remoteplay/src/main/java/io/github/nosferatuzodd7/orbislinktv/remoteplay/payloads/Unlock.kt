@@ -14,6 +14,7 @@ sealed interface Unlock {
      * and nothing says what runs. [ftpSilent]: only [installer] answered; [port] is then where its FTP server would be.
      * [maybeOnionhen]: etaHEN's name comes from what OnionHEN's plugins can serve too (DPI v2, 1337), and OnionHEN's folder is
      * in /data or /data was not read: the name stays, but nothing is written in etaHEN's folder.
+     * [onionhenAlone]: one of those two answers, no greeting names etaHEN and /data has OnionHEN's folder and not etaHEN's: Payloads takes OnionHEN's loaders.
      */
     data class Hen(
         val name: String,
@@ -24,6 +25,7 @@ sealed interface Unlock {
         val etahenLeft: Boolean = false,
         val ftpSilent: Boolean = false,
         val maybeOnionhen: Boolean = false,
+        val onionhenAlone: Boolean = false,
     ) : Unlock
 
     /** Neither an FTP server nor a package installer answered on the enabler's ports: only Remote Play. */
@@ -99,7 +101,8 @@ object UnlockDetect {
         val left = folders.singleOrNull().takeIf { name == null && (installer == null || it == "GoldHEN") }
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
         val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen)
+        val onionhenAlone = "OnionHEN" in folders && "etaHEN" !in folders && (maybeOnionhen || name == null && port == 1337)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone)
     }
 }
 
