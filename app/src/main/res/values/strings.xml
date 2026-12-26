@@ -188,7 +188,7 @@
     <string name="hbstore_stop">Stop</string>
     <string name="hbstore_stopping">Stopping…</string>
     <string name="hbstore_old_removed">The version that was installed had already been removed.</string>
-    <string name="hbstore_part_deleted">Part of %1$s was already deleted.</string>
+    <string name="hbstore_part_deleted">Part of %1$s was already deleted from what OrbisLink left on the console.</string>
     <string name="hbstore_nothing_deleted">Nothing in %1$s was deleted.</string>
     <string name="hbstore_note_ps4_brief">For the PS4</string>
     <string name="hbstore_tools">Official tools (test version)</string>

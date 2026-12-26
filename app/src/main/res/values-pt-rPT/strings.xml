@@ -185,7 +185,7 @@
     <string name="hbstore_stop">Parar</string>
     <string name="hbstore_stopping">A parar…</string>
     <string name="hbstore_old_removed">A versão que estava instalada já tinha sido removida.</string>
-    <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada.</string>
+    <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada do que o OrbisLink deixou na consola.</string>
     <string name="hbstore_nothing_deleted">Não se apagou nada de %1$s.</string>
     <string name="hbstore_note_ps4_brief">Para a PS4</string>
     <string name="hbstore_tools">Ferramentas oficiais (versão de teste)</string>

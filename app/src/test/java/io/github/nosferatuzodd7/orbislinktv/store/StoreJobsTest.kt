@@ -242,6 +242,26 @@ class StoreJobsTest {
         assertEquals(setOf("PPSA99999/eboot.bin"), console.under("/data/homebrew"))
     }
 
+    @Test
+    fun aDeletionInStorageThatStoppedHalfWayIsNotSaidToBeOfTheApp() {
+        for (language in listOf("en", "pt-rPT")) for (lost in listOf(true, false)) {
+            RuntimeEnvironment.setQualifiers(language)
+            val console = FakeConsole().file("/data/homebrew/PPSA99999/eboot.bin", "x")
+                .file("/data/orbislink/previous/PPSA99999-1/a.bin", "x").file("/data/orbislink/previous/PPSA99999-1/b.bin", "x")
+            val store = ps4Store(console)
+            val copy = store.leftovers { true }.items.single()
+            var deletes = 0
+            val second = { call: String -> call.startsWith("delete ") && call.endsWith(".bin") && ++deletes == 2 }
+            if (lost) console.loses = { if (second(it)) console.gone = true; console.gone } else console.refuses = second
+            assertTrue(store.removeLeftover(copy))
+            val end = ended(StoreJob.Failed::class.java)
+            assertEquals(true, end.error.deleted)
+            val text = end.error.text(RuntimeEnvironment.getApplication(), end.name)
+            assertTrue(text, "OrbisLink" in text)
+            jobs.taken(end.console)
+        }
+    }
+
     private val rpiWeb = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
 
     /** A PS4's Store, whose installer removes the installed LAPY00000 (0.90) for its 1.0. */
