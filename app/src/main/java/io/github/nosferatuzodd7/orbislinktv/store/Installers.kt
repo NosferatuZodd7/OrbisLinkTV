@@ -11,8 +11,8 @@ import java.net.URLEncoder
 import org.json.JSONException
 import org.json.JSONObject
 
-/** How an install is going, as the console's installer says it. */
-internal data class InstallStep(val finished: Boolean, val doneBytes: Long = 0, val totalBytes: Long = 0, val percent: Double = 0.0)
+/** How an install is going, as the console's installer says it. [waits]: for others before it in its queue, or paused there. */
+internal data class InstallStep(val finished: Boolean, val doneBytes: Long = 0, val totalBytes: Long = 0, val percent: Double = 0.0, val waits: Boolean = false)
 
 /**
  * A console's package installer. The routes, requests and replies are interface facts from OrbisLink's
@@ -57,7 +57,9 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
     companion object {
         fun of(kind: PackageInstaller, http: ConsoleHttp): Installer = when (kind) {
             PackageInstaller.Rpi -> RpiInstaller(http)
-            PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> NexhenInstaller(http)
+            PackageInstaller.NexhenPs4 -> NexhenInstaller(http)
+            // A PS5 refused the package by its path on the console (0x80B2150F, seen by the PC app) and took it from an address.
+            PackageInstaller.NexhenPs5 -> NexhenInstaller(http, takesPath = false)
             PackageInstaller.EtahenDpi2 -> EtahenInstaller(http)
         }
 
@@ -127,8 +129,7 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
 }
 
 /** nexHEN's package server (v1.05 `0b15de9`, v1.10 `b27d091`): port 12800 on the PS4, 9090 on the PS5. */
-internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.NexhenSilent) {
-    override val takesPath = true
+internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolean = true) : Installer(http, StoreFailure.NexhenSilent) {
     private var id: Long? = null
 
     override fun check() {
@@ -157,17 +158,21 @@ internal class NexhenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
     }
 
     // Its reply to an install has no id: found by its target the first time, by whichever call comes first (the newest,
-    // an earlier try may still be listed), and by its id from then on.
+    // an earlier try may still be listed), and by its id too from then on: started again,
+    // it may give that number to another.
     private fun find(target: String): JSONObject? {
-        val item = items(ask { get("/state") }.body).lastOrNull { if (id != null) it.optLong("id", -1) == id else it.text("target") == target }
-        if (item != null) id = item.optLong("id", -1).takeIf { it >= 0 }
+        val item = items(ask { get("/state") }.body).lastOrNull {
+            if (id == null) it.text("target") == target else it.optLong("id", -1) == id && it.text("target") in listOf(target, "")
+        }
+        id = item?.optLong("id", -1)?.takeIf { it >= 0 }
         return item
     }
 
     override fun progress(task: String): InstallStep? {
         val item = find(task) ?: return null
         if (item.text("state") == "error") throw refusal(item.text("msg"))
-        return InstallStep(finished = item.text("state") == "done", percent = item.optDouble("pct", 0.0))
+        val state = item.text("state")
+        return InstallStep(finished = state == "done", percent = item.optDouble("pct", 0.0), waits = state == "waiting" || state == "paused")
     }
 
     // It cancels in its own time ("Cancelling...") and ignores an id it does not know: only its list tells.

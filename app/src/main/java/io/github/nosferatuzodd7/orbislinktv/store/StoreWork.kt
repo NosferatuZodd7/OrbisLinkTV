@@ -168,7 +168,7 @@ internal class StoreWork(
             return install().also { unfinished.replaced(titleId) }
         } catch (e: Exception) {
             // It may have been done and only its answer lost.
-            if (!removed) removed = runCatching { files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
+            if (!removed) removed = runCatching { requireStill(sure = true); files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
             if (!removed) {
                 // Refused, it was not begun, and an app gone later went by the user. Any other end may still see it done.
                 if (e is StoreException && e.failure !in setOf(installer.silent, StoreFailure.ConsoleLost, StoreFailure.InstallerChanged)) unfinished.replaced(titleId)
@@ -240,16 +240,19 @@ internal class StoreWork(
                 install(target)
             } catch (e: StoreException) {
                 // A refusal is certain. No answer, or one that is not a refusal, is not: it may have begun, and nexHEN
-                // can be asked by the path.
-                inUse = inUse && (e.failure == silent || e.failure == StoreFailure.InstallerChanged) && !stopped(installer, target)
+                // can be asked by the target.
+                val unsure = e.failure == silent || e.failure == StoreFailure.InstallerChanged
+                val left = unsure && (takesPath || this is NexhenInstaller) && !stopped(installer, target)
+                inUse = inUse && left
                 throw e
             }
         }
         try {
             return watch(installer, task, titleId, size, server).also { finished -> if (finished) inUse = false }
         } catch (e: Exception) {
-            if (stopped(installer, task)) inUse = false
-            if (e !is StoreCancelled || !inUse) throw e
+            val going = !stopped(installer, task) && (inUse || installer is NexhenInstaller && server != null && server.served >= size)
+            if (!going) inUse = false
+            if (e !is StoreCancelled || !going) throw e
             // It could not be told, and has the file: it goes on by itself, unless the whole console went away.
             stillThere()
             return false
@@ -261,13 +264,13 @@ internal class StoreWork(
         if (!installer.stops) return false
         repeat(STOP_TRIES) {
             if (it > 0) sleep(POLL_MS)
-            if (runCatching { installer.here { stop(task) } }.getOrDefault(false)) return true
+            if (runCatching { installer.here(sure = true) { stop(task) } }.getOrDefault(false)) return true
         }
         return false
     }
 
     private fun watch(installer: Installer, task: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
-        val started = now()
+        var started = now()
         var moved = started
         var done = 0L
         var gone = 0
@@ -275,6 +278,11 @@ internal class StoreWork(
         var missedSince = 0L
         var unclear = 0 // polls in a row its installer answered with something this app does not know
         var unclearSince = 0L
+        // nexHEN taking the package from this TV. It keeps the items that ended in its list, so one that is gone is not one
+        // that is done; and it counts no bytes, so what is sent, again too, or its percentage tells that it is at work.
+        val queued = server?.takeIf { installer is NexhenInstaller }
+        var writes = 0L
+        var percent = 0.0
 
         // An install takes hundreds of polls: one that gets no answer is not a console lost. Null then, or when refused.
         fun <T> look(block: () -> T): T? = try {
@@ -300,6 +308,12 @@ internal class StoreWork(
                 null
             }
             if (step?.finished == true) return true
+            if (queued != null) {
+                if (step?.waits == true) started = now()
+                if (step?.waits == true || queued.writes != writes || step != null && step.percent != percent) moved = now()
+                writes = queued.writes
+                percent = step?.percent ?: percent
+            }
             // What the installer does not count is seen elsewhere: in what this TV served, or in the console's own copy.
             val seen = when {
                 server != null -> maxOf(step?.doneBytes ?: 0, server.served)
@@ -308,7 +322,8 @@ internal class StoreWork(
             }
             if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
             // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
-            gone = if (step == null && (answered || seen >= size)) gone + 1 else 0
+            gone = if (step == null && (answered || queued == null && seen >= size)) gone + 1 else 0
+            if (gone >= 3 && queued != null) { if (seen >= size) return false else throw StoreException(StoreFailure.Stopped) }
             if (gone >= 3 && (server == null || seen >= size)) return seen >= size
             if (seen > done) {
                 done = seen
@@ -316,10 +331,10 @@ internal class StoreWork(
                 control.at(Stage.Installing, minOf(done, size), size, stoppable = installer.stops)
             }
             if (missed > 0) continue // first whether the console is still there
-            if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(StoreFailure.NotFetched)
+            if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(if (queued != null && !answered) installer.silent else StoreFailure.NotFetched)
             if (now() - moved > STALLED_MS) {
-                if (server == null) return false
-                throw StoreException(StoreFailure.CouldNotFetch)
+                if (server == null || queued != null && done >= size) return false
+                throw StoreException(if (queued != null && !answered) installer.silent else StoreFailure.CouldNotFetch)
             }
         }
     }
@@ -543,7 +558,7 @@ internal class StoreWork(
         } catch (e: FtpException) {
             val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
-            if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
+            if (runCatching { requireStill(sure = true); listed(last) == null }.getOrDefault(false)) throw e // back in place
             throw cut()
         }
         // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
@@ -689,6 +704,7 @@ internal class StoreWork(
         control.check()
         control.at(Stage.Sending, 0, bytes.size.toLong())
         onConsole {
+            requireStill(sure = true)
             files.makeDir(folder)
             val target = "$folder/$fileName"
             // Not names the payload menus list, and no other device's.
@@ -797,6 +813,7 @@ internal class StoreWork(
 
     /** Makes a folder for one job. Another app at work on this console has its own, and neither ever touches the other's. */
     private fun startJob(): String = onConsole {
+        requireStill(sure = true)
         files.makeDir(ROOT)
         files.makeDir(STAGING)
         files.makeDir(own)

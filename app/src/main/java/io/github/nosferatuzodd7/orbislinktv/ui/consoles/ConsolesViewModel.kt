@@ -301,7 +301,7 @@ class ConsolesViewModel(
             }
             is SessionState.Failed -> {
                 if (session.error in MAY_BE_OFF) ifSilent[session.console.id] = ConsoleState.Unknown
-                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly()
+                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly() else if (session.console.id !in _state.value.unlocks) lookAgain(session.console.id)
             }
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
                 awake(session.console.id)

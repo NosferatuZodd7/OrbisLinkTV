@@ -552,8 +552,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
 - **A package** is streamed by the TV into `/data/orbislink/staging/<installation>/<job>/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
   checked on the way; nothing is stored on the TV. Only the complete, verified file is handed over: by its path to DPI
-  v2 and nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
-  addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
+  v2 and a PS4's nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
+  addresses only, and to a PS5's nexHEN (the PC app saw a PS5 refuse the path, `0x80B2150F`, and take an address), from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
@@ -569,6 +569,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
   console is still installing. The file then stays, and takes its space, until the user deletes it in Settings › Storage.
+  A PS5's nexHEN, which fetches the package from this TV, is followed while anything moves; only its own "done" is said to
+  be installed, and once it has the whole package the rest is left to the console and the file goes. An item that waits
+  its turn or is paused there is waited for.
 - **Whose a file is**: `<installation>` is 8 random hex digits made at the app's first use and never backed up, so a copy of
   the app is another installation; `<job>` is new for each install. What this TV was still sending when it stopped is
   deleted by its next install (the folders are kept by name in the app's storage). Nothing else in `staging` is: another

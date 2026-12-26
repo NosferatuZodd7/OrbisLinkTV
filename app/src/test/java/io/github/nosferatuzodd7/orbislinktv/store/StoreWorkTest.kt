@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -274,14 +275,14 @@ class StoreWorkTest {
         val rpi = listOf("is_exists", "is_exists", "uninstall_patch", "uninstall_game", "install", "get_task_progress", "stop_task", "unregister_task").map { "POST /api/$it" }
         val nexhen = listOf("GET /state", "POST /api/install", "GET /state", "POST /cancel?id=7", "POST /remove?id=7")
         control.cancelAt = { stage, done -> stage == Stage.Installing && done > 0 }
-        for ((make, all) in listOf(::RpiInstaller to rpi, ::NexhenInstaller to nexhen)) for (before in 0..all.size) {
-            if (make == ::RpiInstaller) installed() else console.folders -= "/user/app/LAPY00000"
+        for ((kind, all) in listOf(PackageInstaller.Rpi to rpi, PackageInstaller.NexhenPs4 to nexhen)) for (before in 0..all.size) {
+            if (kind == PackageInstaller.Rpi) installed() else console.folders -= "/user/app/LAPY00000"
             FakeInstallerPort { call, _ ->
                 val item = if (call.startsWith("POST /remove")) "" else """{"id":7,"target":"$OWN/$jobs/LAPY00000.pkg","state":"installing","pct":50.0}"""
                 200 to """{ "status": "success", "exists": "true", "task_id": 7, "error": 0, "length_total": 100, "transferred_total": 50, "items": [$item] }"""
             }.use { port ->
                 control.still = { port.asked.size < before || before == all.size }
-                val end = runCatching { install(installer = make(ConsoleHttp("127.0.0.1", port.port)), agreed = true) }.exceptionOrNull()
+                val end = runCatching { install(installer = Installer.of(kind, ConsoleHttp("127.0.0.1", port.port)), agreed = true) }.exceptionOrNull()
                 assertEquals("$end", all.take(before), port.asked.map { it.first })
             }
             control.reset()
@@ -1755,6 +1756,17 @@ class StoreWorkTest {
         console.loses = { false }
         installFolder()
         assertEquals(50, console.under(APP).count { it.startsWith("save") })
+    }
+
+    /** Each file that waits for an answer is up to 4 s: the first one that gets none ends the carrying over. */
+    @Test
+    fun aConsoleSilentWhileFilesGoOnIsNotAskedForEach() {
+        console.file("$APP/eboot.bin", "old")
+        repeat(20) { console.file("$APP/save$it.dat", "mine") }
+        var asked = 0
+        control.still = { sure -> val goesOn = sure && MOVING in console.folders && "$APP/eboot.bin" in console.files; if (goesOn) asked++; !goesOn }
+        assertEquals(listOf(MOVING), installFolder().left)
+        assertTrue("$asked", asked in 1..4)
     }
 
     // Regression: names with ".." inside and links were not seen. They stayed behind, and then no update went through.
