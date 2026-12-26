@@ -85,6 +85,27 @@ class PayloadsEngineTest {
         assertTrue(websrv.onBoot)
     }
 
+    // Payload Manager since its folders changed: each payload two levels down, under repo or local. What starts at boot is
+    // its own page's to change: one wrong line can stop its whole list.
+    @Test
+    fun payloadManagersSlotsAreReadAndItsListIsLeftAlone() {
+        val home = "/data/pldmgr/payloads"
+        for (slot in listOf("repo", "local")) {
+            val t = FakeTransport()
+            t.dir(home, entry(home, slot, isDir = true), entry(home, "old", isDir = true))
+            t.dir("$home/$slot", entry("$home/$slot", "websrv", isDir = true), entry("$home/$slot", "mine.elf")) // one put there by hand
+            t.dir("$home/$slot/websrv", entry("$home/$slot/websrv", "websrv.elf"), entry("$home/$slot/websrv", "websrv.elf.json"))
+            t.dir("$home/old", entry("$home/old", "ftpsrv.elf")) // left from before
+            t.text("/data/pldmgr/autoload.txt", "websrv.elf\nftpsrv.elf\n")
+            val items = PayloadCatalog.load(Kind.PS5, t).items
+            assertEquals(slot, listOf("$home/old/ftpsrv.elf", "$home/$slot/mine.elf", "$home/$slot/websrv/websrv.elf"), items.map { it.path })
+            assertEquals(setOf(AutoStart.NONE to false), items.map { it.bootMechanism to it.onBoot }.toSet())
+            assertEquals(setOf<Int?>(9021), items.map { it.port }.toSet())
+            for (item in items) assertEquals(BootResult.NotSupported, engine(t, loaderOk = true).setBoot(item, on = true))
+            assertTrue(t.stored.isEmpty() && t.fetched.isEmpty())
+        }
+    }
+
     // A PS4 with nexHEN and a GoldHEN folder left from before: nexHEN's rules apply to every folder's files.
     @Test
     fun aNexhenConsoleRoutesEveryFolderByNexhenRules() {
@@ -108,10 +129,12 @@ class PayloadsEngineTest {
 
         // The same on a PS5: a .bin is listed but has no loader (9090 is nexHEN's package server there).
         val t5 = FakeTransport()
-        t5.dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf"), entry("/data/nexHEN/payloads", "b.bin"))
+        t5.dir("/data/nexHEN/payloads", entry("/data/nexHEN/payloads", "a.elf"), entry("/data/nexHEN/payloads", "c.self"))
+        t5.dir("/data/etaHEN/payloads", entry("/data/etaHEN/payloads", "b.bin"))
         val ps5 = PayloadCatalog.load(Kind.PS5, t5)
         assertEquals(PayloadLayout.Activator.NEXHEN, ps5.activator)
         assertEquals(9021, ps5.items.first { it.name == "a.elf" }.port)
+        assertEquals(9021, ps5.items.firstOrNull { it.name == "c.self" }?.port)
         assertEquals(null, ps5.items.first { it.name == "b.bin" }.port)
         assertFalse(ps5.items.first { it.name == "b.bin" }.sendable)
     }
@@ -177,10 +200,12 @@ class PayloadsEngineTest {
     }
 
     @Test
-    fun executeReportsNotSupportedWhenThePortDoesNotAnswer() {
+    fun executeTellsAClosedPortFromALoaderThatStoppedTakingTheFile() {
         val t = FakeTransport().apply { files["/x.elf"] = ByteArray(8) }
-        val result = engine(t, loaderOk = false).execute(item("x.elf", "/x.elf"))
-        assertEquals(ExecuteResult.Failed(RunFailure.NOT_SUPPORTED), result)
+        for ((opens, why) in listOf(false to RunFailure.PORT_CLOSED, true to RunFailure.CUT)) {
+            val result = PayloadsEngine(Kind.PS5, host, t, FakeLoader(accepts = false, opens)).execute(item("x.elf", "/x.elf"))
+            assertEquals(ExecuteResult.Failed(why), result)
+        }
     }
 
     @Test

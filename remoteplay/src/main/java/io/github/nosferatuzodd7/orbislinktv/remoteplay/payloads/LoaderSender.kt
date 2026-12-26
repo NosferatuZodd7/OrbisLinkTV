@@ -6,7 +6,8 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
 
-data class LoaderResult(val sent: Boolean, val error: String? = null)
+/** [opened]: the port took the connection, whatever came after. */
+data class LoaderResult(val sent: Boolean, val error: String? = null, val opened: Boolean = sent)
 
 /** Sends a payload's bytes to a jailbroken console's loader port; a fake in tests. */
 interface LoaderSender {
@@ -15,8 +16,8 @@ interface LoaderSender {
 
 /**
  * Sends a payload whole to a console's loader port over TCP (GoldHEN's BinLoader 9090, the PS5's ELF loader 9021, …).
- * A subset ported from OrbisLink's `PayloadSender`: connect, write the file, close. A port that does not answer is a
- * clear failure (the menu turns it into "not supported on this console"), never a silent one.
+ * A subset ported from OrbisLink's `PayloadSender`: connect, write the file, close. A closed port, and one that takes
+ * nothing more for [writeTimeoutMs], are each a failure of their own, never a silent one.
  * It does not read back what the payload prints: [LoaderSession] does.
  */
 class TcpLoaderSender(
@@ -27,11 +28,11 @@ class TcpLoaderSender(
         val socket = Socket()
         return try {
             socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
-            socket.soTimeout = writeTimeoutMs
-            socket.getOutputStream().apply { write(bytes); flush() }
+            val out = FtpClient.GuardedOutput(socket, writeTimeoutMs)
+            try { out.write(bytes, 0, bytes.size) } finally { out.stopGuard() }
             LoaderResult(sent = true)
         } catch (e: Exception) {
-            LoaderResult(sent = false, error = e.message ?: e.javaClass.simpleName)
+            LoaderResult(sent = false, error = e.message ?: e.javaClass.simpleName, opened = socket.isConnected)
         } finally {
             runCatching { socket.close() }
         }

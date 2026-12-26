@@ -294,6 +294,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 onResetPicture = { picture = PictureOffset(); pictureStore.savePicture(picture) }.takeIf { picture != PictureOffset() },
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
+                isPs5 = (state as? SessionState.Streaming)?.console?.isPs5 == true,
                 // A short click on one half: the menu has released the pads, so the touchpad alone goes, then nothing.
                 onTouchpad = { left ->
                     scope.launch {
@@ -363,6 +364,7 @@ internal fun StreamMenu(
     onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
     onTouchpad: (left: Boolean) -> Unit = {},
+    isPs5: Boolean = false,
 ) {
     val resumeFocus = remember { FocusRequester() }
     val restFocus = remember { FocusRequester() }
@@ -372,6 +374,7 @@ internal fun StreamMenu(
     LaunchedEffect(Unit) { resumeFocus.requestFocus() }
     if (confirmRest) {
         RestConfirmation(
+            isPs5,
             onCancel = { confirmRest = false },
             onConfirm = { confirmRest = false; restFailed = onRest?.invoke() != true },
         )
@@ -489,7 +492,7 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
 
 /** Rest mode ends the game unsaved: asked first, with Cancel focused so a stray Center press does nothing. */
 @Composable
-private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun RestConfirmation(isPs5: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     BackHandler(onBack = onCancel)
@@ -501,6 +504,7 @@ private fun RestConfirmation(onCancel: () -> Unit, onConfirm: () -> Unit) {
         ) {
             Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.stream_rest_body))
+            if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))

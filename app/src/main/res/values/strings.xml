@@ -193,6 +193,9 @@
     <string name="hbstore_tool_finding">Looking for its latest release…</string>
     <string name="hbstore_tool_confirm">Put %1$s %2$s on the console?</string>
     <string name="hbstore_tool_explain">%1$s, from github.com/%2$s, checked by its SHA-256. It goes to %3$s. It is not run, nor set to start with the console.</string>
+    <string name="hbstore_tool_titan_firmware">In December 2026 it was for firmware up to 13.60.</string>
+    <string name="hbstore_tool_kstuff_firmware">In December 2026 it was not for firmware 14.10 or newer.</string>
+    <string name="hbstore_tool_one_kstuff">Never run two kstuffs at the same time: TITAN-CORE has one inside.</string>
     <string name="hbstore_tool_licence">Licence: %1$s.</string>
     <string name="hbstore_tool_no_licence">The project states no licence.</string>
     <string name="hbstore_tool_put_action">Put on the console</string>
@@ -215,13 +218,16 @@
     <string name="payloads_boot_on">Start at boot</string>
     <string name="payloads_boot_off">Stop starting at boot</string>
     <string name="payloads_on_boot">Starts at boot</string>
+    <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
-    <string name="payloads_not_supported">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
+    <string name="payloads_sent_ps5">Sent %1$s to the console. If nothing happens there, this version may not know its firmware: look for a newer one.</string>
+    <string name="payloads_port_closed">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
+    <string name="payloads_cut">%1$s was not sent whole: what listens on the console\'s port %2$d stopped taking it. Try again; if it stays like this, restart the console.</string>
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
@@ -395,6 +401,7 @@
     <string name="nova_setup_settings_not_kept">NOVA\'s settings did not stay as they were set: another device, or NOVA itself, changed them each time. Close OrbisLink on the other devices and try again.</string>
     <string name="nova_setup_port_closed">Port 9021 is closed or the console is not answering. Check that the jailbreak\'s ELF loader is running.</string>
     <string name="nova_setup_wrong_loader">The console took the file but NOVA did not start. What listens on port 9021 may not be an ELF loader: turn on your jailbreak\'s.</string>
+    <string name="nova_setup_not_started_ps5">NOVA did not start. This version may not know the console\'s firmware: try a newer one when there is one. Or what listens on port 9021 is not an ELF loader: turn on your jailbreak\'s.</string>
     <string name="nova_setup_started_elsewhere">NOVA is already running on the console, so nothing was sent. Pair with it: the code appears on the console\'s screen.</string>
     <string name="nova_setup_still_running">NOVA is running on the console, so nothing was sent. Pair again to give it the permission: the code appears on the console\'s screen. The pairing this TV has goes on working.</string>
     <string name="nova_setup_occupied">Something already answers on NOVA\'s port and did not let this TV in, so nothing was sent. Close another app that uses NOVA, or restart the console, and try again.</string>
@@ -659,6 +666,7 @@
     <string name="stream_rest">Rest mode</string>
     <string name="stream_rest_title">Put the console in rest mode?</string>
     <string name="stream_rest_body">The session ends and the console enters rest mode, like choosing it in its power menu. Anything unsaved in the game is lost. Wake it again from its card.</string>
+    <string name="stream_rest_ps5">If the console has a jailbreak, close the game completely first: the console can crash when it wakes, and lose the jailbreak.</string>
     <string name="stream_rest_cancel">Cancel</string>
     <string name="stream_picture">Picture position</string>
     <string name="stream_picture_hint">Use the arrows on the remote to move the picture until it fits the screen. Press OK or Back when done.</string>

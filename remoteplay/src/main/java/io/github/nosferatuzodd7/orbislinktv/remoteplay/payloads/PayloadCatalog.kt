@@ -67,15 +67,13 @@ object PayloadCatalog {
             }
         }
         val activator = PayloadLayout.activator(kind, listed.map { it.first.id }.toSet(), hen)
-        for ((folder, top) in listed) {
-            // PLDMGR keeps each payload in its own sub-folder, a level down; everything else is flat.
-            val files = if (folder.nested) {
-                top.filter { it.isDirectory }.flatMap { sub ->
-                    runCatching { transport.list(sub.path) }.getOrDefault(emptyList())
-                }
-            } else {
-                top
-            }
+        fun inside(dir: FtpEntry) = runCatching { transport.list(dir.path) }.getOrDefault(emptyList())
+        for ((from, top) in listed) {
+            // PLDMGR keeps each payload in its own sub-folder, a level down, or two in its newer versions; everything else is flat.
+            val (slots, others) = top.filter { from.nested && it.isDirectory }.partition { it.name in PayloadLayout.PAYLOAD_MANAGER_SLOTS }
+            val slotted = slots.flatMap(::inside)
+            val files = if (from.nested) slotted + (slotted.filter { it.isDirectory } + others).flatMap(::inside) else top
+            val folder = if (slots.isEmpty()) from else from.copy(autoStart = AutoStart.NONE, configPath = "")
 
             val markers = files.filter { !it.isDirectory && it.name.endsWith(MARKER_SUFFIX) }.map { it.name }.toSet()
             val config = if (folder.configPath.isNotEmpty() &&

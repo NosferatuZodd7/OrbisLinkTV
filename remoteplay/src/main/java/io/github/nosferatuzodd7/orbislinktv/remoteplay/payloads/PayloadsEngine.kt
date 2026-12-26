@@ -7,8 +7,14 @@ import java.nio.charset.StandardCharsets
 
 /** Why running a payload could not be done. */
 enum class RunFailure {
-    /** The loader this file needs is not answering on the console: not supported on this payload/activator. */
+    /** No loader of the console's activator takes this file. */
     NOT_SUPPORTED,
+
+    /** Nothing listens on the port of the loader this file needs, or it did not answer. */
+    PORT_CLOSED,
+
+    /** The loader took the connection, and not the whole file. */
+    CUT,
 
     /** The file could not be read from the console (gone, or larger than the limit). */
     FETCH,
@@ -63,9 +69,8 @@ class PayloadsEngine(
             return ExecuteResult.Failed(RunFailure.FETCH)
         }
         if (!isStill()) return ExecuteResult.Failed(RunFailure.NO_ANSWER) // reading it may have taken long
-        // A loader port that does not answer is "not supported on this payload/activator", not a silent failure.
-        return if (loader.send(host, port, bytes).sent) ExecuteResult.Sent
-        else ExecuteResult.Failed(RunFailure.NOT_SUPPORTED)
+        val result = loader.send(host, port, bytes)
+        return if (result.sent) ExecuteResult.Sent else ExecuteResult.Failed(if (result.opened) RunFailure.CUT else RunFailure.PORT_CLOSED)
     }
 
     /** Turns [item]'s start-at-boot on or off, with the mechanism its folder uses. */

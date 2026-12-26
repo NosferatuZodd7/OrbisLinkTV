@@ -132,6 +132,16 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
 internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolean = true) : Installer(http, StoreFailure.NexhenSilent) {
     private var id: Long? = null
 
+    companion object {
+        /** All its list says of a package the console refused; the console's code is only in [LOG]. */
+        const val NOT_STARTED = "Install failed to start"
+        const val LOG = "/data/nexHEN/logs/daemon.txt"
+
+        /** The console's code for the last install of [target] that did not start: "[PKG] InstallByPackage failed for <target>: 0x80B21104". */
+        fun refusalIn(log: String, target: String): Long? =
+            log.substringAfterLast("InstallByPackage failed for $target: ", "").lineSequence().first().let(StoreFailure::codeIn)
+    }
+
     override fun check() {
         val reply = ask { get("/state") }
         val queue = reply.status == 200 && isJson(reply.body) && parse(reply.body).optJSONArray("items").let { list ->
@@ -148,7 +158,7 @@ internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolea
     }
 
     override fun install(target: String): String {
-        // It takes the string as it comes, and JSONObject writes "/" as "\/".
+        // JSONObject writes "/" as "\/". nexHEN 1.50 undoes that: this only keeps the body the same as the PC's, which was seen working.
         val reply = ask { postJson("/api/install", JSONObject().put("target", target).toString().replace("\\/", "/")) }.body
         val json = parse(reply)
         when (json.text("status")) {

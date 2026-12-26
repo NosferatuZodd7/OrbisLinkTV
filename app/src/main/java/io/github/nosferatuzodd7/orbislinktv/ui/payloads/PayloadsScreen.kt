@@ -81,6 +81,7 @@ fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () 
     val message by viewModel.message.collectAsState()
     PayloadsScreen(
         consoleName = consoleName,
+        ps5 = viewModel.ps5,
         state = state,
         pending = pending,
         message = message,
@@ -111,6 +112,8 @@ fun PayloadsScreen(
     onCancel: () -> Unit,
     onRefresh: () -> Unit,
     onDone: () -> Unit,
+    /** The console's address when it is a PS5. */
+    ps5: String? = null,
 ) {
     // Here, not in the list: the list leaves the screen while a confirmation is up, and the focus must find its card after.
     var open by remember { mutableStateOf<PayloadItem?>(null) }
@@ -136,7 +139,7 @@ fun PayloadsScreen(
                 Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
                 // Here before there is a result: TalkBack says what changes in it, with the focus elsewhere.
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    message?.let { Text(it.text(), Modifier.padding(top = Spacing.Medium), color = it.color()) }
+                    message?.let { Text(it.text(ps5 != null), Modifier.padding(top = Spacing.Medium), color = it.color()) }
                 }
             }
 
@@ -161,6 +164,7 @@ fun PayloadsScreen(
         open?.let { item ->
             PayloadDialog(
                 item,
+                ps5,
                 onExecute = { close(); onExecute(item) },
                 onBoot = { close(); onBoot(item, !item.onBoot) },
                 onCancel = close,
@@ -297,7 +301,7 @@ private fun heading(item: PayloadItem) =
  * phone, which shows that page as a QR code in place of the dialog; Close or Back puts the dialog and its focus back.
  */
 @Composable
-private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -> Unit, onCancel: () -> Unit) {
+private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit, onBoot: () -> Unit, onCancel: () -> Unit) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     val firstFocus = remember { FocusRequester() }
@@ -328,6 +332,9 @@ private fun PayloadDialog(item: PayloadItem, onExecute: () -> Unit, onBoot: () -
             if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
             if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
                 Text(stringResource(R.string.payloads_no_loader), style = type.bodySmall, color = colors.textMuted)
+            }
+            if (item.folderId == PayloadLayout.PAYLOAD_MANAGER && item.bootMechanism == AutoStart.NONE && ps5 != null) {
+                Text(stringResource(R.string.payloads_boot_elsewhere, ps5), style = type.bodySmall, color = colors.textMuted)
             }
             FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
@@ -432,10 +439,11 @@ private fun ConfirmBlock(pending: PendingAction, onConfirm: () -> Unit, onCancel
 }
 
 @Composable
-private fun PayloadOutcome.text(): String = when (this) {
-    is PayloadOutcome.Executed -> stringResource(R.string.payloads_sent, name)
-    is PayloadOutcome.ExecuteNotSupported ->
-        port?.let { stringResource(R.string.payloads_not_supported, name, it) } ?: stringResource(R.string.payloads_no_loader)
+private fun PayloadOutcome.text(isPs5: Boolean): String = when (this) {
+    is PayloadOutcome.Executed -> stringResource(if (isPs5) R.string.payloads_sent_ps5 else R.string.payloads_sent, name)
+    is PayloadOutcome.ExecuteNotSupported -> stringResource(R.string.payloads_no_loader)
+    is PayloadOutcome.ExecutePortClosed -> stringResource(R.string.payloads_port_closed, name, port)
+    is PayloadOutcome.ExecuteCut -> stringResource(R.string.payloads_cut, name, port)
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
     is PayloadOutcome.NoAnswer -> stringResource(R.string.session_error_unreachable)
     is PayloadOutcome.BootChanged ->

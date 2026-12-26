@@ -30,6 +30,7 @@ class NexhenPs5Test {
         val console = FakeConsole()
         val control = FakeControl()
         var state = "installing"
+        var words = ""
         var percent = 0.0
         var listed = false
         var stops = true
@@ -38,12 +39,13 @@ class NexhenPs5Test {
         var target = ""
         var seconds = 0L
         var fetched: ByteArray? = null
+        var detail = ""
         private val web = FakeStoreWeb().apply { body(url, pkg) }
         private var clock = 0L
         private val port = FakeInstallerPort { call, body ->
             if (call == "POST /api/install") { target = JSONObject(body).getString("target"); listed = true; seconds = clock }
             if (call == "POST /remove?id=7" && stops) listed = false
-            val item = if (listed) """{"id":7,"target":"$target","state":"$state","pct":$percent}""" else ""
+            val item = if (listed) """{"id":7,"target":"$target","state":"$state","pct":$percent,"msg":"$words"}""" else ""
             200 to if (call == "POST /api/install") """{"status":"success"}""" else """{"items":[${listOf(others, item).filter { it.isNotEmpty() }.joinToString()}]}"""
         }.also { it.missing = { call -> if (answerLost && call == "POST /api/install") 5 else 0 } }
         private val installer = Installer.of(kind, ConsoleHttp("127.0.0.1", port.port))
@@ -63,6 +65,7 @@ class NexhenPs5Test {
             return try {
                 work.installPackage(app, web.downloader, installer, InetAddress.getByName("127.0.0.1"), false).message
             } catch (e: StoreException) {
+                detail = e.detail
                 e.failure
             } catch (_: StoreCancelled) {
                 null
@@ -136,6 +139,35 @@ class NexhenPs5Test {
         val install = Install().apply { answerLost = true }
         assertEquals(StoreFailure.NexhenSilent, install.run {})
         assertFalse(install.listed)
+    }
+
+    // Its list says only that the install did not start; its log has the console's own code.
+    @Test
+    fun aPackageRefusedByAPs5IsSaidWithTheCodeInNexhensLog() {
+        val log = "/data/nexHEN/logs/daemon.txt"
+        fun refused(kind: PackageInstaller = PackageInstaller.NexhenPs5, said: String = "Install failed to start", code: String = "0x80990085", change: Install.() -> Unit = {}): Triple<Any?, String, Long> {
+            val install = Install(kind)
+            val end = install.run {
+                if (it == 2) {
+                    // The code of an earlier try, far more than is worth reading, and another package's after this one's.
+                    val refusal = "[PKG] InstallByPackage failed for"
+                    console.file(log, "$refusal $target: 0x80990015\n" + "x\n".repeat(200_000) + "$refusal $target: $code\n$refusal $target.2: 0x80990088\n")
+                    change()
+                    state = "error"
+                    words = said
+                }
+            }
+            return Triple(end, install.detail, install.console.read[log] ?: 0)
+        }
+        assertEquals(Triple(StoreFailure.NoSpace, "0x80990085", 64L * 1024), refused())
+        assertEquals(StoreFailure.Refused to "0x80B21104", refused(code = "0x80B21104").let { it.first to it.second }) // one this app has no words for
+        val asItIs = Triple(StoreFailure.Refused, "Install failed to start", 0L)
+        assertEquals(asItIs, refused { console.files.remove(log) })
+        assertEquals(asItIs, refused { console.refuses = { it == "size $log" } })
+        assertEquals(asItIs, refused { console.loses = { it == "read $log" } })
+        assertEquals(asItIs, refused(PackageInstaller.NexhenPs4))
+        assertEquals(asItIs.copy(second = "Out of memory"), refused(said = "Out of memory"))
+        assertEquals("Install failed to start", refused { console.file(log, "[PKG] Queued $target\n") }.second)
     }
 
     // Started again, nexHEN may count from the start: another's item with the same number is not this one.

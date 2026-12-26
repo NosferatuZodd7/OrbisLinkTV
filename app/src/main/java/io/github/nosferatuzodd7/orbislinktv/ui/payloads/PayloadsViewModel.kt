@@ -52,6 +52,9 @@ class PayloadsViewModel(
         hen = hen,
     )
 
+    /** Its address when it is a PS5. */
+    val ps5: String? = console.address.takeIf { console.isPs5 }
+
     val state: StateFlow<PayloadsState> = coordinator.state
     val pending: StateFlow<PendingAction?> = coordinator.pending
 

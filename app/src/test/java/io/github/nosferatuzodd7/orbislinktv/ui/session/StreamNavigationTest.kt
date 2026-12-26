@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
@@ -463,6 +464,7 @@ class StreamNavigationTest {
         // Cancel is focused; Back closes the question, the stream keeps running and focus returns to Rest mode.
         waitForTag(REST_CONFIRM_TAG)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
+        rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertExists()
         back()
         waitForTag(REST_CONFIRM_TAG, present = false)
         waitForTag(STREAM_MENU_TAG)
@@ -479,6 +481,22 @@ class StreamNavigationTest {
         waitForText(string(R.string.session_ended_rest))
         assertEquals(1, session.gotoBedCalls)
         assertTrue(session.closed)
+    }
+
+    @Test
+    fun aPs4IsNotToldToCloseTheGameBeforeRestMode() {
+        waitForText(Ps5.name)
+        repository.discovered = Result.success(listOf(Ps5.copy(name = "${Ps5.name}, a PS4", isPs5 = false)))
+        awayAndBack()
+        waitForText("a PS4")
+        openStream()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_rest)
+        press(Key.DirectionCenter)
+        waitForTag(REST_CONFIRM_TAG)
+        rule.onNodeWithText(string(R.string.stream_rest_body)).assertExists()
+        rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertDoesNotExist()
     }
 
     @Test
