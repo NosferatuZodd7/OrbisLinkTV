@@ -291,6 +291,28 @@ class StoreAppTest {
         waitForFocus(card)
     }
 
+    // Regression: the job goes on when its page is left, and the TV went to sleep under it.
+    @Test
+    fun theTvStaysAwakeWhileAJobRunsWhereverThePersonIs() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        val gate = CountDownLatch(1)
+        console.refuses = { if (it.startsWith("rename")) gate.await(); false }
+        openStore()
+        assertFalse(awake())
+        removeExample10()
+        ok()
+        waitForFocus("Exemplo 10")
+        back()
+        waitForFocus(string(R.string.console_store))
+        assertTrue(awake())
+        press(Key.DirectionUp)
+        press(Key.ButtonR1)
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.settings_storage)) }
+        assertTrue(awake())
+        gate.countDown()
+        rule.waitUntil(10_000) { !awake() }
+    }
+
     // Confirmed while the console is still being read after the last one: its sheet shows progress already.
     @Test
     fun theTvStaysAwakeWhileAJobWaitsForAReadingToEnd() {

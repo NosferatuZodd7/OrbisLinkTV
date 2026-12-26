@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import kotlinx.coroutines.delay
@@ -129,6 +130,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageViewModel
 import io.github.nosferatuzodd7.orbislinktv.consoleStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.storeDir
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreRoute
@@ -652,6 +655,7 @@ fun OrbisLinkTvApp(
             if (!fullScreen) TopBar(selected, tabFocus, screenFocus, barHidden, ::focusTab, ::enterTab, ::open)
             CalibrationBanner(controllers, padLayouts, Modifier.align(Alignment.BottomCenter))
         }
+        AwakeWhileAJobRuns(remember { RemotePlaySession.storeJobs(context) })
         // Last: above the bar and every page.
         LaunchLayer(
             launch,
@@ -664,6 +668,13 @@ fun OrbisLinkTvApp(
             onDone = { launch = null },
         )
     }
+}
+
+/** A TV that goes to sleep takes the Store's download with it, whatever page is open. On its own: a job tells its progress all the time. */
+@Composable
+private fun AwakeWhileAJobRuns(jobs: StoreJobs) {
+    val job by jobs.state.collectAsState()
+    if (job is StoreJob.Running) Box(Modifier.keepScreenOn())
 }
 
 private val TopBarHeight = 48.dp

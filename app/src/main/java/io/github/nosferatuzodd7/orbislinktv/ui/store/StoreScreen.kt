@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,10 +41,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -167,15 +166,9 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Uni
     val state by viewModel.state.collectAsState()
     val closes = state.lost && state.sheet == null
     LaunchedEffect(closes) { if (closes) onDone() }
-    // A TV that goes to sleep takes the download with it, its sheet open or closed.
-    val view = LocalView.current
-    val job by viewModel.job.collectAsState()
+    // From its confirmation on; once it runs, OrbisLinkTvApp does, on every page.
     val waiting by viewModel.waiting.collectAsState()
-    val working = job is StoreJob.Running || waiting != null
-    DisposableEffect(view, working) {
-        view.keepScreenOn = working
-        onDispose { view.keepScreenOn = false }
-    }
+    if (waiting != null) Box(Modifier.keepScreenOn())
     StoreScreen(consoleName, state, viewModel, onDone)
 }
 
