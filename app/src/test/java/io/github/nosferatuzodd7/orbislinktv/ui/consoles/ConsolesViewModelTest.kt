@@ -503,6 +503,84 @@ class ConsolesViewModelTest {
         assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
     }
 
+    /** The wake-up packets sent in the next [seconds]. */
+    private fun FakeRemotePlayRepository.wakesIn(seconds: Int): Int {
+        val before = wakeCalls.size
+        dispatcher.scheduler.advanceTimeBy(seconds * 1_000L)
+        return wakeCalls.size - before
+    }
+
+    // One packet is easily lost.
+    @Test
+    fun theWakeIsSentAgainUntilTheConsoleIsUpAndNeverToAnother() {
+        val answers = mutableMapOf<String, Console>()
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers)
+        val viewModel = woken(repository)
+        assertEquals(2, repository.wakesIn(11)) // nobody answers
+        answers[Ps4.address] = Ps4
+        assertEquals(2, repository.wakesIn(10)) // still asleep
+        answers[Ps4.address] = Ps5.copy(address = Ps4.address)
+        assertEquals(0, repository.wakesIn(10)) // the router gave its address to another console
+        answers.clear()
+        assertEquals(2, repository.wakesIn(10))
+        answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        assertEquals(0, repository.wakesIn(600))
+        assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+        assertEquals(setOf(Ps4.id), repository.wakeCalls.toSet())
+    }
+
+    @Test
+    fun theWakeIsNoLongerSentAfterTheTwoMinutesNorOnceThePersonChoseOtherwise() {
+        val never = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        woken(never)
+        assertTrue(never.wakesIn(121) in 22..24)
+        assertEquals(0, never.wakesIn(600))
+
+        val choices = listOf<ConsolesViewModel.() -> Unit>(
+            { askForget(); forget() },
+            { sessionChanged(SessionState.Connecting(Ps5)) },
+            { sessionChanged(SessionState.Stopping(Ps4)) }, // Back, while it connected
+        )
+        for ((i, choice) in choices.withIndex()) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5)))
+            val viewModel = woken(repository)
+            viewModel.sessionChanged(SessionState.Connecting(Ps4)) // Play waits for it
+            assertEquals("$i", 2, repository.wakesIn(11))
+            viewModel.choice()
+            assertEquals("$i", 0, repository.wakesIn(600))
+        }
+    }
+
+    // It says it is ready a little before it takes a session.
+    @Test
+    fun onlyAConsoleJustWokenMakesItsSessionWaitUntilItIsUpAndFiveSecondsMore() {
+        val asleep = Ps5.copy(state = ConsoleState.Standby)
+        for (bySearch in listOf(false, true)) {
+            val answers = mutableMapOf<String, Console>()
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, asleep)), answers)
+            val viewModel = woken(repository)
+            assertNull(viewModel.whenUp(Ps5.id)) // not woken from here
+            val before = viewModel.whenUp(Ps4.id)!!
+            dispatcher.scheduler.advanceTimeBy(12_000)
+            assertTrue(before.isActive)
+            if (bySearch) repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), asleep)) else answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+            if (bySearch) viewModel.lookQuietly() else dispatcher.scheduler.advanceTimeBy(3_001) // the look at 15 s
+            val meanwhile = viewModel.whenUp(Ps4.id)!!
+            dispatcher.scheduler.advanceTimeBy(4_900)
+            assertTrue(before.isActive && meanwhile.isActive)
+            dispatcher.scheduler.advanceTimeBy(200)
+            assertFalse(before.isActive || meanwhile.isActive)
+            assertNull(viewModel.whenUp(Ps4.id)) // it is on
+        }
+
+        val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
+        val never = viewModel.whenUp(Ps4.id)!!
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertFalse(never.isActive) // it connects, and says what came of it
+        assertNull(viewModel.whenUp(Ps4.id))
+    }
+
     // The network lost, nobody there, or only another console: it says nothing itself.
     @Test
     fun aConsoleThatNoLongerAnswersAtAllCanBeWokenAgain() {

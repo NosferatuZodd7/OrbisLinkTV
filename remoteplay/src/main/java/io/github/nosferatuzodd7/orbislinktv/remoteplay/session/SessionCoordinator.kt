@@ -49,11 +49,12 @@ data class SessionTimeouts(
  * (public calls and chiaki's callbacks alike), so no two transitions ever race; each opened session has a generation
  * and late events from an older one are dropped.
  *
- * Bounded: CONNECTING and each reconnect attempt by [SessionTimeouts.connectMs], STREAMING by the stall watchdog,
- * RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and jitter (counted from zero again
- * only once a picture has run, not at each connect), STOPPING by [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and
- * FAILED are at rest. Refusals (credentials, version) are never retried; "in use" only while reconnecting, see
- * [retryable], or while our own last session is still closing, see [ownSessionClosing].
+ * Bounded: CONNECTING (once what [start] waits for is over) and each reconnect attempt by [SessionTimeouts.connectMs],
+ * STREAMING by the stall watchdog, RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and
+ * jitter (counted from zero again only once a picture has run, not at each connect), STOPPING by
+ * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
+ * retried; "in use" only while reconnecting, see [retryable], or while our own last session is still closing, see
+ * [ownSessionClosing].
  */
 class SessionCoordinator(
     private val backend: RemotePlaySessionBackend,
@@ -124,12 +125,12 @@ class SessionCoordinator(
         scope.launch { for (event in events) handle(event) }
     }
 
-    /** Starts a session unless one is running; false when one is. */
-    fun start(console: Console, settings: StreamSettings): Boolean {
+    /** Starts a session unless one is running; false when one is. It connects once [after] is over: a console just woken. */
+    fun start(console: Console, settings: StreamSettings, after: Job? = null): Boolean {
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
         _state.value = SessionState.Connecting(console)
-        events.trySend(Event.Start(SessionRequest(console, settings)))
+        events.trySend(Event.Start(SessionRequest(console, settings), after))
         return true
     }
 
@@ -187,7 +188,7 @@ class SessionCoordinator(
     fun cancelLoginPin() = stop()
 
     private sealed interface Event {
-        data class Start(val request: SessionRequest) : Event
+        data class Start(val request: SessionRequest, val after: Job?) : Event
         data class Stop(val reason: EndReason) : Event
         data class Connected(val generation: Int) : Event
         data class Quit(val generation: Int, val reason: QuitReason) : Event
@@ -197,7 +198,7 @@ class SessionCoordinator(
         data class ConnectTimeout(val generation: Int) : Event
         data class Stalled(val generation: Int) : Event
         data class PictureRuns(val generation: Int) : Event
-        data class Reconnect(val generation: Int) : Event
+        data class Open(val generation: Int) : Event
     }
 
     private suspend fun handle(event: Event) {
@@ -205,7 +206,12 @@ class SessionCoordinator(
             is Event.Start -> {
                 request = event.request
                 attempt = 0
-                open()
+                if (event.after == null) return open()
+                val gen = ++generation
+                timer = scope.launch {
+                    event.after.join()
+                    events.send(Event.Open(gen))
+                }
             }
             is Event.Stop -> stopSession(event.reason)
             is Event.Connected -> if (event.generation == generation) onConnected()
@@ -216,7 +222,7 @@ class SessionCoordinator(
             is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
             is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
             is Event.PictureRuns -> if (event.generation == generation) attempt = 0
-            is Event.Reconnect -> if (event.generation == generation) open()
+            is Event.Open -> if (event.generation == generation) open()
         }
     }
 
@@ -328,7 +334,7 @@ class SessionCoordinator(
         _state.value = SessionState.Reconnecting(console, attempt, error)
         timer = scope.launch {
             delay(backoffMs(attempt))
-            events.send(Event.Reconnect(gen))
+            events.send(Event.Open(gen))
         }
     }
 

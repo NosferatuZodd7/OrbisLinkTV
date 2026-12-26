@@ -6,6 +6,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -129,6 +130,33 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
         assertTrue(backend.last.closed)
         assertEquals(ControllerState.IDLE, backend.last.controller.last()) // released before closing
+    }
+
+    // A console just woken: its wait has a time of its own, longer than a connection's.
+    @Test
+    fun aSessionConnectsOnceWhatItWaitsForIsOverAndNotAfterAStop() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        for (stopped in listOf(false, true)) {
+            val after = Job()
+            assertTrue(c.start(TestConsole, StreamSettings(), after))
+            advanceTimeBy(60_000)
+            assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+            assertTrue(backend.sessions.isEmpty())
+            if (stopped) c.stop()
+            runCurrent()
+            after.complete()
+            runCurrent()
+            if (stopped) break
+            backend.last.events.onConnected()
+            runCurrent()
+            assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+            c.stop()
+            runCurrent()
+            backend.sessions.clear()
+        }
+        assertTrue(backend.sessions.isEmpty())
+        assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
     }
 
     // The launch from the billboard holds its cover until the first frame is on the surface.
