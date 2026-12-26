@@ -44,7 +44,7 @@ enum class ConsolesError {
 
     // Registration and wake-up.
     InvalidPin, InvalidAccountId, WrongPin, AccountNotRecognised, ConsoleInUse, ConsoleCrashed, VersionMismatch,
-    NotReady, Rejected, NotRegistered, RemotePlayUnavailable,
+    NotReady, Rejected, NotRegistered, RemotePlayUnavailable, NeverWoke,
 
     // The credential store: unreadable offers "Forget all registrations", unavailable offers retry only.
     StoreUnreadable, StoreUnavailable,
@@ -289,6 +289,8 @@ class ConsolesViewModel(
                 }
             }
             waking -= console.id
+            if (_state.value.selected?.consoleId != console.id) untold[console.id] = ConsolesError.NeverWoke
+            _state.update { s -> s.onCard(console.id) { it.copy(error = ConsolesError.NeverWoke) } }
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
         waking.put(console.id, wait)?.cancel()
@@ -339,6 +341,8 @@ class ConsolesViewModel(
 
     private fun found(console: Console) {
         if (console.state != ConsoleState.Ready) return
+        untold.remove(console.id, ConsolesError.NeverWoke)
+        _state.update { s -> s.onCard(console.id) { if (it.error == ConsolesError.NeverWoke) it.copy(error = null) else it } }
         if (console.id in waking) {
             justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
             enablerDue.put(console.id, viewModelScope.launch {
@@ -406,6 +410,8 @@ class ConsolesViewModel(
                 consoles = if (session is SessionState.Streaming) s.consoles.map { if (it.id == session.console.id) it.copy(state = ConsoleState.Ready) else it } else s.consoles,
                 selected = s.selected?.let { selected ->
                     when {
+                        // The card says more of why nobody answered.
+                        selected.error == ConsolesError.NeverWoke && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
                         // A new session: what an earlier action said is no longer news.
                         !session.isOver -> selected.copy(ended = null, error = null)

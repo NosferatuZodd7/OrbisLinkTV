@@ -652,8 +652,8 @@ class ScreenshotTest {
         val on = asleep.copy(id = "0A1B2C3D4E70", state = ConsoleState.Ready)
         backend.failOpen = SessionError.DecoderUnavailable
         app(Result.success(listOf(on, asleep)), setOf(on.id, asleep.id), size, ready = { focusedText() == string(R.string.hero_play) }) {
-            fun check(message: Int, state: Int) {
-                press(Key.DirectionCenter)
+            fun check(message: Int, state: Int, press: Boolean = true) {
+                if (press) press(Key.DirectionCenter)
                 rule.waitUntil(5_000) { rule.onAllNodesWithText(string(message)).fetchSemanticsNodes().isNotEmpty() }
                 rule.mainClock.advanceTimeBy(1_000)
                 rule.waitForIdle()
@@ -668,6 +668,8 @@ class ScreenshotTest {
             }
             openTile(1)
             check(R.string.console_wake_sent, R.string.console_standby)
+            repeat(25) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); Thread.sleep(20) }
+            check(R.string.error_never_woke, R.string.console_standby, press = false)
         }
     }
 

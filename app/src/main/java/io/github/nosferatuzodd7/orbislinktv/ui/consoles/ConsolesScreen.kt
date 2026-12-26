@@ -639,6 +639,7 @@ internal fun ConsolesError.messageRes() = when (this) {
     ConsolesError.Rejected -> R.string.error_rejected
     ConsolesError.NotRegistered -> R.string.error_not_registered
     ConsolesError.RemotePlayUnavailable -> R.string.error_remote_play_unavailable
+    ConsolesError.NeverWoke -> R.string.error_never_woke
     ConsolesError.StoreUnreadable -> R.string.store_unreadable
     ConsolesError.StoreUnavailable -> R.string.store_unavailable
 }

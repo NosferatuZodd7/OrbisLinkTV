@@ -583,6 +583,7 @@
     <string name="error_console_crashed">The console\'s Remote Play crashed. Restart the console and try again.</string>
     <string name="error_version_mismatch">The console did not accept the Remote Play version. Update the console and try again.</string>
     <string name="error_not_ready">The console is not ready to register a device. Check that Remote Play is turned on in its settings and that the user of this account is signed in on it.</string>
+    <string name="error_never_woke">The console did not wake. Turn on its Remote Play and, for rest mode, internet and turning on by network.</string>
     <string name="error_rejected">The console rejected the registration. Check the PIN (valid for a few minutes), the PSN account ID, and that the console is on the same network.</string>
     <string name="error_not_registered">This TV is not registered on that console yet.</string>
     <string name="error_remote_play_unavailable">Remote Play could not start. Try again.</string>
