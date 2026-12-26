@@ -77,7 +77,7 @@ enum class SessionError(val retryable: Boolean) {
     ConnectTimeout(true),
     ConnectionLost(true),
 
-    /** The video or audio pipeline could not be set up on this TV. */
+    /** The video decoder could not start on this TV, or died twice in a short time. */
     DecoderUnavailable(false),
 
     /** The native library failed: missing for this ABI, or an unexpected chiaki error. */
@@ -167,7 +167,7 @@ interface SessionEvents {
 
     fun onContentBlocked(blocked: Boolean)
 
-    /** MediaCodec could not decode this stream on this TV. */
+    /** MediaCodec could not start on this TV, or died while it decoded this stream. */
     fun onDecoderFailed()
 }
 

@@ -23,7 +23,7 @@ internal const val EVENT_LOGIN_PIN = 3
 internal const val EVENT_CANT_DISPLAY = 4
 internal const val EVENT_DECODER_FAILED = 5
 
-/** The native event codes to [SessionEvents]; a decoder that cannot start ends the session as a lost stream would. */
+/** The native event codes to [SessionEvents]; a decoder that cannot start, or dies, ends the session as a lost stream would. */
 internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvents) {
     when (type) {
         EVENT_CONNECTED -> events.onConnected()

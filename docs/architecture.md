@@ -145,6 +145,8 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
 - Never retried: credential and console refusals (`NotRegistered`, `CredentialsUnavailable`, `SessionRefused`,
   `InUse` except as below, `VersionMismatch`, `LoginPinRequired`, …). Retried: `Unreachable`, `ConnectTimeout`,
   `ConnectionLost` (incl. a video stall of 15 s), and only after the stream had started.
+- `DecoderUnavailable`: a video decoder that dies, or does not start, has one more session with a new one. When that one fails too
+  before its picture has run for 60 s (`decoderProvenMs`), the session ends with it. No decoder at all is final at once.
 - `InUse` while Reconnecting is retried like those, within the same attempts and backoff: it is almost always our own
   dropped session, which the console has not let go of yet. If the attempts run out the error is `InUse`; on a first
   connect it fails at once, except right after we ended a session on that same console (Back, Disconnect): the

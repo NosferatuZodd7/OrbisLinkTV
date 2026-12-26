@@ -159,6 +159,12 @@ static void request_keyframe(void *user)
 	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
 }
 
+// The decoder's codec_failed.
+static void decoder_died(void *user)
+{
+	send_event(user, EVENT_DECODER_FAILED, 0, 0);
+}
+
 JNIEXPORT jlong JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(JNIEnv *env, jobject thiz,
 	jstring host, jboolean ps5, jbyteArray regist_key, jbyteArray rp_key, jint width, jint height, jint fps,
@@ -251,6 +257,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	chiaki_session_set_video_sample_cb(&s->session, oltv_video_decoder_sample, &s->video);
 	s->video.codec_starting = request_keyframe;
 	s->video.codec_starting_user = s;
+	s->video.codec_failed = decoder_died;
+	s->video.codec_failed_user = s;
 	ChiakiAudioSink audio_sink;
 	oltv_audio_decoder_get_sink(&s->audio, &audio_sink);
 	chiaki_session_set_audio_sink(&s->session, &audio_sink);

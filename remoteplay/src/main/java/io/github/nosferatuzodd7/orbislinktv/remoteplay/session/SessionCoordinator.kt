@@ -37,6 +37,8 @@ data class SessionTimeouts(
     /** ±fraction of each backoff, so TVs that lost the same console do not all come back at once. */
     val backoffJitter: Double = 0.2,
     val maxReconnectAttempts: Int = 5,
+    /** A new decoder whose picture has run this long is a good one: when it dies in its turn, it is made again too. */
+    val decoderProvenMs: Long = 60_000,
     /** After a session that had connected ends, "in use" from that console counts as that session still closing this long. */
     val ownSessionGraceMs: Long = 20_000,
     /** How often stats are read (and the stall watchdog runs). */
@@ -53,7 +55,8 @@ data class SessionTimeouts(
  * Bounded: CONNECTING (once what [start] waits for is over) and each reconnect attempt by [SessionTimeouts.connectMs],
  * STREAMING by the stall watchdog, RECONNECTING by [SessionTimeouts.maxReconnectAttempts] with exponential backoff and
  * jitter (counted from zero again only once a picture has run, not at each connect), STOPPING by
- * [SessionTimeouts.stopMs]. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
+ * [SessionTimeouts.stopMs]. A decoder that dies has one more session, with a new decoder; when that one dies too before
+ * it has run for [SessionTimeouts.decoderProvenMs], the session fails. IDLE, DISCONNECTED and FAILED are at rest. Refusals (credentials, version) are never
  * retried; "in use" only while reconnecting, see [retryable], or while our own last session is still closing, see
  * [ownSessionClosing].
  */
@@ -98,6 +101,9 @@ class SessionCoordinator(
     @Volatile private var generation = 0
     private var request: SessionRequest? = null
     private var attempt = 0
+
+    /** Whether this session is there because the last one's decoder died, and has not run for [SessionTimeouts.decoderProvenMs] yet. */
+    private var decoderOnTrial = false
     private var timer: Job? = null
     private var watchdog: Job? = null
     @Volatile private var contentBlocked = false
@@ -198,7 +204,7 @@ class SessionCoordinator(
         data class DecoderFailed(val generation: Int) : Event
         data class ConnectTimeout(val generation: Int) : Event
         data class Stalled(val generation: Int) : Event
-        data class PictureRuns(val generation: Int) : Event
+        data class PictureRuns(val generation: Int, val forMs: Long) : Event
         data class Open(val generation: Int, val console: Console? = null) : Event
         data class Gone(val generation: Int) : Event
     }
@@ -208,6 +214,7 @@ class SessionCoordinator(
             is Event.Start -> {
                 request = event.request
                 attempt = 0
+                decoderOnTrial = false
                 if (event.after == null) return open()
                 val gen = ++generation
                 timer = scope.launch {
@@ -221,10 +228,17 @@ class SessionCoordinator(
             is Event.Quit -> if (event.generation == generation) onQuit(event.reason)
             is Event.LoginPin -> if (event.generation == generation) onLoginPin(event.incorrect) else Unit
             is Event.SubmitPin -> onPinSubmitted(event)
-            is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
+            is Event.DecoderFailed -> if (event.generation == generation) {
+                val again = !decoderOnTrial
+                decoderOnTrial = true
+                lost(SessionError.DecoderUnavailable, again)
+            }
             is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
             is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
-            is Event.PictureRuns -> if (event.generation == generation) attempt = 0
+            is Event.PictureRuns -> if (event.generation == generation) {
+                attempt = 0
+                if (event.forMs >= timeouts.decoderProvenMs) decoderOnTrial = false
+            }
             is Event.Gone -> if (event.generation == generation) fail(SessionError.Unreachable)
             is Event.Open -> if (event.generation == generation) {
                 event.console?.let { request = request?.copy(console = it) }
@@ -327,12 +341,12 @@ class SessionCoordinator(
     /**
      * The session ended with [error]. Retried with backoff only if a stream had been established (whatever the state
      * now: a passcode may be asked for while reconnecting) and the error allows it, or before one if
-     * [ownSessionClosing]; otherwise FAILED.
+     * [ownSessionClosing], or for a [newDecoder]; otherwise FAILED.
      */
-    private suspend fun lost(error: SessionError) {
+    private suspend fun lost(error: SessionError, newDecoder: Boolean = false) {
         val console = request?.console ?: return
         releaseSession()
-        val retry = if (connected) retryable(error) else ownSessionClosing(error)
+        val retry = newDecoder || if (connected) retryable(error) else ownSessionClosing(error)
         if (!retry || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
@@ -412,6 +426,7 @@ class SessionCoordinator(
         watchdog = scope.launch {
             var lastFrames = -1L
             var stalledMs = 0L
+            var ranMs = 0L
             var protectedAtLastRead = lastProtectedAt
             while (true) {
                 delay(timeouts.statsIntervalMs)
@@ -420,7 +435,8 @@ class SessionCoordinator(
                 val fps = if (lastFrames < 0) null else (raw.framesDecoded - lastFrames) * 1000.0 / timeouts.statsIntervalMs
                 stalledMs = if (raw.framesDecoded == lastFrames) stalledMs + timeouts.statsIntervalMs else 0
                 if (fps != null && fps > 0) { // between two reads: one frame alone is not a picture
-                    events.send(Event.PictureRuns(gen))
+                    ranMs += timeouts.statsIntervalMs
+                    events.send(Event.PictureRuns(gen, ranMs))
                     // Over since the last read, they may be of the protected screen still.
                     if (protectedLeft && lastProtectedAt == protectedAtLastRead) {
                         lastProtectedAt = clock()

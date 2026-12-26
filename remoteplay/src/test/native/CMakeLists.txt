@@ -36,7 +36,12 @@ if(CHIAKI_BUILD_DIR)
 	add_executable(discovery_test discovery_test.c "${CPP_DIR}/discovery.c" "${CPP_DIR}/log-filter.c")
 	add_executable(registration_test registration_test.c "${CPP_DIR}/registration.c" "${CPP_DIR}/log-filter.c")
 	add_executable(openssl_test openssl_test.c)
-	foreach(test discovery registration openssl)
+	# Our decoders on a made-up MediaCodec (fake/).
+	add_executable(video_decoder_test video_decoder_test.c fake/fake_codec.c "${CPP_DIR}/video-decoder.c" "${CPP_DIR}/video-header.c")
+	foreach(test video_decoder)
+		target_include_directories(${test}_test PRIVATE fake)
+	endforeach()
+	foreach(test discovery registration openssl video_decoder)
 		# chiaki-lib from the host build links system json-c, miniupnpc and libevent (CI installs them).
 		# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
 		target_include_directories(${test}_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
