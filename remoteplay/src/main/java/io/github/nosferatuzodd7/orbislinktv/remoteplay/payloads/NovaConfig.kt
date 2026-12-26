@@ -50,7 +50,7 @@ class NovaConfig(
     private val files: ConsoleFiles,
     private val installation: String,
     /** For sure ([io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill]). Blocking. */
-    isStill: () -> Boolean = { true },
+    private val isStill: () -> Boolean = { true },
     private val confirming: () -> Unit = {},
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
@@ -165,7 +165,7 @@ class NovaConfig(
     private fun write(path: String, text: String, was: String?) {
         val part = "$path.orbislink-$installation-new"
         try {
-            quietly { files.makeDir(path.substringBeforeLast('/')) } // there already: fine
+            if (isStill()) quietly { files.makeDir(path.substringBeforeLast('/')) } // there already: fine
             changes.store(part, text.toByteArray())
             if (read(part) != text) throw FtpException("the upload did not read back as it was sent", final = true)
             if (was != null && read(path).orEmpty() != was) throw FtpException("it is no longer what was read before", final = true)

@@ -28,6 +28,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderResult
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSender
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaSetting
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
@@ -388,6 +389,79 @@ class OtherConsoleTest {
             assertTrue("$what: $at questions", at > 1)
         }
         assertEquals("${wrong.size}\n" + wrong.take(60).joinToString("\n"), 0, wrong.size)
+    }
+
+    /** The question before the uninstall had no answer, so nothing was asked of it; what the other console's list lacks says nothing of this one's. */
+    @Test
+    fun aPackageThatIsStillThereIsNotSaidToHaveBeenRemoved() {
+        val wrong = ArrayList<String>()
+        for (at in 0..40) {
+            val a = Box(a.console).before("package")
+            val address = Address(a, Box(b.console), at, 0)
+            val control = FakeControl().apply { still = { sure -> address.now() == a || !sure } } // the other one is silent
+            val end = runCatching { StoreWork(address, control, Unfinished(temp.newFile()), "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L }).does("package", address.installer) }
+            if ((end.exceptionOrNull() as? StoreException)?.oldRemoved == true && "/user/app/LAPY00000" in a.disk.folders) wrong += "from request $at"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** Set aside, and then its address went to another one that is silent: the job says where the app is. */
+    @Test
+    fun anUpdateCutBetweenItsRenamesSaysWhereTheAppIs() {
+        val wrong = ArrayList<String>()
+        for (what in listOf("update", "repair")) for (outage in listOf(0, 2)) for (at in 0..60) {
+            val a = Box(a.console).before(what)
+            val address = Address(a, Box(b.console).has(OLD, "of B"), at, outage)
+            val control = FakeControl().apply { still = { sure -> address.now() == a || !sure } }
+            val end = runCatching { StoreWork(address, control, Unfinished(temp.newFile()), "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L }).does(what, address.installer) }
+            if (end.isFailure && APP !in a.disk.folders && (end.exceptionOrNull() as StoreException).failure != StoreFailure.UpdateCut) wrong += "$what, outage $outage from request $at: ${end.exceptionOrNull()!!.message}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A job number is each console's own: the other one's install is not stopped by it. */
+    @Test
+    fun anInstallOfTheOtherConsoleIsNotStopped() {
+        val stopped = ArrayList<Int>()
+        for (at in 0..40) {
+            val b = Box(b.console)
+            val address = Address(Box(a.console).before("package"), b, at, 0)
+            var asked = 0
+            val control = FakeControl().apply { still = { sure -> address.now().let { if (it != b) true else if (asked++ % 2 == 0) !sure else false } } } // one question in two is lost
+            runCatching { StoreWork(address, control, Unfinished(temp.newFile()), "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L }).does("package", address.installer) }
+            if ("stop" in b.done) stopped += at
+        }
+        assertEquals(emptyList<Int>(), stopped)
+    }
+
+    /** It will not be changed while it is silent: that is known before the download, not after all of it was sent. */
+    @Test
+    fun nothingIsSentToAConsoleThatIsSilentFromTheStart() {
+        val sent = JOBS.filter { it != "stopped" }.associateWith { what ->
+            val a = Box(a.console).before(what)
+            val address = Address(a, a, Int.MAX_VALUE, 0)
+            runCatching { StoreWork(address, FakeControl().apply { still = { sure -> !sure } }, Unfinished(temp.newFile()), "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L }).does(what, address.installer) }
+            a.disk.log.count { it.startsWith("upload") }
+        }.filterValues { it > 0 }
+        assertEquals(emptyMap<String, Int>(), sent)
+    }
+
+    /** One that says it is another: nothing is made on it, a folder neither. */
+    @Test
+    fun novaSettingsMakeNoFolderOnTheOtherConsole() {
+        val made = ArrayList<Int>()
+        var at = 0
+        while (true) {
+            val a = Box(a.console).apply { disk.file(NovaConfig.PATH, """{"schema_version":2}""") }
+            val b = Box(b.console)
+            val address = Address(a, b, at, 0)
+            val before = b.everything()
+            runCatching { NovaConfig(address, "0a1b2c3d", { address.now() == a }, pause = {}).turnOn(setOf(NovaSetting.LanAccess)) }
+            if (!address.over) break
+            if (b.everything() != before) made += at
+            at++
+        }
+        assertEquals(emptyList<Int>(), made)
     }
 
     /** What was done by each of a console's own programs, and its disk. */

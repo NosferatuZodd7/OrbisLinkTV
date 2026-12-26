@@ -763,6 +763,25 @@ class ConsolesViewModelTest {
         assertEquals(2, repository.unlockCalls.size) // known again: not asked each time it is left
     }
 
+    // Its session of before the network fell may still hold the console.
+    @Test
+    fun theStoreIsBackHoweverTheNextStreamEndsWithTheConsoleOn() {
+        for (error in SessionError.entries) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id; unlocks[Ps5.id] = Unlock.Hen("etaHEN", null) }
+            val viewModel = viewModel(repository)
+            viewModel.sessionChanged(SessionState.Streaming(Ps5))
+            repository.discovered = Result.success(emptyList())
+            viewModel.sessionChanged(SessionState.Failed(Ps5, SessionError.ConnectionLost))
+            dispatcher.scheduler.advanceTimeBy(60_000)
+            assertEquals(emptyMap<String, Unlock>(), viewModel.state.value.unlocks)
+            repository.discovered = Result.success(listOf(Ps5))
+            viewModel.sessionChanged(SessionState.Streaming(Ps5))
+            viewModel.sessionChanged(SessionState.Failed(Ps5, error))
+            dispatcher.scheduler.advanceTimeBy(200_000)
+            assertEquals("$error", setOf(Ps5.id), viewModel.state.value.unlocks.keys)
+        }
+    }
+
     @Test
     fun loadingUntilTheFirstDiscoveryAnswersNotOnALaterSearch() {
         val repository = FakeRemotePlayRepository(Result.success(emptyList())).apply { discoveryGate = CompletableDeferred() }
