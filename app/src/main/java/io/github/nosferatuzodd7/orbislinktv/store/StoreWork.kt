@@ -354,14 +354,15 @@ internal class StoreWork(
 
     /**
      * Every request of a job is a connection of its own, to an address that may be another console's by now: it is asked
-     * who answers there before each. What is in [own] only once refused, as no other console has a job's folder; so the
+     * who answers there before each, and with its connection open when it changes something. What is in [own] only once refused, as no other console has a job's folder; so the
      * folders are made as the rest. What changes anything else needs an answer, but for clearing up [own] and the file at a name that is only [arriving].
      * shortcut: one that answers FTP and is silent when asked who it is costs 2 s a request; ask less often if one does.
      */
     private inner class SameConsole(private val files: ConsoleFiles) : ConsoleFiles {
         private fun <T> at(path: String, changes: Boolean = false, request: () -> T): T {
-            if (!path.startsWith("$own/")) return requireStill(sure = changes && path != own && !path.endsWith(arriving)).let { request() }
-            return try { request() } catch (e: FtpException) { if (e.final) requireStill(); throw e }
+            if (path.startsWith("$own/")) return try { request() } catch (e: FtpException) { if (e.final) requireStill(); throw e }
+            if (!changes) return requireStill().let { request() }
+            return files.asking({ requireStill(sure = path != own && !path.endsWith(arriving)) }, request)
         }
 
         override fun list(dir: String) = at(dir) { files.list(dir) }
@@ -373,7 +374,7 @@ internal class StoreWork(
         override fun upload(path: String, write: (OutputStream) -> Unit) = at(path, changes = true) { files.upload(path, write) }
         override fun delete(path: String) = at(path, changes = true) { files.delete(path) }
         override fun rename(from: String, to: String) = at(to, changes = true) { files.rename(from, to) }
-        override fun makeDir(path: String) = requireStill().let { files.makeDir(path) }
+        override fun makeDir(path: String) = files.asking({ requireStill() }) { files.makeDir(path) }
         override fun removeDir(path: String) = at(path, changes = true) { files.removeDir(path) }
         override fun openToAll(path: String) = at(path, changes = true) { files.openToAll(path) }
     }
