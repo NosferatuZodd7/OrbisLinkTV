@@ -489,7 +489,7 @@ class ConsolesViewModelTest {
     // A console that is starting still answers as asleep.
     @Test
     fun aWakeJustSentIsKeptWhileTheConsoleStartsAndForgottenWhenItNeverWoke() {
-        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), mapOf(Ps4.address to Ps4))
         val viewModel = woken(repository)
         viewModel.lookQuietly()
         viewModel.searchAgain()
@@ -529,6 +529,46 @@ class ConsolesViewModelTest {
         assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
         assertFalse(viewModel.state.value.selected!!.wakeSent)
         assertEquals(setOf(Ps4.id), repository.wakeCalls.toSet())
+    }
+
+    // The router may give it another address as it starts.
+    @Test
+    fun aWokenConsoleThatComesBackAtAnotherAddressIsFoundAndPlayedThere() {
+        val there = Ps4.copy(address = "192.0.2.71")
+        for (taken in listOf(false, true)) {
+            val answers = mutableMapOf(Ps4.address to Ps4)
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers)
+            val viewModel = woken(repository)
+            val play = viewModel.whenUp(Ps4.id)!!
+            dispatcher.scheduler.advanceTimeBy(12_000)
+            assertEquals(1, repository.discoverCalls) // it answers where it was
+            fun now(state: ConsoleState) {
+                answers.clear()
+                answers[there.address] = there.copy(state = state)
+                if (taken) answers[Ps4.address] = Ps5.copy(address = Ps4.address)
+                repository.discovered = Result.success(answers.values.toList())
+            }
+            now(ConsoleState.Standby)
+            dispatcher.scheduler.advanceTimeBy(10_000)
+            assertEquals("$taken", there.address, repository.wokenAt.last())
+            now(ConsoleState.Ready)
+            dispatcher.scheduler.advanceTimeBy(10_100)
+            assertFalse("$taken", play.isActive)
+            assertEquals("$taken", there.copy(state = ConsoleState.Ready), runBlocking { play.await() })
+        }
+    }
+
+    // A search asks more of the network than one question: not for a console nobody waits for any more.
+    @Test
+    fun aWokenConsoleThatIsSilentIsNotSearchedForOnceThePersonLeft() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)))
+        val viewModel = woken(repository)
+        dispatcher.scheduler.advanceTimeBy(12_000)
+        val before = repository.discoverCalls
+        assertTrue(before > 1)
+        viewModel.left()
+        dispatcher.scheduler.advanceTimeBy(60_000)
+        assertEquals(before, repository.discoverCalls)
     }
 
     @Test

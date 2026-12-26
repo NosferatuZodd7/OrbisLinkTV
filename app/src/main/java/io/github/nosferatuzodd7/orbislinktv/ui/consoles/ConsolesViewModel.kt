@@ -22,6 +22,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -272,12 +273,16 @@ class ConsolesViewModel(
         val wait = viewModelScope.launch(start = CoroutineStart.LAZY) {
             withTimeoutOrNull(WAKING_MS) {
                 var turn = launch { delay(WAKE_AGAIN_MS) }
-                if (first && isUp(console) == true) justUp.remove(console.id)?.cancel() // it was on before
+                if (first && isUp(console, answerAt(console)) == true) justUp.remove(console.id)?.cancel() // it was on before
                 while (true) {
                     turn.join()
                     turn = launch { delay(WAKE_AGAIN_MS) }
+                    val last = _state.value.consoles.first { it.id == console.id } // at a new address, once a search found it there
+                    val there = answerAt(last)
                     // One packet is easily lost: it goes again while the console sleeps or is silent.
-                    if (isUp(console) == false && console.id in wanted) withContext(ioDispatcher) { repository.wakeConsole(console) }
+                    if (isUp(last, there) == false && console.id in wanted) withContext(ioDispatcher) { repository.wakeConsole(last) }
+                    // It may have come back at a new address: a search that finds it awake there ends this wait.
+                    if (there?.id != console.id && console.id in wanted) look()
                 }
             }
             waking -= console.id
@@ -287,9 +292,11 @@ class ConsolesViewModel(
         wait.start()
     }
 
-    /** Whether [console] answers as awake, which ends its wait and shows on its card; null: another has its address. */
-    private suspend fun isUp(console: Console): Boolean? {
-        val there = withContext(ioDispatcher) { repository.addConsole(console.address).getOrNull() }
+    /** Who answers at [console]'s address; null: nobody. */
+    private suspend fun answerAt(console: Console) = withContext(ioDispatcher) { repository.addConsole(console.address).getOrNull() }
+
+    /** Whether [console] answers as awake by [there], which ends its wait and shows on its card; null: another has its address. */
+    private fun isUp(console: Console, there: Console?): Boolean? {
         if (there != null && there.id != console.id) return null
         if (there?.state != ConsoleState.Ready) return false
         found(there)
@@ -303,14 +310,16 @@ class ConsolesViewModel(
 
     /**
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
-     * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. Null for any other: it goes at once.
+     * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
+     * with the name the pages say. Null for any other: it goes at once.
      */
-    fun whenUp(consoleId: String): Job? {
+    fun whenUp(consoleId: String): Deferred<Console>? {
         if (consoleId !in waking && justUp[consoleId]?.isActive != true) return null
         wanted += consoleId
-        return viewModelScope.launch {
+        return viewModelScope.async {
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
+            _state.value.run { consoles.first { it.id == consoleId }.let { it.copy(name = label(it)) } }
         }
     }
 

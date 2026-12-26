@@ -6,7 +6,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -138,14 +138,14 @@ class SessionCoordinatorTest {
         val backend = FakeBackend()
         val c = coordinator(backend)
         for (stopped in listOf(false, true)) {
-            val after = Job()
+            val after = CompletableDeferred<Console>()
             assertTrue(c.start(TestConsole, StreamSettings(), after))
             advanceTimeBy(60_000)
             assertEquals(SessionState.Connecting(TestConsole), c.state.value)
             assertTrue(backend.sessions.isEmpty())
             if (stopped) c.stop()
             runCurrent()
-            after.complete()
+            after.complete(TestConsole)
             runCurrent()
             if (stopped) break
             backend.last.events.onConnected()
@@ -157,6 +157,22 @@ class SessionCoordinatorTest {
         }
         assertTrue(backend.sessions.isEmpty())
         assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
+    }
+
+    // The router may have given it another address as it started.
+    @Test
+    fun aSessionConnectsToTheConsoleAsItsWaitFoundIt() = runTest {
+        val moved = TestConsole.copy(address = "192.0.2.71")
+        for ((after, console) in listOf(CompletableDeferred(moved) to moved, CompletableDeferred<Console>().apply { cancel() } to TestConsole)) {
+            val backend = FakeBackend()
+            val c = coordinator(backend)
+            assertTrue(c.start(TestConsole, StreamSettings(), after))
+            runCurrent()
+            assertEquals(console, backend.requests.single().console)
+            backend.last.events.onConnected()
+            runCurrent()
+            assertEquals(SessionState.Streaming(console), c.state.value)
+        }
     }
 
     // The launch from the billboard holds its cover until the first frame is on the surface.

@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -125,8 +126,8 @@ class SessionCoordinator(
         scope.launch { for (event in events) handle(event) }
     }
 
-    /** Starts a session unless one is running; false when one is. It connects once [after] is over: a console just woken. */
-    fun start(console: Console, settings: StreamSettings, after: Job? = null): Boolean {
+    /** Starts a session unless one is running; false when one is. It connects once [after] is over, to the console it gives: one just woken. */
+    fun start(console: Console, settings: StreamSettings, after: Deferred<Console>? = null): Boolean {
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
         _state.value = SessionState.Connecting(console)
@@ -188,7 +189,7 @@ class SessionCoordinator(
     fun cancelLoginPin() = stop()
 
     private sealed interface Event {
-        data class Start(val request: SessionRequest, val after: Job?) : Event
+        data class Start(val request: SessionRequest, val after: Deferred<Console>?) : Event
         data class Stop(val reason: EndReason) : Event
         data class Connected(val generation: Int) : Event
         data class Quit(val generation: Int, val reason: QuitReason) : Event
@@ -198,7 +199,7 @@ class SessionCoordinator(
         data class ConnectTimeout(val generation: Int) : Event
         data class Stalled(val generation: Int) : Event
         data class PictureRuns(val generation: Int) : Event
-        data class Open(val generation: Int) : Event
+        data class Open(val generation: Int, val console: Console? = null) : Event
     }
 
     private suspend fun handle(event: Event) {
@@ -210,7 +211,7 @@ class SessionCoordinator(
                 val gen = ++generation
                 timer = scope.launch {
                     event.after.join()
-                    events.send(Event.Open(gen))
+                    events.send(Event.Open(gen, if (event.after.isCancelled) null else event.after.await()))
                 }
             }
             is Event.Stop -> stopSession(event.reason)
@@ -222,7 +223,10 @@ class SessionCoordinator(
             is Event.ConnectTimeout -> if (event.generation == generation) lost(SessionError.ConnectTimeout)
             is Event.Stalled -> if (event.generation == generation) lost(SessionError.ConnectionLost)
             is Event.PictureRuns -> if (event.generation == generation) attempt = 0
-            is Event.Open -> if (event.generation == generation) open()
+            is Event.Open -> if (event.generation == generation) {
+                event.console?.let { request = request?.copy(console = it) }
+                open()
+            }
         }
     }
 

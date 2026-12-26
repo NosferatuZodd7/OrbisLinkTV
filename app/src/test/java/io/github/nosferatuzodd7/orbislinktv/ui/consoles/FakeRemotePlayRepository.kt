@@ -52,6 +52,8 @@ class FakeRemotePlayRepository(
     /** (console id, PIN, account ID) of each registration asked for. */
     val registerCalls = mutableListOf<Triple<String, String, String>>()
     val wakeCalls = mutableListOf<String>()
+    /** The address of each of [wakeCalls]. */
+    val wokenAt = mutableListOf<String>()
     var forgetAllCalls = 0
     /** While one is set for a console and not completed, its registration, wake-up or removal waits. */
     val callGates = mutableMapOf<String, CompletableDeferred<Unit>>()
@@ -84,6 +86,7 @@ class FakeRemotePlayRepository(
 
     override suspend fun wakeConsole(console: Console): Result<Unit> {
         wakeCalls += console.id
+        wokenAt += console.address
         callGates[console.id]?.await()
         return wakeFailure?.let { Result.failure(it) } ?: Result.success(Unit)
     }
