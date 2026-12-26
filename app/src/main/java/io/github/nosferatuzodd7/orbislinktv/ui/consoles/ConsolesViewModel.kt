@@ -271,11 +271,11 @@ class ConsolesViewModel(
         return Result.failure(RegistrationException.NoAnswer(console.address))
     }
 
-    private fun waitForTheWake(console: Console) {
+    private fun waitForTheWake(console: Console, pause: Long = WAKE_AGAIN_MS) {
         val first = console.id !in waking
         val wait = viewModelScope.launch(start = CoroutineStart.LAZY) {
             withTimeoutOrNull(WAKING_MS) {
-                var turn = launch { delay(WAKE_AGAIN_MS) }
+                var turn = launch { delay(pause) }
                 if (first && isUp(console, answerAt(console)) == true) justUp.remove(console.id)?.cancel() // it was on before
                 while (true) {
                     turn.join()
@@ -319,7 +319,7 @@ class ConsolesViewModel(
     fun whenUp(consoleId: String): Deferred<Console?>? {
         if (consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
         // The person had left, and nobody woke it since: its two minutes begin again.
-        if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId })
+        if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId }, pause = 0)
         return viewModelScope.async {
             sending[consoleId]?.join()
             waking[consoleId]?.join()

@@ -702,7 +702,9 @@ class ConsolesViewModelTest {
         viewModel.left() // before the first packet's call is over
         repository.callGates[Ps4.id]!!.complete(Unit)
         assertEquals(0, repository.wakesIn(21))
+        val before = repository.wakeCalls.size
         viewModel.whenUp(Ps4.id)
+        assertEquals(before + 1, repository.wakeCalls.size) // at once: who presses Play and Back quickly would never wake it
         assertEquals(2, repository.wakesIn(11))
     }
 
