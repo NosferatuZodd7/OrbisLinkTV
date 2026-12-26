@@ -267,7 +267,7 @@ internal class StoreWork(
     }
 
     private fun watch(installer: Installer, task: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
-        val started = now()
+        var started = now()
         var moved = started
         var done = 0L
         var gone = 0
@@ -300,6 +300,7 @@ internal class StoreWork(
                 null
             }
             if (step?.finished == true) return true
+            if (step?.waits == true) { started = now(); moved = started }
             // What the installer does not count is seen elsewhere: in what this TV served, or in the console's own copy.
             val seen = when {
                 server != null -> maxOf(step?.doneBytes ?: 0, server.served)
@@ -318,7 +319,7 @@ internal class StoreWork(
             if (missed > 0) continue // first whether the console is still there
             if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(StoreFailure.NotFetched)
             if (now() - moved > STALLED_MS) {
-                if (server == null) return false
+                if (server == null || done >= size) return false
                 throw StoreException(StoreFailure.CouldNotFetch)
             }
         }

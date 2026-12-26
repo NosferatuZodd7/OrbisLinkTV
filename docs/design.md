@@ -547,8 +547,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
 - **A package** is streamed by the TV into `/data/orbislink/staging/<installation>/<job>/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
   checked on the way; nothing is stored on the TV. Only the complete, verified file is handed over: by its path to DPI
-  v2 and nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
-  addresses only, from a server on the TV that reads the staged file back over FTP, answers only the console's address
+  v2 and a PS4's nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
+  addresses only, and to a PS5's nexHEN (the PC app saw a PS5 refuse the path, `0x80B2150F`, and take an address), from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified

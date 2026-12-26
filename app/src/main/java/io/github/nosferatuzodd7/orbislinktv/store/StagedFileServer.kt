@@ -14,8 +14,8 @@ import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
- * Hands the PS4's Remote Package Installer, which only takes addresses, the package that is already whole and checked on
- * that same console: each request is read back over FTP and nothing is kept here. It answers what OrbisLink's
+ * Hands an installer that takes addresses (the PS4's Remote Package Installer, a PS5's nexHEN) the package that is already
+ * whole and checked on that same console: each request is read back over FTP and nothing is kept here. It answers what OrbisLink's
  * `LocalHttpServer` does (several connections at once; "a-b", "a-" and "-n" ranges), only to [console], and only on a
  * random path. Open only while its install runs. Never tried on a console: how the installer's requests and the
  * console's FTP server get on together is still to be confirmed.

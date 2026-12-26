@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,6 +15,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -274,14 +276,14 @@ class StoreWorkTest {
         val rpi = listOf("is_exists", "is_exists", "uninstall_patch", "uninstall_game", "install", "get_task_progress", "stop_task", "unregister_task").map { "POST /api/$it" }
         val nexhen = listOf("GET /state", "POST /api/install", "GET /state", "POST /cancel?id=7", "POST /remove?id=7")
         control.cancelAt = { stage, done -> stage == Stage.Installing && done > 0 }
-        for ((make, all) in listOf(::RpiInstaller to rpi, ::NexhenInstaller to nexhen)) for (before in 0..all.size) {
-            if (make == ::RpiInstaller) installed() else console.folders -= "/user/app/LAPY00000"
+        for ((kind, all) in listOf(PackageInstaller.Rpi to rpi, PackageInstaller.NexhenPs4 to nexhen)) for (before in 0..all.size) {
+            if (kind == PackageInstaller.Rpi) installed() else console.folders -= "/user/app/LAPY00000"
             FakeInstallerPort { call, _ ->
                 val item = if (call.startsWith("POST /remove")) "" else """{"id":7,"target":"$OWN/$jobs/LAPY00000.pkg","state":"installing","pct":50.0}"""
                 200 to """{ "status": "success", "exists": "true", "task_id": 7, "error": 0, "length_total": 100, "transferred_total": 50, "items": [$item] }"""
             }.use { port ->
                 control.still = { port.asked.size < before || before == all.size }
-                val end = runCatching { install(installer = make(ConsoleHttp("127.0.0.1", port.port)), agreed = true) }.exceptionOrNull()
+                val end = runCatching { install(installer = Installer.of(kind, ConsoleHttp("127.0.0.1", port.port)), agreed = true) }.exceptionOrNull()
                 assertEquals("$end", all.take(before), port.asked.map { it.first })
             }
             control.reset()
@@ -303,6 +305,42 @@ class StoreWorkTest {
         port.use { install(installer = rpi) }
         assertTrue(got!!.contentEquals(pkg))
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    /** The PS5's nexHEN, its item in the states that [state] gives by the poll; [fetches] by when the console takes it all from this TV. */
+    private fun nexhenPs5(fetches: Int, state: (Int) -> String, install: (Installer) -> Unit): List<String> {
+        var target = ""
+        var polls = 0
+        var fetched: ByteArray? = null
+        return FakeInstallerPort { call, body ->
+            if (call == "POST /api/install") target = JSONObject(body).getString("target")
+            if (call == "GET /state" && target.isNotEmpty() && ++polls == fetches) fetched = runCatching { URL(target).readBytes() }.getOrNull()
+            val item = if (target.isEmpty() || call.startsWith("POST /remove")) "" else """{"id":7,"target":"$target","state":"${state(polls)}","pct":0.0}"""
+            200 to if (call == "POST /api/install") """{"status":"success"}""" else """{"items":[$item]}"""
+        }.use { port -> install(Installer.of(PackageInstaller.NexhenPs5, ConsoleHttp("127.0.0.1", port.port))); port.asked.map { it.first } }.also { assertTrue(pkg.contentEquals(fetched)) }
+    }
+
+    // Seen on a PS5: by its path on the console the package is refused (0x80B2150F), from an address it is installed.
+    @Test
+    fun nexhenOnAPs5GetsThePackageFromThisTv() {
+        web.body(url, pkg)
+        nexhenPs5(fetches = 2, { if (it < 5) "installing" else "done" }) { assertEquals(R.string.hbstore_installed, install(installer = it).message) }
+        assertEquals(emptySet<String>(), console.under(STAGING_DIR))
+    }
+
+    // Others are before it in the queue, for longer than a console that fetches nothing is waited for.
+    @Test
+    fun anItemThatWaitsItsTurnInNexhensQueueIsNotOneTheConsoleDoesNotFetch() {
+        web.body(url, pkg)
+        nexhenPs5(fetches = 400, { if (it < 400) "waiting" else "done" }) { assertEquals(R.string.hbstore_installed, install(installer = it).message) }
+    }
+
+    // The console has it all and says no more: it is not stopped, nor said to be a fault of the network.
+    @Test
+    fun aPackageFetchedWholeGoesOnWithoutThisTv() {
+        web.body(url, pkg)
+        val asked = nexhenPs5(fetches = 2, { "installing" }) { assertEquals(R.string.hbstore_install_followed, install(installer = it).message) }
+        assertTrue(asked.none { it.startsWith("POST /cancel") })
     }
 
     @Test

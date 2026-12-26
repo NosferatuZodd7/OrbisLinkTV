@@ -584,8 +584,8 @@ Reconnect with no internet; the console switched off in the middle of each stage
 and with TalkBack.
 
 The Store, to try on a console (nothing of it has run on one): the PS4 with the GoldHEN and nexHEN folders, under each of them and with the installer closed; what a PS5 with etaHEN's DPI v1 on shows when 9090 is asked; Remote Package Installer fetching the staged file from the
-TV (parallel ranges over the console's FTP server, speed, whether it accepts the address); DPI v2 and nexHEN installing
-from `/data/orbislink/staging`; `/user/app/<ID>/app.pkg` growing during a DPI v2 install; `SITE CHMOD 777` on each FTP
+TV (parallel ranges over the console's FTP server, speed, whether it accepts the address); the same with a PS5's
+nexHEN; DPI v2 and a PS4's nexHEN installing from `/data/orbislink/staging`; `/user/app/<ID>/app.pkg` growing during a DPI v2 install; `SITE CHMOD 777` on each FTP
 server; a catalogue app starting after the move, and its icon after a removal; uninstalling through Remote Package
 Installer before an update; the console switched off in the middle of each stage; a nexHEN
 install cancelled halfway, and how long its item stays in the list; an update of a catalogue app with files of the
