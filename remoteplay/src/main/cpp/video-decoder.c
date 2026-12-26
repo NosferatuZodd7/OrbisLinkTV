@@ -28,6 +28,7 @@ ChiakiErrorCode oltv_video_decoder_init(OltvVideoDecoder *decoder, ChiakiLog *lo
 	decoder->hevc = hevc;
 	atomic_init(&decoder->shutdown, false);
 	atomic_init(&decoder->frames, 0);
+	atomic_init(&decoder->refused, false);
 	atomic_init(&decoder->failed, false);
 	return chiaki_mutex_init(&decoder->mutex, false);
 }
@@ -87,6 +88,7 @@ static bool queue_input(OltvVideoDecoder *decoder, const uint8_t *buf, size_t bu
 
 static bool start_codec(OltvVideoDecoder *decoder)
 {
+	atomic_store(&decoder->refused, false);
 	if(decoder->codec_starting)
 		decoder->codec_starting(decoder->codec_starting_user);
 	const char *mime = decoder->hevc ? "video/hevc" : "video/avc";
@@ -185,6 +187,8 @@ bool oltv_video_decoder_sample(uint8_t *buf, size_t buf_size, int32_t frames_los
 	// Still no header in the codec: dropped too, as a frame without it decodes to nothing.
 	// A false return makes chiaki report a corrupt frame and ask for a new keyframe.
 	const bool ok = !decoder->codec || (!decoder->header_pending && queue_input(decoder, buf, buf_size));
+	if(!ok)
+		atomic_store(&decoder->refused, true);
 	chiaki_mutex_unlock(&decoder->mutex);
 	return ok;
 }

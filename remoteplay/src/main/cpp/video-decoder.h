@@ -39,6 +39,7 @@ typedef struct oltv_video_decoder_t
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
 	atomic_llong frames; // frames rendered since init: the measured fps comes from it
+	atomic_bool refused; // the running codec did not take a sample
 	atomic_bool failed; // the codec could not be created or configured on this device, or died
 } OltvVideoDecoder;
 

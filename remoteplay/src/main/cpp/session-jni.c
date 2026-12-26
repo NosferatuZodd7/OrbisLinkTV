@@ -170,7 +170,8 @@ static void request_keyframe(void *user)
 // The picture has stood still for a second while the video goes on arriving: asks for a full frame, and again each second
 // until one shows. chiaki asks once after a failed repair: not again when that frame is damaged too or our decoder
 // refuses it, and never for a frame lost whole. Before a new decoder's first picture that decoder may only be slow, so
-// then it asks only if no whole frame came either.
+// then it asks only if no whole frame came either, or it refused one.
+// A newer chiaki asks again by itself (VIDEO_IDR_RETRY_INTERVAL_MS): this goes when chiaki is updated.
 static void ask_if_still(OltvSession *s)
 {
 	ChiakiStreamConnection *connection = &s->session.stream_connection;
@@ -185,7 +186,7 @@ static void ask_if_still(OltvSession *s)
 		if(!still || now - s->still_ms >= 1000)
 		{
 			if(still && receiver->frame_index_cur != s->still_arrived
-				&& (shown != s->shown_before_surface || receiver->frame_index_prev_complete == s->still_whole))
+				&& (shown != s->shown_before_surface || receiver->frame_index_prev_complete == s->still_whole || atomic_load(&s->video.refused)))
 				chiaki_session_request_idr(&s->session);
 			s->still_shown = shown;
 			s->still_arrived = receiver->frame_index_cur;

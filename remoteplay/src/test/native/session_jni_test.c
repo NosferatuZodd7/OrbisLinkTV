@@ -103,11 +103,13 @@ static void close_stream(void)
 static void surface(bool there) { JNI(sessionSetSurface)(&env, NULL, (jlong)(intptr_t)session, there ? &object : NULL); }
 
 typedef enum { WHOLE, DAMAGED, LOST } Fate;
+static bool leans_back; // an ordinary frame that leans on the sixth before it, not on the last
 
 // One frame of four packets, the last for repair: two of them missing are beyond it.
 static void send_frame(bool full, Fate fate)
 {
-	static const uint8_t i_slice[] = { 0, 0, 0, 1, 0x65, 0x88 }, p_slice[] = { 0, 0, 0, 1, 0x41, 0x9a, 0x07 };
+	static const uint8_t i_slice[] = { 0, 0, 0, 1, 0x65, 0x88 }, p_slice[] = { 0, 0, 0, 1, 0x41, 0x9a, 0x07 },
+		older_slice[] = { 0, 0, 0, 1, 0x41, 0x9a, 0x0c, 0xc4 };
 	for(int i = 0; i < 4 && fate != LOST; i++)
 	{
 		if(fate == DAMAGED && (i == 1 || i == 2))
@@ -116,7 +118,7 @@ static void send_frame(bool full, Fate fate)
 		memset(unit, 0xff, sizeof(unit));
 		unit[0] = unit[1] = 0;
 		if(i == 0)
-			memcpy(unit + 2, full ? i_slice : p_slice, full ? sizeof(i_slice) : sizeof(p_slice));
+			memcpy(unit + 2, full ? i_slice : leans_back ? older_slice : p_slice, full ? sizeof(i_slice) : leans_back ? sizeof(older_slice) : sizeof(p_slice));
 		ChiakiTakionAVPacket packet = { .is_video = true, .frame_index = (uint16_t)frame, .unit_index = (uint16_t)i,
 			.units_in_frame_total = 4, .units_in_frame_fec = 1, .data = unit, .data_size = sizeof(unit) };
 		chiaki_video_receiver_av_packet(session->session.stream_connection.video_receiver, &packet);
@@ -251,6 +253,36 @@ int main(void)
 	run_for(1);
 	CHECK(run_for(3) == 3);
 	heals();
+
+	// The full frame that a new decoder asked for finds no room in it. The next one leans on a frame from before that decoder
+	// (chiaki changes HEVC so itself), so chiaki has whole frames again and the decoder nothing to show.
+	surface(false);
+	run_for(1);
+	asked = 0;
+	surface(true);
+	CHECK(asked == 1);
+	fake_codec_shows_nothing = true; // without a full frame
+	for(int i = 0; i < 3; i++)
+		send_frame(false, WHOLE); // on their way
+	fake_codec_answer = AMEDIACODEC_INFO_TRY_AGAIN_LATER;
+	send_frame(true, WHOLE);
+	fake_codec_answer = 0;
+	leans_back = true;
+	send_frame(false, WHOLE);
+	leans_back = false;
+	run_for(1);
+	CHECK(session->session.stream_connection.video_receiver->frame_index_prev_complete == frame - 1);
+	CHECK(run_for(3) == 3);
+	fake_codec_shows_nothing = false;
+	heals();
+	// What it refused is not held against the next one, which may only be slow.
+	surface(false);
+	surface(true);
+	fake_codec_shows_nothing = true;
+	send_frame(true, WHOLE);
+	CHECK(run_for(4) == 0);
+	fake_codec_shows_nothing = false;
+	CHECK(run_for(5) == 0);
 
 	// The decoder dies: Kotlin hears it once, without a new surface.
 	fake_codec_answer = AMEDIA_ERROR_UNKNOWN;
