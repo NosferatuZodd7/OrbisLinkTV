@@ -215,12 +215,14 @@
     <string name="payloads_boot_on">Arrancar no boot</string>
     <string name="payloads_boot_off">Deixar de arrancar no boot</string>
     <string name="payloads_on_boot">Arranca no boot</string>
+    <string name="payloads_boot_elsewhere">O que arranca no boot escolhe-se na página do próprio Payload Manager: http://%1$s:8084</string>
     <string name="payloads_confirm">Confirmar</string>
     <string name="payloads_cancel">Cancelar</string>
     <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela, por tua conta e risco.</string>
     <string name="payloads_confirm_boot_on">Fazer %1$s arrancar sempre que a consola liga?</string>
     <string name="payloads_confirm_boot_off">Deixar de arrancar %1$s quando a consola liga?</string>
     <string name="payloads_sent">%1$s enviado para a consola.</string>
+    <string name="payloads_sent_ps5">%1$s enviado para a consola. Se lá não acontecer nada, esta versão pode não conhecer o firmware dela: procura uma mais recente.</string>
     <string name="payloads_port_closed">%1$s não foi enviado: nada responde na porta %2$d da consola. Verifica se o loader do ativador está ligado.</string>
     <string name="payloads_cut">%1$s não foi enviado por inteiro: o que está à escuta na porta %2$d da consola deixou de o receber. Tenta de novo; se continuar assim, reinicia a consola.</string>
     <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>

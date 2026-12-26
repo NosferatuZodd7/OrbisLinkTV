@@ -68,7 +68,7 @@ class PayloadsScreenTest {
 
     private fun string(@StringRes id: Int) = rule.activity.getString(id)
 
-    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin), size: UiSize = UiSize.Medium) {
+    private fun show(items: List<PayloadItem> = listOf(Elf, Bin, Plugin), size: UiSize = UiSize.Medium, ps5: String? = null) {
         rule.setContent {
             OrbisLinkTvTheme(size) {
                 PayloadsScreen(
@@ -82,6 +82,7 @@ class PayloadsScreenTest {
                     onCancel = { pending = null },
                     onRefresh = {},
                     onDone = {},
+                    ps5 = ps5,
                 )
             }
         }
@@ -225,9 +226,33 @@ class PayloadsScreenTest {
         val region = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
         val before = rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id
         message = PayloadOutcome.Executed(Elf.name)
-        rule.onNode(region and hasAnyDescendant(hasText(rule.activity.getString(R.string.payloads_sent, Elf.name))), useUnmergedTree = true).assertExists()
+        rule.onNode(region and hasAnyDescendant(hasText(rule.activity.getString(R.string.payloads_sent, Elf.name))), useUnmergedTree = true).assertExists() // a PS4, or not known
         assertEquals(before, rule.onNode(region, useUnmergedTree = true).fetchSemanticsNode().id)
         assertCardFocused(Elf)
+    }
+
+    // On a PS5 whose firmware a payload does not know, it is taken and never starts, and nothing says so.
+    @Test
+    fun aPayloadSentToAPs5SaysWhatItMayMeanWhenNothingHappens() {
+        show(ps5 = "192.0.2.24")
+        message = PayloadOutcome.Executed(Elf.name)
+        rule.onNode(hasText(rule.activity.getString(R.string.payloads_sent_ps5, Elf.name))).assertExists()
+    }
+
+    @Test
+    fun aPayloadPayloadManagerKeepsSaysWhereItsStartAtBootIsChanged() {
+        val kept = item("websrv.elf", PayloadLayout.PAYLOAD_MANAGER, 9021)
+        show(listOf(kept, kept.copy(name = "old.elf", path = "/old.elf", bootMechanism = AutoStart.LIST), Elf), ps5 = "192.0.2.24")
+        val said = hasText("http://192.0.2.24:8084", substring = true)
+        for (shown in listOf(true, false, false)) {
+            press(Key.DirectionCenter)
+            assertTrue(dialogOpen())
+            assertEquals(if (shown) 1 else 0, rule.onAllNodes(said).fetchSemanticsNodes().size)
+            back()
+            rule.waitForIdle()
+            press(Key.DirectionRight)
+            if (!shown) press(Key.DirectionDown)
+        }
     }
 
     // Payloads named only (jailbreaks and the like) and unknown ones have no page: no View on phone, no QR.

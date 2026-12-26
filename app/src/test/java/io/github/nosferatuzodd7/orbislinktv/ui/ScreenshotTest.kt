@@ -17,6 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -907,6 +908,48 @@ class ScreenshotTest {
         assertEquals(emptyList<String>(), problems)
     }
 
+    @Test fun ps5WarningsAtEverySizeEn() = ps5WarningsAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun ps5WarningsAtEverySizePt() = ps5WarningsAtEverySize("pt")
+
+    /** What a PS5 alone is told of a payload, a tool and rest mode: all of it whole, with the buttons after it. */
+    private fun ps5WarningsAtEverySize(language: String) {
+        val kept = item("websrv.elf", PayloadLayout.PAYLOAD_MANAGER, 9021).copy(folderId = PayloadLayout.PAYLOAD_MANAGER)
+        val tool = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")))
+        val message = "titan-core_build_from_the_main_branch_v1.3.3.elf"
+        var page by mutableStateOf("payload")
+        val cut = mutableListOf<String>()
+        atEverySize("ps5-warnings-$language", { key(page) {
+            when (page) {
+                "payload" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept), emptyList()), PayloadOutcome.Executed(message), "192.0.2.200") }
+                "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = tool, toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
+                else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true) } // over the whole screen, as on the TV
+            }
+        } }) { case ->
+            fun check(what: String, vararg texts: String) {
+                save("$case-$what", texts[0])
+                for (text in texts) if (wholeLines(text) == null) cut += "$case-$what: '$text'"
+            }
+            check("sent", string(R.string.payloads_sent_ps5, message))
+            press(Key.DirectionCenter)
+            check("boot", string(R.string.payloads_boot_elsewhere, "192.0.2.200"), string(R.string.payloads_run), string(R.string.payloads_cancel))
+            page = "tool"
+            rule.waitForIdle()
+            save("$case-tool", string(R.string.hbstore_tool_titan_firmware))
+            if (wholeLines(string(R.string.hbstore_tool_put_action)) == null) cut += "$case-tool"
+            page = "rest"
+            rule.waitForIdle()
+            rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.stream_rest)))
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            rule.waitForIdle()
+            check("rest", string(R.string.stream_rest_ps5), string(R.string.stream_rest_title), string(R.string.stream_rest_cancel), string(R.string.stream_rest))
+            page = "payload"
+            rule.waitForIdle()
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
     @Test fun novaSettingsQuestionAtEverySizeEn() = novaSettingsQuestionAtEverySize("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -956,9 +999,9 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Payloads(state: PayloadsState, message: PayloadOutcome? = null) = PayloadsScreen(
+    private fun Payloads(state: PayloadsState, message: PayloadOutcome? = null, ps5: String? = null) = PayloadsScreen(
         consoleName = "PS5", state = state, pending = null, message = message,
-        onExecute = {}, onBoot = { _, _ -> }, onConfirm = {}, onCancel = {}, onRefresh = {}, onDone = {},
+        onExecute = {}, onBoot = { _, _ -> }, onConfirm = {}, onCancel = {}, onRefresh = {}, onDone = {}, ps5 = ps5,
     )
 
     // The Trophy Vault's screens and states (not reachable in the app yet), from made-up trophies and drawn pictures, under

@@ -218,12 +218,14 @@
     <string name="payloads_boot_on">Start at boot</string>
     <string name="payloads_boot_off">Stop starting at boot</string>
     <string name="payloads_on_boot">Starts at boot</string>
+    <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
+    <string name="payloads_sent_ps5">Sent %1$s to the console. If nothing happens there, this version may not know its firmware: look for a newer one.</string>
     <string name="payloads_port_closed">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
     <string name="payloads_cut">%1$s was not sent whole: what listens on the console\'s port %2$d stopped taking it. Try again; if it stays like this, restart the console.</string>
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
