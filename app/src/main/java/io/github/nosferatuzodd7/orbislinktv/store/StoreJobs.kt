@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import android.os.SystemClock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.util.concurrent.ConcurrentHashMap
@@ -48,7 +49,7 @@ class StoreJobs(
     /** The repository's: asked as each job begins, however long ago it was agreed to, and by [StoreWork] as it goes on. */
     private val isStill: suspend (Console, sure: Boolean) -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val now: () -> Long = SystemClock::elapsedRealtime, // goes on while the TV sleeps
 ) {
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()

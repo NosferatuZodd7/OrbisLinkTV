@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyPairGenerator
 import java.security.Signature
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
@@ -30,6 +31,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 /** One job at a time, on real threads: the work blocks. */
 @RunWith(RobolectricTestRunner::class)
@@ -209,6 +211,16 @@ class StoreJobsTest {
         store.removeLeftover(file)
         ended(StoreJob.Done::class.java)
         assertEquals(null to 1, offered())
+    }
+
+    // Two hours of the console's, that the TV may have slept through.
+    @Test
+    fun whatIsOnItsWayIsNotSoForLongerWhenTheTvSleeps() {
+        val jobs = StoreJobs(scope, { _, _ -> true })
+        jobs.handedOver(Ps5, "LAPY00000")
+        assertTrue(jobs.isOnItsWay(Ps5, "LAPY00000"))
+        ShadowSystemClock.simulateDeepSleep(Duration.ofHours(3))
+        assertFalse(jobs.isOnItsWay(Ps5, "LAPY00000"))
     }
 
     private val rpiWeb = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
