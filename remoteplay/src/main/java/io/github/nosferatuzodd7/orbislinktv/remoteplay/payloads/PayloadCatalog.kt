@@ -71,7 +71,8 @@ object PayloadCatalog {
         for ((from, top) in listed) {
             // PLDMGR keeps each payload in its own sub-folder, a level down, or two in its newer versions; everything else is flat.
             val (slots, others) = top.filter { from.nested && it.isDirectory }.partition { it.name in PayloadLayout.PAYLOAD_MANAGER_SLOTS }
-            val files = if (from.nested) (slots.flatMap(::inside).filter { it.isDirectory } + others).flatMap(::inside) else top
+            val slotted = slots.flatMap(::inside)
+            val files = if (from.nested) slotted + (slotted.filter { it.isDirectory } + others).flatMap(::inside) else top
             val folder = if (slots.isEmpty()) from else from.copy(autoStart = AutoStart.NONE, configPath = "")
 
             val markers = files.filter { !it.isDirectory && it.name.endsWith(MARKER_SUFFIX) }.map { it.name }.toSet()
