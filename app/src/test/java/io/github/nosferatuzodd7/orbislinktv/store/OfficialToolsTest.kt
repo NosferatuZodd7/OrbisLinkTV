@@ -58,6 +58,9 @@ class OfficialToolsTest {
             .find(gradle)!!.groupValues[1].toRegex()
         assertTrue(allowed.matches("v1.2.3-dev.4"))
         assertFalse(allowed.matches("v1.2.3"))
+        // The Release workflow asks for them only under a -dev.N tag.
+        val asked = File("../.github/workflows/release.yml").readLines().filter { "officialToolsInPrerelease" in it }
+        assertEquals(listOf("""case "${'$'}TAG" in *-dev.*) tools=-PofficialToolsInPrerelease=true ;; esac"""), asked.map { it.trim() })
         assertEquals(BuildConfig.DEBUG, BuildConfig.STORE_OFFICIAL_TOOLS)
     }
 

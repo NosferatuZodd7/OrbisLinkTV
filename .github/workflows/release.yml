@@ -134,13 +134,15 @@ jobs:
           TRANSFER_IN_DEV: ${{ vars.ORBISLINKTV_TRANSFER_IN_DEV == 'true' }}
         run: |
           umask 077
-          transfer=
+          transfer= tools=
           case "$TAG" in *-dev.*) [ "$TRANSFER_IN_DEV" = true ] && transfer=-PtransferInPrerelease=true ;; esac
+          # The Store's official PS5 tools, in every -dev.N pre-release.
+          case "$TAG" in *-dev.*) tools=-PofficialToolsInPrerelease=true ;; esac
           echo "transfer=$([ -n "$transfer" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
           printf '%s' "$ORBISLINKTV_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/release.jks"
           ORBISLINKTV_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew --console=plain --no-configuration-cache \
-            -PreleaseTag="$TAG" $transfer testDebugUnitTest assembleRelease
+            -PreleaseTag="$TAG" $transfer $tools testDebugUnitTest assembleRelease
 
       # Fail-closed: signer, package and version are checked before anything is offered to the app (ADR-0003).
       - name: Check the APK and write the update manifest
