@@ -108,9 +108,9 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, sendingMs: Long = 20_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
         NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { _, sure -> isStill(sure) }, files = { listOf(console) }, listens = listens,
-        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
+        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, sendingMs = sendingMs, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
     )
 
     private fun NovaSetup.ended(start: NovaSetup.() -> Boolean): NovaJob.Ended = runBlocking {
@@ -417,7 +417,7 @@ class NovaSetupTest {
         val closed = ServerSocket(0).use { it.localPort }
         assertEquals(PortClosed, setup(port = closed).connects().failure!!.failure)
         runs = {}
-        assertEquals(WrongLoader, setup().connects().failure!!.failure)
+        assertEquals(NotStartedPs5, setup().connects().failure!!.failure)
         assertNull(store.credential)
         runs = { bridge.down = null }
         bridge.version = "0.0.9"
@@ -425,6 +425,25 @@ class NovaSetupTest {
         bridge.version = "0.1.0"
         bridge.down = silence
         assertEquals(NotStored, setup(AskedStore()).connects().failure!!.failure)
+    }
+
+    @Test
+    fun onAPs4AFileThatDoesNotStartStillPointsAtTheLoader() {
+        NovaReleases(temp.root, hen.web.downloader).run { agree(find(NovaConsole.Ps4)) }
+        FakeLoaderPort(PS4_ELF.size) {}.use { ps4 ->
+            assertEquals(WrongLoader, setup(port = ps4.port).connects(console = ps5.copy(isPs5 = false)).failure!!.failure)
+            assertEquals(1, ps4.received.size)
+        }
+    }
+
+    // "It did not start" is not known of a file that did not get there.
+    @Test
+    fun aLoaderThatStopsTakingNovaIsNotAFirmwareItDoesNotKnow() {
+        hen.publish("0.1.0", 2, ps5 = PS5_ELF.copyOf(12 shl 20))
+        agree()
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { silent ->
+            assertEquals(PortClosed, setup(port = silent.localPort, sendingMs = 500).connects().failure!!.failure)
+        }
     }
 
     @Test

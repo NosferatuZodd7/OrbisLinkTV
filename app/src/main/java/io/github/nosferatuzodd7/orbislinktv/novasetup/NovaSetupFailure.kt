@@ -37,6 +37,9 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     SettingsNotKept(R.string.nova_setup_settings_not_kept),
     PortClosed(R.string.nova_setup_port_closed),
     WrongLoader(R.string.nova_setup_wrong_loader),
+
+    /** A payload carries the firmwares it knows; on a PS5's other one it ends before its first line, and says nothing. */
+    NotStartedPs5(R.string.nova_setup_not_started_ps5),
     StartedElsewhere(R.string.nova_setup_started_elsewhere),
     StillRunning(R.string.nova_setup_still_running),
     Occupied(R.string.nova_setup_occupied),

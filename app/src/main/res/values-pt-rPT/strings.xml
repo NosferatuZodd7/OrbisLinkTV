@@ -392,6 +392,7 @@
     <string name="nova_setup_settings_not_kept">As definições da NOVA não ficaram como foram definidas: outro aparelho, ou a própria NOVA, mudou-as de cada vez. Fecha o OrbisLink nos outros aparelhos e tenta de novo.</string>
     <string name="nova_setup_port_closed">A porta 9021 está fechada ou a consola não responde. Verifica se o carregador de ELF do jailbreak está ativo.</string>
     <string name="nova_setup_wrong_loader">A consola recebeu o ficheiro, mas a NOVA não arrancou. O que está à escuta na porta 9021 pode não ser um carregador de ELF: liga o do teu jailbreak.</string>
+    <string name="nova_setup_not_started_ps5">A NOVA não arrancou. Esta versão pode não conhecer o firmware da consola: tenta com uma mais recente, quando houver. Ou o que está à escuta na porta 9021 não é um carregador de ELF: liga o do teu jailbreak.</string>
     <string name="nova_setup_started_elsewhere">A NOVA já está a correr na consola, por isso nada foi enviado. Emparelha com ela: o código aparece no ecrã da consola.</string>
     <string name="nova_setup_still_running">A NOVA está a correr na consola, por isso nada foi enviado. Emparelha de novo para lhe dares a permissão: o código aparece no ecrã da consola. O emparelhamento que esta TV tem continua a funcionar.</string>
     <string name="nova_setup_occupied">Já há algo a responder na porta da NOVA que não deixou entrar esta TV, por isso nada foi enviado. Fecha outra app que use a NOVA, ou reinicia a consola, e tenta de novo.</string>

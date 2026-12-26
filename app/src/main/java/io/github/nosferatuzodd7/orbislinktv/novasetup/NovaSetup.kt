@@ -86,6 +86,7 @@ class NovaSetup internal constructor(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val loaderPort: Int = 9021,
     private val probeMs: Long = 1_500,
+    private val sendingMs: Long = 120_000,
     private val bridgeWaitMs: Long = 20_000,
     private val codeWaitMs: Long = 10_000,
     private val settle: (Long) -> Unit = Thread::sleep,
@@ -211,7 +212,7 @@ class NovaSetup internal constructor(
             at(NovaStage.Sending)
             val codes = Channel<String>(Channel.CONFLATED)
             LoaderSession(console.address, loaderPort, nova.bytes) { line -> pairingCode(line)?.let(codes::trySend) }.use { loader ->
-                awaitBridge(client, loader, nova)
+                awaitBridge(console, client, loader, nova)
                 if (!paired || notices) pair(console, if (notices) NOTICE_SCOPES else emptyList(), codes)
             }
             return NovaJob.Ended(wrote = wrote, kept = nova.tag.takeIf { nova.kept })
@@ -244,9 +245,9 @@ class NovaSetup internal constructor(
         }
     }
 
-    private suspend fun awaitBridge(client: NovaClient, loader: LoaderSession, nova: NovaElf) {
+    private suspend fun awaitBridge(console: Console, client: NovaClient, loader: LoaderSession, nova: NovaElf) {
         // A slow network takes its time: only what does not move at all is given up.
-        withTimeoutOrNull(SENDING_MS) { while (!loader.sent && loader.error == null) delay(50) }
+        withTimeoutOrNull(sendingMs) { while (!loader.sent && loader.error == null) delay(50) }
         at(NovaStage.Starting)
         var hello: ServerHello? = null
         withTimeoutOrNull(bridgeWaitMs) {
@@ -259,7 +260,7 @@ class NovaSetup internal constructor(
                 }
             }
         }
-        val answered = hello ?: fail(NovaSetupFailure.WrongLoader)
+        val answered = hello ?: fail(if (!loader.sent) NovaSetupFailure.PortClosed else if (console.isPs5) NovaSetupFailure.NotStartedPs5 else NovaSetupFailure.WrongLoader)
         val sent = NovaReleases.version(nova.tag)?.copy(dev = null)
         val running = NovaVersion.parse(answered.bridgeVersion)?.copy(dev = null)
         if (sent != null && running != null && running < sent) fail(NovaSetupFailure.OldElf)
@@ -302,7 +303,6 @@ class NovaSetup internal constructor(
     }
 
     companion object {
-        private const val SENDING_MS = 120_000L
         private val CANCELLED = NovaJob.Ended(NovaSetupException(NovaSetupFailure.Cancelled))
         internal val NOTICE_SCOPES = Scope.TV_DEFAULTS + Scope.NOTIFY_CONSOLE
         private val CODE_LINE = Regex("NOVA pairing code for '${Regex.escape(NOVA_CLIENT_NAME)}': ([0-9]{6})\\s*$")
