@@ -157,7 +157,7 @@ class ConsolesViewModel(
     private val wanted = mutableSetOf<String>()
     // The consoles that answered as awake after a wake-up from here, by id: a session gives them a moment ([whenUp]).
     private val justUp = mutableMapOf<String, Job>()
-    // Of those, the ones whose enabler may still be starting, by id: that its FTP server is silent is not kept yet ([probe]).
+    // Of those, the ones whose enabler may still be starting, by id: that nothing answers is not kept yet ([probe]).
     private val enablerDue = mutableMapOf<String, Job>()
     // What a console is once nobody answers for it, by id, as its last session ended: asleep, or not known.
     private val ifSilent = mutableMapOf<String, ConsoleState>()
@@ -327,11 +327,17 @@ class ConsolesViewModel(
                 delay(WAKING_MS)
                 enablerDue -= console.id
                 // Not while it streams: it is asked when that ends ([sessionChanged]).
-                if (console.id !in _state.value.unlocks && lastSession?.isOver != false) lookAgain(console.id)
+                if (lastSession?.isOver != false) {
+                    look() // it may have gone to rest again
+                    if (ftpNotSeen(console.id)) lookAgain(console.id)
+                }
             })?.cancel()
         }
         awake(console.id)
     }
+
+    /** Nothing kept of its unlock, or only that its package installer answers: its enabler's FTP server may be up by now. */
+    private fun ftpNotSeen(consoleId: String) = _state.value.unlocks[consoleId].let { it == null || it is Unlock.Hen && it.ftpSilent }
 
     override fun askForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = true, error = null, wakeSent = false, ended = null)) }
 
@@ -359,7 +365,7 @@ class ConsolesViewModel(
             }
             is SessionState.Failed -> {
                 if (session.error in MAY_BE_OFF) ifSilent[session.console.id] = ConsoleState.Unknown
-                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly() else if (session.console.id !in _state.value.unlocks) lookAgain(session.console.id)
+                if (session.error in MAY_BE_OFF || wakeSent) lookQuietly() else if (ftpNotSeen(session.console.id)) lookAgain(session.console.id)
             }
             is SessionState.Disconnected -> if (session.reason == EndReason.RestMode || session.reason == EndReason.ConsoleShutDown) {
                 awake(session.console.id)
@@ -367,8 +373,8 @@ class ConsolesViewModel(
                 lookQuietly(GOING_DOWN_MS)
             } else if (wakeSent) {
                 lookQuietly()
-            } else if (session.console.id !in _state.value.unlocks) {
-                lookAgain(session.console.id) // nobody answered for it before it streamed: its unlock was forgotten
+            } else if (ftpNotSeen(session.console.id)) {
+                lookAgain(session.console.id) // also when nobody answered for it before it streamed: its unlock was forgotten
             }
             else -> Unit
         }
@@ -580,7 +586,7 @@ class ConsolesViewModel(
                     return
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
-                if (consoleId in enablerDue && consoleId !in _state.value.unlocks && !trophiesReachable(console, found)) return
+                if (consoleId in enablerDue && consoleId !in _state.value.unlocks && found !is Unlock.Hen) return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->

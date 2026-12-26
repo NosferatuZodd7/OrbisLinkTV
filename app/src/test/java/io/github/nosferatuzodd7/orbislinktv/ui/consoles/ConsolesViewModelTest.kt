@@ -524,6 +524,7 @@ class ConsolesViewModelTest {
         answers.clear()
         assertEquals(2, repository.wakesIn(10))
         answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        repository.discovered = Result.success(answers.values.toList())
         assertEquals(0, repository.wakesIn(600))
         assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
         assertFalse(viewModel.state.value.selected!!.wakeSent)
@@ -638,7 +639,8 @@ class ConsolesViewModelTest {
             repository.discovered = Result.success(answers.values.toList())
             pass(4)
             assertEquals(listOf(Ps4.id), repository.unlockCalls)
-            assertNull(viewModel.state.value.unlocks[Ps4.id]) // it may still come
+            // Only that it is unlocked is said at once: it may still come, and its FTP server too.
+            assertEquals("$early, $played", early as? Unlock.Hen, viewModel.state.value.unlocks[Ps4.id])
             repository.unlocks[Ps4.id] = hen
             if (played > 0) {
                 viewModel.sessionChanged(SessionState.Streaming(Ps4))
@@ -649,6 +651,28 @@ class ConsolesViewModelTest {
             assertEquals("$early, $played", hen, viewModel.state.value.unlocks[Ps4.id])
             pass(600)
             assertEquals("$early, $played", 2, repository.unlockCalls.size)
+        }
+    }
+
+    @Test
+    fun aWokenConsoleSentToRestBeforeItsEnablersTimeIsOverIsSeenAsleep() {
+        val hen = Unlock.Hen("GoldHEN", "2.4b18")
+        for (unlock in listOf(Unlock.RemotePlayOnly, hen, hen.copy(ftpSilent = true))) {
+            val answers = mutableMapOf(Ps4.address to Ps4)
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { unlocks[Ps4.id] = unlock }
+            val viewModel = woken(repository)
+            fun now(state: ConsoleState) {
+                answers[Ps4.address] = Ps4.copy(state = state)
+                repository.discovered = Result.success(answers.values.toList())
+            }
+            now(ConsoleState.Ready)
+            dispatcher.scheduler.advanceTimeBy(30_000)
+            assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.single().state)
+            now(ConsoleState.Standby)
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            assertEquals("$unlock", ConsoleState.Standby, viewModel.state.value.consoles.single().state)
+            assertNull("$unlock", viewModel.state.value.unlocks[Ps4.id])
+            assertEquals("$unlock", 1, repository.unlockCalls.size) // not asked while it sleeps
         }
     }
 
@@ -674,6 +698,7 @@ class ConsolesViewModelTest {
         val viewModel = woken(repository)
         dispatcher.scheduler.advanceTimeBy(1_000)
         answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        repository.discovered = Result.success(answers.values.toList())
         dispatcher.scheduler.advanceTimeBy(125_000)
         assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps4.id])
         dispatcher.scheduler.advanceTimeBy(600_000)
