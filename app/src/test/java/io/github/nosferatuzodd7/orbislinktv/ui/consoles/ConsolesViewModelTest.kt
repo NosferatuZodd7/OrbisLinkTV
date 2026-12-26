@@ -703,7 +703,41 @@ class ConsolesViewModelTest {
         repository.callGates[Ps4.id]!!.complete(Unit)
         assertEquals(0, repository.wakesIn(21))
         viewModel.whenUp(Ps4.id)
-        assertEquals(2, repository.wakesIn(10))
+        assertEquals(2, repository.wakesIn(11))
+    }
+
+    // Regression: Play pressed while the wake was still being sent opened its session on a sleeping console.
+    @Test
+    fun aPlayPressedWhileTheWakeIsBeingSentWaitsForTheConsoleToo() {
+        val answers = mutableMapOf(Ps4.address to Ps4)
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { registered += Ps4.id }
+        val sending = CompletableDeferred<Unit>().also { repository.callGates[Ps4.id] = it }
+        val viewModel = viewModel(repository).apply { openConsole(Ps4.id); wake() }
+        val play = viewModel.whenUp(Ps4.id)!!
+        dispatcher.scheduler.advanceTimeBy(2_000)
+        sending.complete(Unit)
+        dispatcher.scheduler.advanceTimeBy(20_000)
+        assertTrue(play.isActive)
+        answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        dispatcher.scheduler.advanceTimeBy(10_100)
+        assertFalse(play.isActive)
+    }
+
+    // Regression: it had only what was left of the first wake's time, and nobody had asked the console since.
+    @Test
+    fun aPlayAfterThePersonLeftHasItsOwnTwoMinutes() {
+        val answers = mutableMapOf(Ps4.address to Ps4)
+        val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers))
+        dispatcher.scheduler.advanceTimeBy(3_000)
+        viewModel.left()
+        dispatcher.scheduler.advanceTimeBy(107_000)
+        val play = viewModel.whenUp(Ps4.id)!!
+        dispatcher.scheduler.advanceTimeBy(40_000)
+        assertTrue(play.isActive)
+        answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        dispatcher.scheduler.advanceTimeBy(10_100)
+        assertFalse(play.isActive)
+        assertEquals(ConsoleState.Ready, runBlocking { play.await() }!!.state)
     }
 
     // Unlocked in rest mode: its enabler's FTP server is up some time after it says it is ready.
@@ -758,7 +792,7 @@ class ConsolesViewModelTest {
     @Test
     fun aLookThatNobodyAnswersDoesNotTakeTheUnlockOfAConsoleJustWoken() {
         val hen = Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2)
-        for (look in listOf<ConsolesViewModel.() -> Unit>({ lookAgain(Ps5.id) }, { openStore(Ps5) { } })) {
+        for (glance in listOf<ConsolesViewModel.() -> Unit>({ lookAgain(Ps5.id) }, { openStore(Ps5) { } })) {
             val answers = mutableMapOf<String, Console>()
             val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5.copy(state = ConsoleState.Standby))), answers).apply { unlocks[Ps5.id] = hen.copy(ftpSilent = true) }
             val viewModel = viewModel(repository).apply { openConsole(Ps5.id); wake() }
@@ -767,7 +801,7 @@ class ConsolesViewModelTest {
             dispatcher.scheduler.advanceTimeBy(10_000)
             assertEquals(hen.copy(ftpSilent = true), viewModel.state.value.unlocks[Ps5.id])
             repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
-            viewModel.look()
+            glance(viewModel)
             assertEquals(2, repository.unlockCalls.size)
             assertEquals(hen.copy(ftpSilent = true), viewModel.state.value.unlocks[Ps5.id])
             repository.unlocks[Ps5.id] = hen

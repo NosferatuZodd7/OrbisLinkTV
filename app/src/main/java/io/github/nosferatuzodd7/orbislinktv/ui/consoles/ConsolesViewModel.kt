@@ -157,6 +157,8 @@ class ConsolesViewModel(
     private val waking = mutableMapOf<String, Job>()
     // Of those, the ones the person still wants up: only they are sent the wake-up again.
     private val wanted = mutableSetOf<String>()
+    // The wake-ups being sent, by console id: Play may be pressed before one is gone ([whenUp]).
+    private val sending = mutableMapOf<String, Job>()
     // The consoles that answered as awake after a wake-up from here, by id: a session gives them a moment ([whenUp]).
     private val justUp = mutableMapOf<String, Job>()
     // Of those, the ones whose enabler may still be starting, by id: that nothing answers is not kept yet ([probe]).
@@ -257,7 +259,7 @@ class ConsolesViewModel(
     override fun wake() {
         val console = selectedConsole() ?: return
         wanted += console.id // before the call: the person may leave while it lasts
-        runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console) }) { s, _ ->
+        sending[console.id] = runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console) }) { s, _ ->
             s.onCard(console.id) { it.copy(wakeSent = true) }
         }
     }
@@ -315,9 +317,11 @@ class ConsolesViewModel(
      * with the name the pages say, or null when another has its address and it was not found elsewhere. Null for any other: it goes at once.
      */
     fun whenUp(consoleId: String): Deferred<Console?>? {
-        if (consoleId !in waking && justUp[consoleId]?.isActive != true) return null
-        wanted += consoleId
+        if (consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
+        // The person had left, and nobody woke it since: its two minutes begin again.
+        if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId })
         return viewModelScope.async {
+            sending[consoleId]?.join()
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
             _state.value.run {
@@ -472,10 +476,10 @@ class ConsolesViewModel(
         call: suspend () -> Result<T>,
         onSuccessIo: (suspend (T) -> Unit)? = null,
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
-    ) {
+    ): Job {
         busy += console.id
         _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, closed = null, ended = null)) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }
             busy -= console.id
