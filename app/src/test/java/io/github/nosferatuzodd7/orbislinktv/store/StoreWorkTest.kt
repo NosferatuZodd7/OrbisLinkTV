@@ -1757,6 +1757,17 @@ class StoreWorkTest {
         assertEquals(50, console.under(APP).count { it.startsWith("save") })
     }
 
+    /** Each file that waits for an answer is up to 4 s: the first one that gets none ends the carrying over. */
+    @Test
+    fun aConsoleSilentWhileFilesGoOnIsNotAskedForEach() {
+        console.file("$APP/eboot.bin", "old")
+        repeat(20) { console.file("$APP/save$it.dat", "mine") }
+        var asked = 0
+        control.still = { sure -> val goesOn = sure && MOVING in console.folders && "$APP/eboot.bin" in console.files; if (goesOn) asked++; !goesOn }
+        assertEquals(listOf(MOVING), installFolder().left)
+        assertTrue("$asked", asked in 1..4)
+    }
+
     // Regression: names with ".." inside and links were not seen. They stayed behind, and then no update went through.
     @Test
     fun dottedNamesAndLinksGoOnUpdateAfterUpdate() {

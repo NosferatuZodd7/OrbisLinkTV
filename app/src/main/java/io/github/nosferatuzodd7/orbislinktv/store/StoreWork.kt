@@ -168,7 +168,7 @@ internal class StoreWork(
             return install().also { unfinished.replaced(titleId) }
         } catch (e: Exception) {
             // It may have been done and only its answer lost.
-            if (!removed) removed = runCatching { files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
+            if (!removed) removed = runCatching { requireStill(sure = true); files.list(APPS).none { it.name.equals(titleId, ignoreCase = true) } }.getOrDefault(false)
             if (!removed) {
                 // Refused, it was not begun, and an app gone later went by the user. Any other end may still see it done.
                 if (e is StoreException && e.failure !in setOf(installer.silent, StoreFailure.ConsoleLost, StoreFailure.InstallerChanged)) unfinished.replaced(titleId)
@@ -261,7 +261,7 @@ internal class StoreWork(
         if (!installer.stops) return false
         repeat(STOP_TRIES) {
             if (it > 0) sleep(POLL_MS)
-            if (runCatching { installer.here { stop(task) } }.getOrDefault(false)) return true
+            if (runCatching { installer.here(sure = true) { stop(task) } }.getOrDefault(false)) return true
         }
         return false
     }
@@ -543,7 +543,7 @@ internal class StoreWork(
         } catch (e: FtpException) {
             val last = copies.firstOrNull()?.path ?: throw e
             if (app != null) runCatching { files.rename(aside, version.path) }
-            if (runCatching { listed(last) == null }.getOrDefault(false)) throw e // back in place
+            if (runCatching { requireStill(sure = true); listed(last) == null }.getOrDefault(false)) throw e // back in place
             throw cut()
         }
         // That deletion ends with the old name: what it took by then is seen here. Left as it is, for the next install: by now
@@ -689,6 +689,7 @@ internal class StoreWork(
         control.check()
         control.at(Stage.Sending, 0, bytes.size.toLong())
         onConsole {
+            requireStill(sure = true)
             files.makeDir(folder)
             val target = "$folder/$fileName"
             // Not names the payload menus list, and no other device's.
@@ -797,6 +798,7 @@ internal class StoreWork(
 
     /** Makes a folder for one job. Another app at work on this console has its own, and neither ever touches the other's. */
     private fun startJob(): String = onConsole {
+        requireStill(sure = true)
         files.makeDir(ROOT)
         files.makeDir(STAGING)
         files.makeDir(own)
