@@ -90,7 +90,8 @@ internal fun RegistrationPage(
             )
             Text(stringResource(R.string.register_title), style = MaterialTheme.typography.titleMedium, color = colors.textMuted)
             when {
-                selected.error != null -> ErrorText(selected.error.message(console.name))
+                selected.error == ConsolesError.NoAnswer -> ErrorText(stringResource(R.string.register_no_answer))
+                selected.error != null -> ErrorText(stringResource(selected.error.messageRes()))
                 selected.isBusy -> Text(stringResource(R.string.register_in_progress))
             }
         }

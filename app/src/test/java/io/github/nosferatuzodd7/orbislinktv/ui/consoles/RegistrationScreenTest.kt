@@ -285,6 +285,21 @@ class RegistrationScreenTest {
         rule.onNodeWithText(string(R.string.error_invalid_pin)).assertIsDisplayed()
     }
 
+    // Nobody answered where a PIN was typed: the two usual causes are on the console, not in its address.
+    @Test
+    fun aConsoleThatDoesNotAnswerARegistrationSaysWhatItNeeds() {
+        repository.registerFailure = RegistrationException.NoAnswer(Ps5.address)
+        show()
+        openForRegistration(0)
+        press(Key.DirectionCenter)
+        typeDigits("5")
+        okKeypad()
+        typeDigits("12345678")
+        okKeypad()
+        rule.onNodeWithText(string(R.string.register_no_answer)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.consoles_no_answer, Ps5.name)).assertDoesNotExist()
+    }
+
     @Test
     fun aStandbyConsoleWakesThenForgetsWithAConfirmation() {
         repository.registered += Ps4.id
