@@ -1932,7 +1932,7 @@ class StoreWorkTest {
         fun portuguese(folder: String) = "Parou por segurança: a consola não disse com certeza se ${folder.removePrefix("/data/orbislink/")} é uma pasta ou um atalho. Não se tocou em nada do que lá está."
         stop(staging, null, english(staging), portuguese(staging))
         stop("$staging/a", false, "Nothing in Jogo de Exemplo was deleted. " + english("$staging/a"), "Não se apagou nada de Jogo de Exemplo. " + portuguese("$staging/a"))
-        stop("$staging/b", true, "Part of Jogo de Exemplo was already deleted. " + english("$staging/b"), "Uma parte de Jogo de Exemplo já tinha sido apagada. " + portuguese("$staging/b"))
+        stop("$staging/b", true, "Part of Jogo de Exemplo was already deleted from what OrbisLink left on the console. " + english("$staging/b"), "Uma parte de Jogo de Exemplo já tinha sido apagada do que o OrbisLink deixou na consola. " + portuguese("$staging/b"))
         // The next install goes on all the same, and takes it.
         console.refuses = { false }
         unfinished += CUT
@@ -1950,7 +1950,7 @@ class StoreWorkTest {
         console.refuses = { it == "rmdir $staging/a" && "$staging/a/1.bin" !in console.files }
         val emptied = stopped()
         assertEquals(listOf(StoreFailure.DeleteRefused, "$staging/a", true), listOf(emptied.failure, emptied.detail, emptied.deleted))
-        assertEquals(listOf("Part of X was already deleted. The console did not delete staging/0a1b2c3d/cut/a.", "Uma parte de X já tinha sido apagada. A consola não apagou staging/0a1b2c3d/cut/a."), words { emptied.text(it, "X") })
+        assertEquals(listOf("Part of X was already deleted from what OrbisLink left on the console. The console did not delete staging/0a1b2c3d/cut/a.", "Uma parte de X já tinha sido apagada do que o OrbisLink deixou na consola. A consola não apagou staging/0a1b2c3d/cut/a."), words { emptied.text(it, "X") })
         console.refuses = { false }
         // Its yes may be what got lost: nothing is said of what went.
         console.file("$staging/a/1.bin", "1")
