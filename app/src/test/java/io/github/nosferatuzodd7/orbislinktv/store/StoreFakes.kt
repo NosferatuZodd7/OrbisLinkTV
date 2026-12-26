@@ -28,6 +28,9 @@ class FakeConsole : ConsoleFiles {
     val log = CopyOnWriteArrayList<String>()
     @Volatile var gone = false
 
+    /** How many bytes of a file were read in parts. */
+    val read: MutableMap<String, Long> = ConcurrentHashMap()
+
     /** The symlinks among [files]; what one holds is where it leads. */
     val links: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -96,8 +99,9 @@ class FakeConsole : ConsoleFiles {
     override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
     override fun size(path: String): Long? = live("size $path") { files[path]?.size?.toLong() }
     override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
-    override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live {
+    override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live("read $path") {
         val bytes = files[path] ?: throw FtpException("no such file", final = true)
+        read.merge(path, minOf(length, bytes.size - offset), Long::plus)
         for (at in offset until minOf(offset + length, bytes.size.toLong()) step 1000) sink.write(bytes, at.toInt(), minOf(1000, offset + length - at, bytes.size - at).toInt())
     }
 

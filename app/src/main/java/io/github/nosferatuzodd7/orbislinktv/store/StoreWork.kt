@@ -301,7 +301,7 @@ internal class StoreWork(
                 if (e.failure == StoreFailure.InstallerChanged) {
                     if (unclear++ == 0) unclearSince = now()
                     if (unclear >= LOST_POLLS && now() - unclearSince >= LOST_MS) throw e
-                } else if (e.failure != installer.silent) throw e
+                } else if (e.failure != installer.silent) throw if (queued != null && e.detail == NexhenInstaller.NOT_STARTED) refusedInLog(task) ?: e else e
                 // Closed meanwhile (the console downloads on without it), or the whole console went away.
                 answered = false
                 if (server != null) look { files.listOrNull(STAGING) }
@@ -337,6 +337,15 @@ internal class StoreWork(
                 throw StoreException(if (queued != null && !answered) installer.silent else StoreFailure.CouldNotFetch)
             }
         }
+    }
+
+    /** Why a PS5's nexHEN did not start [target], from the end of its log; null when that does not tell. */
+    private fun refusedInLog(target: String): StoreException? = try {
+        val size = files.size(NexhenInstaller.LOG) ?: 0
+        val end = ByteArrayOutputStream().also { files.copyRange(NexhenInstaller.LOG, maxOf(0, size - LOG_END), LOG_END, it) }
+        NexhenInstaller.refusalIn(end.toByteArray().decodeToString(), target)?.let(StoreFailure::ofCode)
+    } catch (_: FtpException) {
+        null
     }
 
     /** As another console's silence, for whoever asks this one: it is not there. */
@@ -902,6 +911,7 @@ internal class StoreWork(
         private const val POLL_MS = 1_000L
         private const val NO_START_MS = 60_000L
         private const val STALLED_MS = 180_000L
+        private const val LOG_END = 64L * 1024
         private const val STOP_TRIES = 3
         private const val LOST_POLLS = 3
         private const val LOST_MS = 30_000L
