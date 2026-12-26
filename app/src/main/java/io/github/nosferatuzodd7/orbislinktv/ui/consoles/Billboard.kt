@@ -145,6 +145,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.pluralStringResource
@@ -195,6 +196,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DangerText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotLamp
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
@@ -205,9 +208,14 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PremiereColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.archivoDots
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.dotPitch
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.inArchivo
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.litBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberDotLamp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -536,8 +544,13 @@ private fun HeroText(
     val type = MaterialTheme.typography
     StateAnnouncer(hero, hero?.let(state::label))
     SearchAnnouncer(searchTold(state))
+    // Outside the cross-fade: from one console to the next only the dots that differ change.
+    val lamp = rememberDotLamp(LocalTopBar.current.covered)
+    val connecting = busy && !launch.cancelling
+    LaunchedEffect(connecting) { if (connecting) { delay(CONNECTING_LIGHT_MS); lamp.pass() } }
     AnimatedContent(
         targetState = hero?.id,
+        modifier = Modifier.litBy(lamp),
         transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null },
         contentAlignment = Alignment.BottomStart,
         label = "hero",
@@ -557,7 +570,7 @@ private fun HeroText(
                         Icon(OrbisIcons.Alert, contentDescription = null, Modifier.size(28.dp), tint = colors.error)
                         Spacer(Modifier.width(12.dp))
                     }
-                    HeroName(stringResource(title), steps = HeroSteps.drop(1))
+                    HeroName(stringResource(title), lamp, light = null, current = id == hero?.id, steps = HeroSteps.drop(1))
                 }
                 hint?.let { Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = type.bodyLarge, color = colors.textMuted) }
             } else {
@@ -567,8 +580,15 @@ private fun HeroText(
                 val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
                 val message = ended != null || closed != null || (!busy && (selected?.error != null || selected?.wakeSent == true))
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
-                // Where everything is larger, a name of two lines and a message do not fit: it steps down to one line, if it can.
-                HeroName(console.name, lines = if (message && OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f) 1 else 2)
+                // While it connects never at its strongest, so the light that crosses it shows. Where everything is larger, a
+                // name of two lines and a message do not fit: it steps down to one line, if it can.
+                HeroName(
+                    console.name,
+                    lamp,
+                    console.state.light().coerceAtMost(if (connecting) ConsoleState.Standby.light() else 1f),
+                    current = id == hero?.id,
+                    lines = if (message && OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f) 1 else 2,
+                )
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
                 // a game and a message still keep the hero under the top bar. Only around a line there is: an empty one
                 // would still take the column's 8 dp gap.
@@ -766,25 +786,59 @@ internal val StateAnnouncement = SemanticsPropertyKey<String>("StateAnnouncement
 /**
  * The hero's name in the display face: 56 sp, stepping down to 44 and 36 to fit in two lines, then cut with an
  * ellipsis (the full name is in the sheet and read out). It ignores the system's larger font: it is big already, and
- * stepping down keeps it to two lines.
+ * stepping down keeps it to two lines. With a [light] the letters are dots of that strength, shown by [lamp] in the
+ * place of the text, which stays there to be measured and read out; at 36 sp, on a small panel, or with a letter Archivo
+ * has not, ordinary type. Only the [current] name of a cross-fade speaks to the lamp.
  */
 @Composable
-private fun HeroName(name: String, modifier: Modifier = Modifier, steps: List<Float> = HeroSteps, lines: Int = 2) {
+private fun HeroName(name: String, lamp: DotLamp, light: Float?, current: Boolean, steps: List<Float> = HeroSteps, lines: Int = 2) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1f))) {
         val measurer = rememberTextMeasurer()
         val base = MaterialTheme.typography.displayLarge
-        BoxWithConstraints(modifier) {
+        BoxWithConstraints {
             val width = constraints.maxWidth
-            val style = remember(name, width, base, steps, lines) {
-                val styles = steps.map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
-                styles.firstOrNull { measurer.measure(name, it, maxLines = lines, constraints = Constraints(maxWidth = width)).let { r -> !r.hasVisualOverflow } }
-                    ?: styles.last()
+            val (style, layout) = remember(name, width, base, steps, lines, measurer) {
+                val tries = steps.asSequence().map { base.copy(fontSize = base.fontSize * it, lineHeight = base.lineHeight * it) }
+                    .map { it to measurer.measure(name, it, maxLines = lines, constraints = Constraints(maxWidth = width)) }
+                tries.firstOrNull { !it.second.hasVisualOverflow } ?: tries.last()
             }
-            Text(name, Modifier.semantics { heading() }, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val size = with(LocalDensity.current) { style.fontSize.toPx() }
+            val pitch = if (light != null && style.fontSize > base.fontSize * steps.last() && inArchivo(name)) dotPitch(size) else null
+            val resources = LocalResources.current
+            val place = remember { mutableStateOf(Offset.Unspecified) }
+            LaunchedEffect(current, layout, pitch, light) {
+                if (!current) return@LaunchedEffect
+                if (pitch == null || light == null) lamp.clear() else lamp.write(pitch, light, place) {
+                    List(layout.lineCount) { line ->
+                        val up = ((layout.lastBaseline - layout.getLineBaseline(line)) / pitch).roundToInt()
+                        archivoDots(resources, name.substring(layout.getLineStart(line), layout.getLineEnd(line, visibleEnd = true)), size, pitch).map { it.copy(row = it.row - up) }
+                    }.flatten()
+                }
+            }
+            Text(
+                name,
+                Modifier
+                    .semantics { heading(); if (pitch != null) this[LitBy] = lamp }
+                    .onGloballyPositioned { at -> lamp.room?.let { place.value = it.localPositionOf(at, Offset(0f, layout.lastBaseline)) } }
+                    .drawWithContent { if (pitch == null) drawContent() },
+                style = style,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+/** The strength of the light of a console's name; the word beside its dot says the state. The weakest still reads from the sofa. */
+internal fun ConsoleState.light() = when (this) {
+    ConsoleState.Ready -> 1f
+    ConsoleState.Standby -> 0.88f
+    ConsoleState.Unknown -> 0.74f
+}
+
+/** After Play, the name's light goes down first; then one light crosses it. */
+private const val CONNECTING_LIGHT_MS = 600L
 
 private val HeroSteps = listOf(1f, 44f / 56f, 36f / 56f)
 

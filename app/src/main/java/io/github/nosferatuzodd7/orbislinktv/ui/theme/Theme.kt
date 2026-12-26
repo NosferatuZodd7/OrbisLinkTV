@@ -92,6 +92,9 @@ enum class Motion { Video, Still, Off }
 /** How strong the backdrop's colour is: a multiplier on its alpha. */
 enum class Intensity(val alpha: Float) { Low(0.55f), Medium(1f), High(1.45f) }
 
+/** How a transfer shows how far it is: the bar, large figures over two rows of dots, a figure in an orbit, or a tile that lights up dot by dot. */
+enum class TransferLook { Original, Letters, Orbit, Cover }
+
 /** The viewer's look, from Settings > Appearance; [AppearanceStore] keeps it. */
 @Immutable
 data class Appearance(
@@ -100,6 +103,7 @@ data class Appearance(
     val intensity: Intensity = Intensity.Medium,
     val orbit: OrbitPalette = OrbitPalette.Graphite,
     val motion: Motion = Motion.Video,
+    val transfer: TransferLook = TransferLook.Letters,
     /** The billboard's card about OrbisLink for PC: on until "Don't show again"; Settings > Appearance turns it back on. */
     val siblingTip: Boolean = true,
     /** Keep the last screen of each console's stream as its picture (PreviewStore); off deletes them all. */

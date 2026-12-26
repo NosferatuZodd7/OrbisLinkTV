@@ -537,6 +537,12 @@
     <string name="intensity_low">Low</string>
     <string name="intensity_medium">Medium</string>
     <string name="intensity_high">High</string>
+    <string name="appearance_transfers">Transfers</string>
+    <string name="transfer_original">Original</string>
+    <string name="transfer_letters">Letters</string>
+    <string name="transfer_orbit">Orbit</string>
+    <string name="transfer_cover">Cover</string>
+    <string name="appearance_transfers_desc">Only how sending is shown changes. The buttons and the layout stay the same.</string>
     <string name="tv_name_title">TV name</string>
     <string name="tv_name_help">The PC shows this name when it sends a registration. It travels in clear on the network, so keep it neutral. It cannot contain digits.</string>
     <string name="tv_name_label">TV name (no digits)</string>

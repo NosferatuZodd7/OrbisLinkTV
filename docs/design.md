@@ -147,8 +147,13 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   opaque panel under it (7.5:1), or the scrim: on 26% white it is 4.5:1 even over black.
 - Billboard (Consoles): the hero console bottom-weighted on the left, at most 46% of the width (a meta line, 24 dp
   gaps and no dots: state, "Not registered", the unlock, the kind and the IP address in tabular figures at 72%; on
-  overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two lines, the last session as "Last played today,
-  1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play, Wake, Register this TV; Add by IP address with no console) that keeps its
+  overflow the kind goes first, the address always stays; the name in the hero face at 56, 44 or 36 sp in at most two
+  lines, its letters made of dots of light (`ui/theme/DotLight.kt`; whole px, 5 at 1080p; ordinary type at 36 sp,
+  under 14 rows of dots for a capital, or with a letter Archivo has not) whose strength goes with the state's word
+  (Ready 1, Standby 0.88, Unknown 0.74): from one state or console to the next only the dots that differ change, from
+  the top, in 0.45 s, and while it connects it is no stronger than in Standby and one light crosses it once (1.9 s);
+  with no animations or motion Off, at once and none; the last session as "Last played today, 1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play,
+  Wake, Register this TV; Add by IP address with no console) that keeps its
   place and size in every state (176–240 dp, Play and Wake one width, centred; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
 unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
@@ -303,7 +308,7 @@ contrast, the D-pad order unchanged.
   Background intensity Low / Medium / High (0.55×, 1×, 1.45× the glows' alpha; hidden with Solid). Gradients only: no
   image, no live blur (Orbit, below, is the one exception). Kept in the "appearance" SharedPreferences next to the
   interface size (`AppearanceStore`: `accent`, `background`, `background_intensity`, `orbit_palette`,
-  `background_motion`; an unknown value is its default) and applied at once, app-wide.
+  `background_motion`, `transfer_look`; an unknown value is its default) and applied at once, app-wide.
 - Orbit (Settings > Appearance > Background > Orbit, `ui/theme/OrbitBackground.kt`): an original looping video behind
   the interface, made from the `orbit.html` prototype by the owner's `make_tv_video.py` (1280×720, 30 fps, 16 s,
   H.264 High 4.0, BT.709, no audio), in two palettes, Graphite and Indigo, each with its first frame as a still
@@ -355,7 +360,7 @@ contrast, the D-pad order unchanged.
   of the permission, or a microphone that cannot be opened, leaves it Off with a line saying why; "Unavailable" with no
   chips on a TV with no built-in microphone and no USB or Bluetooth one plugged in, read again each time Settings opens),
   Interface size, and Appearance (Colour, Background, with Orbit its
-  palette and Animated background, Background intensity). Screenshots:
+  palette and Animated background, Background intensity, and Transfers, with the chosen look at work under its chips). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
   Settings > PSN accounts: Add account first, then one opaque panel row per account, its name over "ID ending in
   NNNN" (72%), Edit and a red Delete on the right; Delete asks first, with Cancel focused (Cancel returns to that row's Delete). Screenshot:
@@ -678,8 +683,14 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   back on the card (or the filter) that had it when the sheet came, wherever the order has it by then (the list is scrolled
   to it), or on the first one when it is gone; a list read again under the focus keeps it on its card too. While a sheet is
   open the page under it takes no focus, so its list stays still from step to step.
-- **Progress**: a filled bar with the amounts while bytes move, else the launch's crossing bar (none with the system's "Remove
-  animations"). Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
+- **Progress**: the amounts while bytes move, under the look chosen in Settings > Appearance > Transfers (`ui/theme/TransferMeter.kt`);
+  the words, the buttons and what TalkBack reads are the same in the four, and a stage with no known amount never shows a number.
+  Original: a filled bar, else the launch's crossing bar (none with the system's "Remove animations"). The others are the dots of
+  light of the billboard's names (`ui/theme/DotLight.kt`). Letters (the default): figures 28 dots tall over two rows of dots, one column for each 1%; a line
+  of light goes down the figures and pushes the rows' end; no amount: only a light along the rows. Orbit: the figure in a slanted belt with
+  a light at its head; no amount: three lights winding round. Cover: a tile that lights up dot by dot, with the figure beside
+  it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
+  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
   stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. The TV stays awake while a
   job runs, or waits for a reading to end, and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.

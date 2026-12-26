@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,9 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,12 +39,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -66,7 +75,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import kotlin.math.roundToInt
 
 /**
  * The categories of the left pane. Accounts, Updates, Storage and TV name open a page; the others show their choices on the
@@ -172,7 +184,7 @@ fun SettingsScreen(
         val firstChoice = remember { FocusRequester() }
         Column(
             // Right enters on the first choice (then the last one focused), not the one level with the row.
-            Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().focusRestorer(firstChoice).focusGroup().verticalScroll(paneScroll).padding(top = 64.dp, bottom = 48.dp),
+            Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().focusRestorer(firstChoice).focusGroup().verticalScroll(paneScroll).padding(top = PaneTop, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
             Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
@@ -290,6 +302,7 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
             OrbisChip(stringResource(intensity.labelRes()), intensity == appearance.intensity, { onAppearanceChange(appearance.copy(intensity = intensity)) })
         }
     }
+    TransferChoices(appearance, onAppearanceChange, page)
     // The tiles' pictures: off deletes every console's last screen (MainActivity, PreviewStore).
     Choices(R.string.appearance_last_screen) {
         listOf(true to R.string.choice_on, false to R.string.choice_off).forEach { (on, label) ->
@@ -301,6 +314,33 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
         listOf(true to R.string.sibling_tip_show, false to R.string.sibling_tip_hide).forEach { (on, label) ->
             OrbisChip(stringResource(label), appearance.siblingTip == on, { onAppearanceChange(appearance.copy(siblingTip = on)) })
         }
+    }
+}
+
+/** The transfers' looks and, under them, the chosen one at work: the focus coming in brings all of it into view, and going along the chips moves nothing. */
+@Composable
+private fun TransferChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, page: ScrollState) {
+    var top by remember { mutableIntStateOf(0) }
+    // Where the page stops: at the group's label, with a little air over it.
+    val above = with(LocalDensity.current) { (PaneTop - Spacing.Medium).roundToPx() }
+    Column(
+        Modifier
+            .onPlaced { top = it.positionInParent().y.roundToInt() + above }
+            .showsPageTop(page) { top }
+            // On two lines, Right at the end of the first would go to the end of another group's.
+            .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
+            .focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Large),
+    ) {
+        Choices(R.string.appearance_transfers) {
+            TransferLook.entries.forEach { look -> OrbisChip(stringResource(look.labelRes()), look == appearance.transfer, { onAppearanceChange(appearance.copy(transfer = look)) }) }
+        }
+        // Only a picture: nothing is on its way. Lower at Large, whose two lines of chips leave it less room over the page's end.
+        val tall = if (OrbisTheme.uiSize == UiSize.Large) 140.dp else 200.dp
+        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(tall).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(horizontal = Spacing.XLarge, vertical = Spacing.Small).clearAndSetSemantics {}, Alignment.Center) {
+            TransferMeter(appearance.transfer, 0.62f, stopping = false, "E") // a letter that is itself with its right side unlit
+        }
+        Text(stringResource(R.string.appearance_transfers_desc), Modifier.widthIn(max = 420.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
     }
 }
 
@@ -316,6 +356,7 @@ private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, page:
 }
 
 private val ListWidth = 360.dp
+private val PaneTop = 64.dp
 
 private fun UiSize.labelRes() = when (this) {
     UiSize.Small -> R.string.ui_size_small
@@ -353,6 +394,13 @@ private fun Motion.labelRes() = when (this) {
     Motion.Video -> R.string.motion_video
     Motion.Still -> R.string.motion_still
     Motion.Off -> R.string.motion_off
+}
+
+private fun TransferLook.labelRes() = when (this) {
+    TransferLook.Original -> R.string.transfer_original
+    TransferLook.Letters -> R.string.transfer_letters
+    TransferLook.Orbit -> R.string.transfer_orbit
+    TransferLook.Cover -> R.string.transfer_cover
 }
 
 private fun Intensity.labelRes() = when (this) {

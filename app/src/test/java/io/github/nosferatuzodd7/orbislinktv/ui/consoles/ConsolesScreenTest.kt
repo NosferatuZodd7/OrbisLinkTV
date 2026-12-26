@@ -1,5 +1,12 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import org.junit.Assert.assertNull
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
+import io.github.nosferatuzodd7.orbislinktv.ui.TopBarState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.AppearanceStore
 import androidx.activity.ComponentActivity
@@ -60,6 +67,8 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.hideSoftInput
 import io.github.nosferatuzodd7.orbislinktv.ui.softInputVisible
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
@@ -359,6 +368,89 @@ class ConsolesScreenTest {
         rule.onNode(isHeading()).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         assertEquals(long.name, hero())
         assertTrue(results.single().lineCount <= 2)
+    }
+
+    // Legacy graphics draw no letters, so here only when the lamp moves; ScreenshotTest sees the dots.
+    @Test
+    fun theLightOfANameMovesOnlyForAChangeOrOnceWhileConnecting() {
+        val ps5 = Ps5.copy(state = ConsoleState.Ready)
+        var hero by mutableStateOf(ps5)
+        var launching by mutableStateOf<Launching?>(null)
+        var look by mutableStateOf(Appearance())
+        val bar = TopBarState()
+        val page = object : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED } }
+        rule.setContent {
+            OrbisLinkTvTheme(appearance = look) {
+                CompositionLocalProvider(LocalTopBar provides bar, LocalLifecycleOwner provides page) {
+                    ConsolesScreen(ConsolesUiState(listOf(hero), registeredIds = setOf(hero.id), selected = SelectedConsole(hero.id)), object : ConsolesEvents {}, launching = launching)
+                }
+            }
+        }
+        val lamp = rule.onNode(isHeading()).fetchSemanticsNode().config[LitBy]
+        assertEquals(ps5.name, hero())
+        fun frames(until: () -> Boolean): Int {
+            var frames = 0
+            while (!until()) { assertTrue("still waiting after $frames frames", frames++ < 1_000); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(1) }
+            return frames
+        }
+        rule.mainClock.autoAdvance = false
+        frames { lamp.shown != null }
+        assertFalse("the first name is there at once", lamp.moving)
+
+        fun becomes(next: ConsoleState) { val was = lamp.shown; hero = hero.copy(state = next); frames { lamp.shown !== was } }
+        becomes(ConsoleState.Standby)
+        assertTrue(lamp.moving)
+        frames { !lamp.moving }
+
+        launching = Launching(hero.id)
+        frames { lamp.moving }
+        assertEquals("1.9 s", 1_900 / 16f, frames { !lamp.moving }.toFloat(), 3f)
+        rule.mainClock.advanceTimeBy(6_000)
+        assertFalse("only once", lamp.moving)
+        launching = null
+        rule.mainClock.advanceTimeBy(1_000)
+        launching = Launching(hero.id, cancelling = true)
+        repeat(120) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); assertFalse("no light once Cancel was pressed", lamp.moving) }
+        launching = null
+        rule.mainClock.advanceTimeBy(1_000)
+
+        // Under a sheet, on a page that is not in front, or with the app's motion off, the change is there and nothing moves.
+        for (still in listOf({ bar.covered = true }, { bar.covered = false; page.lifecycle.currentState = Lifecycle.State.STARTED }, { page.lifecycle.currentState = Lifecycle.State.RESUMED; look = look.copy(motion = Motion.Off) })) {
+            still()
+            becomes(if (hero.state == ConsoleState.Ready) ConsoleState.Unknown else ConsoleState.Ready)
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+            assertFalse(lamp.moving)
+        }
+    }
+
+    // Two names while they cross-fade: only the one that comes speaks to the lamp, here one in ordinary type, with no dots.
+    @Test
+    fun aNameThatLeavesLeavesNoDots() {
+        val rooms = listOf(Ps4, Ps5.copy(name = "リビングのPS5"))
+        var hero by mutableStateOf(rooms[0])
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(ConsolesUiState(rooms, registeredIds = rooms.map { it.id }.toSet(), selected = SelectedConsole(hero.id)), object : ConsolesEvents {}) } }
+        val lamp = rule.onNode(isHeading()).fetchSemanticsNode().config[LitBy]
+        rule.waitUntil(5_000) { lamp.shown != null }
+        hero = rooms[1]
+        repeat(40) { Thread.sleep(5); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        assertNull(lamp.shown)
+    }
+
+    // A message is no name: ordinary type, and no light.
+    @Test
+    fun onlyANameArchivoHasIsInDots() {
+        var state by mutableStateOf(ConsolesUiState())
+        rule.setContent { OrbisLinkTvTheme { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        fun lit() = rule.onNode(isHeading()).fetchSemanticsNode().config.getOrNull(LitBy) != null
+        assertFalse(lit())
+        for ((name, dots) in listOf("Sala PS4" to true, "Avó Ângela" to true, "リビングのPS5" to false, "غرفة" to false, "Sala 🎮" to false)) {
+            val console = Ps5.copy(name = name)
+            state = ConsolesUiState(listOf(console), registeredIds = setOf(console.id), selected = SelectedConsole(console.id))
+            rule.waitForIdle()
+            assertEquals(name, hero())
+            assertEquals(name, dots, lit())
+        }
     }
 
     // The settings are every console's: a step made from a PS4's sheet keeps the HEVC stored for a PS5.

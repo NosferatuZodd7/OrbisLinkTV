@@ -538,6 +538,12 @@
     <string name="intensity_low">Baixa</string>
     <string name="intensity_medium">Média</string>
     <string name="intensity_high">Alta</string>
+    <string name="appearance_transfers">Transferências</string>
+    <string name="transfer_original">Original</string>
+    <string name="transfer_letters">Letras</string>
+    <string name="transfer_orbit">Órbita</string>
+    <string name="transfer_cover">Capa</string>
+    <string name="appearance_transfers_desc">Só muda a forma de mostrar o envio. Os botões e a disposição ficam iguais.</string>
     <string name="tv_name_title">Nome da TV</string>
     <string name="tv_name_help">O PC mostra este nome quando envia um registo. Circula sem cifra na rede, por isso mantém-no neutro. Não pode conter algarismos.</string>
     <string name="tv_name_label">Nome da TV (sem algarismos)</string>

@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
+import android.animation.ValueAnimator
 import android.content.pm.PackageManager
 import android.view.View
 import android.view.ViewGroup
@@ -13,10 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -47,7 +51,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,6 +111,76 @@ class StoreScreenTest {
     private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun focusedOn(text: String) = assertTrue(focused(), focused().startsWith(text))
+
+    private fun meter() = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode()
+
+    // Letters gives its figure air, over it and under its bar; the others, and a stage with no figure, are where they were.
+    @Test
+    fun theChosenLookIsDrawnWithNoNumberWhenNobodyKnowsTheAmount() {
+        var look by mutableStateOf(TransferLook.Original)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(transfer = look)) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
+        fun show(job: StoreJob.Running) { state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job))); rule.waitForIdle() }
+        fun text(part: String) = rule.onNodeWithText(part, substring = true).fetchSemanticsNode().boundsInRoot
+        val tall = mutableSetOf<Int>()
+        for (next in TransferLook.entries) {
+            look = next
+            show(sending)
+            tall += meter().size.height
+            val air = if (next == TransferLook.Letters) 56f else 24f
+            assertEquals("$next, over", air, meter().boundsInRoot.top - text(string(StoreStep.Stage.Sending.label)).bottom, 1f)
+            assertEquals("$next, under", air, text("/s").top - meter().boundsInRoot.bottom, 1f)
+            val dots = next == TransferLook.Orbit || next == TransferLook.Cover
+            assertEquals("$next: a number", dots, LitBy in meter().config)
+            show(StoreJob.Running(Ps4, "Jogo de Exemplo"))
+            assertFalse("$next: no number", LitBy in meter().config || next == TransferLook.Letters && meter().size.height > 16)
+            assertEquals("$next, over", 24f, meter().boundsInRoot.top - text(string(StoreStep.Stage.Checking.label)).bottom, 1f)
+        }
+        assertEquals("each its own size: $tall", 4, tall.size)
+    }
+
+    // The system's "Remove animations": the next amount is there, and nothing moves.
+    @Test
+    fun aTransferStandsStillWithTheSystemsAnimationsRemoved() {
+        fun durationScale(scale: Float) = ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, scale)
+        durationScale(0f)
+        try {
+            val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
+            fun show(job: StoreJob.Running) { state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job))) }
+            show(sending)
+            rule.setContent { OrbisLinkTvTheme(appearance = Appearance(transfer = TransferLook.Orbit)) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+            val lamp = meter().config[LitBy]
+            rule.waitUntil(5_000) { lamp.shown != null }
+            rule.mainClock.autoAdvance = false
+            val was = lamp.shown
+            show(sending.copy(doneBytes = 38))
+            repeat(1_000) { if (lamp.shown === was) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(1) } }
+            assertTrue("the amount changed", lamp.shown !== was)
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            assertFalse(lamp.moving)
+        } finally {
+            durationScale(1f)
+        }
+    }
+
+    // The look chosen in Settings changes the drawing alone: same words, same amount for TalkBack, once, and same button.
+    @Test
+    fun aTransferSaysTheSameInItsFourLooks() {
+        var look by mutableStateOf(TransferLook.Original)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(transfer = look)) { StoreScreen("Sala PS4", state, events, onDone = {}) } }
+        val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
+        fun said(job: StoreJob.Running): List<Any?> {
+            state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job)))
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            val stops = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(meter().id)!!.isScreenReaderFocusable
+            return rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() } + stops + meter().config[SemanticsProperties.ProgressBarRangeInfo]
+        }
+        val jobs = listOf(sending, sending.copy(cancelling = true), StoreJob.Running(Ps4, "Jogo de Exemplo"), StoreJob.Running(Ps4, "Jogo de Exemplo", cancelling = true))
+        val today = jobs.map(::said)
+        assertEquals(listOf(ProgressBarRangeInfo(0.37f, 0f..1f), ProgressBarRangeInfo(0.37f, 0f..1f), ProgressBarRangeInfo.Indeterminate, ProgressBarRangeInfo.Indeterminate), today.map { it.last() })
+        for (next in TransferLook.entries) { look = next; assertEquals("$next", today, jobs.map(::said)) }
+    }
 
     @Test
     fun theFocusGoesBackToTheCardWhoseSheetClosed() {

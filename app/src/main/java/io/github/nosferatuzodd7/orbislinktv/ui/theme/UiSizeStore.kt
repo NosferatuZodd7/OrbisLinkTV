@@ -17,7 +17,7 @@ class UiSizeStore(private val prefs: SharedPreferences) {
     }
 }
 
-/** Accent, backdrop, intensity, Orbit palette, motion and the sibling app's tip, next to the interface size. Each unknown or missing value is its default. */
+/** Accent, backdrop, intensity, Orbit palette, motion, the transfers' look and the sibling app's tip, next to the interface size. Each unknown or missing value is its default. */
 class AppearanceStore(private val prefs: SharedPreferences) {
     fun load() = Appearance(
         accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
@@ -25,6 +25,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
         orbit = read(ORBIT, OrbitPalette.entries) ?: OrbitPalette.Graphite,
         motion = read(MOTION, Motion.entries) ?: Motion.Video,
+        transfer = read(TRANSFER, TransferLook.entries) ?: TransferLook.Letters,
         siblingTip = prefs.getBoolean(SIBLING_TIP, true),
         saveLastScreen = prefs.getBoolean(LAST_SCREEN, true),
     )
@@ -35,6 +36,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         putString(INTENSITY, appearance.intensity.name)
         putString(ORBIT, appearance.orbit.name)
         putString(MOTION, appearance.motion.name)
+        putString(TRANSFER, appearance.transfer.name)
         putBoolean(SIBLING_TIP, appearance.siblingTip)
         putBoolean(LAST_SCREEN, appearance.saveLastScreen)
     }
@@ -47,6 +49,7 @@ class AppearanceStore(private val prefs: SharedPreferences) {
         private const val INTENSITY = "background_intensity"
         private const val ORBIT = "orbit_palette"
         private const val MOTION = "background_motion"
+        private const val TRANSFER = "transfer_look"
         private const val SIBLING_TIP = "show_sibling_tip"
         private const val LAST_SCREEN = "save_last_screen"
 
