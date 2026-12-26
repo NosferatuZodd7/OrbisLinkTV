@@ -479,12 +479,19 @@ class NovaSetupTest {
         assertFalse(setup().reconnects(setOf(NovaSetting.Notices)).wrote)
         assertEquals(5, loader.received.size)
 
-        // Tampered with since: nothing is sent.
+        // Its access from the network may be off then: not seen to start, it is not said that it did not.
+        bridge.down = silence
+        runs = {}
+        assertEquals(LanUnsure, setup().reconnects().failure!!.failure)
         disk.gone = false
+        assertEquals(WrongLoader, setup().reconnects().failure!!.failure)
+        runs = { bridge.down = null }
+
+        // Tampered with since: nothing is sent.
         bridge.down = silence
         File(temp.root, temp.root.novaFiles().single()).writeBytes(PS5_ELF.copyOf().also { it[9] = 0 })
         assertEquals(NoKeptFile, setup().reconnects().failure!!.failure)
-        assertEquals(5, loader.received.size)
+        assertEquals(7, loader.received.size)
         store.credential = null
         assertEquals(Pairing, setup().reconnects().failure!!.failure)
     }

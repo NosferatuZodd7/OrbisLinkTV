@@ -132,14 +132,20 @@ class NovaSetup internal constructor(
         val type = typeOf(console) ?: fail(NovaSetupFailure.UnknownConsole)
         if (!lanAccepted) fail(NovaSetupFailure.LanNotConfirmed)
         if (store.load() == null) fail(NovaSetupFailure.Pairing)
-        bring(console, notices = false, settings = {
-            try {
-                change(console, turnOn + NovaSetting.LanAccess, choice)
-            } catch (e: NovaSetupException) {
-                if (e.failure != NovaSetupFailure.JailbreakInactive) throw e // no FTP: they go on waiting
-                false
-            }
-        }) { releases.kept(type) }.copy(kept = null) // what was asked for
+        var lan = true
+        try {
+            bring(console, notices = false, settings = {
+                try {
+                    change(console, turnOn + NovaSetting.LanAccess, choice)
+                } catch (e: NovaSetupException) {
+                    if (e.failure != NovaSetupFailure.JailbreakInactive) throw e // no FTP: they go on waiting
+                    lan = false
+                    false
+                }
+            }) { releases.kept(type) }.copy(kept = null) // what was asked for
+        } catch (e: NovaSetupException) {
+            throw if (!lan && e.failure == NovaSetupFailure.WrongLoader) NovaSetupException(NovaSetupFailure.LanUnsure) else e // it may run, for the console alone
+        }
     }
 
     /** Turns NOVA's functions on in the console's settings. One that runs reads them only when it starts again. */

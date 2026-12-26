@@ -37,6 +37,7 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     SettingsNotKept(R.string.nova_setup_settings_not_kept),
     PortClosed(R.string.nova_setup_port_closed),
     WrongLoader(R.string.nova_setup_wrong_loader),
+    LanUnsure(R.string.nova_setup_lan_unsure),
     StartedElsewhere(R.string.nova_setup_started_elsewhere),
     StillRunning(R.string.nova_setup_still_running),
     Occupied(R.string.nova_setup_occupied),
