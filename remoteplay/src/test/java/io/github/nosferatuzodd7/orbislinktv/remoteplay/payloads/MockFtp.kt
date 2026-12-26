@@ -45,6 +45,7 @@ class MockFtp(
     private val listings = HashMap<String, List<Node>>()
     private val files = HashMap<String, ByteArray>()
     private lateinit var listener: ServerSocket
+    private var accepting: Thread? = null
 
     /** Connections to [pasvHost], which is not this server. */
     val strayed = java.util.concurrent.atomic.AtomicInteger()
@@ -92,9 +93,9 @@ class MockFtp(
     fun content(path: String): ByteArray? = files[norm(path)]
     fun has(path: String): Boolean = files.containsKey(norm(path))
 
-    fun start() {
-        listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
-        thread(isDaemon = true) {
+    fun start(port: Int = 0) {
+        listener = ServerSocket(port, 8, InetAddress.getByName("127.0.0.1"))
+        accepting = thread(isDaemon = true) {
             while (running) {
                 val conn = try { listener.accept() } catch (e: Exception) { break }
                 thread(isDaemon = true) { runCatching { serve(conn) } }
@@ -105,6 +106,7 @@ class MockFtp(
     fun close() {
         running = false
         runCatching { listener.close() }
+        accepting?.join(2_000) // the port is free once it has stopped
     }
 
     private fun serve(conn: Socket) {

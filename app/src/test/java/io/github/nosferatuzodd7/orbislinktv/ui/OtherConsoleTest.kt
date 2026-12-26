@@ -446,6 +446,28 @@ class OtherConsoleTest {
         assertEquals(emptyMap<String, Int>(), sent)
     }
 
+    /** It says who it is, and its address is the other one's before anything else is done there. */
+    @Test
+    fun aConsoleThatLeavesRightAfterItsAnswerLeavesNothingToTheOther() {
+        val wrong = LinkedHashSet<String>()
+        for (what in JOBS) {
+            var at = 1
+            while (true) {
+                val b = Box(b.console).before(what)
+                val address = Address(Box(a.console).before(what), b, Int.MAX_VALUE, 0)
+                val before = b.everything()
+                var asked = 0
+                val control = FakeControl().apply { still = { address.now() == address.a && true.also { if (++asked == at) address.left = true } } }
+                runCatching { StoreWork(address, control, Unfinished(temp.newFile()), "0a1b2c3d", newJob = { "1" }, sleep = {}, now = { address.n * 10_000L }).does(what, address.installer) }
+                if (asked < at) break
+                b.everything().let { if (it != before) wrong += "$what, gone after answer $at: lost ${before - it.toSet()}, new ${it - before.toSet()}" }
+                at++
+            }
+            assertTrue("$what: $at questions", at > 2)
+        }
+        assertEquals("${wrong.size}\n" + wrong.take(60).joinToString("\n"), 0, wrong.size)
+    }
+
     /** One that says it is another: nothing is made on it, a folder neither. */
     @Test
     fun novaSettingsMakeNoFolderOnTheOtherConsole() {
@@ -480,9 +502,17 @@ class OtherConsoleTest {
         var n = 0
         /** Whether [a] was no longer there for something. */
         var over = false
-        fun now() = if (n < at) a else (if (n < at + outage) null else b).also { over = true }
+        /** [b] has it already, whatever [at]. */
+        var left = false
+        fun now() = if (n < at && !left) a else (if (n < at + outage && !left) null else b).also { over = true }
         fun next() = now().also { n++ }
-        private fun disk() = next()?.disk ?: throw FtpException("no answer")
+        /** Who has the connection of the request being asked about: one that leaves meanwhile answers no more, and nobody else does. */
+        private var open: Box? = null
+        override fun <T> asking(ask: () -> Unit, request: () -> T): T {
+            open = now()
+            try { if (open != null) ask(); return request() } finally { open = null }
+        }
+        private fun disk() = next()?.takeIf { it == (open ?: it) }?.disk ?: throw FtpException("no answer")
         /** Told of each change but those in the job's own folder and to what is only on its way. */
         var changing: (String) -> Unit = {}
         private fun change(call: String, path: String) = disk().also { if (path != MINE && !path.startsWith("$MINE/") && !path.endsWith("-new")) changing("$call $path") }
@@ -500,7 +530,7 @@ class OtherConsoleTest {
         override fun openToAll(path: String) = change("open", path).openToAll(path)
 
         val installer = object : Installer(ConsoleHttp("127.0.0.1", 1), StoreFailure.RpiClosed) {
-            private fun box() = now().also { if (it != null) http.opened() }.let { next() } ?: throw StoreException(silent)
+            private fun box() = now().also { if (it != null) http.opened() }.let { there -> next().takeIf { it == there } } ?: throw StoreException(silent)
             override val takesPath = true
             override val uninstalls = true
             override fun check() { box() }

@@ -104,6 +104,20 @@ class NovaConfigTest {
         }
     }
 
+    /** It says who it is, and another one has its address before the change is sent there: that one gets no change. */
+    @Test
+    fun aConsoleThatLeavesRightAfterItsAnswerLeavesNoChangeToTheOther() {
+        for (at in 1..6) { // the folder, the file beside it and its new name: for the backup, then for the settings
+            val a = console()
+            val port = a.port
+            val b = MockFtp(mlsd = false, live = true).also { it.folders += "/data"; it.file(path, mine.toByteArray()); servers += it }
+            var asked = 0
+            a.failure(isStill = { if (++asked == at) { a.close(); b.start(port) }; asked <= at })
+            assertTrue("$at", asked >= at)
+            assertEquals("$at", emptyList<String>(), b.commands.filter { it.substringBefore(' ') in listOf("MKD", "STOR", "DELE", "RNFR") })
+        }
+    }
+
     @Test
     fun aConsoleWithNoFileYetGetsOneWithOnlyWhatWasAsked() {
         val ftp = console(config = null)

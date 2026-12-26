@@ -51,11 +51,14 @@ interface PayloadTransport {
     fun delete(path: String)
 
     fun rename(from: String, to: String)
+
+    /** Does [request], one of these calls, with [ask] called once its connection is open: from there on only who is there now can get it. [ask] may throw. */
+    fun <T> asking(ask: () -> Unit, request: () -> T): T { ask(); return request() }
 }
 
-/** [files], each change made only when [isStill] says for sure that its console is the one there; readings go on without. */
+/** [files], each change made only when [isStill], asked with its connection open, says for sure that its console is the one there; readings go on without. */
 internal class SureChanges(private val files: PayloadTransport, private val isStill: () -> Boolean) : PayloadTransport by files {
-    private fun <T> sure(change: () -> T): T = if (isStill()) change() else throw FtpException("the console did not say that it is still there")
+    fun <T> sure(change: () -> T): T = files.asking({ if (!isStill()) throw FtpException("the console did not say that it is still there") }, change)
 
     override fun store(path: String, bytes: ByteArray) = sure { files.store(path, bytes) }
     override fun delete(path: String) = sure { files.delete(path) }
@@ -151,6 +154,9 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
     override fun delete(path: String) = run { it.delete(path) }
 
     override fun rename(from: String, to: String) = run { it.rename(from, to) }
+
+    // Whichever of them does it.
+    override fun <T> asking(ask: () -> Unit, request: () -> T): T = candidates.fold(request) { inner, one -> { one.asking(ask, inner) } }()
 }
 
 /**
@@ -163,6 +169,14 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     /** The server's 220 greeting from the last connection that got one (it may name the HEN and its version). */
     @Volatile var greeting: String? = null
         private set
+
+    /** Each thread's own: another may be reading meanwhile (the Store's file server). */
+    private val asks = ThreadLocal<() -> Unit>()
+
+    override fun <T> asking(ask: () -> Unit, request: () -> T): T {
+        asks.set(ask)
+        return try { request() } finally { asks.remove() }
+    }
 
     data class Config(
         val host: String,
@@ -251,6 +265,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             val s = Session(control, config)
             greeting = s.greeting
             s.login()
+            asks.get()?.invoke()
             return block(s)
         } catch (e: FtpException) {
             throw e

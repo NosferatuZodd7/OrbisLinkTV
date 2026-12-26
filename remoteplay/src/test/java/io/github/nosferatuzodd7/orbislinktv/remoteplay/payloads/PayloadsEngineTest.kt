@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Kind
+import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -425,6 +426,29 @@ class PayloadsEngineTest {
             assertTrue("$at: ${t.files.keys}", t.files.values.any { "other.elf" in it.decodeToString() })
             assertEquals("$at", BootResult.Changed(true), engine(t, loaderOk = true).setBoot(listed("a.elf"), on = true))
             assertEquals("$at", "other.elf\na.elf\n", t.files[list]!!.decodeToString())
+        }
+    }
+
+    /** It says who it is, and another one has its address before the change is sent there, on a real connection: that one gets no change. */
+    @Test
+    fun aConsoleThatLeavesRightAfterItsAnswerLeavesNoChangeToTheOther() {
+        val marker = item("a.elf", "/data/etaHEN/payloads/a.elf").copy(bootMechanism = AutoStart.MARKER)
+        for ((what, on) in listOf(listed("a.elf") to true, marker to true, marker to false)) {
+            var at = 1
+            while (true) {
+                val (a, b) = List(2) { MockFtp(mlsd = false, live = true).apply { file(list, "other.elf\n".toByteArray()); if (!on) file("${marker.path}.auto_start", ByteArray(0)) } }
+                a.start()
+                val port = a.port
+                val closed = ServerSocket(0).use { it.localPort }
+                val files = FirstAnsweringTransport(listOf(closed, port).map { FtpClient(FtpClient.Config("127.0.0.1", it, connectTimeoutMs = 2_000, readTimeoutMs = 3_000)) })
+                var asked = 0
+                PayloadsEngine(Kind.PS5, "127.0.0.1", files, FakeLoader(true), isStill = { if (++asked == at) { a.close(); b.start(port) }; asked <= at }).setBoot(what, on)
+                (if (asked < at) a else b).close()
+                assertEquals("${what.bootMechanism} $on, gone after answer $at", emptyList<String>(), b.commands.filter { it.substringBefore(' ') in listOf("STOR", "DELE", "RNFR") })
+                if (asked < at) break
+                at++
+            }
+            assertTrue("${what.bootMechanism} $on: $at", at > 1)
         }
     }
 

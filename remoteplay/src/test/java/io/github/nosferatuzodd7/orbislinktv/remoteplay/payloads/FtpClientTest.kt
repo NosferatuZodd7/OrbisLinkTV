@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -258,6 +259,18 @@ class FtpClientTest {
         assertArrayEquals("kstuff.elf\n".toByteArray(), server!!.content("/data/ps5_autoloader/autoload.txt"))
         c.delete("/data/ps5_autoloader/autoload.txt")
         assertFalse(server!!.has("/data/ps5_autoloader/autoload.txt"))
+    }
+
+    /** The Store's file server reads while the job changes: only the job's own request is asked about, and only while it is. */
+    @Test
+    fun aReadingBesideAChangeIsNotAskedAbout() {
+        val c = client()
+        server!!.file("/data/a", byteArrayOf(1))
+        var asked = 0
+        c.asking({ if (asked++ == 0) thread { c.fetch("/data/a", 10) }.join() }) { c.store("/data/b", byteArrayOf(2)) }
+        c.delete("/data/b")
+        assertThrows(FtpException::class.java) { c.asking({ throw FtpException("another") }) { c.delete("/data/a") } }
+        assertEquals(1 to true, asked to server!!.has("/data/a"))
     }
 
     @Test
