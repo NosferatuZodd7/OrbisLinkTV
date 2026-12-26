@@ -125,6 +125,8 @@ data class Launching(
     val cancelling: Boolean = false,
     /** The console asks for its sign-in passcode (true: the last one was refused); null when it does not. */
     val pinRetry: Boolean? = null,
+    /** The console is still waking, or it has just woken: nothing connects yet. */
+    val waiting: Boolean = false,
 )
 
 @Composable

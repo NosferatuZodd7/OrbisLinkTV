@@ -177,7 +177,7 @@ class FocusUnderStateChangeTest {
         val repository = FakeRemotePlayRepository(Result.success(listOf(standby))).apply { registered += sala.id }
         show(repository)
         enter()
-        assertFocused(R.string.console_wake)
+        assertFocused(R.string.hero_wake_and_play)
         press(Key.DirectionDown)
         moveTo(Key.DirectionRight, R.string.consoles_search_again)
         repository.discoveryGate = CompletableDeferred()
@@ -272,7 +272,7 @@ class FocusUnderStateChangeTest {
         val repository = FakeRemotePlayRepository(Result.success(listOf(sala.copy(state = ConsoleState.Standby)))).apply { registered += sala.id }
         show(repository)
         enter()
-        assertFocused(R.string.console_wake)
+        assertFocused(R.string.hero_wake_and_play)
         press(Key.DirectionRight)
         assertFocused(R.string.console_payloads)
         // Search from the row, then back up onto Payloads while it runs.

@@ -145,7 +145,7 @@ class SessionCoordinator(
     fun start(console: Console, settings: StreamSettings, after: Deferred<Console?>? = null): Boolean {
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
-        _state.value = SessionState.Connecting(console)
+        _state.value = SessionState.Connecting(console, waiting = after != null)
         synchronized(lock) { pad = null }
         events.trySend(Event.Start(SessionRequest(console, settings), after))
         return true

@@ -650,6 +650,12 @@
     <string name="session_cancelling">A cancelar a ligação…</string>
     <string name="session_connect_no_controller">Liga ou emparelha um comando de jogos para jogar.</string>
     <string name="session_still_connecting">Ainda a ligar. Carrega em Voltar para cancelar.</string>
+    <string name="session_waking">A acordar a consola %1$s…</string>
+    <string name="session_getting_ready">A consola %1$s já está ligada, a preparar-se…</string>
+    <string name="session_still_waking">Ainda a acordar. Carrega em Voltar para cancelar.</string>
+    <string name="session_still_getting_ready">Ligada, a preparar-se. Carrega em Voltar para cancelar.</string>
+    <string name="session_left_turning_on">A consola continua a arrancar.</string>
+    <string name="session_left_on">A consola foi ligada e continua ligada.</string>
     <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
     <string name="session_stopping">A desligar…</string>
     <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
@@ -804,6 +810,9 @@
     <string name="pad_dpad_right">Direcional direita</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Jogar</string>
+    <string name="hero_wake_and_play">Ligar e jogar</string>
+    <string name="hero_waking">A acordar…</string>
+    <string name="hero_getting_ready">A preparar…</string>
     <string name="hero_connecting">A ligar…</string>
     <string name="hero_cancelling">A cancelar…</string>
     <string name="hero_register">Registar esta TV</string>

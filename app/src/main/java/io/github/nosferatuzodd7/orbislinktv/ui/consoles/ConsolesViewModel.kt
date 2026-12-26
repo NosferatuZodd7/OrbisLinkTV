@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 enum class ConsolesError {
     DiscoveryFailed, InvalidAddress, NoAnswer,
@@ -57,6 +58,8 @@ data class SelectedConsole(
     val isBusy: Boolean = false,
     val error: ConsolesError? = null,
     val wakeSent: Boolean = false,
+    /** A Play's wake-up went out, and nothing came of that Play yet: left now, the console stays on. */
+    val wokenToPlay: Boolean = false,
     /** "Esquecer nesta TV" was pressed: the confirmation (Cancelar focused) is showing. */
     val confirmingForget: Boolean = false,
     /** How the last session of this console ended, when worth saying: [SessionState.Failed] or [SessionState.Disconnected]. */
@@ -156,7 +159,7 @@ class ConsolesViewModel(
     // The consoles just woken, by id: while its wait runs, one may still answer as asleep, and its card keeps Play.
     private val waking = mutableMapOf<String, Job>()
     // Of those, the ones the person still wants up: only they are sent the wake-up again.
-    private val wanted = mutableSetOf<String>()
+    private val wanted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     // The wake-ups being sent, by console id: Play may be pressed before one is gone ([whenUp]).
     private val sending = mutableMapOf<String, Job>()
     // The consoles that answered as awake after a wake-up from here, by id: a session gives them a moment ([whenUp]).
@@ -257,10 +260,21 @@ class ConsolesViewModel(
     }
 
     override fun wake() {
-        val console = selectedConsole() ?: return
+        selectedConsole()?.let { wake(it, toPlay = false) }
+    }
+
+    /** What a Play of [consoleId], the open console, does first when it sleeps and was not woken yet; its session then waits ([whenUp]). */
+    fun wakeToPlay(consoleId: String) {
+        val console = selectedConsole()?.takeIf { it.id == consoleId && it.state == ConsoleState.Standby && it.id !in waking } ?: return
+        wake(console, toPlay = true)
+    }
+
+    private fun wake(console: Console, toPlay: Boolean) {
         wanted += console.id // before the call: the person may leave while it lasts
-        sending[console.id] = runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console) }) { s, _ ->
-            s.onCard(console.id) { it.copy(wakeSent = true) }
+        // A Play left before its wake-up went out sends none: null.
+        val send = suspend { if (toPlay && console.id !in wanted) Result.success(null) else repository.wakeConsole(console) }
+        sending[console.id] = runOnSelected(console, call = { onlyOn(console, send) }, onSuccessIo = { waitForTheWake(console) }) { s, sent ->
+            if (sent == null) s else s.onCard(console.id) { it.copy(wakeSent = true, wokenToPlay = toPlay && console.id in waking) }
         }
     }
 
@@ -276,7 +290,10 @@ class ConsolesViewModel(
         val wait = viewModelScope.launch(start = CoroutineStart.LAZY) {
             withTimeoutOrNull(WAKING_MS) {
                 var turn = launch { delay(pause) }
-                if (first && isUp(console, answerAt(console)) == true) justUp.remove(console.id)?.cancel() // it was on before
+                if (first && isUp(console, answerAt(console)) == true) { // it was on before
+                    justUp.remove(console.id)?.cancel()
+                    _state.update { s -> s.onCard(console.id) { it.copy(wokenToPlay = false) } }
+                }
                 while (true) {
                     turn.join()
                     turn = launch { delay(WAKE_AGAIN_MS) }
@@ -316,7 +333,7 @@ class ConsolesViewModel(
     /**
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
      * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
-     * with the name the pages say, or null when another has its address and it was not found elsewhere. Null for any other: it goes at once.
+     * with the name the pages say, or null when another has its address and it was not found elsewhere, or when the wake-up failed (its card says why). Null for any other: it goes at once.
      */
     fun whenUp(consoleId: String): Deferred<Console?>? {
         if (consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
@@ -324,6 +341,7 @@ class ConsolesViewModel(
         if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId }, pause = 0)
         return viewModelScope.async {
             sending[consoleId]?.join()
+            if (consoleId !in waking && _state.value.consoles.first { it.id == consoleId }.state != ConsoleState.Ready) return@async null
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
             _state.value.run {
@@ -376,6 +394,7 @@ class ConsolesViewModel(
      */
     fun sessionChanged(session: SessionState) {
         if (session === lastSession) return
+        val waited = (lastSession as? SessionState.Connecting)?.waiting == true
         lastSession = session
         wanted.retainAll { it == (session as? SessionState.Connecting)?.console?.id } // Back, or another console chosen
         val (ended, consoleId) = when (session) {
@@ -410,20 +429,22 @@ class ConsolesViewModel(
                 consoles = if (session is SessionState.Streaming) s.consoles.map { if (it.id == session.console.id) it.copy(state = ConsoleState.Ready) else it } else s.consoles,
                 selected = s.selected?.let { selected ->
                     when {
-                        // The card says more of why nobody answered.
-                        selected.error == ConsolesError.NeverWoke && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
+                        // The card says more of why nobody answered: its wake-up failed, or it never woke.
+                        (selected.error != null || s.storeError != null) && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
+                        // Its wake-up cleared the card when it began: what it says since is of this very session.
+                        session is SessionState.Connecting && (session.waiting || waited) -> selected.copy(ended = null)
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
                         // A new session: what an earlier action said is no longer news.
                         !session.isOver -> selected.copy(ended = null, error = null)
                         else -> selected
-                    }
+                    }.copy(wokenToPlay = selected.wokenToPlay && ended == null && session !is SessionState.Streaming)
                 },
             )
         }
     }
 
     /** The screen went away (another tab, the app stopped): the ending was said; it does not come back later. */
-    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, closed = null)) }
+    fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, closed = null, wokenToPlay = false)) }
 
     override fun cancelForget() = _state.update { it.copy(selected = it.selected?.run { copy(confirmingForget = false, wakeSent = consoleId in waking) }) }
 
@@ -484,7 +505,7 @@ class ConsolesViewModel(
         onSuccess: (ConsolesUiState, T) -> ConsolesUiState,
     ): Job {
         busy += console.id
-        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, closed = null, ended = null)) }
+        _state.update { it.copy(selected = it.selected?.copy(isBusy = true, error = null, wakeSent = false, wokenToPlay = false, closed = null, ended = null)) }
         return viewModelScope.launch {
             val result = withContext(ioDispatcher) { call() }
             result.getOrNull()?.let { onSuccessIo?.invoke(it) }

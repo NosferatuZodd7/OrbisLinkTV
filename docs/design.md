@@ -153,8 +153,9 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   (Ready 1, Standby 0.88, Unknown 0.74): from one state or console to the next only the dots that differ change, from
   the top, in 0.45 s, and while it connects it is no stronger than in Standby and one light crosses it once (1.9 s);
   with no animations or motion Off, at once and none; the last session as "Last played today, 1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play,
-  Wake, Register this TV; Add by IP address with no console) that keeps its
-  place and size in every state (176–240 dp, Play and Wake one width, centred; it grows from its left edge; Search
+  Wake and play on a console in standby, Register this TV; Add by IP address with no console) that keeps its
+  place and size in every state (176–240 dp, one width, centred, wider for Wake and play's words only while the console
+  sleeps, as an awake one's row of six has no room for them; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
 unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
   16:9 tiles (atlas art cropped per console and graded by state; name, then a dot, the state and the address; the
@@ -193,12 +194,13 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   `register-account-medium-1080p.png`.
 - Play (the launch): there is no page before the stream. Play becomes "Connecting…" in place (no icon, the label
   3 dp higher over a 3 dp indeterminate bar inside the button: the track at 20%, a 30% segment crossing it every
-  1.2 s), one width with Play, Wake and "Cancelling…", the labels cross-faded in 150 ms; Payloads and ⋯ fade to 40%
+  1.2 s), one width with Play and "Cancelling…", the labels cross-faded in 150 ms; Payloads and ⋯ fade to 40%
   with it. The button keeps the focus: no direction leaves it, Menu opens nothing, a second OK starts nothing. TalkBack
   hears it as a busy indicator whose state is "Connecting to console <name>…", then "Cancelling the connection…". Back
-  cancels, with no message after. After 6 s still connecting, one muted line under the hero says "Still connecting.
+  cancels, with no message after, but for a console this Play woke (below). After 6 s still connecting, one muted line under the hero says "Still connecting.
   Press Back to cancel."; before that, with no gamepad connected, it says "Turn on or pair a controller to play." (in
-  after 80 ms over 200 ms, out in 150 ms; nothing about controllers at rest, where they are only in Settings). The
+  after 80 ms over 200 ms, out in 150 ms; nothing about controllers at rest, where they are only in Settings). Where
+  text is larger than Medium's own, that line takes the place of the running game's and the last session's. The
   console's sign-in passcode is asked over the billboard. On success, the console's tile grows into the window (500 ms
   on the standard curve, (0.4, 0, 0.2, 1); corners 12 → 0 dp), darkening to 50% over its second half so its
   upscaled picture reads as a dimmed backdrop; the billboard dims to 60% under it in the first 200 ms, on the house
@@ -219,6 +221,14 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   `consoles-connecting-large-1080p.png`, `consoles-connect-error-medium-1080p.png`,
   `consoles-connect-error-long-large-1080p.png`, `consoles-no-controller-medium-1080p.png` (connecting with no
   gamepad), `consoles-launch-expand-medium-1080p.png` (half-way, for review).
+- Wake and play (the launch of a console in standby): one press asks for the microphone as any Play does, sends the
+  wake-up, waits until the console answers as awake and 5 s more, and connects; a wake-up already sent is not sent anew.
+  In the button, each step as it is: "Waking…", "Preparing…" (it is on), "Connecting…"; after 6 s the line under the
+  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console
+  is still turning on.", then "The console was turned on and stays on." once it answers; nothing when it was on before,
+  or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
+  wakes nothing; a refusal plays without it. A wake-up that fails opens no session: its own error shows. One that never
+  woke says so after two minutes. More has Wake alone, for the Store or the captures.
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
   error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp, the OrbisLink logo
   rendered per density by `branding/logo`) and "OrbisLink for PC" in the display face, one muted line under it, on the
@@ -525,7 +535,7 @@ console. Same pairing flow afterwards.
 List: name, PS4/PS5, live state (Ready / Standby / not found), IP when known, **last connection** (stored locally,
 non-secret metadata next to the registration), select, remove (with confirmation). Selecting offers **Connect**
 (Remote Play session: wired when the session lands; until then the button is not shown, per "no fake features"),
-Wake when in Standby. "Register another console" re-enters the stepper. Connection states: connecting, connected,
+Wake and play when in Standby (Wake alone in More). "Register another console" re-enters the stepper. Connection states: connecting, connected,
 error, offline.
 
 ## Store

@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,6 +34,8 @@ import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
@@ -133,7 +136,7 @@ class StreamNavigationTest {
     private val asleep = Result.success(listOf(Ps5.copy(state = ConsoleState.Standby)))
 
     private fun waitForWake(discoveries: Int) {
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
         assertEquals(discoveries, repository.discoverCalls)
     }
 
@@ -164,12 +167,19 @@ class StreamNavigationTest {
         waitForWake(discoveries = 2)
     }
 
-    /** Asleep since the app was last in front: its card offers Wake, and it is pressed. */
-    private fun wake() {
+    /** Asleep since the app was last in front: its card offers to wake it. */
+    private fun sleep() {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         repository.discovered = asleep
         awayAndBack()
         waitForWake(discoveries = 2)
+    }
+
+    /** Woken alone, from More. */
+    private fun wake() {
+        sleep()
+        press(Key.Menu)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
         press(Key.DirectionCenter)
         waitForText(string(R.string.console_wake_sent))
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
@@ -190,7 +200,7 @@ class StreamNavigationTest {
     fun playRightAfterTheWakeConnectsOnceTheConsoleIsUp() {
         wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
         rule.waitUntil(5_000) { idle(5); repository.wakeCalls.size >= 3 }
         assertTrue(backend.sessions.isEmpty())
         answers[Ps5.address] = Ps5
@@ -209,18 +219,104 @@ class StreamNavigationTest {
         rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
         backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
         waitForText(string(R.string.error_never_woke))
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
     }
 
     @Test
     fun backWhileItStartsCancelsThePlayAndTheWake() {
         wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
         back()
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         idle(120)
         assertEquals(1 to 0, repository.wakeCalls.size to backend.sessions.size)
+    }
+
+    private fun shown(@StringRes id: Int) = rule.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun progress() = rule.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    @Test
+    fun onePressWakesTheConsoleWaitsForItAndPlaysSayingEachStep() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
+        assertEquals(rule.activity.getString(R.string.session_waking, Ps5.name), progress())
+        rule.waitUntil(5_000) { repository.wakeCalls.size == 1 }
+        rule.mainClock.advanceTimeBy(6_500)
+        waitForText(string(R.string.session_still_waking))
+        assertFalse(shown(R.string.session_still_connecting))
+        assertTrue(backend.sessions.isEmpty())
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(1); rule.focusedLabel() == string(R.string.hero_getting_ready) }
+        assertEquals(rule.activity.getString(R.string.session_getting_ready, Ps5.name), progress())
+        waitForText(string(R.string.session_still_getting_ready))
+        assertTrue(backend.sessions.isEmpty())
+        rule.waitUntil(5_000) { idle(1); backend.sessions.size == 1 }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { !shown(R.string.session_still_getting_ready) && !shown(R.string.session_still_waking) }
+        backend.sessions.last().events.onConnected()
+        waitForTag(STREAM_SURFACE_TAG)
+        rule.runOnUiThread { RemotePlaySession.coordinator(rule.activity).stop() }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        assertFalse(shown(R.string.session_left_on)) // it was played: nothing to say
+    }
+
+    // Its wake-up is not taken back: the console is on, or will be.
+    @Test
+    fun backAfterTheWakeSaysThatTheConsoleTurnsOnThenThatItIsOn() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) && repository.wakeCalls.size == 1 }
+        rule.waitForIdle()
+        val left = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left
+        rule.mainClock.autoAdvance = false
+        back()
+        repeat(35) {
+            Thread.sleep(2)
+            rule.mainClock.advanceTimeBy(16)
+            assertEquals(left, rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left) // nothing failed: no shake
+        }
+        rule.mainClock.autoAdvance = true
+        waitForText(string(R.string.session_left_turning_on))
+        assertFalse(shown(R.string.console_wake_sent))
+        assertEquals(string(R.string.hero_play), rule.focusedLabel())
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(5); shown(R.string.session_left_on) }
+        assertFalse(shown(R.string.session_left_turning_on))
+        assertEquals(1 to 0, repository.wakeCalls.size to backend.sessions.size)
+    }
+
+    @Test
+    fun aWakeThatFailsStartsNoSessionAndSaysWhy() {
+        sleep()
+        repository.moved += Ps5.id
+        press(Key.DirectionCenter)
+        waitForText(rule.activity.getString(R.string.consoles_no_answer, Ps5.name))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
+        repository.moved.clear()
+        repository.wakeFailure = CredentialsUnavailableException(java.io.IOException("made up"))
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.store_unavailable))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
+        repository.wakeFailure = RegistrationException.NotRegistered(Ps5.id)
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.error_not_registered))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_register) }
+        idle(10)
+        assertFalse(shown(R.string.session_error_unreachable) || shown(R.string.session_left_turning_on))
+        assertTrue(backend.sessions.isEmpty())
+    }
+
+    @Test
+    fun onePressOnAConsoleThatNeverWakesSaysSo() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
+        backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
+        waitForText(string(R.string.error_never_woke))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
     }
 
     @Test
@@ -306,7 +402,7 @@ class StreamNavigationTest {
         awayAndBack()
         rule.waitUntil(5_000) { repository.discoverCalls == 2 }
         press(Key.DirectionLeft)
-        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.console_wake)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.hero_wake_and_play)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     // The console asks for its sign-in passcode: on the billboard (no stream yet), the keypad opens on "1", the digits are
