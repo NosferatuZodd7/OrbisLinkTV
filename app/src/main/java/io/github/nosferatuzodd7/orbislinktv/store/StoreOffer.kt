@@ -35,6 +35,7 @@ internal fun answeringInstaller(
 fun silentInstaller(console: Console, unlock: Unlock.Hen): StoreFailure? = when {
     unlock.installer != null -> null
     unlock.name == "nexHEN" -> StoreFailure.NexhenSilent
+    unlock.name == "OnionHEN" -> StoreFailure.OnionhenSilent
     console.isPs5 -> if (unlock.name == "etaHEN") StoreFailure.DpiOff else StoreFailure.NoInstallerPs5
     else -> if (unlock.name == "GoldHEN") StoreFailure.RpiClosed else StoreFailure.NoInstallerPs4
 }

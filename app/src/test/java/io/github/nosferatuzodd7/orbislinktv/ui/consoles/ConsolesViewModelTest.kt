@@ -8,8 +8,10 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -226,10 +228,32 @@ class ConsolesViewModelTest {
         val viewModel = viewModel(repository)
         val nexhen = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs4)
         val goldhen = Unlock.Hen("GoldHEN", "2.4b18", installer = PackageInstaller.Rpi)
-        for ((now, name) in listOf(nexhen to "nexHEN", goldhen to "GoldHEN", nexhen to "nexHEN", Unlock.Hen("GoldHEN", null, folderOnly = true) to null, goldhen to "GoldHEN", Unlock.RemotePlayOnly to null)) {
+        for ((now, name) in listOf(nexhen to "nexHEN", goldhen to "GoldHEN", nexhen to "nexHEN", Unlock.Hen("GoldHEN", null, folderOnly = true) to null, goldhen to "GoldHEN", Unlock.RemotePlayOnly to null,
+            Unlock.Hen("HEN", null, etahenLeft = true) to "HEN")) {
             repository.unlocks[Ps5.id] = now
             assertEquals(name, viewModel.answeringHen(Ps5.id))
             assertEquals(now, viewModel.state.value.unlocks[Ps5.id])
+        }
+    }
+
+    // On 1337 or with DPI v2 it is etaHEN or OnionHEN: never nexHEN's rules, whose FTP is on 2121, whatever it left in /data.
+    @Test
+    fun theLoaderRulesOnEtahensPortAreEtahensOrOnionhens() = runBlocking {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5)))
+        val viewModel = viewModel(repository)
+        val dpi = PackageInstaller.EtahenDpi2
+        fun told(folders: String?, port: Int = 1337, installer: PackageInstaller? = null, greeting: String = "220 Service is ready") =
+            UnlockDetect.detect(greeting, folders?.split(' ')?.map { FtpEntry(it, "/data/$it", isDirectory = true) }, port, installer, ps5 = true)
+        for ((now, name) in listOf(
+            told("OnionHEN") to "OnionHEN", told("nexHEN OnionHEN") to "OnionHEN", told("etaHEN OnionHEN") to "etaHEN", told("etaHEN nexHEN OnionHEN") to "etaHEN",
+            told("nexHEN") to "etaHEN", told(null) to "etaHEN", told("OnionHEN", greeting = "220 etaHEN v2.5B") to "etaHEN",
+            // The DPI v2 page OnionHEN's plugin serves too, its FTP plugin off or on.
+            told("OnionHEN", installer = dpi) to "OnionHEN", told("nexHEN OnionHEN", 2121, dpi) to "OnionHEN", told("etaHEN OnionHEN", installer = dpi) to "etaHEN", told(null, installer = dpi) to "etaHEN",
+            // On 2121 with nothing that answers a folder says nothing of what runs.
+            told("OnionHEN", 2121) to null, told("nexHEN OnionHEN", 2121) to "HEN", told("OnionHEN", installer = PackageInstaller.NexhenPs5) to "nexHEN",
+        )) {
+            repository.unlocks[Ps5.id] = now
+            assertEquals("$now", name, viewModel.answeringHen(Ps5.id))
         }
     }
 

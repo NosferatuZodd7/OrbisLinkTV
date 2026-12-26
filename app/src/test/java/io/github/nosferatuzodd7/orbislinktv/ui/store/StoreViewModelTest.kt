@@ -616,10 +616,13 @@ class StoreViewModelTest {
         until { it.contents != null }
         assertEquals(1337, ftpPort)
         running = Unlock.Hen("GoldHEN", null)
-        jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(StoreFailure.NexhenSilent, oldRemoved = true) }
-        val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
-        assertEquals(viewModel.state.value.silent, error.failure)
-        assertTrue(error.oldRemoved && error.failure != StoreFailure.NexhenSilent)
+        for (then in listOf(StoreFailure.NexhenSilent, StoreFailure.OnionhenSilent)) {
+            jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(then, oldRemoved = true) }
+            val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
+            assertEquals(StoreFailure.NoInstallerPs5, error.failure)
+            assertTrue(error.oldRemoved)
+            viewModel.back()
+        }
         running = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5, ftpSilent = true)
         console.gone = true
         viewModel.readAgain()

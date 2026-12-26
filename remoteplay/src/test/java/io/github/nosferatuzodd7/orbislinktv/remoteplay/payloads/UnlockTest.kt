@@ -88,6 +88,21 @@ class UnlockTest {
         for (greeting in listOf("530 GoldHEN says no", "GoldHEN", "220 MyGoldHENx", "220-ftpsrv.elf\n220 GoldHEN")) assertEquals(greeting, Unlock.Hen("HEN", null), told(null, greeting, both))
     }
 
+    // Its FTP plugin has etaHEN's port and names nobody: its folder tells, on a PS5 only.
+    @Test
+    fun onionhenIsToldFromEtahenByItsFolderAndChangesNothingOnAPs4() {
+        fun probed(console: Console, port: Int, data: List<FtpEntry>?, installer: PackageInstaller? = null) =
+            UnlockProbe({ installer }) { _, at -> if (at == port) "220 Service is ready" to data else null }.probe(console)
+        assertEquals(Unlock.Hen("OnionHEN", null, 1337, folderOnly = true, onionhenAlone = true), probed(ps5, 1337, dir("onionhen", "pkg")))
+        assertEquals(Unlock.Hen("HEN", null, 1337, etahenLeft = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN")))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337), probed(ps5, 1337, dir("etaHEN")))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, maybeOnionhen = true), probed(ps5, 1337, null))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, maybeOnionhen = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN"), PackageInstaller.EtahenDpi2))
+        assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), probed(ps4, 2121, dir("GoldHEN", "OnionHEN")))
+        assertEquals(Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi, folderOnly = true), probed(ps4, 2121, dir("GoldHEN", "OnionHEN"), PackageInstaller.Rpi))
+        assertEquals(Unlock.Hen("HEN", null), probed(ps4, 2121, dir("OnionHEN")))
+    }
+
     @Test
     fun theInstallerIsAskedOnceBesideTheFtpServerAndItsFailureIsNoAnswer() {
         val asked = mutableListOf<String>()
@@ -125,7 +140,7 @@ class UnlockTest {
         fun alone(installer: PackageInstaller, console: Console) = UnlockProbe({ installer }) { _, _ -> null }.probe(console)
         assertEquals(Unlock.Hen("nexHEN", null, 2121, PackageInstaller.NexhenPs4, ftpSilent = true), alone(PackageInstaller.NexhenPs4, ps4))
         assertEquals(Unlock.Hen("HEN", null, 2121, PackageInstaller.Rpi, ftpSilent = true), alone(PackageInstaller.Rpi, ps4))
-        assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, ftpSilent = true), alone(PackageInstaller.EtahenDpi2, ps5))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, ftpSilent = true, maybeOnionhen = true), alone(PackageInstaller.EtahenDpi2, ps5))
     }
 
     @Test

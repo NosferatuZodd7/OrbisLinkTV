@@ -96,8 +96,9 @@
     <string name="hbstore_error_rpi_closed">O Remote Package Installer não responde. Abre-o na PS4, deixa-o no ecrã e tenta de novo.</string>
     <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 no etaHEN (DPI_v2=1 no config.ini) e tenta de novo.</string>
     <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Vem ligado de origem: volta a ligá-lo no nexHEN e tenta de novo.</string>
+    <string name="hbstore_error_onionhen_silent">O instalador de pacotes da consola não responde. Com o OnionHEN, esta app precisa do plugin DPI v2 dele (porta 12800). Liga-o e tenta de novo.</string>
     <string name="hbstore_error_no_installer_ps4">O instalador de pacotes da consola não responde. Com o GoldHEN, abre o Remote Package Installer e deixa-o no ecrã. Com o nexHEN, liga o servidor de pacotes (porta 12800). Depois tenta de novo.</string>
-    <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 (DPI_v2=1 no config.ini). Com o nexHEN, liga o servidor de pacotes (porta 9090). Depois tenta de novo.</string>
+    <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 (DPI_v2=1 no config.ini). Com o OnionHEN, liga o plugin DPI v2. Com o nexHEN, liga o servidor de pacotes (porta 9090). Depois tenta de novo.</string>
     <string name="hbstore_silent_brief">O instalador de pacotes não responde. Abre uma app da PKG-Zone para veres como o ligar.</string>
     <string name="hbstore_error_installer_changed">O instalador de pacotes da consola respondeu de uma forma que esta app não conhece. Pode ser uma versão mais recente.</string>
     <string name="hbstore_error_delete_first">%1$s já está instalada e o instalador desta consola não a consegue substituir. Apaga-a primeiro na consola.</string>
@@ -122,7 +123,7 @@
     <string name="hbstore_error_tool_hash">A transferência de %1$s não é o ficheiro que o lançamento indica (o SHA-256 é diferente). Nada foi posto na consola.</string>
     <string name="hbstore_error_tool_changed">Este lançamento de %1$s indica agora um ficheiro diferente do que foi verificado antes com a mesma versão. Não foi transferido.</string>
     <string name="hbstore_error_tool_not_kept">Esta TV não conseguiu guardar a verificação de %1$s, por isso nada foi posto na consola. A TV pode não ter espaço.</string>
-    <string name="hbstore_error_tool_no_folder">Não se sabe que jailbreak está a correr na consola, por isso nada foi escrito. Com o etaHEN, liga o DPI v2. Com o nexHEN, liga o servidor de pacotes. Depois tenta de novo.</string>
+    <string name="hbstore_error_tool_no_folder">Não se sabe que jailbreak está a correr na consola, por isso nada foi escrito. Com o etaHEN ou o OnionHEN, liga o DPI v2. Com o nexHEN, liga o servidor de pacotes. Depois tenta de novo.</string>
     <string name="hbstore_error_tool_is_folder">Há uma pasta na consola com o nome da ferramenta, %2$s. Nada foi alterado.</string>
     <string name="hbstore_error_tool_cut">%1$s pode faltar agora na consola: não foi possível repor o que lá estava. Volta a pô-lo na consola para o reparar.</string>
     <string name="hbstore_note_soon">Em breve</string>
@@ -201,9 +202,9 @@
     <string name="hbstore_tool_put_action">Pôr na consola</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
-    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN), na mesma rede.</string>
+    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN ou o OnionHEN), na mesma rede.</string>
     <string name="payloads_activator">Regras do loader: %1$s</string>
-    <string name="payloads_activator_unknown">Não há pasta do nexHEN, GoldHEN ou etaHEN: só são usadas as portas de loader habituais.</string>
+    <string name="payloads_activator_unknown">Não há pasta do nexHEN, GoldHEN, etaHEN ou OnionHEN: só são usadas as portas de loader habituais.</string>
     <string name="payloads_no_loader">Nenhum loader do ativador desta consola aceita este ficheiro.</string>
     <string name="payloads_empty">Não foram encontrados payloads na consola.</string>
     <string name="payloads_searched">Procurei em: %1$s</string>
@@ -219,6 +220,7 @@
     <string name="payloads_boot_off">Deixar de arrancar no boot</string>
     <string name="payloads_on_boot">Arranca no boot</string>
     <string name="payloads_boot_elsewhere">O que arranca no boot escolhe-se na página do próprio Payload Manager: http://%1$s:8084</string>
+    <string name="payloads_boot_onionhen_plugins">O guia do OnionHEN diz que ele arranca todos os plugins desta pasta, mesmo com o arranque no boot desligado.</string>
     <string name="payloads_confirm">Confirmar</string>
     <string name="payloads_cancel">Cancelar</string>
     <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela, por tua conta e risco.</string>
