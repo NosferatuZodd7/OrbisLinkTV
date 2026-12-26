@@ -161,7 +161,9 @@ once and detached by a pthread key destructor when it exits. Kotlin only forward
 channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`. chiaki sends the
 codec header (SPS/PPS, and VPS for HEVC) once, and the surface may come later (the launch opens the stream after the
 session connects) or be recreated, so the decoder keeps the latest header and queues it first in every codec it starts;
-before a codec starts mid-stream the session asks for a keyframe and chiaki skips P-frames until it arrives. Audio goes
+before a codec starts mid-stream the session asks for a keyframe and chiaki skips P-frames until it arrives. A picture that
+stands still for a second while the video goes on arriving asks for another, once a second (`ask_if_still`): chiaki asks only
+once, after a failed repair. Audio goes
 from the Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
 `AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
 route its buffer is ~160 ms (or twice the minimum), as the link itself adds ~150-250 ms, and more than ~300 ms queued is

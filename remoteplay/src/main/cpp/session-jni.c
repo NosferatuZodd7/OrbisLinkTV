@@ -17,6 +17,7 @@
 #include <chiaki/controller.h>
 #include <chiaki/opusencoder.h>
 #include <chiaki/session.h>
+#include <chiaki/time.h>
 
 #include <android/native_window_jni.h>
 
@@ -48,6 +49,11 @@ typedef struct oltv_session_t
 	OltvVideoDecoder video;
 	OltvAudioDecoder audio;
 	atomic_bool connected;
+	// Of ask_if_still, under Kotlin's lock like touch: what there was when it last saw a new picture, or asked.
+	long long still_shown; // pictures shown; -1: a surface has just been set
+	int32_t still_arrived, still_whole; // the receiver's frame_index_cur and frame_index_prev_complete
+	uint64_t still_ms;
+	long long shown_before_surface;
 	ChiakiControllerState touch; // only its touches: one finger keeps its id while it stays down (under Kotlin's lock)
 	// The microphone, under Kotlin's lock like touch: the encoder and audio sender are made the first time it is turned
 	// on, MIC_CONNECT goes once per session, and frames are encoded only while mic_on.
@@ -156,6 +162,35 @@ static void request_keyframe(void *user)
 		return;
 	if(connection->feedback_sender_active && chiaki_session_request_idr(&s->session) == CHIAKI_ERR_SUCCESS)
 		chiaki_video_receiver_set_waiting_for_idr(connection->video_receiver, true);
+	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
+}
+
+// The picture has stood still for a second while the video goes on arriving: asks for a full frame, and again each second
+// until one shows. chiaki asks once after a failed repair: not again when that frame is damaged too or our decoder
+// refuses it, and never for a frame lost whole. Before a new decoder's first picture that decoder may only be slow, so
+// then it asks only if no whole frame came either.
+static void ask_if_still(OltvSession *s)
+{
+	ChiakiStreamConnection *connection = &s->session.stream_connection;
+	if(!s->video.codec || chiaki_mutex_lock(&connection->feedback_sender_mutex) != CHIAKI_ERR_SUCCESS)
+		return; // no surface: nothing can show
+	if(connection->feedback_sender_active) // see request_keyframe
+	{
+		const ChiakiVideoReceiver *receiver = connection->video_receiver;
+		const long long shown = atomic_load(&s->video.frames);
+		const uint64_t now = chiaki_time_now_monotonic_ms();
+		const bool still = shown == s->still_shown;
+		if(!still || now - s->still_ms >= 1000)
+		{
+			if(still && receiver->frame_index_cur != s->still_arrived
+				&& (shown != s->shown_before_surface || receiver->frame_index_prev_complete == s->still_whole))
+				chiaki_session_request_idr(&s->session);
+			s->still_shown = shown;
+			s->still_arrived = receiver->frame_index_cur;
+			s->still_whole = receiver->frame_index_prev_complete;
+			s->still_ms = now;
+		}
+	}
 	chiaki_mutex_unlock(&connection->feedback_sender_mutex);
 }
 
@@ -321,6 +356,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionSetSurf
 	if(surface && !window)
 		return;
 	oltv_video_decoder_set_window(&s->video, window); // a new codec asks for its keyframe (request_keyframe)
+	s->shown_before_surface = atomic_load(&s->video.frames);
+	s->still_shown = -1;
 	if(surface && atomic_load(&s->video.failed))
 		send_event(s, EVENT_DECODER_FAILED, 0, 0);
 }
@@ -454,13 +491,15 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionMicFram
 }
 
 // out = { frames rendered, measured Mbit/s, packet loss 0..1, connect RTT ms }; -1 where there is no measurement.
-// Read without chiaki's locks, as OrbisLink does: a stale number only shows for a second.
+// Read without chiaki's locks, as OrbisLink does: a stale number only shows for a second. Read once a second while
+// streaming, so it is also where a picture that stands still is noticed.
 JNIEXPORT void JNICALL
 Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionStats(JNIEnv *env, jobject thiz, jlong ptr,
 	jdoubleArray out)
 {
 	(void)thiz;
 	OltvSession *s = session_of(ptr);
+	ask_if_still(s);
 	const bool connected = atomic_load(&s->connected);
 	const double mbps = s->session.stream_connection.measured_bitrate;
 	const double loss = s->session.stream_connection.congestion_control.packet_loss;
