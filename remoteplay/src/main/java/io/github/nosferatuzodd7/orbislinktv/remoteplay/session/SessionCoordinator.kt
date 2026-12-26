@@ -118,8 +118,9 @@ class SessionCoordinator(
     /** Whether the console may have let the open session in: from when it opens, as only a refusal or a silence says no. */
     private var letIn = false
 
-    /** Console id and [clock] time of the last end of a session that the console may have let in. */
-    private var ownEnd: Pair<String, Long>? = null
+    /** The last end of a session that the console may have let in: whose, when by [clock], and whether it may be [silent] while it closes it. */
+    private data class OwnEnd(val consoleId: String, val at: Long, val silent: Boolean)
+    private var ownEnd: OwnEnd? = null
 
     /** Which login passcode this session has tried, so a rejection is answered once and never loops (§login-pin). */
     private enum class PinAttempt { None, Stored, User }
@@ -362,12 +363,14 @@ class SessionCoordinator(
      * "In use" before connecting, from the console that had let in the session we ended under
      * [SessionTimeouts.ownSessionGraceMs] ago, streamed or not (a passcode, a stop, a timeout): the console takes a few
      * seconds to close it after our Disconnect, more when it was not told, so it is
-     * retried like a reconnect (attempts and backoff) until the window is over. Any other error, another console, or no
+     * retried like a reconnect (attempts and backoff) until the window is over. So is no answer after a session that had
+     * streamed: a console may close the connection without a word meanwhile. Any other error, another console, or no
      * recent session of ours: another device really is using Remote Play, and it fails at once.
      */
     private fun ownSessionClosing(error: SessionError): Boolean {
-        val (id, at) = ownEnd ?: return false
-        return error == SessionError.InUse && request?.console?.id == id && clock() - at < timeouts.ownSessionGraceMs
+        val end = ownEnd ?: return false
+        return (error == SessionError.InUse || error == SessionError.Unreachable && end.silent) &&
+            request?.console?.id == end.consoleId && clock() - end.at < timeouts.ownSessionGraceMs
     }
 
     private suspend fun fail(error: SessionError) {
@@ -382,8 +385,10 @@ class SessionCoordinator(
         close(SessionState.Disconnected(console, reason))
     }
 
-    private suspend fun close(end: SessionState) {
+    private suspend fun close(end: SessionState.Disconnected) {
         releaseSession()
+        // On its way to rest: it is silent for that.
+        if (end.reason == EndReason.RestMode || end.reason == EndReason.ConsoleShutDown) ownEnd = ownEnd?.copy(silent = false)
         finish(end)
     }
 
@@ -403,7 +408,7 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
-        if (letIn) ownEnd = request?.console?.id?.let { it to clock() }
+        if (letIn) ownEnd = request?.console?.id?.let { OwnEnd(it, clock(), silent = connected) }
         onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 

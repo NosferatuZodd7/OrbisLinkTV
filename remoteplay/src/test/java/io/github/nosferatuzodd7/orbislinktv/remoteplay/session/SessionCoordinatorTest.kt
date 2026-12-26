@@ -734,6 +734,23 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Streaming(TestConsole), c.state.value)
     }
 
+    // A console may also close the connection without a word while it still holds our last session.
+    @Test
+    fun aSilenceRightAfterOurOwnStreamIsRetriedUnlessTheConsoleWentToRest() = runTest {
+        for (reason in listOf(EndReason.UserStopped, EndReason.RestMode, null)) {
+            val backend = FakeBackend()
+            val c = if (reason == null) endedBeforeStreaming(backend, 2) else streaming(backend) // null: a start stopped before anything answered
+            if (reason != null) c.stop(reason)
+            runCurrent()
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.SessionRequestUnknown)
+            runCurrent()
+            val expected = if (reason == EndReason.UserStopped) SessionState.Reconnecting(TestConsole, 1, SessionError.Unreachable) else SessionState.Failed(TestConsole, SessionError.Unreachable)
+            assertEquals("$reason", expected, c.state.value)
+        }
+    }
+
     @Test
     fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
         val backend = FakeBackend()
