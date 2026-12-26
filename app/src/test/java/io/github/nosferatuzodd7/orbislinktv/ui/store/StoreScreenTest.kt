@@ -33,6 +33,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -41,6 +42,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -104,6 +106,18 @@ class StoreScreenTest {
     private fun string(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun focusedOn(text: String) = assertTrue(focused(), focused().startsWith(text))
+
+    @Test
+    fun aToolSaysWhichFirmwareItIsForBeforeItIsPutThere() {
+        show(ps5Contents())
+        for ((tool, firmware) in listOf(OfficialTool.TitanCore to "up to 13.60", OfficialTool.KstuffLite to "not for firmware 14.10 or newer", OfficialTool.EtaHen to null)) {
+            step(StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "example.elf", "", "", "2026-12-01")))
+            rule.waitForIdle()
+            assertTrue(shown(string(R.string.hbstore_tool_confirm, tool.label, "v1.0")))
+            assertEquals(tool.label, firmware != null, shown(firmware ?: "firmware"))
+            assertEquals(tool.label, firmware != null, shown(string(R.string.hbstore_tool_one_kstuff)))
+        }
+    }
 
     @Test
     fun theFocusGoesBackToTheCardWhoseSheetClosed() {

@@ -193,6 +193,9 @@
     <string name="hbstore_tool_finding">Looking for its latest release…</string>
     <string name="hbstore_tool_confirm">Put %1$s %2$s on the console?</string>
     <string name="hbstore_tool_explain">%1$s, from github.com/%2$s, checked by its SHA-256. It goes to %3$s. It is not run, nor set to start with the console.</string>
+    <string name="hbstore_tool_titan_firmware">In December 2026 it was for firmware up to 13.60.</string>
+    <string name="hbstore_tool_kstuff_firmware">In December 2026 it was not for firmware 14.10 or newer.</string>
+    <string name="hbstore_tool_one_kstuff">Never run two kstuffs at the same time: TITAN-CORE has one inside.</string>
     <string name="hbstore_tool_licence">Licence: %1$s.</string>
     <string name="hbstore_tool_no_licence">The project states no licence.</string>
     <string name="hbstore_tool_put_action">Put on the console</string>

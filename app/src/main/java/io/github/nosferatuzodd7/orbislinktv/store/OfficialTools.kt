@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import androidx.annotation.StringRes
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadPaths
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
@@ -14,10 +16,13 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** A PS5 tool fetched only from its author's own GitHub releases. [licence] "" when the project gives none. */
-enum class OfficialTool(val label: String, val repository: String, val licence: String, internal val endings: List<String>) {
-    TitanCore("TITAN-CORE", "devchmod/TITAN-CORE", "GPL-3.0", listOf(".elf")),
-    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", listOf(".elf")),
+/**
+ * A PS5 tool fetched only from its author's own GitHub releases. [licence] "" when the project gives none. [firmware]: the
+ * sentence on which firmware one with a kstuff in it is for; null: it has none, or that is not known.
+ */
+enum class OfficialTool(val label: String, val repository: String, val licence: String, internal val endings: List<String>, @param:StringRes val firmware: Int? = null) {
+    TitanCore("TITAN-CORE", "devchmod/TITAN-CORE", "GPL-3.0", listOf(".elf"), R.string.hbstore_tool_titan_firmware),
+    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", listOf(".elf"), R.string.hbstore_tool_kstuff_firmware),
 
     // Its releases may carry a .bin instead: not seen from here, to be confirmed on a real release.
     EtaHen("etaHEN", "etaHEN/etaHEN", "GPL-3.0", listOf(".elf", ".bin")),
