@@ -564,6 +564,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
   console is still installing. The file then stays, and takes its space, until the user deletes it in Settings › Storage.
+  A PS5's nexHEN, which fetches the package from this TV, is followed while anything moves; only its own "done" is said to
+  be installed, and once it has the whole package the rest is left to the console and the file goes. An item that waits
+  its turn or is paused there is waited for.
 - **Whose a file is**: `<installation>` is 8 random hex digits made at the app's first use and never backed up, so a copy of
   the app is another installation; `<job>` is new for each install. What this TV was still sending when it stopped is
   deleted by its next install (the folders are kept by name in the app's storage). Nothing else in `staging` is: another

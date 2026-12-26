@@ -240,16 +240,19 @@ internal class StoreWork(
                 install(target)
             } catch (e: StoreException) {
                 // A refusal is certain. No answer, or one that is not a refusal, is not: it may have begun, and nexHEN
-                // can be asked by the path.
-                inUse = inUse && (e.failure == silent || e.failure == StoreFailure.InstallerChanged) && !stopped(installer, target)
+                // can be asked by the target.
+                val unsure = e.failure == silent || e.failure == StoreFailure.InstallerChanged
+                val left = unsure && (takesPath || this is NexhenInstaller) && !stopped(installer, target)
+                inUse = inUse && left
                 throw e
             }
         }
         try {
             return watch(installer, task, titleId, size, server).also { finished -> if (finished) inUse = false }
         } catch (e: Exception) {
-            if (stopped(installer, task)) inUse = false
-            if (e !is StoreCancelled || !inUse) throw e
+            val going = !stopped(installer, task) && (inUse || installer is NexhenInstaller && server != null && server.served >= size)
+            if (!going) inUse = false
+            if (e !is StoreCancelled || !going) throw e
             // It could not be told, and has the file: it goes on by itself, unless the whole console went away.
             stillThere()
             return false
@@ -275,6 +278,11 @@ internal class StoreWork(
         var missedSince = 0L
         var unclear = 0 // polls in a row its installer answered with something this app does not know
         var unclearSince = 0L
+        // nexHEN taking the package from this TV. It keeps the items that ended in its list, so one that is gone is not one
+        // that is done; and it counts no bytes, so what is sent, again too, or its percentage tells that it is at work.
+        val queued = server?.takeIf { installer is NexhenInstaller }
+        var writes = 0L
+        var percent = 0.0
 
         // An install takes hundreds of polls: one that gets no answer is not a console lost. Null then, or when refused.
         fun <T> look(block: () -> T): T? = try {
@@ -300,7 +308,12 @@ internal class StoreWork(
                 null
             }
             if (step?.finished == true) return true
-            if (step?.waits == true) { started = now(); moved = started }
+            if (queued != null) {
+                if (step?.waits == true) started = now()
+                if (step?.waits == true || queued.writes != writes || step != null && step.percent != percent) moved = now()
+                writes = queued.writes
+                percent = step?.percent ?: percent
+            }
             // What the installer does not count is seen elsewhere: in what this TV served, or in the console's own copy.
             val seen = when {
                 server != null -> maxOf(step?.doneBytes ?: 0, server.served)
@@ -309,7 +322,8 @@ internal class StoreWork(
             }
             if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
             // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
-            gone = if (step == null && (answered || seen >= size)) gone + 1 else 0
+            gone = if (step == null && (answered || queued == null && seen >= size)) gone + 1 else 0
+            if (gone >= 3 && queued != null) { if (seen >= size) return false else throw StoreException(StoreFailure.Stopped) }
             if (gone >= 3 && (server == null || seen >= size)) return seen >= size
             if (seen > done) {
                 done = seen
@@ -317,10 +331,10 @@ internal class StoreWork(
                 control.at(Stage.Installing, minOf(done, size), size, stoppable = installer.stops)
             }
             if (missed > 0) continue // first whether the console is still there
-            if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(StoreFailure.NotFetched)
+            if (server != null && done == 0L && now() - started > NO_START_MS) throw StoreException(if (queued != null && !answered) installer.silent else StoreFailure.NotFetched)
             if (now() - moved > STALLED_MS) {
-                if (server == null || done >= size) return false
-                throw StoreException(StoreFailure.CouldNotFetch)
+                if (server == null || queued != null && done >= size) return false
+                throw StoreException(if (queued != null && !answered) installer.silent else StoreFailure.CouldNotFetch)
             }
         }
     }

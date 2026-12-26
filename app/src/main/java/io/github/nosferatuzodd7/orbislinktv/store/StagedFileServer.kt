@@ -33,6 +33,10 @@ internal class StagedFileServer(
     private val clients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
     private val sent = ArrayList<LongRange>()
 
+    /** Grows with every byte sent, also one that was sent before. */
+    @Volatile var writes = 0L
+        private set
+
     val url = "http://${local.hostAddress}:${socket.localPort}$route"
 
     /** The bytes of the file sent so far, each counted once however often it was asked for. */
@@ -109,6 +113,7 @@ internal class StagedFileServer(
     }
 
     private fun cover(first: Long, last: Long) = synchronized(sent) {
+        writes += last - first + 1
         val touching = sent.filter { it.first <= last + 1 && it.last + 1 >= first }
         sent.removeAll(touching.toSet())
         sent += minOf(first, touching.minOfOrNull { it.first } ?: first)..maxOf(last, touching.maxOfOrNull { it.last } ?: last)

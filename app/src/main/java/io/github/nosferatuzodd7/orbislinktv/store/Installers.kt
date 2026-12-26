@@ -158,10 +158,13 @@ internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolea
     }
 
     // Its reply to an install has no id: found by its target the first time, by whichever call comes first (the newest,
-    // an earlier try may still be listed), and by its id from then on.
+    // an earlier try may still be listed), and by its id too from then on: started again,
+    // it may give that number to another.
     private fun find(target: String): JSONObject? {
-        val item = items(ask { get("/state") }.body).lastOrNull { if (id != null) it.optLong("id", -1) == id else it.text("target") == target }
-        if (item != null) id = item.optLong("id", -1).takeIf { it >= 0 }
+        val item = items(ask { get("/state") }.body).lastOrNull {
+            if (id == null) it.text("target") == target else it.optLong("id", -1) == id && it.text("target") in listOf(target, "")
+        }
+        id = item?.optLong("id", -1)?.takeIf { it >= 0 }
         return item
     }
 
