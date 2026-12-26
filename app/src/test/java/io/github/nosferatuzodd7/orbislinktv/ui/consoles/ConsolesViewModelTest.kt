@@ -582,6 +582,23 @@ class ConsolesViewModelTest {
         }
     }
 
+    // The router gave its address to another, and no search finds it: a session would open at that other one.
+    @Test
+    fun aWokenConsoleWhoseAddressAnotherHasIsNotPlayedThereWhenItsWaitIsOver() {
+        for (other in listOf(null, Ps5.copy(address = Ps4.address), Ps5.copy(address = Ps4.address, state = ConsoleState.Standby))) {
+            val answers = mutableMapOf(Ps4.address to Ps4)
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers)
+            val viewModel = woken(repository)
+            val play = viewModel.whenUp(Ps4.id)!!
+            answers.clear()
+            if (other != null) answers[Ps4.address] = other
+            repository.discovered = Result.success(answers.values.toList())
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            assertFalse("$other", play.isActive)
+            assertEquals("$other", Ps4.takeIf { other == null }, runBlocking { play.await() })
+        }
+    }
+
     // A search asks more of the network than one question: not for a console nobody waits for any more.
     @Test
     fun aWokenConsoleThatIsSilentIsNotSearchedForOnceThePersonLeft() {
@@ -718,6 +735,47 @@ class ConsolesViewModelTest {
         }
     }
 
+    // Its card is left alone: nothing else asks before the enabler's two minutes are over.
+    @Test
+    fun aWokenConsolesStoreIsThereSoonAfterItsFtpServerIs() {
+        val hen = Unlock.Hen("GoldHEN", "2.4b18")
+        for ((ftp, seen) in listOf(10 to 21, 50 to 61, 100 to 121)) {
+            val answers = mutableMapOf<String, Console>()
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { unlocks[Ps4.id] = Unlock.RemotePlayOnly }
+            val viewModel = woken(repository)
+            answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+            repository.discovered = Result.success(answers.values.toList())
+            dispatcher.scheduler.advanceTimeBy(5_001)
+            dispatcher.scheduler.advanceTimeBy(ftp * 1_000L)
+            assertNull("$ftp", viewModel.state.value.unlocks[Ps4.id])
+            repository.unlocks[Ps4.id] = hen
+            dispatcher.scheduler.advanceTimeBy((seen - ftp) * 1_000L)
+            assertEquals("$ftp", hen, viewModel.state.value.unlocks[Ps4.id])
+        }
+    }
+
+    // A PS5 whose package installer answers first; then one look finds neither in time.
+    @Test
+    fun aLookThatNobodyAnswersDoesNotTakeTheUnlockOfAConsoleJustWoken() {
+        val hen = Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2)
+        for (look in listOf<ConsolesViewModel.() -> Unit>({ lookAgain(Ps5.id) }, { openStore(Ps5) { } })) {
+            val answers = mutableMapOf<String, Console>()
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5.copy(state = ConsoleState.Standby))), answers).apply { unlocks[Ps5.id] = hen.copy(ftpSilent = true) }
+            val viewModel = viewModel(repository).apply { openConsole(Ps5.id); wake() }
+            answers[Ps5.address] = Ps5
+            repository.discovered = Result.success(listOf(Ps5))
+            dispatcher.scheduler.advanceTimeBy(10_000)
+            assertEquals(hen.copy(ftpSilent = true), viewModel.state.value.unlocks[Ps5.id])
+            repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+            viewModel.look()
+            assertEquals(2, repository.unlockCalls.size)
+            assertEquals(hen.copy(ftpSilent = true), viewModel.state.value.unlocks[Ps5.id])
+            repository.unlocks[Ps5.id] = hen
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            assertEquals(hen, viewModel.state.value.unlocks[Ps5.id])
+        }
+    }
+
     @Test
     fun aWokenConsoleSentToRestBeforeItsEnablersTimeIsOverIsSeenAsleep() {
         val hen = Unlock.Hen("GoldHEN", "2.4b18")
@@ -736,7 +794,7 @@ class ConsolesViewModelTest {
             dispatcher.scheduler.advanceTimeBy(121_000)
             assertEquals("$unlock", ConsoleState.Standby, viewModel.state.value.consoles.single().state)
             assertNull("$unlock", viewModel.state.value.unlocks[Ps4.id])
-            assertEquals("$unlock", 1, repository.unlockCalls.size) // not asked while it sleeps
+            assertEquals("$unlock", if (unlock == hen) 1 else 2, repository.unlockCalls.size) // not asked while it sleeps
         }
     }
 
@@ -766,7 +824,7 @@ class ConsolesViewModelTest {
         dispatcher.scheduler.advanceTimeBy(125_000)
         assertEquals(Unlock.RemotePlayOnly, viewModel.state.value.unlocks[Ps4.id])
         dispatcher.scheduler.advanceTimeBy(600_000)
-        assertEquals(2, repository.unlockCalls.size)
+        assertEquals(4, repository.unlockCalls.size)
     }
 
     // The network lost, nobody there, or only another console: it says nothing itself.

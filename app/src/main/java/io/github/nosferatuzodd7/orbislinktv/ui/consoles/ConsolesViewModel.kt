@@ -312,15 +312,19 @@ class ConsolesViewModel(
     /**
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
      * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
-     * with the name the pages say. Null for any other: it goes at once.
+     * with the name the pages say, or null when another has its address and it was not found elsewhere. Null for any other: it goes at once.
      */
-    fun whenUp(consoleId: String): Deferred<Console>? {
+    fun whenUp(consoleId: String): Deferred<Console?>? {
         if (consoleId !in waking && justUp[consoleId]?.isActive != true) return null
         wanted += consoleId
         return viewModelScope.async {
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
-            _state.value.run { consoles.first { it.id == consoleId }.let { it.copy(name = label(it)) } }
+            _state.value.run {
+                val console = consoles.first { it.id == consoleId }
+                val taken = console.state == ConsoleState.Unknown && consoles.any { it.address == console.address && it.state != ConsoleState.Unknown }
+                if (taken) null else console.copy(name = label(console))
+            }
         }
     }
 
@@ -334,7 +338,11 @@ class ConsolesViewModel(
         if (console.id in waking) {
             justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
             enablerDue.put(console.id, viewModelScope.launch {
-                delay(WAKING_MS)
+                for (wait in FTP_LOOKS_MS) {
+                    delay(wait)
+                    if (lastSession?.isOver != false && ftpNotSeen(console.id) && answerAt(console)?.state == ConsoleState.Ready) lookAgain(console.id)
+                }
+                delay(WAKING_MS - FTP_LOOKS_MS.sum())
                 enablerDue -= console.id
                 // Not while it streams: it is asked when that ends ([sessionChanged]).
                 if (lastSession?.isOver != false) {
@@ -596,7 +604,7 @@ class ConsolesViewModel(
                     return
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
-                if (consoleId in enablerDue && consoleId !in _state.value.unlocks && found !is Unlock.Hen) return
+                if (consoleId in enablerDue && ftpNotSeen(consoleId) && found !is Unlock.Hen) return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
@@ -633,7 +641,7 @@ class ConsolesViewModel(
 
     /**
      * Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer).
-     * On etaHEN's port or with its DPI v2 it is etaHEN or OnionHEN, whose folder in /data tells: a nexHEN folder left there does not decide the loaders.
+     * On etaHEN's port, which OnionHEN uses too (and with DPI v2, by the same rule), OnionHEN's folder in /data tells which it is: a nexHEN folder left there does not decide the loaders.
      */
     suspend fun answeringHen(consoleId: String): String? {
         probe(consoleId)
@@ -720,6 +728,9 @@ private const val GOING_DOWN_MS = 20_000L
 // shortcut: not measured on a console. Two minutes is well over a start from rest, and short enough for one that never woke.
 private const val WAKING_MS = 120_000L
 private const val WAKE_AGAIN_MS = 5_000L
+
+// shortcut: not measured on a console. When one just woken is asked again for its enabler's FTP server, before the last look at the end of the two minutes.
+private val FTP_LOOKS_MS = listOf(20_000L, 40_000L)
 
 // shortcut: not measured on a console. One that needs longer refuses the session, and Play is there to press again.
 private const val SETTLING_MS = 5_000L
