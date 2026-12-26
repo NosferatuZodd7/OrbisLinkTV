@@ -152,6 +152,8 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
   console takes about 5 s to close it, and may take 30 s when it lost us instead, so for 40 s from that end (`ownSessionGraceMs`) `InUse` is retried the same way
   while the launch still shows "Connecting…", then fails as `InUse`. So is `Unreachable` after a stream, unless the
   console went to rest: it may close the connection without a word meanwhile.
+- A console just woken from here says that it is ready some seconds before it takes a session: a start that waited for
+  it (`after`) retries `Unreachable` and `SessionRefused` the same way before its first connection. Never `InUse`.
 - chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`, with the console's own refusal code
   beside them: chiaki has the same reason for a silence and for most refusals, and says the code only in its log, where
   `OltvRefusalLog` (`registration.c`) reads it.

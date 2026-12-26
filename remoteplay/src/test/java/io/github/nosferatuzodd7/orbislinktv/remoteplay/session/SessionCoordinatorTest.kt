@@ -186,6 +186,44 @@ class SessionCoordinatorTest {
         }
     }
 
+    // It says that it is ready some seconds before it takes a session: the first ones are refused, or closed.
+    @Test
+    fun aConsoleJustWokenIsAskedAgainWhenItRefusesAtFirst() = runTest {
+        val noAnswer = { s: FakeSession -> s.events.onQuit(QuitReason.CtrlConnectFailed) }
+        val refused = { s: FakeSession -> s.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108bff.toInt()) }
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings(), CompletableDeferred<Console?>(TestConsole))
+        runCurrent()
+        for ((i, early) in listOf(noAnswer, refused, noAnswer).withIndex()) {
+            assertEquals(i + 1, backend.sessions.size)
+            early(backend.last)
+            runCurrent()
+            assertEquals(i + 1, (c.state.value as SessionState.Reconnecting).attempt)
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+        }
+        refused(backend.last)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.SessionRefused), c.state.value) // the tries are over
+        c.start(TestConsole, StreamSettings()) // it was woken for the last one
+        runCurrent()
+        refused(backend.last)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.SessionRefused), c.state.value)
+    }
+
+    @Test
+    fun aConsoleJustWokenIsNotAskedAgainForWhatWaitingDoesNotCure() = runTest {
+        val asleep = TestConsole.copy(state = ConsoleState.Standby)
+        for ((console, error) in listOf(TestConsole to SessionError.InUse, TestConsole to SessionError.RemotePlayOff, TestConsole to SessionError.RegistrationUnknown, asleep to SessionError.Unreachable)) {
+            val backend = FakeBackend().apply { failOpen = error }
+            val c = coordinator(backend)
+            c.start(TestConsole, StreamSettings(), CompletableDeferred<Console?>(console))
+            runCurrent()
+            assertEquals(SessionState.Failed(console, error), c.state.value)
+        }
+    }
+
     // The launch from the billboard holds its cover until the first frame is on the surface.
     @Test
     fun framesShownCountsRenderedFrames() = runTest {

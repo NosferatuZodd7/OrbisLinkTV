@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 import android.os.SystemClock
 import android.view.Surface
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +98,9 @@ class SessionCoordinator(
     private var surface: Surface? = null // guarded by lock
     @Volatile private var generation = 0
     private var request: SessionRequest? = null
+
+    /** Whether [start] waited for the console to wake, and it did: it refuses, or does not answer, for some seconds more. */
+    private var justWoken = false
     private var attempt = 0
     private var timer: Job? = null
     private var watchdog: Job? = null
@@ -212,6 +216,7 @@ class SessionCoordinator(
             is Event.Start -> {
                 request = event.request
                 attempt = 0
+                justWoken = false
                 if (event.after == null) return open()
                 val gen = ++generation
                 timer = scope.launch {
@@ -231,7 +236,10 @@ class SessionCoordinator(
             is Event.PictureRuns -> if (event.generation == generation) attempt = 0
             is Event.Gone -> if (event.generation == generation) fail(SessionError.Unreachable)
             is Event.Open -> if (event.generation == generation) {
-                event.console?.let { request = request?.copy(console = it) }
+                event.console?.let {
+                    request = request?.copy(console = it)
+                    justWoken = it.state == ConsoleState.Ready
+                }
                 open()
             }
         }
@@ -333,12 +341,12 @@ class SessionCoordinator(
     /**
      * The session ended with [error]. Retried with backoff only if a stream had been established (whatever the state
      * now: a passcode may be asked for while reconnecting) and the error allows it, or before one if
-     * [ownSessionClosing]; otherwise FAILED.
+     * [ownSessionClosing] or, for what a console still starting says, [justWoken]; otherwise FAILED.
      */
     private suspend fun lost(error: SessionError) {
         val console = request?.console ?: return
         releaseSession()
-        val retry = if (connected) retryable(error) else ownSessionClosing(error)
+        val retry = if (connected) retryable(error) else ownSessionClosing(error) || justWoken && (error == SessionError.Unreachable || error == SessionError.SessionRefused)
         if (!retry || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
