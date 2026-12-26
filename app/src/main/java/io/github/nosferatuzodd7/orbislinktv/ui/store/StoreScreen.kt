@@ -547,7 +547,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.stoppable) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.repairable == null, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.canBeStopped) { first.requestFocus() }
     SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
@@ -604,7 +604,8 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             is StoreStep.Working -> {
                 val job = step.job
                 Title(job.name)
-                Text(stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
+                // With another console's under way this one only waits for it.
+                Text(state.elsewhere?.let { it.elsewhere() + " " + stringResource(R.string.hbstore_elsewhere_waits) } ?: stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
                 // How much is only known while bytes move.
                 val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
                 ProgressLine(if (known) job.doneBytes.toFloat() / job.totalBytes else null)
@@ -615,14 +616,13 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                         color = muted,
                     )
                 }
-                listOf(SheetAction(stringResource(if (job.stoppable) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
+                listOf(SheetAction(stringResource(if (job.canBeStopped) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
                 stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
                 when {
                     step.job.stage == StoreStep.Stage.Checking || step.job.stage == StoreStep.Stage.Looking -> "" // nothing downloaded yet
-                    // Its installer has the new package by now, so the old one is off the console.
-                    step.job.stage == StoreStep.Stage.Installing && row?.installedAs == InstalledAs.Package -> stringResource(R.string.hbstore_confirm_stop_removed)
+                    step.job.replaced -> stringResource(R.string.hbstore_confirm_stop_removed)
                     else -> stringResource(R.string.hbstore_confirm_stop_explain)
                 },
                 stringResource(R.string.hbstore_stop),

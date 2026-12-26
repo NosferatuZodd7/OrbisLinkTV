@@ -33,6 +33,7 @@ import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -349,6 +350,41 @@ class StoreViewModelTest {
         until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
         gate.countDown()
         until { it.sheet?.step == StoreStep.Details }
+    }
+
+    // It may take half a minute to let go: the list is free meanwhile, and only what went wrong brings the sheet back.
+    @Test
+    fun aSheetThatIsStoppingCanBeClosed() {
+        val row = until { it.contents != null }.contents!!.rows.single()
+        for (goneWrong in listOf(false, true)) {
+            val release = CountDownLatch(1)
+            viewModel.open(row)
+            jobs.start(Ps5, "Jogo de Exemplo") { control ->
+                control.at(Stage.Sending, 1, 10)
+                release.await(10, TimeUnit.SECONDS)
+                control.at(Stage.Installing, 2, 10)
+                if (goneWrong) throw StoreException(StoreFailure.Stopped, oldRemoved = true)
+                control.check()
+                StoreOutcome(R.string.hbstore_installed)
+            }
+            until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
+            viewModel.back()
+            viewModel.confirm()
+            until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
+            viewModel.back()
+            assertNull(step())
+            viewModel.open(row) // one at a time: the one that is stopping
+            assertTrue((step() as StoreStep.Working).job.cancelling)
+            viewModel.back()
+            assertNull(step())
+            release.countDown()
+            if (goneWrong) assertEquals("LAPY00000", until { it.sheet?.step is StoreStep.Failed }.sheet!!.row?.titleId)
+            else {
+                runBlocking { withTimeout(10_000) { jobs.state.first { it == null } } }
+                until { !it.reading }
+                assertNull(step())
+            }
+        }
     }
 
     @Test

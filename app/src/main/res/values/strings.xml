@@ -38,6 +38,7 @@
     <string name="hbstore_elsewhere_removing">Removing %1$s from %2$s.</string>
     <string name="hbstore_elsewhere_repairing">Repairing %1$s on %2$s.</string>
     <string name="hbstore_elsewhere_deleting">Deleting %1$s, which OrbisLink left on %2$s.</string>
+    <string name="hbstore_elsewhere_waits">This begins when that ends.</string>
     <string name="hbstore_elsewhere_first">One console at a time: when it ends, you can go on here.</string>
     <string name="hbstore_installed">Installed on the console.</string>
     <string name="hbstore_update_to">Update to %1$s</string>

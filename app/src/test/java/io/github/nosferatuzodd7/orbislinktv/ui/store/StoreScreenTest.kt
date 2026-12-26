@@ -37,6 +37,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
@@ -49,6 +50,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -115,6 +122,56 @@ class StoreScreenTest {
         assertEquals(string(R.string.hbstore_install), focused())
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         focusedOn("Emulador de Exemplo")
+    }
+
+    // Newer there by now: the line that repairs goes with the focus on it.
+    @Test
+    fun theFocusIsNotLostWithTheRepairLine() {
+        fun row(there: String) = storeRows(listOf(ExampleFolders[0]), emptyList(), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true).single()
+        show(ps5Contents())
+        state = state.copy(sheet = StoreSheet(row("01.000.001"), description = ""))
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_repair), focused())
+        state = state.copy(sheet = StoreSheet(row("01.000.002"), description = ""))
+        assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    // It may be a while before that one ends, and nothing is being checked meanwhile.
+    @Test
+    fun aJobThatWaitsForAnotherConsolesSaysSo() {
+        show(ps5Contents())
+        state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
+        step(StoreStep.Working(StoreJob.Running(Ps5, "ferramenta")))
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertTrue(shown(string(R.string.hbstore_elsewhere, "Jogo de Exemplo", "Bedroom PS4")))
+        assertFalse(shown(string(R.string.hbstore_stage_checking)))
+        state = state.copy(elsewhere = null)
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_stage_checking)))
+    }
+
+    // The page was closed and opened again since: it knows of no app, and the job does.
+    @Test
+    fun aStopSaysThatTheOldVersionIsGoneAlsoOnAPageOpenedAgain() {
+        val scope = CoroutineScope(Dispatchers.Default)
+        show(ps4Contents())
+        for (replaces in listOf(true, false)) {
+            val jobs = StoreJobs(scope, { _, _ -> true })
+            jobs.start(Ps4, "Jogo de Exemplo") {
+                if (replaces) it.at(StoreStep.Stage.Replacing, stoppable = false)
+                it.at(StoreStep.Stage.Installing, 1, 10)
+                while (true) { it.check(); Thread.sleep(5) }
+                @Suppress("UNREACHABLE_CODE") StoreOutcome(R.string.hbstore_installed)
+            }
+            val running = runBlocking { withTimeout(5_000) { jobs.state.first { (it as? StoreJob.Running)?.stage == StoreStep.Stage.Installing } } } as StoreJob.Running
+            step(StoreStep.ConfirmStop(running))
+            rule.waitForIdle()
+            assertEquals("$replaces", replaces, shown(string(R.string.hbstore_confirm_stop_removed)))
+            jobs.cancel()
+        }
+        scope.cancel()
     }
 
     // In both languages, at the page's top and in the sheet of a package, which app folders (and what is not for it) do not need.
@@ -495,7 +552,7 @@ class StoreScreenTest {
         assertTrue(shown(string(R.string.hbstore_confirm_update, "Jogo de Exemplo", "1.2")))
         assertTrue(shown(string(R.string.hbstore_confirm_replace_explain)))
 
-        step(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing)))
+        step(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing, replaced = true)))
         assertEquals(string(R.string.hbstore_keep_installing), focused())
         assertTrue(shown(string(R.string.hbstore_confirm_stop_removed)))
         step(StoreStep.Failed("Jogo de Exemplo", StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true))
@@ -591,6 +648,7 @@ class StoreScreenTest {
             job to R.string.consoles_add_cancel,
             job.copy(stage = StoreStep.Stage.Repairing, stoppable = false) to R.string.sheet_close,
             job.copy(stage = StoreStep.Stage.Installing) to R.string.consoles_add_cancel,
+            job.copy(stage = StoreStep.Stage.Installing, cancelling = true) to R.string.sheet_close,
         )) {
             step(StoreStep.Working(now))
             assertEquals(string(button), focused())

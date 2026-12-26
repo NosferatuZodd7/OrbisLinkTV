@@ -1781,6 +1781,7 @@ class ScreenshotTest {
         shot("not-known-elsewhere", string(R.string.hbstore_console_unread))
         shot("elsewhere", string(R.string.hbstore_elsewhere, long.name, SampleConsoles[1].name), contents = ps4Contents())
         shot("elsewhere-details", string(R.string.hbstore_elsewhere_first), StoreSheet(app, description = app.description))
+        shot("waits", string(R.string.hbstore_elsewhere_waits), StoreSheet(app, StoreStep.Working(StoreJob.Running(SampleConsoles[0], app.name))))
         state = state.copy(elsewhere = null)
         shot("confirm-install", string(R.string.hbstore_confirm_install, long.name), StoreSheet(long, StoreStep.ConfirmInstall(long.sources[0])))
         shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))

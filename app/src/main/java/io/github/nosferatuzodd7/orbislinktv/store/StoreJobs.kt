@@ -32,7 +32,12 @@ sealed interface StoreJob {
         val stoppable: Boolean = stage != Stage.Removing && stage != Stage.Deleting,
         /** A repair, which begins with that stage, in all of its stages. */
         val repairs: Boolean = stage == Stage.Looking,
-    ) : StoreJob
+        /** The installed version was removed for the new one. */
+        val replaced: Boolean = false,
+    ) : StoreJob {
+        /** Asked to stop, it only has to let go. */
+        val canBeStopped get() = stoppable && !cancelling
+    }
 
     data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob
     /** [titleId]: of what it was installing, "" for any other job. */
@@ -138,7 +143,7 @@ class StoreJobs(
             while (samples.size > 2 && time - samples.first().first > 3_000) samples.removeFirst()
             val (since, from) = samples.first()
             val speed = if (time - since >= 500) (done - from) * 1_000 / (time - since) else 0
-            updateRunning { it.copy(stage = stage, doneBytes = done, totalBytes = maxOf(total, 0), bytesPerSecond = maxOf(speed, 0), stoppable = stoppable) }
+            updateRunning { it.copy(stage = stage, doneBytes = done, totalBytes = maxOf(total, 0), bytesPerSecond = maxOf(speed, 0), stoppable = stoppable, replaced = it.replaced || stage == Stage.Replacing) }
         }
     }
 }
