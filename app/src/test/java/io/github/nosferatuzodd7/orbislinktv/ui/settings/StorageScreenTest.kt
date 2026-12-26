@@ -253,11 +253,13 @@ class StorageScreenTest {
 
     @Test
     fun oneConsoleIsReadAfterTheOther() {
+        val begun = CountDownLatch(1)
         val gate = CountDownLatch(1)
-        first.loses = { gate.await(); false }
+        first.loses = { begun.countDown(); gate.await(); false }
         var early = false
         second.loses = { if (gate.count > 0) early = true; false }
         page(Ps5 to first, other to second)
+        until { begun.count == 0L } // one not begun yet is given up at once
         viewModel.choose(other)
         rule.waitForIdle()
         Thread.sleep(200)
