@@ -338,7 +338,11 @@ class ConsolesViewModel(
         if (console.id in waking) {
             justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
             enablerDue.put(console.id, viewModelScope.launch {
-                delay(WAKING_MS)
+                for (wait in FTP_LOOKS_MS) {
+                    delay(wait)
+                    if (lastSession?.isOver != false && ftpNotSeen(console.id) && answerAt(console)?.state == ConsoleState.Ready) lookAgain(console.id)
+                }
+                delay(WAKING_MS - FTP_LOOKS_MS.sum())
                 enablerDue -= console.id
                 // Not while it streams: it is asked when that ends ([sessionChanged]).
                 if (lastSession?.isOver != false) {
@@ -600,7 +604,7 @@ class ConsolesViewModel(
                     return
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
-                if (consoleId in enablerDue && consoleId !in _state.value.unlocks && found !is Unlock.Hen) return
+                if (consoleId in enablerDue && ftpNotSeen(consoleId) && found !is Unlock.Hen) return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
@@ -724,6 +728,9 @@ private const val GOING_DOWN_MS = 20_000L
 // shortcut: not measured on a console. Two minutes is well over a start from rest, and short enough for one that never woke.
 private const val WAKING_MS = 120_000L
 private const val WAKE_AGAIN_MS = 5_000L
+
+// shortcut: not measured on a console. When one just woken is asked again for its enabler's FTP server, before the last look at the end of the two minutes.
+private val FTP_LOOKS_MS = listOf(20_000L, 40_000L)
 
 // shortcut: not measured on a console. One that needs longer refuses the session, and Play is there to press again.
 private const val SETTLING_MS = 5_000L
