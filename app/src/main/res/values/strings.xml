@@ -631,7 +631,7 @@
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>
     <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
-    <string name="session_ended_console">The console ended the session (it was turned off or went to rest mode).</string>
+    <string name="session_ended_console">The console ended the session. It was turned off, went to rest mode, or someone is using it there.</string>
     <string name="session_ended_background">The session ended because the app left the screen.</string>
     <string name="session_ended_rest">The console is entering rest mode.</string>
     <string name="session_error_not_registered">This TV is not registered on this console any more. Register it again.</string>

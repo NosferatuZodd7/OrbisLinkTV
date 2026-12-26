@@ -632,7 +632,7 @@
     <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
     <string name="session_stopping">A desligar…</string>
     <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
-    <string name="session_ended_console">A consola terminou a sessão (foi desligada ou entrou em modo de repouso).</string>
+    <string name="session_ended_console">A consola terminou a sessão. Foi desligada, entrou em repouso ou alguém está a usá-la.</string>
     <string name="session_ended_background">A sessão terminou porque a aplicação saiu do ecrã.</string>
     <string name="session_ended_rest">A consola está a entrar em repouso.</string>
     <string name="session_error_not_registered">Esta TV já não está registada nesta consola. Regista-a outra vez.</string>
