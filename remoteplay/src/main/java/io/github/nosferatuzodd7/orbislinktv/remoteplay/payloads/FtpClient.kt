@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
-import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -267,7 +265,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
     /** One logged-in control connection. Each data transfer opens its own PASV socket. */
     private class Session(private val control: Socket, private val config: Config) {
-        private val reader = BufferedReader(InputStreamReader(control.getInputStream(), StandardCharsets.UTF_8))
+        private val reader = control.getInputStream().buffered()
         private val writer = control.getOutputStream()
         private var mlsd: Boolean? = null
         val greeting: String = readReply()
@@ -296,7 +294,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             val data = openPassive()
             val text = try {
                 command(dataCommand, expect = 150) // 150/125: about to open the data connection
-                data.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
+                decoded(data.getInputStream().readBytes())
             } finally {
                 runCatching { data.close() }
             }
@@ -373,7 +371,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         /** Sends a command and reads its reply. When [expect] is set, a different code throws (final for 4xx/5xx; missing for 550 if [absent]). */
         fun command(line: String, expect: Int?, absent: Boolean = false): String {
-            writer.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8))
+            writer.write(encoded(line + "\r\n"))
             writer.flush()
             val reply = readReply()
             if (expect != null) {
@@ -410,12 +408,12 @@ class FtpClient(private val config: Config) : ConsoleFiles {
 
         /** One whole line. Only "\n" or "\r\n" ends it, as on the PC: a "\r" inside is part of what the server says. */
         private fun readLine(): String {
-            val line = StringBuilder()
+            val line = ByteArrayOutputStream()
             while (true) {
                 val c = reader.read()
                 if (c < 0) throw FtpException("the console closed the connection")
-                if (c == '\n'.code) return line.removeSuffix("\r").toString()
-                line.append(c.toChar())
+                if (c == '\n'.code) return decoded(line.toByteArray()).removeSuffix("\r")
+                line.write(c)
             }
         }
     }
@@ -458,6 +456,20 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 "(?:(?:\u0001/?(?::|,| -)|[\"'`(<\\[]\u0001/?[\"')>\\]](?::|,| -)?) (?:remove \u0001: )?directory not empty|(?:(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]) is |is )?not empty)" +
                 "\\.?(?: \\((?:os error |errno )?[0-9]+\\))?(?: *|(?::|,)? (?:rmd |rmdir )?(?:\u0001/?|[\"'`(<\\[]\u0001/?[\"')>\\]]))",
         )
+
+        // A character of UTF-8, or one byte that is of none.
+        private val NOT_ASCII = Regex("[\u00C2-\u00DF][\u0080-\u00BF]|[\u00E0-\u00EF][\u0080-\u00BF]{2}|[\u00F0-\u00F4][\u0080-\u00BF]{3}|[\u0080-\u00FF]")
+
+        /** What a server says. A name on its disk may not be UTF-8: a byte that is not stays as U+DC00 and its value, which no text has, for [encoded] to send back. */
+        private fun decoded(bytes: ByteArray): String = NOT_ASCII.replace(bytes.toString(StandardCharsets.ISO_8859_1)) {
+            val those = it.value.toByteArray(StandardCharsets.ISO_8859_1)
+            val text = those.toString(StandardCharsets.UTF_8)
+            if (text.toByteArray().contentEquals(those)) text else String(CharArray(those.size) { at -> (0xDC00 + it.value[at].code).toChar() })
+        }
+
+        private fun encoded(text: String): ByteArray = ByteArrayOutputStream().also { out ->
+            text.codePoints().forEach { if (it in 0xDC80..0xDCFF) out.write(it and 0xFF) else out.write(String(Character.toChars(it)).toByteArray()) }
+        }.toByteArray()
 
         /**
          * Whether [answer], RMD's refusal, says that the folder [path] has something in it, as the PC reads it

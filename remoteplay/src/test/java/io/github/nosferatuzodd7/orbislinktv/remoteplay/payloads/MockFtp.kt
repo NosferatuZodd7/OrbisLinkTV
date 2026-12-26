@@ -6,6 +6,7 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import kotlin.concurrent.thread
 
@@ -31,6 +32,7 @@ class MockFtp(
     private val live: Boolean = false,
     private val pasvReply: String? = null, // sent instead of the real address
     private val pasvHost: String = "127.0.0.1", // named in the 227 instead; something else listens there, on the same port
+    private val charset: Charset = StandardCharsets.UTF_8, // of the names on its disk
 ) {
     data class Node(
         val name: String,
@@ -106,10 +108,10 @@ class MockFtp(
     }
 
     private fun serve(conn: Socket) {
-        val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
+        val reader = BufferedReader(InputStreamReader(conn.getInputStream(), charset))
         val out = conn.getOutputStream()
         var muted = false
-        fun send(line: String) { if (!muted) out.write((line + "\r\n").toByteArray(StandardCharsets.UTF_8)); out.flush() }
+        fun send(line: String) { if (!muted) out.write((line + "\r\n").toByteArray(charset)); out.flush() }
         send("220 Mock FTP Server")
         if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
         var dataListener: ServerSocket? = null
@@ -123,7 +125,7 @@ class MockFtp(
             if (cmd !in listOf("USER", "PASS", "TYPE")) commands += line
             val answer = answers(line)
             if (answer != null) {
-                out.write(answer.toByteArray(StandardCharsets.UTF_8))
+                out.write(answer.toByteArray(charset))
                 if (hangsUp) break else continue
             }
             muted = mutes(line)
@@ -154,7 +156,7 @@ class MockFtp(
                         send("150 Here it comes")
                         val data = dataListener!!.accept()
                         val body = nodes.joinToString("") { (if (cmd == "LIST") unixLine(it) else mlsdLine(it)) + "\r\n" }
-                        data.getOutputStream().write(body.toByteArray(StandardCharsets.UTF_8))
+                        data.getOutputStream().write(body.toByteArray(charset))
                         data.close(); dataListener.close(); dataListener = null
                         send(listReply)
                     }
