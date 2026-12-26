@@ -116,6 +116,10 @@ class StoreScreenTest {
             assertTrue(shown(string(R.string.hbstore_tool_confirm, tool.label, "v1.0")))
             assertEquals(tool.label, firmware != null, shown(firmware ?: "firmware"))
             assertEquals(tool.label, firmware != null, shown(string(R.string.hbstore_tool_one_kstuff)))
+            tool.firmware?.let { limit ->
+                val text = rule.onNodeWithText(string(limit), substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+                assertTrue(text, text.startsWith(string(limit)))
+            }
         }
     }
 

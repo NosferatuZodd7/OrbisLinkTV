@@ -916,14 +916,14 @@ class ScreenshotTest {
     /** What a PS5 alone is told of a payload, a tool and rest mode: all of it whole, with the buttons after it. */
     private fun ps5WarningsAtEverySize(language: String) {
         val kept = item("websrv.elf", PayloadLayout.PAYLOAD_MANAGER, 9021).copy(folderId = PayloadLayout.PAYLOAD_MANAGER)
-        val tool = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(OfficialTool.TitanCore, "v1.0", "exemplo.elf", "", "", "2026-12-01")))
         val message = "titan-core_build_from_the_main_branch_v1.3.3.elf"
         var page by mutableStateOf("payload")
+        var tool by mutableStateOf(OfficialTool.TitanCore)
         val cut = mutableListOf<String>()
         atEverySize("ps5-warnings-$language", { key(page) {
             when (page) {
                 "payload" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept), emptyList()), PayloadOutcome.Executed(message), "192.0.2.200") }
-                "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = tool, toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
+                "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "exemplo.elf", "", "", "2026-12-01"))), toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
                 else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true) } // over the whole screen, as on the TV
             }
         } }) { case ->
@@ -935,9 +935,17 @@ class ScreenshotTest {
             press(Key.DirectionCenter)
             check("boot", string(R.string.payloads_boot_elsewhere, "192.0.2.200"), string(R.string.payloads_run), string(R.string.payloads_cancel))
             page = "tool"
-            rule.waitForIdle()
-            save("$case-tool", string(R.string.hbstore_tool_titan_firmware))
-            if (wholeLines(string(R.string.hbstore_tool_put_action)) == null) cut += "$case-tool"
+            for (shown in OfficialTool.entries.filter { it.firmware != null }) {
+                tool = shown
+                val limit = string(shown.firmware!!) + " " + string(R.string.hbstore_tool_one_kstuff)
+                save("$case-tool-${shown.name}", limit)
+                if (wholeLines(string(R.string.hbstore_tool_put_action)) == null) cut += "$case-${shown.name}"
+                // The rest of the text may take a Down, not the warning.
+                val node = rule.onAllNodesWithText(limit, substring = true, useUnmergedTree = true).fetchSemanticsNodes().last()
+                val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(it) }[0]
+                val end = layout.layoutInput.text.indexOf(limit) + limit.length - 1
+                if (layout.getLineBottom(layout.getLineForOffset(end)) > node.boundsInRoot.height) cut += "$case-${shown.name}: '$limit'"
+            }
             page = "rest"
             rule.waitForIdle()
             rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.stream_rest)))

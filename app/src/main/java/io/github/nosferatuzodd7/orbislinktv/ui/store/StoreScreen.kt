@@ -585,8 +585,9 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 sheetConfirm(
                     stringResource(R.string.hbstore_tool_confirm, tool.label, step.offer.tag),
                     listOfNotNull(
-                        stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder),
+                        // First: at Large the text's end is under the buttons.
                         tool.firmware?.let { stringResource(it) + " " + stringResource(R.string.hbstore_tool_one_kstuff) },
+                        stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder),
                         licence,
                     ).joinToString("\n"),
                     stringResource(R.string.hbstore_tool_put_action),
