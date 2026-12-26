@@ -1155,7 +1155,7 @@ class ScreenshotTest {
     fun payloadsPortDidNotAnswer() = shoot("payloads-port-did-not-answer", "9021") {
         Payloads(
             PayloadsState.Ready(listOf(item("kstuff.elf", "/data/nexHEN/payloads", 9021)), emptyList(), activator = Activator.NEXHEN),
-            PayloadOutcome.ExecuteNotSupported("kstuff.elf", 9021),
+            PayloadOutcome.ExecutePortClosed("kstuff.elf", 9021),
         )
     }
 

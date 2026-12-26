@@ -95,11 +95,11 @@ class FakeTransport : PayloadTransport {
 }
 
 /** A [LoaderSender] that records sends and answers success or refusal as told. */
-class FakeLoader(private val accepts: Boolean) : LoaderSender {
+class FakeLoader(private val accepts: Boolean, private val opens: Boolean = accepts) : LoaderSender {
     data class Sent(val host: String, val port: Int, val bytes: Int)
     val sends = mutableListOf<Sent>()
     override fun send(host: String, port: Int, bytes: ByteArray): LoaderResult {
         sends.add(Sent(host, port, bytes.size))
-        return if (accepts) LoaderResult(sent = true) else LoaderResult(sent = false, error = "refused")
+        return if (accepts) LoaderResult(sent = true) else LoaderResult(sent = false, error = "refused", opened = opens)
     }
 }

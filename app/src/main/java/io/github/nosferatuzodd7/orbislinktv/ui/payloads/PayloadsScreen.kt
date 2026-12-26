@@ -434,8 +434,9 @@ private fun ConfirmBlock(pending: PendingAction, onConfirm: () -> Unit, onCancel
 @Composable
 private fun PayloadOutcome.text(): String = when (this) {
     is PayloadOutcome.Executed -> stringResource(R.string.payloads_sent, name)
-    is PayloadOutcome.ExecuteNotSupported ->
-        port?.let { stringResource(R.string.payloads_not_supported, name, it) } ?: stringResource(R.string.payloads_no_loader)
+    is PayloadOutcome.ExecuteNotSupported -> stringResource(R.string.payloads_no_loader)
+    is PayloadOutcome.ExecutePortClosed -> stringResource(R.string.payloads_port_closed, name, port)
+    is PayloadOutcome.ExecuteCut -> stringResource(R.string.payloads_cut, name, port)
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
     is PayloadOutcome.NoAnswer -> stringResource(R.string.session_error_unreachable)
     is PayloadOutcome.BootChanged ->

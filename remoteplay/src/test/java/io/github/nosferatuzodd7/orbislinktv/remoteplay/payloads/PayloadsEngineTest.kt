@@ -179,10 +179,12 @@ class PayloadsEngineTest {
     }
 
     @Test
-    fun executeReportsNotSupportedWhenThePortDoesNotAnswer() {
+    fun executeTellsAClosedPortFromALoaderThatStoppedTakingTheFile() {
         val t = FakeTransport().apply { files["/x.elf"] = ByteArray(8) }
-        val result = engine(t, loaderOk = false).execute(item("x.elf", "/x.elf"))
-        assertEquals(ExecuteResult.Failed(RunFailure.NOT_SUPPORTED), result)
+        for ((opens, why) in listOf(false to RunFailure.PORT_CLOSED, true to RunFailure.CUT)) {
+            val result = PayloadsEngine(Kind.PS5, host, t, FakeLoader(accepts = false, opens)).execute(item("x.elf", "/x.elf"))
+            assertEquals(ExecuteResult.Failed(why), result)
+        }
     }
 
     @Test

@@ -224,7 +224,8 @@
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
-    <string name="payloads_not_supported">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
+    <string name="payloads_port_closed">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
+    <string name="payloads_cut">%1$s was not sent whole: what listens on the console\'s port %2$d stopped taking it. Try again; if it stays like this, restart the console.</string>
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>

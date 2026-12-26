@@ -175,14 +175,14 @@ class PayloadsCoordinatorTest {
     }
 
     @Test
-    fun aLoaderThatDoesNotAnswerReportsNotSupported() = runTest {
+    fun aLoaderThatDoesNotAnswerIsAClosedPort() = runTest {
         val t = transportWithOnePs5Payload()
         val (c, _) = coordinator(t, loaderOk = false)
         c.refresh()
         val item = (c.state.value as PayloadsState.Ready).items.first { it.name == "etahen.elf" }
         c.askExecute(item)
         // The message names the port that did not answer, so the user knows which loader to start.
-        assertEquals(PayloadOutcome.ExecuteNotSupported("etahen.elf", 9021), c.confirm())
+        assertEquals(PayloadOutcome.ExecutePortClosed("etahen.elf", 9021), c.confirm())
     }
 
     @Test

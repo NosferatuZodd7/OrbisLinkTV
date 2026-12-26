@@ -421,9 +421,9 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     }
 
     /** Closes [socket] when one write has been stuck for [timeoutMs]: a console switched off mid-upload answers nothing. */
-    private class GuardedOutput(private val socket: Socket, timeoutMs: Int) : FilterOutputStream(socket.getOutputStream()) {
+    internal class GuardedOutput(private val socket: Socket, timeoutMs: Int) : FilterOutputStream(socket.getOutputStream()) {
         @Volatile private var since = 0L
-        private val guard = thread(isDaemon = true, name = "ftp-upload-guard") {
+        private val guard = thread(isDaemon = true, name = "upload-guard") {
             try {
                 while (true) {
                     Thread.sleep(minOf(1_000, timeoutMs / 2).toLong())

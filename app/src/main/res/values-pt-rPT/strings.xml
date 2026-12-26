@@ -221,7 +221,8 @@
     <string name="payloads_confirm_boot_on">Fazer %1$s arrancar sempre que a consola liga?</string>
     <string name="payloads_confirm_boot_off">Deixar de arrancar %1$s quando a consola liga?</string>
     <string name="payloads_sent">%1$s enviado para a consola.</string>
-    <string name="payloads_not_supported">%1$s não foi enviado: nada responde na porta %2$d da consola. Verifica se o loader do ativador está ligado.</string>
+    <string name="payloads_port_closed">%1$s não foi enviado: nada responde na porta %2$d da consola. Verifica se o loader do ativador está ligado.</string>
+    <string name="payloads_cut">%1$s não foi enviado por inteiro: o que está à escuta na porta %2$d da consola deixou de o receber. Tenta de novo; se continuar assim, reinicia a consola.</string>
     <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>
     <string name="payloads_boot_changed_on">%1$s vai passar a arrancar no boot.</string>
     <string name="payloads_boot_changed_off">%1$s deixou de arrancar no boot.</string>

@@ -36,8 +36,12 @@ sealed interface PayloadOutcome {
     val name: String
 
     data class Executed(override val name: String) : PayloadOutcome
-    /** Nothing answered on [port]; null when no loader of the console's activator takes the file. */
-    data class ExecuteNotSupported(override val name: String, val port: Int?) : PayloadOutcome
+    /** No loader of the console's activator takes the file. */
+    data class ExecuteNotSupported(override val name: String) : PayloadOutcome
+    /** Nothing answered on [port]. */
+    data class ExecutePortClosed(override val name: String, val port: Int) : PayloadOutcome
+    /** What listens on [port] did not take the whole file. */
+    data class ExecuteCut(override val name: String, val port: Int) : PayloadOutcome
     data class ExecuteFailed(override val name: String) : PayloadOutcome
     /** The console did not say who it is, or is another one: nothing was sent nor changed. */
     data class NoAnswer(override val name: String) : PayloadOutcome
@@ -120,7 +124,9 @@ class PayloadsCoordinator(
                 when (val result = withContext(blocking) { engine.execute(item) }) {
                     is ExecuteResult.Sent -> PayloadOutcome.Executed(item.name)
                     is ExecuteResult.Failed -> when (result.why) {
-                        RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(item.name, item.port)
+                        RunFailure.NOT_SUPPORTED -> PayloadOutcome.ExecuteNotSupported(item.name)
+                        RunFailure.PORT_CLOSED -> PayloadOutcome.ExecutePortClosed(item.name, item.port!!)
+                        RunFailure.CUT -> PayloadOutcome.ExecuteCut(item.name, item.port!!)
                         RunFailure.FETCH -> PayloadOutcome.ExecuteFailed(item.name)
                         RunFailure.NO_ANSWER -> PayloadOutcome.NoAnswer(item.name)
                     }
