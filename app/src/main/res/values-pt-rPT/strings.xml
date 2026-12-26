@@ -584,8 +584,8 @@
     <string name="error_console_crashed">O Remote Play da consola falhou. Reinicia a consola e tenta novamente.</string>
     <string name="error_version_mismatch">A consola não aceitou a versão do Remote Play. Atualiza a consola e tenta novamente.</string>
     <string name="register_no_answer">A consola não respondeu. Deixa aberto nela o ecrã do PIN e vê se a Reprodução Remota está ligada.</string>
-    <string name="error_not_ready">A consola não está pronta para registar um dispositivo. Confirma que o Remote Play está ligado nas definições dela e que o utilizador desta conta tem a sessão iniciada na consola.</string>
-    <string name="error_never_woke">A consola não acordou. Ativa nela o Remote Play e, no modo de repouso, a Internet e ligar pela rede.</string>
+    <string name="error_not_ready">A consola não está pronta. Liga nela a Reprodução Remota e inicia a sessão desta conta.</string>
+    <string name="error_never_woke">A consola não acordou. Liga nela a Reprodução Remota e, no repouso, a Internet e o arranque pela rede.</string>
     <string name="error_rejected">A consola rejeitou o registo. Verifica o PIN (válido durante alguns minutos), o ID da conta PSN e se a consola está na mesma rede.</string>
     <string name="error_not_registered">Esta TV ainda não está registada nessa consola.</string>
     <string name="error_remote_play_unavailable">Não foi possível iniciar o Remote Play. Tenta novamente.</string>
@@ -667,7 +667,7 @@
     <string name="session_login_pin_body">Escreve o código de acesso de 4 dígitos do Remote Play desta consola.</string>
     <string name="session_login_pin_retry">O código não foi aceite. Escreve outra vez o código de 4 dígitos da consola.</string>
     <string name="session_error_unreachable">A consola não respondeu. Confirma que a consola está acordada e na mesma rede que esta TV.</string>
-    <string name="session_error_timeout">A consola demorou demasiado. Vê se o ecrã dela está a perguntar alguma coisa e tenta novamente.</string>
+    <string name="session_error_timeout">A consola demorou demasiado. Vê o ecrã dela e tenta novamente.</string>
     <string name="session_error_lost">A ligação à consola perdeu-se. Carrega em Jogar para voltar a ligar.</string>
     <string name="session_error_decoder">Esta TV não conseguiu iniciar o descodificador. Baixa a resolução ou escolhe H.264 em Mais.</string>
     <string name="stream_menu_title">Remote Play</string>

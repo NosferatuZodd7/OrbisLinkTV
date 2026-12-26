@@ -583,7 +583,7 @@
     <string name="error_console_crashed">The console\'s Remote Play crashed. Restart the console and try again.</string>
     <string name="error_version_mismatch">The console did not accept the Remote Play version. Update the console and try again.</string>
     <string name="register_no_answer">The console did not answer. Keep its PIN screen open and check that Remote Play is on.</string>
-    <string name="error_not_ready">The console is not ready to register a device. Check that Remote Play is turned on in its settings and that the user of this account is signed in on it.</string>
+    <string name="error_not_ready">The console is not ready to register. Turn on Remote Play in its settings and sign in to this account there.</string>
     <string name="error_never_woke">The console did not wake. Turn on its Remote Play and, for rest mode, internet and turning on by network.</string>
     <string name="error_rejected">The console rejected the registration. Check the PIN (valid for a few minutes), the PSN account ID, and that the console is on the same network.</string>
     <string name="error_not_registered">This TV is not registered on that console yet.</string>
@@ -666,7 +666,7 @@
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
     <string name="session_error_unreachable">The console did not answer. Check that the console is awake and on the same network as this TV.</string>
-    <string name="session_error_timeout">The console took too long. Look at its screen, in case it is asking something, and try again.</string>
+    <string name="session_error_timeout">The console took too long. Look at its screen and try again.</string>
     <string name="session_error_lost">The connection to the console was lost. Press Play to connect again.</string>
     <string name="session_error_decoder">This TV could not start the video decoder. Lower the resolution or choose H.264 in More.</string>
     <string name="stream_menu_title">Remote Play</string>

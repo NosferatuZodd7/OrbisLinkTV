@@ -71,6 +71,8 @@ import androidx.compose.ui.test.pressKey
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesError
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
@@ -421,6 +423,54 @@ class ScreenshotTest {
         }
     }
 
+    @Test
+    fun registrationMessagesFitThePinPageEn() = registrationMessages("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun registrationMessagesFitThePinPagePt() = registrationMessages("pt")
+
+    /** What the PIN page says of a console that is not ready or does not answer is whole wherever a plain refusal is (the largest sizes have no room for either). */
+    @OptIn(ExperimentalTestApi::class)
+    private fun registrationMessages(language: String) {
+        val console = SampleConsoles[1].copy(name = "PlayStation 5 da sala", state = ConsoleState.Ready)
+        val repository = FakeRemotePlayRepository(Result.success(listOf(console)))
+        val previous = remotePlayRepositoryFactory
+        remotePlayRepositoryFactory = { repository }
+        try {
+            var case by mutableStateOf(UiSize.Medium to 1f)
+            rule.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, case.second)) {
+                    OrbisLinkTvTheme(case.first) { OrbisLinkTvApp(uiSize = case.first) }
+                }
+            }
+            rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() && focusedText() == string(R.string.hero_register) }
+            fun ok() = (List(3) { Key.DirectionDown } + List(2) { Key.DirectionRight } + Key.DirectionCenter).forEach(::press)
+            listOf(Key.DirectionCenter, Key.DirectionCenter, Key.Five).forEach(::press)
+            ok()
+            val cut = mutableMapOf<Pair<UiSize, Float>, MutableList<String>>()
+            for ((failure, message) in listOf(
+                RegistrationException.Rejected(RejectReason.Other) to R.string.error_rejected,
+                RegistrationException.Rejected(RejectReason.NotReady) to R.string.error_not_ready,
+                RegistrationException.NoAnswer(console.address) to R.string.register_no_answer,
+            )) {
+                repository.registerFailure = failure
+                listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight).forEach(::press)
+                ok()
+                for (size in UiSize.entries) for (scale in listOf(1f, 1.3f)) {
+                    case = size to scale
+                    val name = "${RuntimeEnvironment.getApplication().resources.getResourceEntryName(message)}-$language-${size.name.lowercase()}${if (scale > 1f) "-font130" else ""}"
+                    save(name, string(message))
+                    if (wholeLines(string(message)) == null) cut.getOrPut(case) { mutableListOf() } += name
+                }
+                case = UiSize.Medium to 1f
+                rule.waitForIdle()
+            }
+            assertEquals(emptyList<String>(), cut.values.filter { "error_rejected" !in it.first() })
+        } finally {
+            remotePlayRepositoryFactory = previous
+        }
+    }
+
     /**
      * The stream's own screens over a stand-in for the video, at each interface size: stream-menu-<size>-<resolution>.png
      * (Back during Remote Play) and login-pin-<size>-<resolution>.png (the console's 4-digit sign-in passcode).
@@ -682,15 +732,21 @@ class ScreenshotTest {
     private fun endedUnderTheTopBar() {
         val on = SampleConsoles[0].copy(state = ConsoleState.Ready, runningTitleId = "CUSA00001", runningAppName = "Jogo de Exemplo")
         app(Result.success(listOf(on)), setOf(on.id), UiSize.Large, ready = { focusedText() == string(R.string.hero_play) }) {
+            fun check(message: Int) {
+                rule.waitUntil(5_000) { rule.onAllNodesWithText(string(message)).fetchSemanticsNodes().isNotEmpty() }
+                rule.mainClock.advanceTimeBy(1_000)
+                rule.waitForIdle()
+                val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+                val top = rule.onAllNodesWithText(string(R.string.console_ready), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+                assertTrue("${string(message)}: the state at $top, the bar down to $bar", top >= bar)
+            }
             press(Key.DirectionCenter)
             rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
             backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
-            rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.session_ended_console)).fetchSemanticsNodes().isNotEmpty() }
-            rule.mainClock.advanceTimeBy(1_000)
-            rule.waitForIdle()
-            val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
-            val top = rule.onAllNodesWithText(string(R.string.console_ready), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
-            assertTrue("the state at $top, the bar down to $bar", top >= bar)
+            check(R.string.session_ended_console)
+            backend.failOpen = SessionError.ConnectTimeout
+            press(Key.DirectionCenter)
+            check(R.string.session_error_timeout)
         }
     }
 
