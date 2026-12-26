@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
@@ -427,6 +428,7 @@ class StreamNavigationTest {
         // Cancel is focused; Back closes the question, the stream keeps running and focus returns to Rest mode.
         waitForTag(REST_CONFIRM_TAG)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
+        rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertExists()
         back()
         waitForTag(REST_CONFIRM_TAG, present = false)
         waitForTag(STREAM_MENU_TAG)

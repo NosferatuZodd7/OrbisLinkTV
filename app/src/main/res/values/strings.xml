@@ -657,6 +657,7 @@
     <string name="stream_rest">Rest mode</string>
     <string name="stream_rest_title">Put the console in rest mode?</string>
     <string name="stream_rest_body">The session ends and the console enters rest mode, like choosing it in its power menu. Anything unsaved in the game is lost. Wake it again from its card.</string>
+    <string name="stream_rest_ps5">If the console has a jailbreak, close the game completely first: the console can crash when it wakes, and lose the jailbreak.</string>
     <string name="stream_rest_cancel">Cancel</string>
     <string name="stream_picture">Picture position</string>
     <string name="stream_picture_hint">Use the arrows on the remote to move the picture until it fits the screen. Press OK or Back when done.</string>

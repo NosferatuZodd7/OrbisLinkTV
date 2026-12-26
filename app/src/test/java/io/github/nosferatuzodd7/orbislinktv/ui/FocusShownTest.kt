@@ -2,11 +2,16 @@
 package io.github.nosferatuzodd7.orbislinktv.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,6 +58,19 @@ class FocusShownTest {
     fun streamMenuOpensOnAVisibleResume() {
         open { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }) }
         assertFocusShownOn("Resume")
+    }
+
+    @Test
+    fun restModeWarnsOfAGameLeftOpenOnlyOnAPs5() {
+        var isPs5 by mutableStateOf(true)
+        open { key(isPs5) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = isPs5) } }
+        for ((ps5, times) in listOf(true to 1, false to 0)) {
+            isPs5 = ps5
+            rule.waitForIdle()
+            rule.onNode(hasContentDescription("Rest mode")).performSemanticsAction(SemanticsActions.OnClick)
+            assertFocusShownOn("Cancel")
+            rule.onAllNodes(hasText("close the game completely first", substring = true)).assertCountEquals(times)
+        }
     }
 
     @Test
