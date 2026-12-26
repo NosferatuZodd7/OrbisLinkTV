@@ -192,7 +192,7 @@ class SessionCoordinator(
         data class Start(val request: SessionRequest, val after: Deferred<Console?>?) : Event
         data class Stop(val reason: EndReason) : Event
         data class Connected(val generation: Int) : Event
-        data class Quit(val generation: Int, val reason: QuitReason) : Event
+        data class Quit(val generation: Int, val reason: QuitReason, val code: Int) : Event
         data class LoginPin(val generation: Int, val incorrect: Boolean) : Event
         data class SubmitPin(val generation: Int, val pin: CharArray) : Event
         data class DecoderFailed(val generation: Int) : Event
@@ -218,7 +218,7 @@ class SessionCoordinator(
             }
             is Event.Stop -> stopSession(event.reason)
             is Event.Connected -> if (event.generation == generation) onConnected()
-            is Event.Quit -> if (event.generation == generation) onQuit(event.reason)
+            is Event.Quit -> if (event.generation == generation) onQuit(event.reason, event.code)
             is Event.LoginPin -> if (event.generation == generation) onLoginPin(event.incorrect) else Unit
             is Event.SubmitPin -> onPinSubmitted(event)
             is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
@@ -315,8 +315,8 @@ class SessionCoordinator(
         startWatchdog(generation)
     }
 
-    private suspend fun onQuit(reason: QuitReason) {
-        val error = reason.error()
+    private suspend fun onQuit(reason: QuitReason, code: Int) {
+        val error = reason.error(code)
         when {
             error != null -> lost(error)
             reason == QuitReason.StreamConnectionRemoteShutdown -> close(SessionState.Disconnected(request!!.console, EndReason.ConsoleShutDown))
@@ -448,8 +448,8 @@ class SessionCoordinator(
             events.trySend(Event.Connected(gen))
         }
 
-        override fun onQuit(reason: QuitReason) {
-            events.trySend(Event.Quit(gen, reason))
+        override fun onQuit(reason: QuitReason, code: Int) {
+            events.trySend(Event.Quit(gen, reason, code))
         }
 
         override fun onRumble(left: Int, right: Int) {

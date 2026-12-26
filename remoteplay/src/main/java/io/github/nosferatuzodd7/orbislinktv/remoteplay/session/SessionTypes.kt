@@ -58,8 +58,14 @@ enum class SessionError(val retryable: Boolean) {
     /** The encrypted credential store cannot be read right now. */
     CredentialsUnavailable(false),
 
-    /** The console answered and refused the session: usually a registration it no longer accepts. Never retried. */
+    /** The console answered and refused the session, for a reason that no other error here names. */
     SessionRefused(false),
+
+    /** The console no longer knows this TV: only registering it again helps. */
+    RegistrationUnknown(false),
+
+    /** Remote Play is switched off in the console's settings. */
+    RemotePlayOff(false),
 
     /**
      * Remote Play is in use. While reconnecting, or right after our own session on that console ended, it is retried all
@@ -72,7 +78,7 @@ enum class SessionError(val retryable: Boolean) {
     /** The console asks for its sign-in passcode and no (correct) one is available: the user was asked and gave up. */
     LoginPinRequired(false),
 
-    /** Nothing answered on the session ports (console off, asleep, or another network). */
+    /** Nothing answered on the session ports (console off, asleep, or another network), or it closed them without a word. */
     Unreachable(true),
     ConnectTimeout(true),
     ConnectionLost(true),
@@ -90,11 +96,20 @@ enum class QuitReason {
     SessionRequestVersionMismatch, CtrlUnknown, CtrlConnectFailed, CtrlConnectionRefused, StreamConnectionUnknown,
     StreamConnectionRemoteDisconnected, StreamConnectionRemoteShutdown, PsnRegistFailed;
 
-    /** The error behind this end of session; null for a clean end ([Stopped], [StreamConnectionRemoteShutdown]). */
-    fun error(): SessionError? = when (this) {
+    /**
+     * The error behind this end of session; null for a clean end ([Stopped], [StreamConnectionRemoteShutdown]). chiaki has
+     * one reason for a silence and for most refusals: only a refusal has the console's [code].
+     */
+    fun error(code: Int): SessionError? = when (this) {
         Stopped, StreamConnectionRemoteShutdown -> null
-        SessionRequestUnknown, CtrlConnectionRefused, PsnRegistFailed -> SessionError.SessionRefused
-        SessionRequestConnectionRefused, CtrlConnectFailed -> SessionError.Unreachable
+        SessionRequestUnknown -> when (code.toLong() and 0xffffffffL) {
+            0L -> SessionError.Unreachable
+            0x80108b12L -> SessionError.RemotePlayOff
+            0x80108b26L, 0x80108b02L -> SessionError.RegistrationUnknown
+            else -> SessionError.SessionRefused
+        }
+        PsnRegistFailed -> SessionError.SessionRefused
+        SessionRequestConnectionRefused, CtrlConnectFailed, CtrlConnectionRefused -> SessionError.Unreachable
         SessionRequestInUse -> SessionError.InUse
         SessionRequestCrash -> SessionError.ConsoleCrashed
         SessionRequestVersionMismatch -> SessionError.VersionMismatch
@@ -158,7 +173,8 @@ data class RawStats(val framesDecoded: Long, val bitrateMbps: Double?, val packe
 interface SessionEvents {
     fun onConnected()
 
-    fun onQuit(reason: QuitReason)
+    /** [code] is the one the console refused with (`RP-Application-Reason`), 0 when it refused nothing. */
+    fun onQuit(reason: QuitReason, code: Int = 0)
 
     fun onRumble(left: Int, right: Int)
 

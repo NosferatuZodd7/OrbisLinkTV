@@ -3,6 +3,7 @@
 #include "registration.h"
 
 #include <chiaki/discovery.h>
+#include <chiaki/session.h>
 #include <chiaki/thread.h>
 
 #include <stdlib.h>
@@ -24,32 +25,39 @@ ChiakiTarget oltv_target_for(bool ps5, const char *system_version)
 	return chiaki_discovery_host_system_version_target(&host);
 }
 
+static void sniff(ChiakiLogLevel level, const char *message, void *user)
+{
+	OltvRefusalLog *refusal = user;
+	static const char why[] = "Reported Application Reason: ";
+	if(strncmp(message, why, sizeof(why) - 1) == 0)
+	{
+		const uint32_t reason = (uint32_t)strtoul(message + sizeof(why) - 1, NULL, 16);
+		refusal->reason = reason ? reason : CHIAKI_RP_APPLICATION_REASON_UNKNOWN;
+	}
+	if(refusal->forward && refusal->forward->cb && (refusal->forward->level_mask & level))
+		refusal->forward->cb(level, message, refusal->forward->user);
+}
+
+void oltv_refusal_log_init(OltvRefusalLog *refusal, ChiakiLog *forward)
+{
+	refusal->forward = forward;
+	refusal->reason = 0;
+	// ERROR always: that is the level the reason comes at.
+	chiaki_log_init(&refusal->log, (forward ? forward->level_mask : 0) | CHIAKI_LOG_ERROR, sniff, refusal);
+}
+
 typedef struct
 {
 	ChiakiMutex mutex;
 	ChiakiCond finished;
 	bool done;
 	OltvRegistResult *result;
-	ChiakiLog sniffer;
-	ChiakiLog *forward;
+	OltvRefusalLog refusal;
 } Attempt;
 
 static bool attempt_done(void *user)
 {
 	return ((Attempt *)user)->done;
-}
-
-// chiaki says why the console refused only in its log (regist.c, "Reported
-// Application Reason"), so the attempt's own log reads it there and passes
-// every line on to the real log. Per attempt, unlike OrbisLink's global.
-static void sniff(ChiakiLogLevel level, const char *message, void *user)
-{
-	Attempt *attempt = user;
-	static const char prefix[] = "Reported Application Reason: ";
-	if(strncmp(message, prefix, sizeof(prefix) - 1) == 0)
-		attempt->result->reason = (uint32_t)strtoul(message + sizeof(prefix) - 1, NULL, 16);
-	if(attempt->forward && attempt->forward->cb && (attempt->forward->level_mask & level))
-		attempt->forward->cb(level, message, attempt->forward->user);
 }
 
 static void finished(ChiakiRegistEvent *event, void *user)
@@ -67,6 +75,7 @@ static void finished(ChiakiRegistEvent *event, void *user)
 			break;
 		case CHIAKI_REGIST_EVENT_TYPE_FINISHED_FAILED:
 		default:
+			attempt->result->reason = attempt->refusal.reason;
 			attempt->result->outcome = OLTV_REGIST_REJECTED;
 			break;
 	}
@@ -83,9 +92,7 @@ void oltv_register(ChiakiLog *log, const char *address, ChiakiTarget target,
 
 	Attempt attempt = { 0 };
 	attempt.result = result;
-	attempt.forward = log;
-	// ERROR always: that is the level the reason comes at.
-	chiaki_log_init(&attempt.sniffer, (log ? log->level_mask : 0) | CHIAKI_LOG_ERROR, sniff, &attempt);
+	oltv_refusal_log_init(&attempt.refusal, log);
 	chiaki_mutex_init(&attempt.mutex, false);
 	chiaki_cond_init(&attempt.finished);
 
@@ -98,7 +105,7 @@ void oltv_register(ChiakiLog *log, const char *address, ChiakiTarget target,
 	info.pin = pin;
 
 	ChiakiRegist regist;
-	result->error = chiaki_regist_start(&regist, &attempt.sniffer, &info, finished, &attempt);
+	result->error = chiaki_regist_start(&regist, &attempt.refusal.log, &info, finished, &attempt);
 	oltv_wipe(&info, sizeof(info));
 	if(result->error == CHIAKI_ERR_SUCCESS)
 	{

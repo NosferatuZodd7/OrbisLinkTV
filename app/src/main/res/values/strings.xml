@@ -655,7 +655,9 @@
     <string name="session_ended_rest">The console is entering rest mode.</string>
     <string name="session_error_not_registered">This TV is not registered on this console any more. Register it again.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
-    <string name="session_error_refused">The console refused the session. If it happens again, forget it in More and register this TV again.</string>
+    <string name="session_error_refused">The console refused the session. Try again.</string>
+    <string name="session_error_registration_unknown">The console no longer knows this TV. Forget it in More and register this TV again.</string>
+    <string name="session_error_remote_play_off">Remote Play is turned off on the console. Turn it on in the console\'s settings and try again.</string>
     <string name="session_error_login_pin">The sign-in passcode was not accepted. Press Play to enter it again.</string>
     <string name="session_login_pin_title">Sign-in passcode</string>
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>

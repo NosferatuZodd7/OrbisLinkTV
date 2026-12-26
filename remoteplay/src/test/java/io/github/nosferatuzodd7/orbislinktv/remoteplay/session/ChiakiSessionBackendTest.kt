@@ -11,7 +11,7 @@ class ChiakiSessionBackendTest {
     private class Recorder : SessionEvents {
         val log = mutableListOf<String>()
         override fun onConnected() { log += "connected" }
-        override fun onQuit(reason: QuitReason) { log += "quit $reason" }
+        override fun onQuit(reason: QuitReason, code: Int) { log += "quit $reason ${code.toUInt().toString(16)}" }
         override fun onRumble(left: Int, right: Int) { log += "rumble $left $right" }
         override fun onLoginPinRequested(incorrect: Boolean) { log += "pin $incorrect" }
         override fun onContentBlocked(blocked: Boolean) { log += "blocked $blocked" }
@@ -23,6 +23,7 @@ class ChiakiSessionBackendTest {
         val r = Recorder()
         dispatchNativeEvent(EVENT_CONNECTED, 0, 0, r)
         dispatchNativeEvent(EVENT_QUIT, 11, 0, r)
+        dispatchNativeEvent(EVENT_QUIT, 2, 0x80108b12.toInt(), r) // refused: the console's own code
         dispatchNativeEvent(EVENT_RUMBLE, 255, 7, r)
         dispatchNativeEvent(EVENT_LOGIN_PIN, 0, 0, r) // pin_incorrect == 0: first request
         dispatchNativeEvent(EVENT_LOGIN_PIN, 1, 0, r) // pin_incorrect != 0: a passcode was rejected
@@ -30,7 +31,7 @@ class ChiakiSessionBackendTest {
         dispatchNativeEvent(EVENT_DECODER_FAILED, 0, 0, r)
         dispatchNativeEvent(42, 0, 0, r) // unknown: ignored
         assertEquals(
-            listOf("connected", "quit StreamConnectionRemoteDisconnected", "rumble 255 7", "pin false", "pin true", "blocked true", "decoder"),
+            listOf("connected", "quit StreamConnectionRemoteDisconnected 0", "quit SessionRequestUnknown 80108b12", "rumble 255 7", "pin false", "pin true", "blocked true", "decoder"),
             r.log,
         )
     }

@@ -13,10 +13,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// chiaki says why the console refused a registration or a session only in its
+// log ("Reported Application Reason"): this one keeps that code and passes every
+// line on to `forward`. One per registration or session, unlike OrbisLink's global.
+typedef struct
+{
+	ChiakiLog log; // for chiaki; the struct stays where it is while chiaki uses it
+	ChiakiLog *forward;
+	uint32_t reason; // RP-Application-Reason; CHIAKI_RP_APPLICATION_REASON_UNKNOWN: refused without one; 0: no refusal
+} OltvRefusalLog;
+
+void oltv_refusal_log_init(OltvRefusalLog *refusal, ChiakiLog *forward);
+
 typedef enum
 {
 	OLTV_REGIST_OK = 0,
-	OLTV_REGIST_REJECTED = 1,      // the console said no; reason holds RP-Application-Reason, or 0
+	OLTV_REGIST_REJECTED = 1,      // the console said no; reason as in OltvRefusalLog, or 0
 	OLTV_REGIST_TIMEOUT = 2,       // no outcome within the time given
 	OLTV_REGIST_START_FAILED = 3,  // chiaki_regist_start failed; error holds its ChiakiErrorCode
 	OLTV_REGIST_CANCELED = 4,

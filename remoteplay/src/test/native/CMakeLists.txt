@@ -35,8 +35,9 @@ if(CHIAKI_BUILD_DIR)
 	find_package(ZLIB REQUIRED)
 	add_executable(discovery_test discovery_test.c "${CPP_DIR}/discovery.c" "${CPP_DIR}/log-filter.c")
 	add_executable(registration_test registration_test.c "${CPP_DIR}/registration.c" "${CPP_DIR}/log-filter.c")
+	add_executable(session_refusal_test session_refusal_test.c "${CPP_DIR}/registration.c")
 	add_executable(openssl_test openssl_test.c)
-	foreach(test discovery registration openssl)
+	foreach(test discovery registration session_refusal openssl)
 		# chiaki-lib from the host build links system json-c, miniupnpc and libevent (CI installs them).
 		# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
 		target_include_directories(${test}_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
@@ -50,7 +51,7 @@ if(CHIAKI_BUILD_DIR)
 		add_test(NAME ${test}_test COMMAND ${test}_test)
 	endforeach()
 	# They bind chiaki's fixed ports: never at the same time.
-	set_tests_properties(registration_test openssl_test PROPERTIES RUN_SERIAL TRUE)
+	set_tests_properties(registration_test session_refusal_test openssl_test PROPERTIES RUN_SERIAL TRUE)
 
 	target_include_directories(openssl_test PRIVATE "${CHIAKI_OPENSSL_INCLUDE_DIR}")
 	# What chiaki-lib says to the console in the stream, to answer it (its own headers: not checked with our warnings).

@@ -321,19 +321,24 @@ class SessionCoordinatorTest {
 
     @Test
     fun refusalsDuringConnectFailWithTheirOwnError() = runTest {
-        for ((reason, error) in listOf(
-            QuitReason.SessionRequestInUse to SessionError.InUse,
-            QuitReason.SessionRequestVersionMismatch to SessionError.VersionMismatch,
-            QuitReason.SessionRequestCrash to SessionError.ConsoleCrashed,
-            QuitReason.PsnRegistFailed to SessionError.SessionRefused,
-            QuitReason.SessionRequestUnknown to SessionError.SessionRefused,
-            QuitReason.SessionRequestConnectionRefused to SessionError.Unreachable,
+        for ((reason, code, error) in listOf(
+            Triple(QuitReason.SessionRequestInUse, 0x80108b10, SessionError.InUse),
+            Triple(QuitReason.SessionRequestVersionMismatch, 0x80108b11, SessionError.VersionMismatch),
+            Triple(QuitReason.SessionRequestCrash, 0x80108b15, SessionError.ConsoleCrashed),
+            Triple(QuitReason.PsnRegistFailed, 0L, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b12, SessionError.RemotePlayOff),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b26, SessionError.RegistrationUnknown),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b02, SessionError.RegistrationUnknown),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108bff, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b03, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0L, SessionError.Unreachable), // silence, or no network
+            Triple(QuitReason.SessionRequestConnectionRefused, 0L, SessionError.Unreachable),
         )) {
             val backend = FakeBackend()
             val c = coordinator(backend)
             c.start(TestConsole, StreamSettings())
             runCurrent()
-            backend.last.events.onQuit(reason)
+            backend.last.events.onQuit(reason, code.toInt())
             runCurrent()
             assertEquals(SessionState.Failed(TestConsole, error), c.state.value)
             assertTrue(backend.last.closed)
@@ -840,7 +845,7 @@ class SessionCoordinatorTest {
     }
 
     /** What one session does before it ends, from the moment it was opened. */
-    private enum class Fate { NoAnswer, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
+    private enum class Fate { NoAnswer, Silent, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
 
     private fun TestScope.live(c: SessionCoordinator, s: FakeSession, fate: Fate) {
         if ("Passcode" in fate.name) {
@@ -863,7 +868,8 @@ class SessionCoordinatorTest {
         when (fate) {
             Fate.StallBeforePicture -> advanceTimeBy(timeouts.stallMs + 1_000)
             Fate.NoAnswer, Fate.PasscodeNoAnswer -> s.events.onQuit(QuitReason.CtrlConnectFailed)
-            Fate.Refused, Fate.PasscodeRefused -> s.events.onQuit(QuitReason.PsnRegistFailed)
+            Fate.Silent -> s.events.onQuit(QuitReason.SessionRequestUnknown)
+            Fate.Refused, Fate.PasscodeRefused -> s.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108bff.toInt())
             else -> s.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
         }
         runCurrent()
@@ -913,6 +919,14 @@ class SessionCoordinatorTest {
         // Before any stream it is final, as without a passcode.
         story(SessionError.Unreachable, Fate.PasscodeNoAnswer to null)
         story(SessionError.ConnectionLost, Fate.DropAtPasscode to null)
+    }
+
+    // Regression: the first try that met a console or a network not back yet was taken for a refusal, and ended it.
+    @Test
+    fun aSilenceWhileReconnectingIsWaitedOut() {
+        story(null, Fate.DropAfterPicture to 1, Fate.Silent to 2, Fate.Silent to 3, Fate.DropAfterPicture to 1)
+        story(SessionError.Unreachable, Fate.DropAfterPicture to 1, Fate.Silent to 2, Fate.Silent to 3, Fate.Silent to null)
+        story(SessionError.Unreachable, Fate.Silent to null) // before any stream it is final
     }
 
     @Test

@@ -1047,7 +1047,7 @@ class ConsolesViewModelTest {
     }
 
     private val everyEnd = EndReason.entries.map { SessionState.Disconnected(Ps5, it) } +
-        listOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused).map { SessionState.Failed(Ps5, it) }
+        listOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost).map { SessionState.Failed(Ps5, it) }
 
     /** Added by its address ([answers]), no search finds it; played, and then [end], from when it answers as [after] (null: not at all). */
     private fun farConsolePlayed(answers: MutableMap<String, Console>, end: SessionState, after: ConsoleState?) = viewModel(FakeRemotePlayRepository(answers = answers).apply { registered += Ps5.id }).apply {

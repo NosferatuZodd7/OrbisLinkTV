@@ -107,6 +107,8 @@ internal fun SessionError.labelRes() = when (this) {
     SessionError.NotRegistered -> R.string.session_error_not_registered
     SessionError.CredentialsUnavailable -> R.string.session_error_credentials
     SessionError.SessionRefused -> R.string.session_error_refused
+    SessionError.RegistrationUnknown -> R.string.session_error_registration_unknown
+    SessionError.RemotePlayOff -> R.string.session_error_remote_play_off
     SessionError.InUse -> R.string.error_console_in_use
     SessionError.ConsoleCrashed -> R.string.error_console_crashed
     SessionError.VersionMismatch -> R.string.error_version_mismatch

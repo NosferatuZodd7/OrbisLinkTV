@@ -143,14 +143,17 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
 
 - One session at a time; `start` while a session is live is ignored. A new `start` after `Disconnected`/`Failed` is allowed.
 - Never retried: credential and console refusals (`NotRegistered`, `CredentialsUnavailable`, `SessionRefused`,
-  `InUse` except as below, `VersionMismatch`, `LoginPinRequired`, …). Retried: `Unreachable`, `ConnectTimeout`,
+  `RegistrationUnknown`, `RemotePlayOff`, `InUse` except as below, `VersionMismatch`, `LoginPinRequired`, …). Retried:
+  `Unreachable` (also a console that says nothing, or closes the connection without a word), `ConnectTimeout`,
   `ConnectionLost` (incl. a video stall of 15 s), and only after the stream had started.
 - `InUse` while Reconnecting is retried like those, within the same attempts and backoff: it is almost always our own
   dropped session, which the console has not let go of yet. If the attempts run out the error is `InUse`; on a first
   connect it fails at once, except right after we ended a session on that same console (Back, Disconnect): the
   console takes about 5 s to close it, so for 20 s from that end (`ownSessionGraceMs`) `InUse` is retried the same way
   while the launch still shows "Connecting…", then fails as `InUse`.
-- chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`.
+- chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`, with the console's own refusal code
+  beside them: chiaki has the same reason for a silence and for most refusals, and says the code only in its log, where
+  `OltvRefusalLog` (`registration.c`) reads it.
 - Release on stop: the controller is reset to idle, then `chiaki_session_stop/join/fini` run off the event loop with a
   5 s bound. `MainActivity.onStop` stops the session (TV sleep, Home), so a session never survives in the background.
 

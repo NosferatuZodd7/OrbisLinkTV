@@ -723,8 +723,8 @@ private fun ConsolesUiState.withoutSleepers(waking: Set<String>): ConsolesUiStat
     )
 }
 
-/** What a console that is off or asleep gives too: one that does not even refuse the connection ends as refused. */
-private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused)
+/** What a console that is off or asleep gives too. */
+private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost)
 
 // shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
 private const val GOING_DOWN_MS = 20_000L

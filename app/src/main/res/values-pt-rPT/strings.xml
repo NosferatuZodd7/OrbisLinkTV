@@ -656,7 +656,9 @@
     <string name="session_ended_rest">A consola está a entrar em repouso.</string>
     <string name="session_error_not_registered">Esta TV já não está registada nesta consola. Regista-a outra vez.</string>
     <string name="session_error_credentials">Os registos guardados não podem ser lidos agora. Tenta novamente ou regista a consola outra vez.</string>
-    <string name="session_error_refused">A consola recusou a sessão. Se voltar a acontecer, esquece-a em Mais e regista esta TV outra vez.</string>
+    <string name="session_error_refused">A consola recusou a sessão. Tenta novamente.</string>
+    <string name="session_error_registration_unknown">A consola já não conhece esta TV. Esquece-a em Mais e regista esta TV outra vez.</string>
+    <string name="session_error_remote_play_off">O Remote Play está desligado na consola. Liga-o nas definições da consola e tenta novamente.</string>
     <string name="session_error_login_pin">O código de acesso não foi aceite. Carrega em Jogar para o escrever outra vez.</string>
     <string name="session_login_pin_title">Código de acesso</string>
     <string name="session_login_pin_body">Escreve o código de acesso de 4 dígitos do Remote Play desta consola.</string>
