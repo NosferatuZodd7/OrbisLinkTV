@@ -734,6 +734,22 @@ class StoreScreenTest {
         assertFalse(shown(string(R.string.hbstore_confirm_stop, "Loja de Exemplo")))
     }
 
+    // Regression: a look's drawing was cut by the sheet's foot under the sentence of a job that waits for another console's.
+    @Test
+    fun aJobThatOnlyWaitsForAnotherConsolesHasNothingDrawnThatMoves() {
+        show(ps5Contents())
+        val moving = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
+        step(StoreStep.Working(StoreJob.Running(Ps5, "Loja de Exemplo", StoreStep.Stage.Looking)))
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_elsewhere_waits)))
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertEquals(0, rule.onAllNodes(moving).fetchSemanticsNodes().size)
+        state = state.copy(elsewhere = null)
+        rule.waitForIdle()
+        assertEquals(1, rule.onAllNodes(moving).fetchSemanticsNodes().size)
+    }
+
     // Cancel gives way to Close under the focus: the remote must still have something to press.
     @Test
     fun theFocusIsOnCloseOnceAJobCanNoLongerBeStopped() {

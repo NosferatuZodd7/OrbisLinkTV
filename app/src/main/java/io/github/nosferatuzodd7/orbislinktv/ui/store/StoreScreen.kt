@@ -608,7 +608,8 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val look = OrbisTheme.appearance.transfer
                 // A large figure in the width of the words over it needs more air than the other lines, as much as the page has room for.
                 val air = if (!known || look != TransferLook.Letters) 0.dp else if (largest()) Spacing.Small else Spacing.Large
-                Box(Modifier.padding(vertical = air)) {
+                // Nothing moves while it only waits, and the sentence that says so takes the drawing's room.
+                if (state.elsewhere == null) Box(Modifier.padding(vertical = air)) {
                     TransferMeter(look, if (known) job.doneBytes.toFloat() / job.totalBytes else null, job.cancelling, job.name)
                 }
                 if (known) {
