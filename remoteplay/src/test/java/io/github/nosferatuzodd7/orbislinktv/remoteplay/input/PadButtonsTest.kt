@@ -125,9 +125,9 @@ class PadButtonsTest {
         assertEquals(0.toShort(), n.state.rightX)
         assertEquals((-Short.MAX_VALUE).toShort(), n.state.rightY)
         assertEquals(ControllerState.DPAD_RIGHT, n.state.buttons)
-        // The digital L2 key (BUTTON_L1 here) still forces 255, as on any pad.
+        // The L2 key (BUTTON_L1 here), down from the start of the pull, changes nothing of how far it is pulled.
         n.onKey(KeyEvent.KEYCODE_BUTTON_L1, true)
-        assertEquals(255, n.state.l2)
+        assertEquals(128, n.state.l2)
     }
 
     @Test

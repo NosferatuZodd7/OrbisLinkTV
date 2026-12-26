@@ -81,22 +81,28 @@ class InputNormalizer(
     private var analogL2 = 0
     private var analogR2 = 0
     private val movedTriggers = mutableSetOf<Int>()
+
+    /**
+     * Whether a trigger is read by its key alone, by its axis (null: it has none). A pad with both has the key down from
+     * the start of the pull, and Android tells it before the axis: until one is known it says nothing.
+     */
+    private val readByKey = mutableMapOf<Int?, Boolean>(null to true)
     private var left = 0.toShort() to 0.toShort()
     private var right = 0.toShort() to 0.toShort()
 
     val state: ControllerState
         get() = ControllerState(
             buttons = keyButtons or hatButtons,
-            l2 = if (keyL2) 255 else analogL2,
-            r2 = if (keyR2) 255 else analogR2,
+            l2 = if (keyL2 && readByKey[layout.leftTrigger?.first] == true) 255 else analogL2,
+            r2 = if (keyR2 && readByKey[layout.rightTrigger?.first] == true) 255 else analogR2,
             leftX = left.first, leftY = left.second, rightX = right.first, rightY = right.second,
         )
 
     /** Returns false for keys a gamepad does not send to the console. */
     fun onKey(keyCode: Int, down: Boolean): Boolean {
         when (val button = padButton(keyCode, buttons) ?: return false) {
-            PadButton.L2 -> keyL2 = down
-            PadButton.R2 -> keyR2 = down
+            PadButton.L2 -> { if (keyL2) stillAfterKey(layout.leftTrigger); keyL2 = down }
+            PadButton.R2 -> { if (keyR2) stillAfterKey(layout.rightTrigger); keyR2 = down }
             else -> keyButtons = if (down) keyButtons or button.bit else keyButtons and button.bit.inv()
         }
         return true
@@ -124,10 +130,17 @@ class InputNormalizer(
         left = 0.toShort() to 0.toShort(); right = left
     }
 
+    /** Its key was down and now repeats or goes up: an axis that had something to say would have said it by now. */
+    private fun stillAfterKey(trigger: Pair<Int, AxisRange>?) {
+        readByKey.putIfAbsent(trigger?.first, true)
+    }
+
     // Android gives 0 for an axis until it first moves, which is half way for a trigger that rests at -1.
     private fun trigger(id: Int, range: AxisRange, value: Float): Int {
         if (value != 0f) movedTriggers += id
-        return if (id in movedTriggers) (range.unit(value) * 255).roundToInt() else 0
+        val pull = if (id in movedTriggers) (range.unit(value) * 255).roundToInt() else 0
+        if (pull > 0) readByKey[id] = false
+        return pull
     }
 
     // Radial dead zone: the stick's distance from the centre is rescaled from [deadZone, 1] to [0, 1], keeping its

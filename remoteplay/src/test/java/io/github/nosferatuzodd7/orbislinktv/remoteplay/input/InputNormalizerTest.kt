@@ -126,6 +126,49 @@ class InputNormalizerTest {
         assertEquals(0, n.state.l2)
     }
 
+    // Regression: a Sony pad has the trigger's key down from the start of the pull, and each pull reached the game as a full one.
+    // Android tells the key before the axis of the same moment: not even the first pull may begin as a full one.
+    @Test
+    fun aTriggerThatIsAKeyAndAnAxisIsAsFarAsItIsPulled() {
+        fun check(n: InputNormalizer, key: Int, axis: Int, range: AxisRange, sent: (ControllerState) -> Int) = repeat(2) {
+            fun pull(share: Float) = n.onMotion(motion(axis to range.min + share * (range.max - range.min))).let { sent(n.state) }
+            n.onKey(key, true)
+            assertEquals("key $key, down", 0, sent(n.state))
+            assertEquals("key $key", listOf(13, 77, 128, 255, 128, 8), listOf(0.05f, 0.3f, 0.5f, 1f, 0.5f, 0.03f).map(::pull))
+            n.onKey(key, true) // Android repeats a key that is held
+            assertEquals("key $key, held", 8, sent(n.state))
+            n.onKey(key, false)
+            assertEquals("key $key, up", 0, pull(0f))
+        }
+        val android = InputNormalizer(AxisLayout.from(SonyAxes))
+        check(android, KeyEvent.KEYCODE_BUTTON_L2, MotionEvent.AXIS_LTRIGGER, trigger) { it.l2 }
+        check(android, KeyEvent.KEYCODE_BUTTON_R2, MotionEvent.AXIS_RTRIGGER, trigger) { it.r2 }
+        val generic = InputNormalizer(genericDualSense().axisLayout(ButtonLayout.Generic), ButtonLayout.Generic)
+        check(generic, KeyEvent.KEYCODE_BUTTON_L1, MotionEvent.AXIS_RX, stick) { it.l2 }
+        check(generic, KeyEvent.KEYCODE_BUTTON_R1, MotionEvent.AXIS_RY, stick) { it.r2 }
+    }
+
+    // Some pads say that they have the axis and only send the key. That is known once the key is held, or let go, with the axis still.
+    @Test
+    fun aTriggerWhoseAxisNeverMovesIsReadByItsKey() {
+        for (rest in listOf(0f, -1f)) {
+            val n = InputNormalizer(genericDualSense().axisLayout(ButtonLayout.Generic), ButtonLayout.Generic)
+            fun moveStick() = n.onMotion(motion(MotionEvent.AXIS_X to 1f, MotionEvent.AXIS_RX to rest, MotionEvent.AXIS_RY to rest))
+            moveStick()
+            n.onKey(KeyEvent.KEYCODE_BUTTON_L1, true)
+            n.onKey(KeyEvent.KEYCODE_BUTTON_L1, true) // held: Android repeats it
+            moveStick()
+            assertEquals(255, n.state.l2)
+            n.onKey(KeyEvent.KEYCODE_BUTTON_L1, false)
+            assertEquals(0, n.state.l2)
+            n.onKey(KeyEvent.KEYCODE_BUTTON_R1, true)
+            n.onKey(KeyEvent.KEYCODE_BUTTON_R1, false)
+            n.release() // the stream's menu, say
+            n.onKey(KeyEvent.KEYCODE_BUTTON_R1, true)
+            assertEquals(255, n.state.r2) // from the second press on, at once
+        }
+    }
+
     @Test
     fun stickRadialDeadZoneKeepsDirectionAndFullRange() {
         val n = InputNormalizer(AxisLayout.from(SonyAxes))
@@ -244,6 +287,28 @@ class ControllerManagerTest {
 
         devices.remove(8)
         assertTrue(manager.state.isIdle)
+    }
+
+    // One pad that only sends the trigger's key, and one with both; then the first comes back as the other, with the same id.
+    @Test
+    fun howATriggerIsReadIsLearntForEachPadAndAgainWhenItComesBack() {
+        val devices = FakeInputDevices(dualSense(), ds4())
+        val manager = ControllerManager(devices).apply { start() }
+        fun l2(id: Int, down: Boolean) = manager.onKey(id, GAMEPAD, KeyEvent.KEYCODE_BUTTON_L2, down)
+        fun pull(id: Int, to: Float) = manager.onMotion(id, GAMEPAD) { if (it == MotionEvent.AXIS_LTRIGGER) to else 0f }
+        l2(8, true); l2(8, false)
+        l2(7, true); pull(7, 0.5f)
+        assertEquals(128, manager.state.l2)
+        l2(8, true)
+        assertEquals(255, manager.state.l2) // the one pulled further
+        l2(8, false)
+        assertEquals(128, manager.state.l2)
+        pull(7, 0f); l2(7, false)
+        devices.deviceListener?.onInputDeviceChanged(8)
+        l2(8, true)
+        assertEquals(0, manager.state.l2)
+        pull(8, 0.5f)
+        assertEquals(128, manager.state.l2)
     }
 
     @Test
