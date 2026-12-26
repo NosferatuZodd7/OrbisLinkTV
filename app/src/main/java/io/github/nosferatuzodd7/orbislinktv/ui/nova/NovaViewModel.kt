@@ -541,7 +541,7 @@ class NovaViewModel(
             errors.firstOrNull { it.code == NovaErrorCode.TRANSPORT_ERROR || it.code == NovaErrorCode.SESSION_EXPIRED }
                 ?: errors.takeIf { !answered.get() }?.firstOrNull { it.code in SILENT || it.code in REFUSALS }
         } catch (e: NovaException) {
-            _state.update { it.copy(facts = it.facts.copy(answers = it.facts.answers && it.facts.session)) }
+            _state.update { it.copy(facts = it.facts.copy(answers = it.facts.answers && it.facts.session, full = e.full)) }
             e
         }
     }
@@ -617,14 +617,13 @@ class NovaViewModel(
     /** An action that ended without its answer. A connection refused or closed is no failure of the login: no NOVA is there. */
     private fun fail(e: NovaException) = _state.update {
         val silent = e.code == NovaErrorCode.TRANSPORT_ERROR
-        val full = silent && e.retryAfterMs != null
         val note = it.note?.takeIf { note -> note.error && it.facts.failed || note.text == NovaSetupFailure.Cancelled.message } ?: when {
             e.code == NovaErrorCode.UNSUPPORTED_VERSION -> NovaNote(R.string.nova_error_version)
-            full -> NovaNote(R.string.nova_error_full, e.seconds())
+            e.full -> NovaNote(R.string.nova_error_full, e.seconds())
             e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
             else -> NovaNote(R.string.nova_error_other)
         }
-        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = full))
+        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = e.full))
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.
@@ -665,6 +664,9 @@ class NovaViewModel(
 
         /** In these a NOVA runs, and what they say to do holds after a login with the pairing there was. */
         val HOLDS_AFTER_LOGIN = setOf(NovaSetupFailure.StillRunning, NovaSetupFailure.OldElf, NovaSetupFailure.NoCode, NovaSetupFailure.Pairing)
+
+        /** One is there and has no connection left for this TV. */
+        val NovaException.full get() = code == NovaErrorCode.TRANSPORT_ERROR && retryAfterMs != null
 
         fun NovaException.seconds() = maxOf(1, ((retryAfterMs ?: 0) + 999) / 1_000)
 
