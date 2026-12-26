@@ -582,6 +582,23 @@ class ConsolesViewModelTest {
         }
     }
 
+    // The router gave its address to another, and no search finds it: a session would open at that other one.
+    @Test
+    fun aWokenConsoleWhoseAddressAnotherHasIsNotPlayedThereWhenItsWaitIsOver() {
+        for (other in listOf(null, Ps5.copy(address = Ps4.address), Ps5.copy(address = Ps4.address, state = ConsoleState.Standby))) {
+            val answers = mutableMapOf(Ps4.address to Ps4)
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers)
+            val viewModel = woken(repository)
+            val play = viewModel.whenUp(Ps4.id)!!
+            answers.clear()
+            if (other != null) answers[Ps4.address] = other
+            repository.discovered = Result.success(answers.values.toList())
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            assertFalse("$other", play.isActive)
+            assertEquals("$other", Ps4.takeIf { other == null }, runBlocking { play.await() })
+        }
+    }
+
     // A search asks more of the network than one question: not for a console nobody waits for any more.
     @Test
     fun aWokenConsoleThatIsSilentIsNotSearchedForOnceThePersonLeft() {

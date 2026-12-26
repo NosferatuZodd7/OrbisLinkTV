@@ -312,15 +312,19 @@ class ConsolesViewModel(
     /**
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
      * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
-     * with the name the pages say. Null for any other: it goes at once.
+     * with the name the pages say, or null when another has its address and it was not found elsewhere. Null for any other: it goes at once.
      */
-    fun whenUp(consoleId: String): Deferred<Console>? {
+    fun whenUp(consoleId: String): Deferred<Console?>? {
         if (consoleId !in waking && justUp[consoleId]?.isActive != true) return null
         wanted += consoleId
         return viewModelScope.async {
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
-            _state.value.run { consoles.first { it.id == consoleId }.let { it.copy(name = label(it)) } }
+            _state.value.run {
+                val console = consoles.first { it.id == consoleId }
+                val taken = console.state == ConsoleState.Unknown && consoles.any { it.address == console.address && it.state != ConsoleState.Unknown }
+                if (taken) null else console.copy(name = label(console))
+            }
         }
     }
 

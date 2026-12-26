@@ -138,7 +138,7 @@ class SessionCoordinatorTest {
         val backend = FakeBackend()
         val c = coordinator(backend)
         for (stopped in listOf(false, true)) {
-            val after = CompletableDeferred<Console>()
+            val after = CompletableDeferred<Console?>()
             assertTrue(c.start(TestConsole, StreamSettings(), after))
             advanceTimeBy(60_000)
             assertEquals(SessionState.Connecting(TestConsole), c.state.value)
@@ -159,11 +159,22 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Disconnected(TestConsole, EndReason.UserStopped), c.state.value)
     }
 
+    // Another console has its address, and it was not found elsewhere.
+    @Test
+    fun aSessionWhoseWaitFindsNoConsoleOpensNothing() = runTest {
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        assertTrue(c.start(TestConsole, StreamSettings(), CompletableDeferred<Console?>().apply { complete(null) }))
+        runCurrent()
+        assertTrue(backend.sessions.isEmpty())
+        assertEquals(SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+    }
+
     // The router may have given it another address as it started.
     @Test
     fun aSessionConnectsToTheConsoleAsItsWaitFoundIt() = runTest {
         val moved = TestConsole.copy(address = "192.0.2.71")
-        for ((after, console) in listOf(CompletableDeferred(moved) to moved, CompletableDeferred<Console>().apply { cancel() } to TestConsole)) {
+        for ((after, console) in listOf(CompletableDeferred<Console?>(moved) to moved, CompletableDeferred<Console?>().apply { cancel() } to TestConsole)) {
             val backend = FakeBackend()
             val c = coordinator(backend)
             assertTrue(c.start(TestConsole, StreamSettings(), after))
