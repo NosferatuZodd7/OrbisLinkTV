@@ -653,6 +653,27 @@ class ScreenshotTest {
         }
     }
 
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun endedByAnUnlockedConsoleKeepsTheHeroUnderTheTopBar1080p() = endedUnderTheTopBar()
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun endedByAnUnlockedConsoleKeepsTheHeroUnderTheTopBarEnglish1080p() = endedUnderTheTopBar()
+
+    private fun endedUnderTheTopBar() {
+        val on = SampleConsoles[0].copy(state = ConsoleState.Ready, runningTitleId = "CUSA00001", runningAppName = "Jogo de Exemplo")
+        app(Result.success(listOf(on)), setOf(on.id), UiSize.Large, ready = { focusedText() == string(R.string.hero_play) }) {
+            press(Key.DirectionCenter)
+            rule.waitUntil(5_000) { backend.sessions.isNotEmpty() }
+            backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteShutdown)
+            rule.waitUntil(5_000) { rule.onAllNodesWithText(string(R.string.session_ended_console)).fetchSemanticsNodes().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+            val top = rule.onAllNodesWithText(string(R.string.console_ready), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+            assertTrue("the state at $top, the bar down to $bar", top >= bar)
+        }
+    }
+
     // The tip about OrbisLink for PC under the row (Down from a tile), then its details with Close focused.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardTip1080p() {
