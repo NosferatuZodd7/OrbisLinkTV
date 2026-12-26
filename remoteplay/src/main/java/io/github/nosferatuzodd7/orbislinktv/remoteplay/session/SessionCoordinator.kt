@@ -38,7 +38,7 @@ data class SessionTimeouts(
     val backoffJitter: Double = 0.2,
     val maxReconnectAttempts: Int = 5,
     /** After a session that the console had let in ends, "in use" from that console counts as that session still closing this long. */
-    val ownSessionGraceMs: Long = 20_000,
+    val ownSessionGraceMs: Long = 40_000,
     /** How often stats are read (and the stall watchdog runs). */
     val statsIntervalMs: Long = 1_000,
 )

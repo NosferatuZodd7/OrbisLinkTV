@@ -718,6 +718,22 @@ class SessionCoordinatorTest {
         assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
     }
 
+    // A console that lost us, and was not told, may hold the session for half a minute.
+    @Test
+    fun theWaitForOurOwnSessionCoversOneThatWasDropped() = runTest {
+        val backend = FakeBackend()
+        val c = endedStreaming(backend, SessionTimeouts())
+        advanceTimeBy(25_000)
+        backend.failOpen = SessionError.InUse
+        c.start(TestConsole, StreamSettings())
+        advanceTimeBy(5_000)
+        backend.failOpen = null // let go 30 s after the end
+        advanceTimeBy(6_000)
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+    }
+
     @Test
     fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
         val backend = FakeBackend()
