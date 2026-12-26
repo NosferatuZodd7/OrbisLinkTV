@@ -448,6 +448,22 @@ class StreamNavigationTest {
     }
 
     @Test
+    fun aPs4IsNotToldToCloseTheGameBeforeRestMode() {
+        waitForText(Ps5.name)
+        repository.discovered = Result.success(listOf(Ps5.copy(name = "${Ps5.name}, a PS4", isPs5 = false)))
+        awayAndBack()
+        waitForText("a PS4")
+        openStream()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_rest)
+        press(Key.DirectionCenter)
+        waitForTag(REST_CONFIRM_TAG)
+        rule.onNodeWithText(string(R.string.stream_rest_body)).assertExists()
+        rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertDoesNotExist()
+    }
+
+    @Test
     fun muteTogglesTheConsoleAudioAndStaysForTheNextSession() {
         openStream()
         val session = backend.sessions.single()

@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
@@ -26,13 +27,19 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.IntSize
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderResult
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSender
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Activator
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadTransport
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import org.junit.Assert.assertEquals
@@ -237,6 +244,29 @@ class PayloadsScreenTest {
         show(ps5 = "192.0.2.24")
         message = PayloadOutcome.Executed(Elf.name)
         rule.onNode(hasText(rule.activity.getString(R.string.payloads_sent_ps5, Elf.name))).assertExists()
+    }
+
+    // By the console itself, not by what this test tells the screen.
+    @Test
+    fun onlyAPs5IsToldWhatNothingMayMean() {
+        val files = object : PayloadTransport {
+            override fun list(dir: String) = if (dir == "/data/payloads" || dir == "/data/ps5_autoloader") listOf(FtpEntry("x.elf", "$dir/x.elf", 5)) else emptyList()
+            override fun fetch(path: String, maxBytes: Int) = ByteArray(5)
+            override fun store(path: String, bytes: ByteArray) = Unit
+            override fun delete(path: String) = Unit
+            override fun rename(from: String, to: String) = Unit
+        }
+        val loader = object : LoaderSender { override fun send(host: String, port: Int, bytes: ByteArray) = LoaderResult(true) }
+        val models = listOf(Ps4, Ps5).map { PayloadsViewModel(it, { _, _ -> true }, files, loader) }
+        var model by mutableStateOf(models[0])
+        rule.setContent { OrbisLinkTvTheme { key(model) { PayloadsRoute(model, "") {} } } }
+        for ((shown, said) in models.zip(listOf(R.string.payloads_sent, R.string.payloads_sent_ps5))) {
+            model = shown
+            rule.waitUntil(5_000) { rule.waitForIdle(); shown.state.value is PayloadsState.Ready }
+            rule.runOnUiThread { shown.askExecute((shown.state.value as PayloadsState.Ready).items.single()); shown.confirm() }
+            rule.waitUntil(5_000) { rule.waitForIdle(); shown.message.value != null }
+            rule.onNode(hasText(rule.activity.getString(said, "x.elf"))).assertExists() // the whole text: the PS4's is the start of the PS5's
+        }
     }
 
     @Test
