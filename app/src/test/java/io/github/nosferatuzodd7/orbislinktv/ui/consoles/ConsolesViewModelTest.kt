@@ -226,7 +226,9 @@ class ConsolesViewModelTest {
         val viewModel = viewModel(repository)
         val nexhen = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs4)
         val goldhen = Unlock.Hen("GoldHEN", "2.4b18", installer = PackageInstaller.Rpi)
-        for ((now, name) in listOf(nexhen to "nexHEN", goldhen to "GoldHEN", nexhen to "nexHEN", Unlock.Hen("GoldHEN", null, folderOnly = true) to null, goldhen to "GoldHEN", Unlock.RemotePlayOnly to null)) {
+        for ((now, name) in listOf(nexhen to "nexHEN", goldhen to "GoldHEN", nexhen to "nexHEN", Unlock.Hen("GoldHEN", null, folderOnly = true) to null, goldhen to "GoldHEN", Unlock.RemotePlayOnly to null,
+            // etaHEN or OnionHEN on 1337: never nexHEN's rules, whose FTP is on 2121.
+            Unlock.Hen("HEN", null, port = 1337, etahenLeft = true) to "etaHEN", Unlock.Hen("HEN", null, etahenLeft = true) to "HEN", Unlock.Hen("HEN", null, port = 1337) to "HEN")) {
             repository.unlocks[Ps5.id] = now
             assertEquals(name, viewModel.answeringHen(Ps5.id))
             assertEquals(now, viewModel.state.value.unlocks[Ps5.id])

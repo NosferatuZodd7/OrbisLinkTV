@@ -120,13 +120,14 @@ class OfficialTools internal constructor(
         private const val MAX_TOOL = 16 shl 20
 
         /**
-         * The payload folder Payloads reads: etaHEN's own only when etaHEN answered, else the autoloader's, which belongs to
-         * no jailbreak and is listed under each; never its autoload.txt or a boot marker. Null, nothing to be written: etaHEN's
-         * folder is there and nobody knows whether etaHEN runs.
+         * The payload folder Payloads reads: etaHEN's own only when etaHEN answered, and not what OnionHEN may answer in its
+         * place ([Unlock.Hen.maybeOnionhen]), else the autoloader's, which belongs to no jailbreak and is listed under each;
+         * never its autoload.txt or a boot marker. Null, nothing to be written: etaHEN's folder is there and nobody knows
+         * whether etaHEN runs.
          */
         fun folder(unlock: Unlock.Hen): String? = when {
             unlock.etahenLeft -> null
-            unlock.name == "etaHEN" -> "/data/etaHEN/payloads"
+            unlock.name == "etaHEN" && !unlock.maybeOnionhen -> "/data/etaHEN/payloads"
             else -> "/data/ps5_autoloader"
         }
 

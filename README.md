@@ -43,7 +43,7 @@ where new work lands first. Choose the channel in **Settings → Updates**.
 | A DualShock 4 and generic gamepads; rumble | 🧪 | 🧪 |
 | Stream menu: resolution, fps, bitrate, packet loss, latency; mute, rest mode, disconnect, touchpad clicks | 🧪 | 🧪 |
 | Console previews: the last screen played (kept on the TV), and the running game's icon on an unlocked console | 🧪 | 🧪 |
-| Payloads: a GoldHEN, etaHEN or nexHEN console's payloads, run or started at boot, each after a confirmation | 🧪 | 🧪 |
+| Payloads: a GoldHEN, etaHEN, nexHEN or OnionHEN console's payloads, run or started at boot, each after a confirmation | 🧪 | 🧪 |
 | Store: the apps of OrbisLink's own store (prosperostore.net and PKG-Zone), checked and installed on an unlocked console, each after a confirmation | 🧪 | 🧪 |
 | Trophy Vault: an unlocked console's trophies, read-only; PS5 games in some test builds only, as an experiment | 🧪 | 🚧 |
 | Updates from this repository's Releases, Stable or Beta channel | 🧪 | 🧪 |
@@ -80,8 +80,8 @@ Rendered by the test suite at 1080p, most in the app's pt-PT translation, with s
 - An Android TV or Google TV device with Android 9 (API 28) or newer, ARM (32- or 64-bit) or x86_64.
 - A PS4 or PS5 on the same local network, with Remote Play enabled.
 - For Payloads, the Store, the trophies and the game icons: a console in homebrew state with its FTP server on
-  (GoldHEN, etaHEN or nexHEN). Packages from the Store also need the console's package installer open or turned on:
-  Remote Package Installer (GoldHEN), DPI v2 (etaHEN) or nexHEN's own. The Store says when none answers, and how to turn it on.
+  (GoldHEN, etaHEN, nexHEN or OnionHEN). Packages from the Store also need the console's package installer open or turned on:
+  Remote Package Installer (GoldHEN), DPI v2 (etaHEN, or OnionHEN's plugin) or nexHEN's own. The Store says when none answers, and how to turn it on.
 
 ## Download
 

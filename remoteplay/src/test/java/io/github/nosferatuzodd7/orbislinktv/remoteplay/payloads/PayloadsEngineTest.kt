@@ -139,6 +139,18 @@ class PayloadsEngineTest {
         assertFalse(ps5.items.first { it.name == "b.bin" }.sendable)
     }
 
+    @Test
+    fun onionhensFoldersAreReadAndItsConfigIsNoPayload() {
+        val t = FakeTransport()
+        t.dir("/data/OnionHEN/payloads", entry("/data/OnionHEN/payloads", "kstuff.elf"), entry("/data/OnionHEN/payloads", "kstuff.elf.auto_start"), entry("/data/OnionHEN/payloads", "config.ini"))
+        t.dir("/data/OnionHEN/plugins", entry("/data/OnionHEN/plugins", "FTPS00001.elf"))
+        val catalog = PayloadCatalog.load(Kind.PS5, t)
+        assertEquals(PayloadLayout.Activator.ONIONHEN, catalog.activator)
+        assertEquals(listOf("FTPS00001.elf" to false, "kstuff.elf" to true), catalog.items.map { it.name to it.onBoot })
+        assertTrue(catalog.items.all { it.port == 9021 && it.bootMechanism == AutoStart.MARKER && it.configPath.isEmpty() })
+        assertTrue(PayloadCatalog.load(Kind.PS4, t).items.isEmpty())
+    }
+
     // The name on the console's card decides the loaders, not a folder of nexHEN's left from before.
     @Test
     fun theEnablerThatAnswersDecidesTheLoaderRules() {

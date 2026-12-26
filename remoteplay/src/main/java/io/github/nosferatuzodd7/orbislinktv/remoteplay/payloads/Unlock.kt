@@ -8,10 +8,12 @@ import kotlin.concurrent.thread
 /** Whether a console runs a homebrew enabler, as its FTP server shows it (OrbisLink's `detectJailbreak`). */
 sealed interface Unlock {
     /**
-     * [name] is GoldHEN, etaHEN or nexHEN, or "HEN" when it is not known which runs ([UnlockDetect.detect] decides).
+     * [name] is GoldHEN, etaHEN, nexHEN or OnionHEN, or "HEN" when it is not known which runs ([UnlockDetect.detect] decides).
      * [port] is where its FTP server answered. [installer] is the package installer that answered; null: none did.
      * [folderOnly]: only its folder in /data gives the name, nothing that runs now. [etahenLeft]: etaHEN's folder is there
      * and nothing says what runs. [ftpSilent]: only [installer] answered; [port] is then where its FTP server would be.
+     * [maybeOnionhen]: etaHEN's name comes from what OnionHEN's plugins can serve too (DPI v2, 1337), and OnionHEN's folder is
+     * in /data or /data was not read: the name stays, but nothing is written in etaHEN's folder.
      */
     data class Hen(
         val name: String,
@@ -21,6 +23,7 @@ sealed interface Unlock {
         val folderOnly: Boolean = false,
         val etahenLeft: Boolean = false,
         val ftpSilent: Boolean = false,
+        val maybeOnionhen: Boolean = false,
     ) : Unlock
 
     /** Neither an FTP server nor a package installer answered on the enabler's ports: only Remote Play. */
@@ -43,12 +46,12 @@ enum class PackageInstaller(val port: Int) {
  * outlive a restart. Interop by protocol only.
  */
 object UnlockDetect {
-    val HENS = listOf("GoldHEN", "etaHEN", "nexHEN")
+    val HENS = listOf("GoldHEN", "etaHEN", "nexHEN", "OnionHEN")
     const val OTHER = "HEN"
 
-    /** The enablers whose folders are in a listing of /data, matched without case. */
-    private fun henFolders(entries: List<FtpEntry>): List<String> =
-        entries.filter { it.isDirectory || it.isSymlink }.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct()
+    /** The enablers whose folders are in a listing of /data, matched without case; OnionHEN runs only on a PS5. */
+    private fun henFolders(entries: List<FtpEntry>, ps5: Boolean): List<String> =
+        entries.filter { it.isDirectory || it.isSymlink }.mapNotNull { entry -> HENS.firstOrNull { it.equals(entry.name, ignoreCase = true) } }.distinct().filter { ps5 || it != "OnionHEN" }
 
     /**
      * The version the greeting gives right after [hen] ("220 GoldHEN v2.4b18 FTP" → "2.4b18"), as OrbisLink's
@@ -80,22 +83,23 @@ object UnlockDetect {
 
     /**
      * The one decision for the name, the version, the installer and the folder tools go to. In this order: the package
-     * [installer] that answered, the FTP server's [greeting] (or its [port]: 1337 is etaHEN's), and only then the folders in
+     * [installer] that answered, the FTP server's [greeting] (or its [port]: 1337 is etaHEN's, unless OnionHEN's folder is there: its FTP plugin uses it too), and only then the folders in
      * [data] (null when it could not be listed), which name one only when there is one.
      */
-    fun detect(greeting: String, data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null): Unlock.Hen {
+    fun detect(greeting: String, data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null, ps5: Boolean = false): Unlock.Hen {
         val greeted = henInGreeting(greeting)
-        val folders = data?.let(::henFolders).orEmpty()
+        val folders = data?.let { henFolders(it, ps5) }.orEmpty()
         val name = when (installer) {
             PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> "nexHEN"
             PackageInstaller.EtahenDpi2 -> "etaHEN"
             // An app other enablers can run too.
             PackageInstaller.Rpi -> greeted.takeIf { it == "GoldHEN" }
-            null -> greeted ?: "etaHEN".takeIf { port == 1337 }
+            null -> greeted ?: "etaHEN".takeIf { port == 1337 && "OnionHEN" !in folders }
         }
         val left = folders.singleOrNull().takeIf { name == null && (installer == null || it == "GoldHEN") }
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders)
+        val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen)
     }
 }
 
@@ -105,7 +109,7 @@ fun interface FtpProbe {
 }
 
 /**
- * Asks a console's FTP ports, in order, which enabler it runs: a PS4's 2121; a PS5's 1337 (etaHEN), then 2121
+ * Asks a console's FTP ports, in order, which enabler it runs: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), then 2121
  * (nexHEN), as the payload menu does; and [answering], which of its package installers answers. Blocking, with short
  * timeouts: call it off the main thread, once per console per discovery.
  */
@@ -117,10 +121,10 @@ class UnlockProbe(private val answering: (Console) -> PackageInstaller? = { null
         fun installer() = runCatching { asked.get() }.getOrNull()
         for (port in ports(console)) {
             val (greeting, data) = ftp.probe(console.address, port) ?: continue
-            return UnlockDetect.detect(greeting, data, port, installer())
+            return UnlockDetect.detect(greeting, data, port, installer(), console.isPs5)
         }
         val alone = installer() ?: return Unlock.RemotePlayOnly
-        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2) 1337 else 2121, alone).copy(ftpSilent = true)
+        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
     }
 
     companion object {

@@ -9,6 +9,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.AccountId
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
@@ -615,10 +616,13 @@ class ConsolesViewModel(
     suspend fun trophiesStillOffered(console: Console): Boolean =
         stillOffered(console, R.string.trophies_lost_unlock, ::trophiesReachable)
 
-    /** Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer). */
+    /**
+     * Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer).
+     * etaHEN's or OnionHEN's on 1337, not known which: etaHEN, so that a nexHEN folder left there does not decide the loaders.
+     */
     suspend fun answeringHen(consoleId: String): String? {
         probe(consoleId)
-        return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.name
+        return (_state.value.unlocks[consoleId] as? Unlock.Hen)?.takeIf { !it.folderOnly }?.run { if (name == UnlockDetect.OTHER && etahenLeft && port == 1337) "etaHEN" else name }
     }
 
     private suspend fun stillOffered(console: Console, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {

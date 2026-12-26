@@ -13,7 +13,7 @@ object PayloadLayout {
     /** How a folder marks the files that start by themselves. */
     enum class AutoStart {
         NONE,
-        MARKER, // "<name>.auto_start" next to the file (etaHEN)
+        MARKER, // "<name>.auto_start" next to the file (etaHEN, OnionHEN)
         LIST, // listed in a text file (the PS5 autoloader's autoload.txt)
         INI, // "[default]" of GoldHEN's plugins.ini
     }
@@ -43,6 +43,8 @@ object PayloadLayout {
             Folder(NEXHEN_PAYLOADS, "/data/nexHEN/payloads", listOf(".elf", ".self")),
             Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
             Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
+            Folder("onionhen-payloads", "/data/OnionHEN/payloads", listOf(".elf"), AutoStart.MARKER),
+            Folder("onionhen-plugins", "/data/OnionHEN/plugins", listOf(".elf"), AutoStart.MARKER),
             Folder("autoloader", "/data/ps5_autoloader", listOf(".elf", ".bin", ".lua", ".js", ".jar"), AutoStart.LIST, "/data/ps5_autoloader/autoload.txt"),
             Folder(PAYLOAD_MANAGER, "/data/pldmgr/payloads", listOf(".elf", ".bin"), AutoStart.LIST, "/data/pldmgr/autoload.txt", nested = true),
         )
@@ -54,18 +56,20 @@ object PayloadLayout {
     val PAYLOAD_MANAGER_SLOTS = setOf("repo", "local")
 
     /** The homebrew enabler whose loaders the console has, read off the folders it keeps (see [activator]). */
-    enum class Activator(val label: String) { NEXHEN("nexHEN"), GOLDHEN("GoldHEN"), ETAHEN("etaHEN"), UNKNOWN("") }
+    enum class Activator(val label: String) { NEXHEN("nexHEN"), GOLDHEN("GoldHEN"), ETAHEN("etaHEN"), ONIONHEN("OnionHEN"), UNKNOWN("") }
 
     /**
      * The activator: [hen], the enabler that answers ([UnlockDetect.detect]). When that is none of them, from the ids
      * of the [folders] that exist on the console: nexHEN wins when its folder is there, even next to a GoldHEN or etaHEN
-     * folder, as its rules are the strictest (never an ELF to 9090).
+     * folder, as its rules are the strictest (never an ELF to 9090); OnionHEN's comes last, so one it left behind changes
+     * nothing for the others.
      */
     fun activator(kind: Kind, existingFolderIds: Set<String>, hen: String? = null): Activator = when {
         hen in UnlockDetect.HENS -> Activator.entries.first { it.label == hen }
         NEXHEN_PAYLOADS in existingFolderIds -> Activator.NEXHEN
         kind == Kind.PS4 && existingFolderIds.any { it.startsWith("goldhen-") } -> Activator.GOLDHEN
         kind == Kind.PS5 && existingFolderIds.any { it.startsWith("etahen-") } -> Activator.ETAHEN
+        kind == Kind.PS5 && existingFolderIds.any { it.startsWith("onionhen-") } -> Activator.ONIONHEN
         else -> Activator.UNKNOWN
     }
 
@@ -73,7 +77,7 @@ object PayloadLayout {
      * The loader port that takes this file now, or null when no loader of [activator] takes it (the menu then offers no
      * Run). nexHEN: ELF loader 9021, for .self too on a PS5; its BIN loader 9090 is PS4-only (on a PS5, 9090 is its package
      * server, so nothing goes there). GoldHEN: its BinLoader 9090 takes .bin and .elf. etaHEN, or a PS5 whose activator is not known: ELF
-     * 9021, .bin 9020, .lua 9026, .jar 9025, .js 50000. A PS4 whose activator is not known: only ELF, to 9021, since 9090
+     * 9021, .bin 9020, .lua 9026, .jar 9025, .js 50000. OnionHEN: the same without .bin, as its 9020 answers only the console itself. A PS4 whose activator is not known: only ELF, to 9021, since 9090
      * may not be a loader there.
      */
     fun loaderPort(kind: Kind, activator: Activator, fileName: String): Int? {
@@ -89,7 +93,7 @@ object PayloadLayout {
             kind == Kind.PS4 -> if (ext == ".elf") 9021 else null
             else -> when (ext) {
                 ".elf", ".self" -> 9021
-                ".bin" -> 9020
+                ".bin" -> if (activator == Activator.ONIONHEN) null else 9020
                 ".lua" -> 9026
                 ".jar" -> 9025
                 ".js" -> 50000

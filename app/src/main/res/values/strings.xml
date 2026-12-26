@@ -99,8 +99,9 @@
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
     <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
     <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). It is on by default: turn it on again in nexHEN, then try again.</string>
+    <string name="hbstore_error_onionhen_silent">The console\'s package installer does not answer. With OnionHEN, this app needs its DPI v2 plugin (port 12800). Turn it on, then try again.</string>
     <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer and leave it on the screen. With nexHEN, turn on its package server (port 12800). Then try again.</string>
-    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 (DPI_v2=1 in its config.ini). With nexHEN, turn on its package server (port 9090). Then try again.</string>
+    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 (DPI_v2=1 in its config.ini). With OnionHEN, turn on its DPI v2 plugin. With nexHEN, turn on its package server (port 9090). Then try again.</string>
     <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see how to turn it on.</string>
     <string name="hbstore_error_installer_changed">The console\'s package installer answered in a way this app does not know. It may be a newer version.</string>
     <string name="hbstore_error_delete_first">%1$s is already installed, and this console\'s installer cannot replace it. Delete it on the console first.</string>
@@ -125,7 +126,7 @@
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
     <string name="hbstore_error_tool_changed">This release of %1$s now gives another file than the one checked before under the same version. It was not downloaded.</string>
     <string name="hbstore_error_tool_not_kept">This TV could not keep the check for %1$s, so nothing was put on the console. The TV may be out of space.</string>
-    <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN, turn on DPI v2. With nexHEN, turn on its package server. Then try again.</string>
+    <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN or OnionHEN, turn on DPI v2. With nexHEN, turn on its package server. Then try again.</string>
     <string name="hbstore_error_tool_is_folder">There is a folder on the console with the tool\'s name, %2$s. Nothing was changed.</string>
     <string name="hbstore_error_tool_cut">%1$s may be missing from the console now: the one that was there could not be put back. Put it on the console again to repair it.</string>
     <string name="hbstore_note_soon">Coming soon</string>
@@ -204,9 +205,9 @@
     <string name="hbstore_tool_put_action">Put on the console</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
-    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN), on the same network.</string>
+    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN or OnionHEN), on the same network.</string>
     <string name="payloads_activator">Loader rules: %1$s</string>
-    <string name="payloads_activator_unknown">No nexHEN, GoldHEN or etaHEN folder found: only the common loader ports are used.</string>
+    <string name="payloads_activator_unknown">No nexHEN, GoldHEN, etaHEN or OnionHEN folder found: only the common loader ports are used.</string>
     <string name="payloads_no_loader">No loader of this console\'s activator takes this file.</string>
     <string name="payloads_empty">No payloads were found on the console.</string>
     <string name="payloads_searched">Looked in: %1$s</string>

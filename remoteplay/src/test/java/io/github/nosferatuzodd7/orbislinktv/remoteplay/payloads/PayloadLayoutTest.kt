@@ -26,10 +26,12 @@ class PayloadLayoutTest {
         assertEquals(AutoStart.NONE, ps5[0].autoStart) // nexHEN's own payloads.ini is never edited
         assertEquals("/data/etaHEN/payloads", ps5[1].path)
         assertEquals(AutoStart.MARKER, ps5[1].autoStart)
-        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[3].configPath)
-        assertEquals(5, ps5.size)
-        assertTrue(ps5[4].nested)
-        assertEquals("/data/pldmgr/autoload.txt", ps5[4].configPath)
+        assertEquals(listOf("/data/OnionHEN/payloads", "/data/OnionHEN/plugins"), ps5.subList(3, 5).map { it.path })
+        for (onion in ps5.subList(3, 5)) assertEquals(listOf(".elf") to AutoStart.MARKER, onion.extensions to onion.autoStart)
+        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[5].configPath)
+        assertEquals(7, ps5.size)
+        assertTrue(ps5[6].nested)
+        assertEquals("/data/pldmgr/autoload.txt", ps5[6].configPath)
 
         val eta = Activator.ETAHEN
         assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "goldhen.bin"))
@@ -76,11 +78,23 @@ class PayloadLayoutTest {
     }
 
     @Test
+    fun onionhenTakesElfAndNoBinFromTheNetwork() {
+        val onion = Activator.ONIONHEN
+        assertEquals(9021, PayloadLayout.loaderPort(Kind.PS5, onion, "FTPS00001.elf"))
+        assertNull(PayloadLayout.loaderPort(Kind.PS5, onion, "payload.bin")) // its 9020 answers only the console itself
+        assertEquals(9026, PayloadLayout.loaderPort(Kind.PS5, onion, "loader.lua")) // not the enabler's loader
+    }
+
+    @Test
     fun theActivatorIsReadOffTheFoldersThatExist() {
         assertEquals(Activator.NEXHEN, PayloadLayout.activator(Kind.PS4, setOf("nexhen-payloads", "goldhen-payloads")))
         assertEquals(Activator.NEXHEN, PayloadLayout.activator(Kind.PS5, setOf("etahen-payloads", "nexhen-payloads")))
         assertEquals(Activator.GOLDHEN, PayloadLayout.activator(Kind.PS4, setOf("goldhen-plugins")))
         assertEquals(Activator.ETAHEN, PayloadLayout.activator(Kind.PS5, setOf("etahen-plugins", "autoloader")))
+        // OnionHEN's last: a folder it left changes nothing for the others.
+        assertEquals(Activator.ONIONHEN, PayloadLayout.activator(Kind.PS5, setOf("onionhen-plugins", "autoloader")))
+        assertEquals(Activator.ETAHEN, PayloadLayout.activator(Kind.PS5, setOf("onionhen-payloads", "etahen-payloads"), "HEN"))
+        assertEquals(Activator.NEXHEN, PayloadLayout.activator(Kind.PS5, setOf("onionhen-payloads", "nexhen-payloads")))
         assertEquals(Activator.UNKNOWN, PayloadLayout.activator(Kind.PS4, setOf("payload-library")))
         assertEquals(Activator.UNKNOWN, PayloadLayout.activator(Kind.PS5, emptySet()))
     }

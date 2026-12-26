@@ -49,6 +49,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),
     NexhenSilent(R.string.hbstore_error_nexhen_silent),
+    OnionhenSilent(R.string.hbstore_error_onionhen_silent),
     NoInstallerPs4(R.string.hbstore_error_no_installer_ps4),
     NoInstallerPs5(R.string.hbstore_error_no_installer_ps5),
     InstallerChanged(R.string.hbstore_error_installer_changed),

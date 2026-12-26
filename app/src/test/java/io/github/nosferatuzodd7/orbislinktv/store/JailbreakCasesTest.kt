@@ -30,7 +30,7 @@ class JailbreakCasesTest {
             assertEquals(line[0], names.size, line.size)
             check(names.zip(line).toMap())
         }
-        assertEquals(26, lines.size)
+        assertEquals(37, lines.size)
     }
 
     private fun check(case: Map<String, String>) {
