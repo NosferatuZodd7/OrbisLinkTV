@@ -96,6 +96,7 @@ class SessionCoordinator(
     private val lock = Any()
     private var session: BackendSession? = null // guarded by lock
     private var surface: Surface? = null // guarded by lock
+    private var pad: ControllerState? = null // guarded by lock; the last input since start(), which a new session begins with
     @Volatile private var generation = 0
     private var request: SessionRequest? = null
 
@@ -139,6 +140,7 @@ class SessionCoordinator(
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
         _state.value = SessionState.Connecting(console)
+        synchronized(lock) { pad = null }
         events.trySend(Event.Start(SessionRequest(console, settings), after))
         return true
     }
@@ -177,8 +179,11 @@ class SessionCoordinator(
         if (_state.value is SessionState.Streaming) session?.setMicrophone(on)
     }
 
-    /** Input for the console; ignored when nothing is streaming. */
-    fun setControllerState(state: ControllerState) = synchronized(lock) { session?.setControllerState(state) }
+    /** Input for the console; ignored when nothing is streaming, but for what is held when the stream comes back. */
+    fun setControllerState(state: ControllerState) = synchronized(lock) {
+        pad = state
+        session?.setControllerState(state)
+    }
 
     fun hevcDecoderAvailable() = backend.hevcDecoderAvailable()
 
@@ -271,6 +276,7 @@ class SessionCoordinator(
             session = opened
             opened.setSurface(surface)
             opened.setMuted(_muted.value)
+            pad?.let(opened::setControllerState)
         }
         armConnectTimer(gen)
     }

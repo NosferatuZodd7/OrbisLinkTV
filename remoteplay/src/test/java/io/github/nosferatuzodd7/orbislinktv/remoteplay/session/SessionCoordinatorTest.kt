@@ -1104,6 +1104,36 @@ class SessionCoordinatorTest {
         assertEquals(ControllerState(buttons = ControllerState.CROSS), backend.last.controller.single())
     }
 
+    // Regression: a trigger held over a drop did nothing in the game until it, or anything else on the pad, moved.
+    @Test
+    fun whatIsHeldOnThePadReachesTheSessionThatComesBack() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val accelerating = ControllerState(r2 = 255)
+        fun drop() {
+            backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            runCurrent()
+        }
+        c.setControllerState(accelerating)
+        drop()
+        advanceTimeBy(1_300)
+        assertEquals(listOf(accelerating), backend.last.controller)
+        backend.last.events.onConnected()
+        runCurrent()
+        drop()
+        c.setControllerState(ControllerState.IDLE) // let go with no session to tell
+        advanceTimeBy(2_500)
+        assertEquals(3, backend.sessions.size)
+        assertTrue(backend.last.controller.none { it != ControllerState.IDLE })
+
+        c.setControllerState(accelerating)
+        c.stop()
+        runCurrent()
+        c.start(TestConsole, StreamSettings()) // another play
+        runCurrent()
+        assertEquals(emptyList<ControllerState>(), backend.last.controller)
+    }
+
     @Test
     fun rumbleIsForwardedFromTheCurrentSession() = runTest {
         val backend = FakeBackend()
