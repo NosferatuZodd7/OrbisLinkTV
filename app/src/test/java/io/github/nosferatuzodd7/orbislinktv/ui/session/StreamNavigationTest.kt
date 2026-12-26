@@ -250,7 +250,7 @@ class StreamNavigationTest {
         wake()
         repository.discovered = Result.success(listOf(Ps5))
         idle(300)
-        rule.waitUntil(5_000) { idle(1); repository.discoverCalls == 3 }
+        rule.waitUntil(5_000) { idle(1); repository.discoverCalls >= 3 } // the look after the enabler's two minutes may be in it too
         waitForText(string(R.string.console_ready))
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }

@@ -44,7 +44,7 @@ class TrophyFtpReadOnlyTest {
         assertTrue("found the sources", sources.size >= 5)
         val writes = FtpClient::class.java.methods.filter { it.declaringClass != Any::class.java && !it.isSynthetic }.map { it.name }.toSet() -
             setOf("getGreeting", "list", "listAll", "size", "fetch", "fetchRange", "copyRange", "download")
-        assertEquals(setOf("store", "delete", "upload", "rename", "makeDir", "removeDir", "removeFolderOrLink", "openToAll"), writes)
+        assertEquals(setOf("store", "delete", "upload", "rename", "makeDir", "removeDir", "removeFolderOrLink", "openToAll", "asking"), writes)
         val names = writes.joinToString("|")
         // Called on anything or on nothing (inside a with or a run), or passed on; `delete()` with nothing in it is a local file's.
         val call = Regex("""::($names)\b|\b($names)\s*\((?!\))""")
