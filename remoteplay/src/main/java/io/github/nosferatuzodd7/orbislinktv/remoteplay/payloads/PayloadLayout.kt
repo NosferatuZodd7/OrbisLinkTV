@@ -28,7 +28,7 @@ object PayloadLayout {
         val configPath: String = "",
         /** A file in it the jailbreak itself depends on. */
         val criticalFile: String = "",
-        /** The files sit one level down, a folder each (PLDMGR). */
+        /** The files sit one level down, a folder each, or that under each of [PAYLOAD_MANAGER_SLOTS] (PLDMGR). */
         val nested: Boolean = false,
     )
 
@@ -44,9 +44,14 @@ object PayloadLayout {
             Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
             Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
             Folder("autoloader", "/data/ps5_autoloader", listOf(".elf", ".bin", ".lua", ".js", ".jar"), AutoStart.LIST, "/data/ps5_autoloader/autoload.txt"),
-            Folder("pldmgr", "/data/pldmgr/payloads", listOf(".elf", ".bin"), AutoStart.LIST, "/data/pldmgr/autoload.txt", nested = true),
+            Folder(PAYLOAD_MANAGER, "/data/pldmgr/payloads", listOf(".elf", ".bin"), AutoStart.LIST, "/data/pldmgr/autoload.txt", nested = true),
         )
     }
+
+    const val PAYLOAD_MANAGER = "pldmgr"
+
+    /** Where newer versions of Payload Manager keep each payload's folder; then what starts at boot is changed only on its own page. */
+    val PAYLOAD_MANAGER_SLOTS = setOf("repo", "local")
 
     /** The homebrew enabler whose loaders the console has, read off the folders it keeps (see [activator]). */
     enum class Activator(val label: String) { NEXHEN("nexHEN"), GOLDHEN("GoldHEN"), ETAHEN("etaHEN"), UNKNOWN("") }
