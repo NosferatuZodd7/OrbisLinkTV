@@ -279,7 +279,23 @@ class ControllerManagerTest {
         assertEquals(ControllerState(buttons = ControllerState.TOUCHPAD, touch = ControllerState.Touch(100, 200)), manager.state)
         manager.onTouchpad(9, clicked = true) // no usable position
         assertEquals(ControllerState.TOUCH_RIGHT, manager.state.touch)
-        manager.onTouchpad(9, clicked = false, touch = ControllerState.Touch(100, 200))
+        manager.onTouchpad(9, clicked = false)
+        assertTrue(manager.state.isIdle)
+    }
+
+    @Test
+    fun aFingerOnASonyTouchpadIsSentWithoutAClickToo() {
+        val devices = FakeInputDevices(dualSense()).apply { touchpads += 9 }
+        val manager = ControllerManager(devices).apply { start() }
+        for (x in listOf(100, 900)) {
+            manager.onTouchpad(9, clicked = false, touch = ControllerState.Touch(x, 200))
+            assertEquals(ControllerState(touch = ControllerState.Touch(x, 200)), manager.state)
+        }
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_A, true) // it goes on while the pad is used
+        assertEquals(ControllerState(buttons = ControllerState.CROSS, touch = ControllerState.Touch(900, 200)), manager.state)
+        manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_A, false)
+        devices.touchpads -= 9
+        devices.deviceListener?.onInputDeviceRemoved(9)
         assertTrue(manager.state.isIdle)
     }
 
@@ -410,5 +426,48 @@ class AndroidInputDevicesTest {
         assertEquals(64, manager.state.l2)
         move(MotionEvent.AXIS_RX to 0f) // now it is half way
         assertEquals(128, manager.state.l2)
+    }
+
+    // hid-playstation's touchpad, captured: X 0..1919, Y 0..1079.
+    @Test
+    fun aFingerThatSlidesOnTheTouchpadIsSentAsItMovesAndLifts() {
+        val touchpad = InputDeviceBuilder.newBuilder().setId(9).setName("Touchpad").setVendorId(0x054C).setProductId(0x0CE6).setDescriptor("t").setSources(InputDevice.SOURCE_TOUCHPAD)
+        touchpad.addMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_TOUCHPAD, 0f, 1919f, 0f, 0f, 0f)
+        touchpad.addMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_TOUCHPAD, 0f, 1079f, 0f, 0f, 0f)
+        system.addInputDevice(touchpad.build())
+        manager.start()
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+
+        /** The x sent after [action] with the fingers at [xs]; null: no finger. */
+        fun send(action: Int, vararg xs: Float, buttons: Int = 0, source: Int = InputDevice.SOURCE_TOUCHPAD): Int? {
+            val ids = Array(xs.size) { MotionEvent.PointerProperties().apply { id = it } }
+            val at = Array(xs.size) { MotionEvent.PointerCoords().apply { x = xs[it]; y = 0f } }
+            val event = MotionEvent.obtain(0, 0, action, xs.size, ids, at, 0, buttons, 1f, 1f, 9, 0, source, 0)
+            shadowOf(event).setDevice(InputDevice.getDevice(9)) // Robolectric does not look it up
+            assertTrue(manager.onMotionEvent(event))
+            assertEquals(buttons != 0, manager.state.isPressed(ControllerState.TOUCHPAD))
+            return manager.state.touch?.x
+        }
+        assertEquals(100, send(MotionEvent.ACTION_DOWN, 100f))
+        assertEquals(700, send(MotionEvent.ACTION_MOVE, 700f))
+        assertEquals(700, send(MotionEvent.ACTION_BUTTON_PRESS, 700f, buttons = MotionEvent.BUTTON_PRIMARY))
+        assertEquals(800, send(MotionEvent.ACTION_MOVE, 800f))
+        assertNull(send(MotionEvent.ACTION_UP, 800f))
+        for (gone in listOf(MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP)) {
+            assertEquals(300, send(MotionEvent.ACTION_DOWN, 300f))
+            assertNull(send(gone, 300f))
+        }
+
+        // A second finger is not followed, and takes over with a touch of its own: the first does not jump there.
+        send(MotionEvent.ACTION_DOWN, 300f)
+        assertEquals(300, send(MotionEvent.ACTION_POINTER_DOWN or second, 300f, 1500f))
+        assertEquals(300, send(MotionEvent.ACTION_POINTER_UP or second, 300f, 1500f))
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 300f, 1500f)
+        assertNull(send(MotionEvent.ACTION_POINTER_UP, 300f, 1500f))
+        assertEquals(1500, send(MotionEvent.ACTION_MOVE, 1500f))
+
+        // Without capture it is a mouse's cursor, where no finger may be: only its click counts.
+        assertNull(send(MotionEvent.ACTION_HOVER_MOVE, 500f, source = InputDevice.SOURCE_MOUSE))
+        assertNull(send(MotionEvent.ACTION_MOVE, 500f, source = InputDevice.SOURCE_MOUSE))
     }
 }
