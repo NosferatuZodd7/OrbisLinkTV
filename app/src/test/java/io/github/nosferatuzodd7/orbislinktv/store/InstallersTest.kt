@@ -78,7 +78,8 @@ class InstallersTest {
         replies = items() + ("POST /api/install" to (200 to """{"status":"success","message":"Queued","already_queued":false}"""))
         nexhen.check()
         nexhen.install(path)
-        assertTrue(port.asked.last().second.contains("PPSA99999.pkg"))
+        // To the letter: it takes the string as it comes, and "\/" would not be a path.
+        assertEquals("""{"target":"$path"}""", port.asked.last().second)
         assertTrue(port.heads.none { "Origin" in it }) // nexHEN refuses it
 
         replies = items(item(6, "done", 100.0), item(7, "installing", 37.5)) // 6 is an earlier try

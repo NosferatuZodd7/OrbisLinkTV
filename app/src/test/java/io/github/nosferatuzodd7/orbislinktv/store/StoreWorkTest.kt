@@ -1764,7 +1764,7 @@ class StoreWorkTest {
         console.file("$APP/eboot.bin", "old")
         repeat(20) { console.file("$APP/save$it.dat", "mine") }
         var asked = 0
-        control.still = { sure -> val goesOn = sure && MOVING in console.folders && "$APP/eboot.bin" in console.files; if (goesOn) asked++; !goesOn }
+        control.still = { sure -> val goesOn = sure && MOVING in console.folders && console.files.keys.any { it.startsWith("$APP/save") }; if (goesOn) asked++; !goesOn }
         assertEquals(listOf(MOVING), installFolder().left)
         assertTrue("$asked", asked in 1..4)
     }

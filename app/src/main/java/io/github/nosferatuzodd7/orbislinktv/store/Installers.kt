@@ -148,7 +148,8 @@ internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolea
     }
 
     override fun install(target: String): String {
-        val reply = ask { postJson("/api/install", JSONObject().put("target", target).toString()) }.body
+        // It takes the string as it comes, and JSONObject writes "/" as "\/".
+        val reply = ask { postJson("/api/install", JSONObject().put("target", target).toString().replace("\\/", "/")) }.body
         val json = parse(reply)
         when (json.text("status")) {
             "success" -> return target
