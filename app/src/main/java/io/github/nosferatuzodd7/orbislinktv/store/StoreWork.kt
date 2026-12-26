@@ -321,8 +321,9 @@ internal class StoreWork(
                 else -> look { files.size("$APPS/$titleId/app.pkg") } ?: 0
             }
             if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
-            // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
-            gone = if (step == null && (answered || queued == null && seen >= size)) gone + 1 else 0
+            // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all: a
+            // poll that the console did not answer in any way counts neither way.
+            gone = if (step != null || !answered && (queued != null || seen < size)) 0 else if (missed > 0) gone else gone + 1
             if (gone >= 3 && queued != null) { if (seen >= size) return false else throw StoreException(StoreFailure.Stopped) }
             if (gone >= 3 && (server == null || seen >= size)) return seen >= size
             if (seen > done) {

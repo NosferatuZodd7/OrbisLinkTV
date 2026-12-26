@@ -535,6 +535,26 @@ class StoreWorkTest {
         assertEquals(StoreFailure.AlreadyDownloading to 1, (refused.exceptionOrNull() as StoreException).failure to asked)
     }
 
+    // It counts what it downloaded a little behind what this TV sent. Silent then, a console that is still there has it all;
+    // of one that went silent too nothing is known.
+    @Test
+    fun aConsoleSilentOnceItWasSentEverythingIsNotSaidToHaveInstalledIt() {
+        web.body(url, pkg)
+        fun end(silent: (Int) -> Boolean): Result<StoreOutcome> {
+            var closed = 0
+            return FakeInstallerPort { call, body ->
+                if (call == "POST /api/install") URL(Regex("http[^\"]+").find(body)!!.value).readBytes()
+                200 to """{ "status": "success", "exists": "false", "task_id": 7, "error": 0, "length_total": ${pkg.size}, "transferred_total": ${pkg.size - 1} }"""
+            }.use { port ->
+                onSleep = { if (port.asked.last().first == "POST /api/get_task_progress") { port.close(); console.gone = silent(++closed) } }
+                runCatching { install(installer = RpiInstaller(ConsoleHttp("127.0.0.1", port.port))) }.also { onSleep = {}; console.gone = false }
+            }
+        }
+        assertEquals(StoreFailure.ConsoleLost, (end { true }.exceptionOrNull() as? StoreException)?.failure)
+        assertEquals(R.string.hbstore_installed, end { false }.getOrThrow().message) // only the installer was closed
+        assertEquals(R.string.hbstore_installed, end { it % 2 == 0 }.getOrThrow().message) // and an answer is lost now and then
+    }
+
     // Taken off the queue there, or nexHEN started again: not seen done, it is installed only if the console has it.
     @Test
     fun anItemThatLeavesNexhensQueueIsInstalledOnlyIfTheConsoleHasIt() {
