@@ -31,7 +31,8 @@ data class GamepadInfo(
     val isSony get() = profile.vendorId == ControllerProfile.SONY_VENDOR_ID
 
     /** Sticks, triggers and hat when the buttons are read as [buttons]. */
-    fun axisLayout(buttons: ButtonLayout) = AxisLayout.from(axes, sonyGeneric = isSony && buttons == ButtonLayout.Generic)
+    fun axisLayout(buttons: ButtonLayout) =
+        AxisLayout.from(axes, sonyGeneric = isSony && buttons == ButtonLayout.Generic, sonyDriver = isSony && !guessGeneric)
 }
 
 /** The input devices of the system, behind an interface so [ControllerManager] runs on the JVM. */
@@ -245,7 +246,7 @@ class AndroidInputDevices(context: Context) : InputDeviceSource {
         if (device.isVirtual) return null
         val axes = device.motionRanges
             .filter { InputNormalizer.isGamepadSource(it.source) }
-            .associate { it.axis to AxisRange(it.min, it.max) }
+            .associate { it.axis to AxisRange(it.min, it.max, it.flat) }
         val hasStick = MotionEvent.AXIS_X in axes && MotionEvent.AXIS_Y in axes
         val hasFaceButtons = device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B).all { it }
         if (!InputNormalizer.isController(device.sources, hasStick, hasFaceButtons)) return null

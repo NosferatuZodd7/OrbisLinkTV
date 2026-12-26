@@ -10,6 +10,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.InputDeviceBuilder
+import org.robolectric.shadows.ShadowInputManagerGlobal
 
 // Axis sets as the two driver generations report them (fake InputDevice.getMotionRange data, not read from hardware).
 private val stick = AxisRange(-1f, 1f)
@@ -324,5 +333,82 @@ class ControllerManagerTest {
         ControllerManager(devices).apply { start() }.rumble(1, 2)
         assertEquals(Triple(8, 1, 2), devices.rumbles.single())
         assertNull(ControllerManager(FakeInputDevices()).apply { start(); rumble(1, 2) }.controllers.value.firstOrNull())
+    }
+}
+
+/** Robolectric's input devices have no list of motors at all. */
+@Implements(className = "android.hardware.input.InputManagerGlobal")
+class NoMotors : ShadowInputManagerGlobal() {
+    @Implementation
+    fun getVibratorIds(@Suppress("UNUSED_PARAMETER") deviceId: Int) = intArrayOf()
+}
+
+/** The system's own input devices and events (Robolectric), as Android's input reader makes them for each kernel driver. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37], shadows = [NoMotors::class]) // InputDevice.Builder
+class AndroidInputDevicesTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val system = shadowOf(context.getSystemService(InputManager::class.java))
+    private val manager = ControllerManager(AndroidInputDevices(context), layoutOf = { resolveLayout(it, LayoutChoice.Auto, null) })
+    private val triggers = listOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+    private val others = listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
+
+    /** A pad on Generic.kl: every one of these axes goes from -1 to 1, a trigger's too. [flat]: the dead zone its driver gives an axis. */
+    private fun pad(vendor: Int, product: Int, buttonC: Boolean, flat: (Int) -> Float) {
+        val device = InputDeviceBuilder.newBuilder().setId(7).setName("Pad").setVendorId(vendor).setProductId(product).setDescriptor("d").setSources(GAMEPAD)
+        (others + triggers).forEach { device.addMotionRange(it, InputDevice.SOURCE_JOYSTICK, -1f, 1f, flat(it), 0f, 0f) }
+        system.addInputDevice(device.build())
+        system.addInputDeviceKeys(7, intArrayOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) + if (buttonC) intArrayOf(KeyEvent.KEYCODE_BUTTON_C) else intArrayOf())
+        manager.start()
+    }
+
+    private fun move(vararg axes: Pair<Int, Float>) = manager.onMotion(7, InputDevice.SOURCE_JOYSTICK) { axes.toMap()[it] ?: 0f }
+
+    private fun triggersOnZAndRz() {
+        move(MotionEvent.AXIS_X to 1f) // Android gives 0 for an axis until it first moves, a trigger at rest too
+        assertEquals(ControllerState(leftX = Short.MAX_VALUE), manager.state)
+        move(MotionEvent.AXIS_Z to -1f) // L2 pressed and released once
+        assertTrue("the camera turns: ${manager.state}", manager.state.isIdle)
+        move(MotionEvent.AXIS_Z to 0f, MotionEvent.AXIS_RZ to 1f)
+        assertEquals(255, manager.state.r2)
+        move(MotionEvent.AXIS_Z to -1f, MotionEvent.AXIS_RZ to -1f)
+        assertTrue("the camera turns: ${manager.state}", manager.state.isIdle)
+        move(MotionEvent.AXIS_Z to 0f, MotionEvent.AXIS_RZ to -1f, MotionEvent.AXIS_RX to 1f)
+        assertEquals(ControllerState(l2 = 128, rightX = Short.MAX_VALUE), manager.state)
+    }
+
+    // An Xbox 360 copy: the kernel's xpad gives its sticks a dead zone and its triggers none.
+    @Test
+    fun aTriggerAtRestOnAnUnknownPadDoesNotTurnTheCamera() {
+        pad(0x1BAD, 0x0001, buttonC = false) { if (it in triggers) 0f else 128f / 32768 }
+        triggersOnZAndRz()
+    }
+
+    // hid-playstation without a Sony key layout: no dead zone for any axis, and no BUTTON_C.
+    @Test
+    fun aTriggerAtRestOnASonyPadWithItsDriverDoesNotTurnTheCamera() {
+        pad(0x054C, 0x0DF2, buttonC = false) { 0f }
+        triggersOnZAndRz()
+    }
+
+    // hid-input gives every axis of a pad it does not know the same dead zone: by HID's own custom the right stick is Z and RZ.
+    @Test
+    fun anUnknownHidPadKeepsItsRightStickOnZAndRz() {
+        for (buttonC in listOf(true, false)) {
+            pad(0x2DC8, 0x0001, buttonC) { 1f / 8 }
+            move(MotionEvent.AXIS_Z to 1f, MotionEvent.AXIS_RX to -1f, MotionEvent.AXIS_RY to -1f)
+            assertEquals(ControllerState(rightX = Short.MAX_VALUE), manager.state)
+        }
+    }
+
+    @Test
+    fun aGenericDualSensesTriggersAreReleasedUntilTheyFirstMove() {
+        pad(0x054C, 0x0CE6, buttonC = true) { 1f / 8 }
+        move(MotionEvent.AXIS_X to 1f)
+        assertEquals(ControllerState(leftX = Short.MAX_VALUE), manager.state)
+        move(MotionEvent.AXIS_RX to -0.5f)
+        assertEquals(64, manager.state.l2)
+        move(MotionEvent.AXIS_RX to 0f) // now it is half way
+        assertEquals(128, manager.state.l2)
     }
 }

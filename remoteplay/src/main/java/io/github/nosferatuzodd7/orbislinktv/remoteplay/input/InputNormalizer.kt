@@ -7,8 +7,8 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** An axis' range as `InputDevice.getMotionRange(axis)` reports it. */
-data class AxisRange(val min: Float, val max: Float) {
+/** An axis' range as `InputDevice.getMotionRange(axis)` reports it, with the dead zone its driver gives it ([flat]; 0: none). */
+data class AxisRange(val min: Float, val max: Float, val flat: Float = 0f) {
     /** [value] scaled to 0..1 over this range: a trigger resting at -1 (an old-kernel DS4 on AXIS_RX) reads 0. */
     fun unit(value: Float) = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
 }
@@ -17,7 +17,11 @@ data class AxisRange(val min: Float, val max: Float) {
  * Which axes carry the sticks, triggers and hat on one device, decided once from the axes it reports. Android drivers
  * differ: triggers come as AXIS_LTRIGGER/RTRIGGER, as AXIS_BRAKE/GAS, or, without either, on one of the Z/RZ and RX/RY
  * pairs, the other being the right stick. A trigger pair is the one whose range starts at 0 or above; a stick is
- * centred on 0. Derived from the ranges only, never from the device name; not checked on real hardware yet.
+ * centred on 0. With no key layout of its own (Generic.kl) Android centres all four on 0, and a trigger there rests at
+ * -1, a stick held to one side: the kernel's gamepad drivers (xpad, hid-playstation) have the triggers on Z/RZ, and
+ * either give a dead zone to the sticks alone or are a Sony pad's ([from]'s `sonyDriver`). Any other pad centred on both
+ * pairs keeps its right stick on Z/RZ, as HID has it. Derived from the ranges, never from the device name; not checked
+ * on real hardware yet.
  */
 class AxisLayout private constructor(
     val leftTrigger: Pair<Int, AxisRange>?,
@@ -29,9 +33,11 @@ class AxisLayout private constructor(
     val hasAnalogTriggers get() = leftTrigger != null && rightTrigger != null
 
     companion object {
-        fun from(ranges: Map<Int, AxisRange>, sonyGeneric: Boolean = false): AxisLayout {
+        fun from(ranges: Map<Int, AxisRange>, sonyGeneric: Boolean = false, sonyDriver: Boolean = false): AxisLayout {
             fun pair(a: Int, b: Int) = ranges[a]?.let { ra -> ranges[b]?.let { rb -> (a to ra) to (b to rb) } }
             fun isTriggerPair(a: Int, b: Int) = pair(a, b)?.let { (x, y) -> x.second.min >= 0f && y.second.min >= 0f } == true
+            fun hasDeadZone(a: Int, b: Int) = pair(a, b)?.let { (x, y) -> x.second.flat > 0f && y.second.flat > 0f } == true
+            fun hasNone(a: Int, b: Int) = pair(a, b)?.let { (x, y) -> x.second.flat == 0f && y.second.flat == 0f } == true
             val triggers = pair(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER)
                 ?: pair(MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS)
                 ?: when {
@@ -40,6 +46,8 @@ class AxisLayout private constructor(
                         pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
                     isTriggerPair(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY) && pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ) != null ->
                         pair(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
+                    hasNone(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ) && (hasDeadZone(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY) || (sonyDriver && hasNone(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY))) ->
+                        pair(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
                     else -> null
                 }
             val triggerAxes = setOfNotNull(triggers?.first?.first, triggers?.second?.first)
@@ -72,6 +80,7 @@ class InputNormalizer(
     private var keyR2 = false
     private var analogL2 = 0
     private var analogR2 = 0
+    private val movedTriggers = mutableSetOf<Int>()
     private var left = 0.toShort() to 0.toShort()
     private var right = 0.toShort() to 0.toShort()
 
@@ -97,8 +106,8 @@ class InputNormalizer(
     fun onMotion(axis: (Int) -> Float) {
         if (layout.hasLeftStick) left = stick(axis(MotionEvent.AXIS_X), axis(MotionEvent.AXIS_Y))
         layout.rightStick?.let { (x, y) -> right = stick(axis(x), axis(y)) }
-        layout.leftTrigger?.let { (id, range) -> analogL2 = (range.unit(axis(id)) * 255).roundToInt() }
-        layout.rightTrigger?.let { (id, range) -> analogR2 = (range.unit(axis(id)) * 255).roundToInt() }
+        layout.leftTrigger?.let { (id, range) -> analogL2 = trigger(id, range, axis(id)) }
+        layout.rightTrigger?.let { (id, range) -> analogR2 = trigger(id, range, axis(id)) }
         if (layout.hasHat) {
             val x = axis(MotionEvent.AXIS_HAT_X)
             val y = axis(MotionEvent.AXIS_HAT_Y)
@@ -113,6 +122,12 @@ class InputNormalizer(
     fun release() {
         keyButtons = 0; hatButtons = 0; keyL2 = false; keyR2 = false; analogL2 = 0; analogR2 = 0
         left = 0.toShort() to 0.toShort(); right = left
+    }
+
+    // Android gives 0 for an axis until it first moves, which is half way for a trigger that rests at -1.
+    private fun trigger(id: Int, range: AxisRange, value: Float): Int {
+        if (value != 0f) movedTriggers += id
+        return if (id in movedTriggers) (range.unit(value) * 255).roundToInt() else 0
     }
 
     // Radial dead zone: the stick's distance from the centre is rescaled from [deadZone, 1] to [0, 1], keeping its
