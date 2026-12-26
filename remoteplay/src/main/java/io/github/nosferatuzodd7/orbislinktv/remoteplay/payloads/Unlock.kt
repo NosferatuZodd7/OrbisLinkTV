@@ -12,8 +12,8 @@ sealed interface Unlock {
      * [port] is where its FTP server answered. [installer] is the package installer that answered; null: none did.
      * [folderOnly]: only its folder in /data gives the name, nothing that runs now. [etahenLeft]: etaHEN's folder is there
      * and nothing says what runs. [ftpSilent]: only [installer] answered; [port] is then where its FTP server would be.
-     * [maybeOnionhen]: etaHEN's name comes from what OnionHEN's plugins can serve too (DPI v2, 1337), and OnionHEN's folder is
-     * in /data or /data was not read: the name stays, but nothing is written in etaHEN's folder.
+     * [maybeOnionhen]: etaHEN's name comes from port 1337, which OnionHEN's FTP plugin uses too, or from DPI v2, which only etaHEN
+     * has but the shared cases treat alike; and OnionHEN's folder is in /data or /data was not read: the name stays, but nothing is written in etaHEN's folder.
      * [onionhenAlone]: one of those two answers, no greeting names etaHEN and /data has OnionHEN's folder and not etaHEN's: Payloads takes OnionHEN's loaders.
      */
     data class Hen(

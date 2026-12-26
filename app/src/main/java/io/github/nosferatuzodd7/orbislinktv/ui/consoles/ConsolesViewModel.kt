@@ -641,7 +641,7 @@ class ConsolesViewModel(
 
     /**
      * Asks the console once more which jailbreak answers; null when none said its name (a folder in /data is not an answer).
-     * On etaHEN's port or with its DPI v2 it is etaHEN or OnionHEN, whose folder in /data tells: a nexHEN folder left there does not decide the loaders.
+     * On etaHEN's port, which OnionHEN uses too (and with DPI v2, by the same rule), OnionHEN's folder in /data tells which it is: a nexHEN folder left there does not decide the loaders.
      */
     suspend fun answeringHen(consoleId: String): String? {
         probe(consoleId)
