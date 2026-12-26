@@ -40,6 +40,7 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
 
     /** A payload carries the firmwares it knows; on a PS5's other one it ends before its first line, and says nothing. */
     NotStartedPs5(R.string.nova_setup_not_started_ps5),
+    LanUnsure(R.string.nova_setup_lan_unsure),
     StartedElsewhere(R.string.nova_setup_started_elsewhere),
     StillRunning(R.string.nova_setup_still_running),
     Occupied(R.string.nova_setup_occupied),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import android.os.SystemClock
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.util.concurrent.ConcurrentHashMap
@@ -28,10 +29,15 @@ sealed interface StoreJob {
         val bytesPerSecond: Long = 0,
         val cancelling: Boolean = false,
         /** False past the point where cancelling still stops anything. */
-        val stoppable: Boolean = stage != Stage.Removing,
+        val stoppable: Boolean = stage != Stage.Removing && stage != Stage.Deleting,
         /** A repair, which begins with that stage, in all of its stages. */
         val repairs: Boolean = stage == Stage.Looking,
-    ) : StoreJob
+        /** The installed version was removed for the new one. */
+        val replaced: Boolean = false,
+    ) : StoreJob {
+        /** Asked to stop, it only has to let go. */
+        val canBeStopped get() = stoppable && !cancelling
+    }
 
     data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob
     /** [titleId]: of what it was installing, "" for any other job. */
@@ -48,7 +54,7 @@ class StoreJobs(
     /** The repository's: asked as each job begins, however long ago it was agreed to, and by [StoreWork] as it goes on. */
     private val isStill: suspend (Console, sure: Boolean) -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val now: () -> Long = SystemClock::elapsedRealtime, // goes on while the TV sleeps
 ) {
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
@@ -137,7 +143,7 @@ class StoreJobs(
             while (samples.size > 2 && time - samples.first().first > 3_000) samples.removeFirst()
             val (since, from) = samples.first()
             val speed = if (time - since >= 500) (done - from) * 1_000 / (time - since) else 0
-            updateRunning { it.copy(stage = stage, doneBytes = done, totalBytes = maxOf(total, 0), bytesPerSecond = maxOf(speed, 0), stoppable = stoppable) }
+            updateRunning { it.copy(stage = stage, doneBytes = done, totalBytes = maxOf(total, 0), bytesPerSecond = maxOf(speed, 0), stoppable = stoppable, replaced = it.replaced || stage == Stage.Replacing) }
         }
     }
 }

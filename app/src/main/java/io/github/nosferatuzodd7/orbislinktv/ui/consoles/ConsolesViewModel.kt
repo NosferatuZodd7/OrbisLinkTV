@@ -391,7 +391,7 @@ class ConsolesViewModel(
     /** The screen went away (another tab, the app stopped): the ending was said; it does not come back later. */
     fun clearEnded() = _state.update { it.copy(selected = it.selected?.copy(ended = null, closed = null)) }
 
-    override fun cancelForget() = _state.update { it.copy(selected = it.selected?.copy(confirmingForget = false)) }
+    override fun cancelForget() = _state.update { it.copy(selected = it.selected?.run { copy(confirmingForget = false, wakeSent = consoleId in waking) }) }
 
     override fun forget() {
         val console = selectedConsole() ?: return

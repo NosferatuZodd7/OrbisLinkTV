@@ -119,7 +119,7 @@ class NovaSetupTest {
     }
 
     private fun NovaSetup.connects(turnOn: Set<NovaSetting> = emptySet(), notices: Boolean = false, console: Console = ps5) = ended { connect(console, lanAccepted = true, turnOn, notices) }
-    private fun NovaSetup.reconnects(turnOn: Set<NovaSetting> = emptySet()) = ended { reconnect(ps5, lanAccepted = true, turnOn) }
+    private fun NovaSetup.reconnects(turnOn: Set<NovaSetting> = emptySet(), console: Console = ps5) = ended { reconnect(console, lanAccepted = true, turnOn) }
     private fun agree(dir: File = temp.root) = NovaReleases(dir, hen.web.downloader).run { agree(find(NovaConsole.Ps5)) }
     private fun pairedBefore(vararg scopes: Scope) { store.credential = DeviceCredential("dev-0", "f".repeat(64), scopes.toSet()) }
     private fun config() = JSONObject(disk.files[path]!!.decodeToString())
@@ -498,12 +498,23 @@ class NovaSetupTest {
         assertFalse(setup().reconnects(setOf(NovaSetting.Notices)).wrote)
         assertEquals(5, loader.received.size)
 
-        // Tampered with since: nothing is sent.
+        // Its access from the network may be off then: not seen to start, it is not said that it did not.
+        bridge.down = silence
+        runs = {}
+        assertEquals(LanUnsure, setup().reconnects().failure!!.failure)
+        NovaReleases(temp.root, hen.web.downloader).run { agree(find(NovaConsole.Ps4)) }
+        FakeLoaderPort(PS4_ELF.size) {}.use { ps4 ->
+            assertEquals(LanUnsure, setup(port = ps4.port).reconnects(console = ps5.copy(isPs5 = false)).failure!!.failure)
+        }
         disk.gone = false
+        assertEquals(NotStartedPs5, setup().reconnects().failure!!.failure)
+        runs = { bridge.down = null }
+
+        // Tampered with since: nothing is sent.
         bridge.down = silence
         File(temp.root, temp.root.novaFiles().single()).writeBytes(PS5_ELF.copyOf().also { it[9] = 0 })
         assertEquals(NoKeptFile, setup().reconnects().failure!!.failure)
-        assertEquals(5, loader.received.size)
+        assertEquals(7, loader.received.size)
         store.credential = null
         assertEquals(Pairing, setup().reconnects().failure!!.failure)
     }

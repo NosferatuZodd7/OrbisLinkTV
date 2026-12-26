@@ -34,6 +34,8 @@
     <string name="hbstore_elsewhere">A instalar %1$s em %2$s.</string>
     <string name="hbstore_elsewhere_removing">A remover %1$s de %2$s.</string>
     <string name="hbstore_elsewhere_repairing">A reparar %1$s em %2$s.</string>
+    <string name="hbstore_elsewhere_deleting">A eliminar %1$s, que o OrbisLink deixou em %2$s.</string>
+    <string name="hbstore_elsewhere_waits">Isto começa quando acabar.</string>
     <string name="hbstore_elsewhere_first">Uma consola de cada vez: quando acabar, podes continuar aqui.</string>
     <string name="hbstore_installed">Instalada na consola.</string>
     <string name="hbstore_update_to">Atualizar para %1$s</string>
@@ -58,6 +60,7 @@
     <string name="hbstore_stage_installing">A consola está a instalar</string>
     <string name="hbstore_stage_home">A pôr no ecrã inicial</string>
     <string name="hbstore_stage_removing">A remover da consola</string>
+    <string name="hbstore_stage_deleting">A eliminar o que o OrbisLink deixou na consola</string>
     <string name="hbstore_stage_looking">A verificar os ficheiros da app na consola</string>
     <string name="hbstore_stage_repairing">A reparar na consola</string>
     <string name="hbstore_progress">%1$s de %2$s · %3$s/s</string>
@@ -182,7 +185,7 @@
     <string name="hbstore_stop">Parar</string>
     <string name="hbstore_stopping">A parar…</string>
     <string name="hbstore_old_removed">A versão que estava instalada já tinha sido removida.</string>
-    <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada.</string>
+    <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada do que o OrbisLink deixou na consola.</string>
     <string name="hbstore_nothing_deleted">Não se apagou nada de %1$s.</string>
     <string name="hbstore_note_ps4_brief">Para a PS4</string>
     <string name="hbstore_tools">Ferramentas oficiais (versão de teste)</string>
@@ -399,6 +402,7 @@
     <string name="nova_setup_port_closed">A porta 9021 está fechada ou a consola não responde. Verifica se o carregador de ELF do jailbreak está ativo.</string>
     <string name="nova_setup_wrong_loader">A consola recebeu o ficheiro, mas a NOVA não arrancou. O que está à escuta na porta 9021 pode não ser um carregador de ELF: liga o do teu jailbreak.</string>
     <string name="nova_setup_not_started_ps5">A NOVA não arrancou. Esta versão pode não conhecer o firmware da consola: tenta com uma mais recente, quando houver. Ou o que está à escuta na porta 9021 não é um carregador de ELF: liga o do teu jailbreak.</string>
+    <string name="nova_setup_lan_unsure">A consola recebeu o ficheiro, mas esta TV não vê a NOVA. A consola não responde por FTP, por isso não foi possível ligar o acesso da NOVA pela rede local: reinicia-a, corre o jailbreak com o FTP ligado e volta a ligar.</string>
     <string name="nova_setup_started_elsewhere">A NOVA já está a correr na consola, por isso nada foi enviado. Emparelha com ela: o código aparece no ecrã da consola.</string>
     <string name="nova_setup_still_running">A NOVA está a correr na consola, por isso nada foi enviado. Emparelha de novo para lhe dares a permissão: o código aparece no ecrã da consola. O emparelhamento que esta TV tem continua a funcionar.</string>
     <string name="nova_setup_occupied">Já há algo a responder na porta da NOVA que não deixou entrar esta TV, por isso nada foi enviado. Fecha outra app que use a NOVA, ou reinicia a consola, e tenta de novo.</string>
@@ -915,5 +919,5 @@
     <string name="storage_console">Consola</string>
     <string name="storage_size">Tamanho</string>
     <string name="storage_date">Data</string>
-    <string name="storage_deleted">%1$s foi eliminado da consola.</string>
+    <string name="storage_deleted">%1$s foi eliminado do que o OrbisLink deixou na consola.</string>
 </resources>

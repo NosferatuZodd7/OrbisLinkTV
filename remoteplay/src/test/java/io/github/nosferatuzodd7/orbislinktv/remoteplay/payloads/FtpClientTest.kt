@@ -123,7 +123,7 @@ class FtpClientTest {
             assertTrue(all[1].isSymlink && !all[1].isDirectory)
             assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999")) // the payload menu's stays strict
 
-            for (name in listOf("a/b", "a\\b", "a\u0001b")) {
+            for (name in listOf("a/b", "a\\b", "a\u0001b", "\u00e9\\b", "\uD83D\uDE00\\b")) {
                 server!!.dir("/data/homebrew/PPSA99999", nodes + MockFtp.Node(name))
                 assertTrue(assertThrows(FtpException::class.java) { c.listAll("/data/homebrew/PPSA99999") }.final)
                 assertEquals(emptyList<FtpEntry>(), c.list("/data/homebrew/PPSA99999"))
@@ -364,6 +364,27 @@ class FtpClientTest {
     }
 
     /** The PC's rule (its readRefusal): what a mounted folder holds is lost when a name is read as the reason. */
+    // Files copied from an old PC: the bytes of their names are no UTF-8, and only those very bytes name them.
+    @Test
+    fun aNameThatIsNotUtf8IsSentAsItWasListed() {
+        for (mlsd in listOf(false, true)) for ((charset, name) in listOf(Charsets.ISO_8859_1 to "Cora\u00e7\u00e3o", Charsets.ISO_8859_1 to "\u00e7\u00e3\u00bf \u00c0\u00af", charset("Shift_JIS") to "\u30bd\u30cb\u30c3\u30af", charset("Shift_JIS") to "\u30bd", Charsets.UTF_8 to "Cora\u00e7\u00e3o \uD83D\uDE00")) {
+            val s = MockFtp(mlsd, live = true, charset = charset).also { server = it; it.start() }
+            s.folders += listOf("/roms", "/roms/$name")
+            s.file("/roms/$name/$name.gba", ByteArray(3))
+            s.answers = { if (it == "RMD /roms/$name") "550 /roms/$name: Directory not empty\r\n" else null }
+            val c = FtpClient(FtpClient.Config(host = "127.0.0.1", port = s.port, connectTimeoutMs = 2_000, readTimeoutMs = 4_000))
+            val folder = c.listAll("/roms").single().path
+            if (charset == Charsets.UTF_8) assertEquals("/roms/$name", folder)
+            val file = c.listAll(folder).single().path
+            assertEquals(3L, c.size(file))
+            assertTrue(assertThrows(FtpException::class.java) { c.removeDir(folder) }.notEmpty)
+            c.openToAll(file)
+            c.rename(file, "$file.old")
+            assertArrayEquals(ByteArray(3), s.content("/roms/$name/$name.gba.old"))
+            s.close()
+        }
+    }
+
     @Test
     fun onlyAClearAnswerAboutThePathAskedForSaysAFolderIsNotEmpty() {
         val path = "/data/one"

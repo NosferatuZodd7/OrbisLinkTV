@@ -47,6 +47,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -930,6 +931,21 @@ class StreamNavigationTest {
         assertTrue("$last", last.fps > 0)
     }
 
+    // Lost in the middle of a second, its frames until then are not the picture either.
+    @Test
+    fun theSecondInWhichTheStreamWasLostIsNotThePictureItHad() {
+        openStream()
+        val stats = RemotePlaySession.coordinator(rule.activity).stats
+        rule.waitUntil(5_000) { stats.value?.fps == 0.0 }
+        for (frames in listOf(60, 59, 18, 0)) {
+            backend.sessions.single().frames += frames
+            rule.waitUntil(5_000) { stats.value?.fps == frames.toDouble() }
+            rule.waitForIdle()
+        }
+        disconnect()
+        assertEquals(59, LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)!!.fps)
+    }
+
     // The TV turned off mid-game ends the session at once, and the page says so only when it is seen again.
     @Test
     fun theHoursAwayAreNotHoursPlayed() {
@@ -939,6 +955,7 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { rule.mainClock.scheduler.runCurrent(); coordinatorState().isOver }
         rule.mainClock.scheduler.runCurrent()
         val ended = System.currentTimeMillis()
+        assertNotNull(LastSessionStore.create(RuntimeEnvironment.getApplication()).load(Ps5.id)) // Android may close the app before it is seen again
         Thread.sleep(50)
         rule.mainClock.autoAdvance = true
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)

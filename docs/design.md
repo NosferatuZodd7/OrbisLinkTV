@@ -633,8 +633,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   - Known limits of such a listing: a link that leads nowhere (its drive unplugged) is not listed, so an update can
     neither carry it on nor name it, and a link to a file where the new version has a file passes for the old version's.
     Either stays in the copy. A relative link out of the app's folder leads nowhere once that folder is set aside, so
-    it is one of the first kind. A name with a backslash or a control character in the app's own folder refuses its
-    whole listing, and the update with it.
+    it is one of the first kind. A name with a backslash (but not as half of a Shift_JIS character) or a control
+    character in the app's own folder refuses its whole listing, and the update with it.
   - **Por confirmar**: that nexHEN's own server answers RMD in the same words (with others nothing is lost, but none of
     the user's files go on by themselves, they stay in the copy), and that
     each server takes names with `..` inside.
@@ -691,7 +691,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   a light at its head; no amount: three lights winding round. Cover: a tile that lights up dot by dot, with the figure beside
   it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
   stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. The TV stays awake while a
+  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. One that is
+  stopping can be closed too, and its sheet comes back only if it did not stop, or something went wrong. The TV stays awake while a
   job runs, or waits for a reading to end, and the Store is open, with its sheet or without. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.

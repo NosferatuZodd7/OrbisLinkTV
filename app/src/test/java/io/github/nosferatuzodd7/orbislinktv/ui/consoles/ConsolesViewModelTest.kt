@@ -759,12 +759,21 @@ class ConsolesViewModelTest {
     }
 
     @Test
+    fun aConsoleJustWokenIsNotForgottenAndKeepsItsWake() {
+        val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
+        viewModel.askForget()
+        viewModel.cancelForget()
+        assertTrue(viewModel.state.value.selected!!.wakeSent)
+        viewModel.askForget()
+        dispatcher.scheduler.advanceTimeBy(121_000) // it never woke, with the question open
+        viewModel.cancelForget()
+        assertFalse(viewModel.state.value.selected!!.wakeSent)
+    }
+
+    @Test
     fun aSecondWakeHasItsOwnTwoMinutes() {
         val viewModel = woken(FakeRemotePlayRepository(Result.success(listOf(Ps4))))
         dispatcher.scheduler.advanceTimeBy(90_000)
-        viewModel.askForget()
-        viewModel.cancelForget()
-        assertFalse(viewModel.state.value.selected!!.wakeSent)
         viewModel.wake()
         dispatcher.scheduler.advanceTimeBy(60_000) // 150 s after the first
         viewModel.lookQuietly()

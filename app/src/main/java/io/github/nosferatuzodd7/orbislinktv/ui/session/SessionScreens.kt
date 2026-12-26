@@ -182,21 +182,24 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
     // Once it has streamed, the stream is remembered for the Consoles screen when it ends (its last picture size).
     val lastSessions = remember { LastSessionStore.create(context.applicationContext) }
     val streamed = remember { arrayOfNulls<Pair<String, Long>>(1) }
-    val lastStats = remember { arrayOfNulls<StreamStats>(1) }
-    // None any more once the session is over, and no frames in its last ones when it was lost.
-    SideEffect { stats?.takeIf { (it.fps ?: 0.0) > 0 }?.let { lastStats[0] = it } }
+    val lastStats = remember { arrayOfNulls<StreamStats>(2) }
+    // None any more once the session is over, and when it was lost no frames in its last ones and only a part of a second's
+    // in the one before them: the last but one with any is the picture it had.
+    SideEffect { stats?.takeIf { (it.fps ?: 0.0) > 0 && it !== lastStats[0] }?.let { lastStats[1] = lastStats[0]; lastStats[0] = it } }
     LaunchedEffect(state) { (state as? SessionState.Streaming)?.let { if (streamed[0] == null) streamed[0] = it.console.id to System.currentTimeMillis() } }
-    // With the app away (the TV turned off) nothing is composed: the end is seen here, not hours later, nor once it has closed.
-    val endedAt = remember { arrayOfNulls<Long>(1) }
+    val saved = remember { booleanArrayOf(false) }
+    fun saveSession() {
+        val (id, start) = streamed[0]?.takeUnless { saved[0] } ?: return
+        saved[0] = true
+        val end = System.currentTimeMillis()
+        val picture = lastStats[1] ?: lastStats[0]
+        lastSessions.save(id, LastSession(end, end - start, picture?.height ?: 0, picture?.fps?.roundToInt() ?: 0))
+    }
+    // With the app away (the TV turned off) nothing is composed, and Android may close it: the end is seen and kept here, not
+    // hours later, nor once it has closed.
     LaunchedEffect(Unit) {
         coordinator.state.first { it.isOver || it is SessionState.Stopping }
-        endedAt[0] = System.currentTimeMillis()
-    }
-    fun saveSession() {
-        val (id, start) = streamed[0] ?: return
-        streamed[0] = null
-        val end = endedAt[0] ?: System.currentTimeMillis()
-        lastSessions.save(id, LastSession(end, end - start, lastStats[0]?.height ?: 0, lastStats[0]?.fps?.roundToInt() ?: 0))
+        saveSession()
     }
     DisposableEffect(Unit) { onDispose { saveSession() } }
     // The last screen played, for the Consoles screen: kept when the menu opens (before Disconnect) and when the session

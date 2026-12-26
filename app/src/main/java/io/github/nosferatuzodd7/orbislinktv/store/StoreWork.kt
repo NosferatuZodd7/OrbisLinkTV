@@ -321,8 +321,9 @@ internal class StoreWork(
                 else -> look { files.size("$APPS/$titleId/app.pkg") } ?: 0
             }
             if (missed >= LOST_POLLS && now() - missedSince >= LOST_MS) throw StoreException(StoreFailure.ConsoleLost)
-            // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all.
-            gone = if (step == null && (answered || queued == null && seen >= size)) gone + 1 else 0
+            // A task no longer in the installer's list ended; one whose installer closed ended if the console has it all: a
+            // poll that the console did not answer in any way counts neither way.
+            gone = if (step != null || !answered && (queued != null || seen < size)) 0 else if (missed > 0) gone else gone + 1
             if (gone >= 3 && queued != null) { if (seen >= size) return false else throw StoreException(StoreFailure.Stopped) }
             if (gone >= 3 && (server == null || seen >= size)) return seen >= size
             if (seen > done) {
@@ -801,7 +802,7 @@ internal class StoreWork(
 
     /** Deletes [one], if it is still what was listed and asked about: something that is being written to is not. */
     fun removeLeftover(one: Leftover): StoreOutcome {
-        control.at(Stage.Removing, stoppable = false)
+        control.at(Stage.Deleting, stoppable = false)
         val same = onConsole(StoreFailure.ConsoleWouldNotRead) { ifThere { listed(one.path)?.let { it.isDirectory == one.folder && (one.folder || it.modified == one.modified) && sizeOf(it) == one.size } } }
         if (same != true) throw StoreException(StoreFailure.LeftoverChanged)
         // Its folder has it in, so asking deletes nothing: one that is a link leads out of OrbisLink's own.

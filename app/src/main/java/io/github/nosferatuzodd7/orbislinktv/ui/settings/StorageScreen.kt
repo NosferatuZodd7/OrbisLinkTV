@@ -168,7 +168,7 @@ class StorageViewModel(
             return look()
         }
         _state.update { it.copy(busy = true) }
-        viewModelScope.launch {
+        reading = viewModelScope.launch { // given up for a look that is asked for meanwhile, which waits for it too
             jobs.state.first { it !is StoreJob.Running }
             look()
         }

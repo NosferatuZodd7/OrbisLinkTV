@@ -184,7 +184,7 @@ class StoreAppTest {
         ok()
         waitForFocus("Exemplo 0")
         assertTrue(shown(string(R.string.hbstore_title, "${Ps5.name} (192.0.2.24)")))
-        assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "PPSA99999", "${Ps5.name} (192.0.2.20)")))
+        assertTrue(shown(string(R.string.hbstore_elsewhere_deleting, "PPSA99999", "${Ps5.name} (192.0.2.20)")))
         gate.countDown()
     }
 

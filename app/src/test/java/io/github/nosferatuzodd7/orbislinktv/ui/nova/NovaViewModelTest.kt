@@ -316,6 +316,27 @@ class NovaViewModelTest {
         }
     }
 
+    // Found so by the page itself, which looks again for the free space of the disks.
+    @Test
+    fun aNovaThatIsFullWhenThePageLooksForItIsCheckedAgain() {
+        store.credential = pairing
+        manifest[NovaFunction.SPACE] = ready
+        val setup = setup()
+        setup.releases.run { agree(newestOffer()); newest(NovaConsole.Ps5) }
+        val page = page(setup)
+        page.shown(true); pass(100)
+        bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
+        bridge.drop(); pass(30_000)
+        page.shows(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_unreachable)
+        assertFalse(page.state.value.panel.orReconnect)
+        bridge.down = silence
+        pass(120_000)
+        page.shows(NovaPanelState.NoAnswer, NovaPanelAction.Reconnect, R.string.nova_error_unreachable)
+        bridge.down = null
+        pass(120_000)
+        page.shows(NovaPanelState.Connected, NovaPanelAction.CheckAgain)
+    }
+
     // Regression: what failed before stays said, and hid that NOVA is full: Reconnect was offered beside it.
     @Test
     fun aNovaThatIsFullIsCheckedAgainAlsoAfterAnotherFailure() {
