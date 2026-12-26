@@ -14,8 +14,8 @@ import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
- * Hands the PS4's Remote Package Installer, which only takes addresses, the package that is already whole and checked on
- * that same console: each request is read back over FTP and nothing is kept here. It answers what OrbisLink's
+ * Hands an installer that takes addresses (the PS4's Remote Package Installer, a PS5's nexHEN) the package that is already
+ * whole and checked on that same console: each request is read back over FTP and nothing is kept here. It answers what OrbisLink's
  * `LocalHttpServer` does (several connections at once; "a-b", "a-" and "-n" ranges), only to [console], and only on a
  * random path. Open only while its install runs. Never tried on a console: how the installer's requests and the
  * console's FTP server get on together is still to be confirmed.
@@ -32,6 +32,10 @@ internal class StagedFileServer(
     private val slots = Semaphore(8)
     private val clients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
     private val sent = ArrayList<LongRange>()
+
+    /** Grows with every byte sent, also one that was sent before. */
+    @Volatile var writes = 0L
+        private set
 
     val url = "http://${local.hostAddress}:${socket.localPort}$route"
 
@@ -109,6 +113,7 @@ internal class StagedFileServer(
     }
 
     private fun cover(first: Long, last: Long) = synchronized(sent) {
+        writes += last - first + 1
         val touching = sent.filter { it.first <= last + 1 && it.last + 1 >= first }
         sent.removeAll(touching.toSet())
         sent += minOf(first, touching.minOfOrNull { it.first } ?: first)..maxOf(last, touching.maxOfOrNull { it.last } ?: last)
