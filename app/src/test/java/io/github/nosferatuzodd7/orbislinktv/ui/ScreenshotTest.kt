@@ -117,6 +117,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.LONG_NAME
@@ -1158,6 +1159,39 @@ class ScreenshotTest {
             rule.waitForIdle()
         }
         assertEquals(emptyList<String>(), problems)
+    }
+
+    @Test fun streamMenuAtEverySizeEn() = streamMenuAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun streamMenuAtEverySizePt() = streamMenuAtEverySize("pt")
+
+    /** The stream menu's longest row: each button's word whole once the D-pad is on it, and what the PS button says of OK. */
+    private fun streamMenuAtEverySize(language: String) {
+        // Compose scrolls to the focus in its own way on a TV.
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val video = Brush.linearGradient(listOf(Color(0xFF1F3B57), Color(0xFF3E5E4A)))
+        val cut = mutableListOf<String>()
+        atEverySize("stream-menu-row-$language", {
+            val screen = with(LocalDensity.current) { DpSize(1920.toDp(), 1080.toDp()) } // all of it at every size, as on the TV
+            Box(Modifier.requiredSize(screen).background(video)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }) }
+        }) { case ->
+            save("$case-resume", string(R.string.stream_controller_hint))
+            val reached = mutableListOf<String>()
+            repeat(11) {
+                val word = focusedText()!!
+                reached += word
+                if (wholeLines(word) != 1) cut += "$case: $word"
+                if (word == string(R.string.stream_ps)) {
+                    saveFocused("$case-ps", string(R.string.stream_ps_hint))
+                    if (wholeLines(string(R.string.stream_ps_hint)) == null) cut += "$case: the PS button's hint"
+                }
+                press(Key.DirectionRight)
+            }
+            assertEquals("$case: $reached", 11, reached.toSet().size)
+            save("$case-end", string(R.string.stream_disconnect))
+        }
+        assertEquals(emptyList<String>(), cut)
     }
 
     @Test fun ps5WarningsAtEverySizeEn() = ps5WarningsAtEverySize("en")

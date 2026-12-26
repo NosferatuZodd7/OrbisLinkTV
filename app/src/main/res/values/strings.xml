@@ -797,6 +797,9 @@
     <string name="pad_touchpad_right">Touchpad (right)</string>
     <string name="stream_touchpad_left">Touchpad left (Select)</string>
     <string name="stream_touchpad_right">Touchpad right (Start)</string>
+    <string name="stream_ps">PS button</string>
+    <string name="stream_ps_long">Long press</string>
+    <string name="stream_ps_hint">Press OK for a short press of the PS button. Hold OK for a long press.</string>
     <string name="pad_dpad_up">D-pad up</string>
     <string name="pad_dpad_down">D-pad down</string>
     <string name="pad_dpad_left">D-pad left</string>
