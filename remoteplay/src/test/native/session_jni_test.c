@@ -232,6 +232,7 @@ int main(void)
 
 	// No surface (the person is away): nothing is asked for, and back again only what the new decoder asks.
 	surface(false);
+	send_frame(false, LOST);
 	CHECK(run_for(5) == 0);
 	surface(true);
 	CHECK(asked == 1);
