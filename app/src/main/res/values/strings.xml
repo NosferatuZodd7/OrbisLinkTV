@@ -664,7 +664,7 @@
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
     <string name="session_error_unreachable">The console did not answer. Check that the console is awake and on the same network as this TV.</string>
-    <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
+    <string name="session_error_timeout">The console took too long. Look at its screen, in case it is asking something, and try again.</string>
     <string name="session_error_lost">The connection to the console was lost. Press Play to connect again.</string>
     <string name="session_error_decoder">This TV could not start the video decoder. Lower the resolution or choose H.264 in More.</string>
     <string name="stream_menu_title">Remote Play</string>

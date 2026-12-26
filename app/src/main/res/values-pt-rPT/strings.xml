@@ -665,7 +665,7 @@
     <string name="session_login_pin_body">Escreve o código de acesso de 4 dígitos do Remote Play desta consola.</string>
     <string name="session_login_pin_retry">O código não foi aceite. Escreve outra vez o código de 4 dígitos da consola.</string>
     <string name="session_error_unreachable">A consola não respondeu. Confirma que a consola está acordada e na mesma rede que esta TV.</string>
-    <string name="session_error_timeout">A consola demorou demasiado a iniciar a sessão. Tenta novamente.</string>
+    <string name="session_error_timeout">A consola demorou demasiado. Vê se o ecrã dela está a perguntar alguma coisa e tenta novamente.</string>
     <string name="session_error_lost">A ligação à consola perdeu-se. Carrega em Jogar para voltar a ligar.</string>
     <string name="session_error_decoder">Esta TV não conseguiu iniciar o descodificador. Baixa a resolução ou escolhe H.264 em Mais.</string>
     <string name="stream_menu_title">Remote Play</string>

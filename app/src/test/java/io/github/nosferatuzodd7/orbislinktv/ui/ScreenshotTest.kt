@@ -662,6 +662,10 @@ class ScreenshotTest {
                 assertTrue("${string(message)}: the state at $top, the bar down to $bar", top >= bar)
             }
             check(R.string.session_error_decoder, R.string.console_ready)
+            for ((error, message) in listOf(SessionError.ConnectTimeout to R.string.session_error_timeout, SessionError.RemotePlayOff to R.string.session_error_remote_play_off)) {
+                backend.failOpen = error
+                check(message, R.string.console_ready)
+            }
             openTile(1)
             check(R.string.console_wake_sent, R.string.console_standby)
         }

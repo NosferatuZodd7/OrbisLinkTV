@@ -232,6 +232,7 @@ class LaunchTest : LaunchTestBase(animations = true) {
             assertEquals(tag, texts.size, texts.toSet().size)
             // The owner's wording: "Remote Play" throughout this flow, in pt-PT too.
             assertTrue(tag, texts.none { "Reprodução Remota" in it })
+            assertTrue(tag, (if (tag == "en") "screen" else "ecrã") in resources.getString(R.string.session_error_timeout)) // what it waits for is there
             // It throws away a good registration, and needs a new PIN: only where nothing else helps.
             val register = SessionError.entries.filter { "regist" in resources.getString(it.labelRes()) }
             assertEquals(tag, listOf(SessionError.NotRegistered, SessionError.CredentialsUnavailable, SessionError.RegistrationUnknown), register)
