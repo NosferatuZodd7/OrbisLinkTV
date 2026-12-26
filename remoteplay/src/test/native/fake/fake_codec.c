@@ -55,8 +55,9 @@ ssize_t AMediaCodec_dequeueOutputBuffer(AMediaCodec *codec, AMediaCodecBufferInf
 {
 	(void)codec; (void)timeout_us;
 	fake_codec_asked++;
-	if(fake_codec_answer)
-		return fake_codec_answer; // at once, as an error does
+	const int answer = fake_codec_answer; // read once: the test may set it back meanwhile
+	if(answer)
+		return answer; // at once, as an error does
 	if(fake_codec_queued == 0)
 	{
 		usleep(1000);
