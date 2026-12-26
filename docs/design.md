@@ -548,7 +548,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   probed: hidden.
 - **Installer**: the one that answers when the install starts, asked then and not kept from the page's opening. While none
   does, the page says so above the cards, and how to turn it on: the known jailbreak's way (open Remote Package Installer on
-  the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's `config.ini`; OnionHEN's DPI v2 plugin), or each one's when it is not known which
+  the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's `config.ini`; OnionHEN's Toolbox, with the package in `/data/pkg`: its DPI v2 plugin takes a file sent in parts, not an address or a path), or each one's when it is not known which
   runs; at Large or with the largest text, a line that sends to an app's sheet for that, alone above the filters. With text over
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
 - **A package** is streamed by the TV into `/data/orbislink/staging/<installation>/<job>/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5

@@ -202,6 +202,8 @@ class InstallersTest {
         assertEquals(PackageInstaller.EtahenDpi2 to listOf(9090, 12800), answering(ps5))
         replies = mapOf("GET /" to (500 to "etaHEN DPIv2"))
         assertNull(answering(ps5).first)
+        replies = mapOf("GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head><body>DPIv2</body></html>"))
+        assertNull(answering(ps5).first) // its plugin takes files from a browser, no address and no path
         replies = mapOf("POST /api/is_exists" to (200 to exists))
         port.asked.clear()
         assertNull(answering(ps5).first)

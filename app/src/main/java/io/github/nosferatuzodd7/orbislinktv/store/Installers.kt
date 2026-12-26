@@ -218,7 +218,8 @@ internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
 
     override fun check() {
         val reply = ask { get("/") }
-        if (reply.status != 200 || "DPIv2" !in reply.body) throw StoreException(StoreFailure.InstallerChanged)
+        // OnionHEN's plugin has a page on the same port, for files sent from a browser: it takes no address and no path.
+        if (reply.status != 200 || "DPIv2" !in reply.body || "OnionHEN" in reply.body) throw StoreException(StoreFailure.InstallerChanged)
     }
 
     override fun install(target: String): String {
