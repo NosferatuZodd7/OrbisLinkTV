@@ -367,6 +367,7 @@ class SessionCoordinatorTest {
             Triple(QuitReason.SessionRequestUnknown, 0x80108b12, SessionError.RemotePlayOff),
             Triple(QuitReason.SessionRequestUnknown, 0x80108b26, SessionError.RegistrationUnknown),
             Triple(QuitReason.SessionRequestUnknown, 0x80108b02, SessionError.RegistrationUnknown),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b09, SessionError.RegistrationUnknown),
             Triple(QuitReason.SessionRequestUnknown, 0x80108bff, SessionError.SessionRefused),
             Triple(QuitReason.SessionRequestUnknown, 0x80108b03, SessionError.SessionRefused),
             Triple(QuitReason.SessionRequestUnknown, 0L, SessionError.Unreachable), // silence, or no network

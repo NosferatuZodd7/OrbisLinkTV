@@ -105,7 +105,7 @@ enum class QuitReason {
         SessionRequestUnknown -> when (code.toLong() and 0xffffffffL) {
             0L -> SessionError.Unreachable
             0x80108b12L -> SessionError.RemotePlayOff
-            0x80108b26L, 0x80108b02L -> SessionError.RegistrationUnknown
+            0x80108b26L, 0x80108b02L, 0x80108b09L -> SessionError.RegistrationUnknown
             else -> SessionError.SessionRefused
         }
         PsnRegistFailed -> SessionError.SessionRefused
