@@ -224,6 +224,7 @@ class StoreRowsTest {
         assertEquals(StoreFailure.NexhenSilent, silentInstaller(Ps4, Unlock.Hen("nexHEN", null, folderOnly = true)))
         assertEquals(StoreFailure.NoInstallerPs4, silentInstaller(Ps4, Unlock.Hen("HEN", null)))
         assertEquals(StoreFailure.DpiOff, silentInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 1337)))
+        assertEquals(StoreFailure.NoInstallerPs5, silentInstaller(Ps5, Unlock.Hen("etaHEN", null, port = 1337, maybeOnionhen = true)))
         assertEquals(StoreFailure.NexhenSilent, silentInstaller(Ps5, Unlock.Hen("nexHEN", null)))
         assertEquals(StoreFailure.OnionhenSilent, silentInstaller(Ps5, Unlock.Hen("OnionHEN", null, port = 1337, folderOnly = true)))
         assertEquals(StoreFailure.NoInstallerPs5, silentInstaller(Ps5, Unlock.Hen("HEN", null)))
