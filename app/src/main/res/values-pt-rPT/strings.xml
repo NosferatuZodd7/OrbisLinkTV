@@ -220,6 +220,7 @@
     <string name="payloads_boot_off">Deixar de arrancar no boot</string>
     <string name="payloads_on_boot">Arranca no boot</string>
     <string name="payloads_boot_elsewhere">O que arranca no boot escolhe-se na página do próprio Payload Manager: http://%1$s:8084</string>
+    <string name="payloads_boot_onionhen_plugins">O guia do OnionHEN diz que ele arranca todos os plugins desta pasta, mesmo com o arranque no boot desligado.</string>
     <string name="payloads_confirm">Confirmar</string>
     <string name="payloads_cancel">Cancelar</string>
     <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela, por tua conta e risco.</string>

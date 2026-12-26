@@ -1169,6 +1169,7 @@ class ScreenshotTest {
         atEverySize("ps5-warnings-$language", { key(page) {
             when (page) {
                 "payload" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept), emptyList()), PayloadOutcome.Executed(message), "192.0.2.200") }
+                "plugin" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept.copy(folderId = PayloadLayout.ONIONHEN_PLUGINS, bootMechanism = AutoStart.MARKER, onBoot = true)), emptyList()), ps5 = "192.0.2.200") }
                 "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "exemplo.elf", "", "", "2026-12-01"))), toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
                 else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true) } // over the whole screen, as on the TV
             }
@@ -1180,6 +1181,10 @@ class ScreenshotTest {
             check("sent", string(R.string.payloads_sent_ps5, message))
             press(Key.DirectionCenter)
             check("boot", string(R.string.payloads_boot_elsewhere, "192.0.2.200"), string(R.string.payloads_run), string(R.string.payloads_cancel))
+            page = "plugin"
+            rule.waitForIdle()
+            press(Key.DirectionCenter)
+            check("plugin", string(R.string.payloads_boot_onionhen_plugins), string(R.string.payloads_run), string(R.string.payloads_boot_off), string(R.string.payloads_cancel))
             page = "tool"
             for (shown in OfficialTool.entries.filter { it.firmware != null }) {
                 tool = shown

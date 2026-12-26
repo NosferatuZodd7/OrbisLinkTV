@@ -45,7 +45,8 @@ sealed interface PayloadOutcome {
     data class ExecuteFailed(override val name: String) : PayloadOutcome
     /** The console did not say who it is, or is another one: nothing was sent nor changed. */
     data class NoAnswer(override val name: String) : PayloadOutcome
-    data class BootChanged(override val name: String, val on: Boolean) : PayloadOutcome
+    /** [startsAnyway]: in [PayloadLayout.ONIONHEN_PLUGINS], where being off promises nothing. */
+    data class BootChanged(override val name: String, val on: Boolean, val startsAnyway: Boolean = false) : PayloadOutcome
     data class BootNotSupported(override val name: String) : PayloadOutcome
     data class BootFailed(override val name: String) : PayloadOutcome
 }
@@ -137,7 +138,7 @@ class PayloadsCoordinator(
                 // Also after a failure: the console may have made the change, or part of it, all the same.
                 if (result !is BootResult.NotSupported) refresh()
                 when (result) {
-                    is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on)
+                    is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on, action.item.folderId == PayloadLayout.ONIONHEN_PLUGINS)
                     is BootResult.NotSupported -> PayloadOutcome.BootNotSupported(action.item.name)
                     is BootResult.Failed -> PayloadOutcome.BootFailed(action.item.name)
                 }

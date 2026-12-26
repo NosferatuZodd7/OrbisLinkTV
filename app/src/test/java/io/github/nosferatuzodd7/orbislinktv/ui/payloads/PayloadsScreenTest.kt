@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,7 +24,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.IntSize
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -267,6 +270,44 @@ class PayloadsScreenTest {
             rule.waitUntil(5_000) { rule.waitForIdle(); shown.message.value != null }
             rule.onNode(hasText(rule.activity.getString(said, "x.elf"))).assertExists() // the whole text: the PS4's is the start of the PS5's
         }
+    }
+
+    // Its guide: every plugin there starts, marked or not. Only of that folder, and no "will no longer start at boot" after.
+    @Test
+    fun aPluginOfOnionhenIsNotSaidToStayOffAtBoot() {
+        val files = object : PayloadTransport {
+            override fun list(dir: String) = when (dir) {
+                "/data/OnionHEN/plugins" -> listOf("DPIV00002.elf", "DPIV00002.elf.auto_start")
+                "/data/OnionHEN/payloads", "/data/etaHEN/plugins" -> listOf("x.elf", "x.elf.auto_start")
+                else -> emptyList()
+            }.map { FtpEntry(it, "$dir/$it", 5) }
+            override fun fetch(path: String, maxBytes: Int) = ByteArray(5)
+            override fun store(path: String, bytes: ByteArray) = Unit
+            override fun delete(path: String) = Unit
+            override fun rename(from: String, to: String) = Unit
+        }
+        val loader = object : LoaderSender { override fun send(host: String, port: Int, bytes: ByteArray) = LoaderResult(true) }
+        val model = PayloadsViewModel(Ps5, { _, _ -> true }, files, loader)
+        rule.setContent { OrbisLinkTvTheme { PayloadsRoute(model, "") {} } }
+        fun items() = (model.state.value as? PayloadsState.Ready)?.items
+        rule.waitUntil(5_000) { rule.waitForIdle(); items() != null }
+        for (item in items()!!) {
+            val plugin = item.folderId == "onionhen-plugins"
+            val said = { rule.waitForIdle(); rule.onAllNodesWithText("OnionHEN's guide", substring = true).fetchSemanticsNodes().size }
+            for (on in listOf(true, false)) {
+                rule.runOnUiThread { model.askBoot(item, on) }
+                assertEquals("${item.path} $on", if (plugin) 1 else 0, said())
+                rule.runOnUiThread { model.confirm() }
+                rule.waitUntil(5_000) { rule.waitForIdle(); model.message.value != null && items() != null }
+                assertEquals("${item.path} $on", if (plugin && !on) 1 else 0, said())
+                val off = rule.onAllNodesWithText(rule.activity.getString(R.string.payloads_boot_changed_off, item.name)).fetchSemanticsNodes().size
+                assertEquals("${item.path} $on", if (plugin || on) 0 else 1, off)
+            }
+        }
+        val card = hasText("DPIV00002.elf", substring = true) and hasClickAction()
+        rule.runOnUiThread { model.askBoot(items()!!.first(), true); model.cancel() } // the message of before goes
+        rule.onNode(card).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNode(hasText("OnionHEN's guide", substring = true) and hasAnyAncestor(hasTestTag(PAYLOAD_DIALOG_TAG))).assertExists()
     }
 
     @Test

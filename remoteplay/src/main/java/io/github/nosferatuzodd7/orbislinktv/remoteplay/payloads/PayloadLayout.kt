@@ -44,13 +44,16 @@ object PayloadLayout {
             Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
             Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
             Folder("onionhen-payloads", "/data/OnionHEN/payloads", listOf(".elf"), AutoStart.MARKER),
-            Folder("onionhen-plugins", "/data/OnionHEN/plugins", listOf(".elf"), AutoStart.MARKER),
+            Folder(ONIONHEN_PLUGINS, "/data/OnionHEN/plugins", listOf(".elf"), AutoStart.MARKER),
             Folder("autoloader", "/data/ps5_autoloader", listOf(".elf", ".bin", ".lua", ".js", ".jar"), AutoStart.LIST, "/data/ps5_autoloader/autoload.txt"),
             Folder(PAYLOAD_MANAGER, "/data/pldmgr/payloads", listOf(".elf", ".bin"), AutoStart.LIST, "/data/pldmgr/autoload.txt", nested = true),
         )
     }
 
     const val PAYLOAD_MANAGER = "pldmgr"
+
+    /** OnionHEN's guide: it starts every plugin in this folder, marked or not. */
+    const val ONIONHEN_PLUGINS = "onionhen-plugins"
 
     /** Where newer versions of Payload Manager keep each payload's folder; then what starts at boot is changed only on its own page. */
     val PAYLOAD_MANAGER_SLOTS = setOf("repo", "local")

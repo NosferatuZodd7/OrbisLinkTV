@@ -336,6 +336,7 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
             if (item.folderId == PayloadLayout.PAYLOAD_MANAGER && item.bootMechanism == AutoStart.NONE && ps5 != null) {
                 Text(stringResource(R.string.payloads_boot_elsewhere, ps5), style = type.bodySmall, color = colors.textMuted)
             }
+            if (item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins), style = type.bodySmall, color = colors.textMuted)
             FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
                 val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
@@ -429,6 +430,7 @@ private fun ConfirmBlock(pending: PendingAction, onConfirm: () -> Unit, onCancel
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         Text(question)
         if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
+        if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))
@@ -446,8 +448,11 @@ private fun PayloadOutcome.text(isPs5: Boolean): String = when (this) {
     is PayloadOutcome.ExecuteCut -> stringResource(R.string.payloads_cut, name, port)
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
     is PayloadOutcome.NoAnswer -> stringResource(R.string.session_error_unreachable)
-    is PayloadOutcome.BootChanged ->
-        if (on) stringResource(R.string.payloads_boot_changed_on, name) else stringResource(R.string.payloads_boot_changed_off, name)
+    is PayloadOutcome.BootChanged -> when {
+        on -> stringResource(R.string.payloads_boot_changed_on, name)
+        startsAnyway -> stringResource(R.string.payloads_boot_onionhen_plugins)
+        else -> stringResource(R.string.payloads_boot_changed_off, name)
+    }
     is PayloadOutcome.BootNotSupported -> stringResource(R.string.payloads_boot_not_supported)
     is PayloadOutcome.BootFailed -> stringResource(R.string.payloads_boot_failed, name)
 }

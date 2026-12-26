@@ -223,6 +223,7 @@
     <string name="payloads_boot_off">Stop starting at boot</string>
     <string name="payloads_on_boot">Starts at boot</string>
     <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
+    <string name="payloads_boot_onionhen_plugins">OnionHEN\'s guide says that it starts every plugin in this folder, even with Start at boot off.</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
