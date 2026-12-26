@@ -54,6 +54,12 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    // The assistant or the TV's quick settings over the app: the sticks and triggers let go there are never told here.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) RemotePlaySession.controllers(this).releaseAll()
+    }
+
     // A controller test screen sees every gamepad key first; then a Sony pad waiting for its calibration (PadLayouts)
     // takes its buttons; during a stream, gamepad input goes to the console before anything else sees it (StreamInput).
     // RestrictedApi: a false positive, super is the public Activity.dispatchKeyEvent that androidx.core re-declares.

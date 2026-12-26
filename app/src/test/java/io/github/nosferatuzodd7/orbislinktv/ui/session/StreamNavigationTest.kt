@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -534,6 +535,28 @@ class StreamNavigationTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP, InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD, deviceId = 3)
         rule.waitForIdle()
         assertEquals(before, session.input.size)
+    }
+
+    // The assistant or the TV's quick settings over the game: what the pad does from then on goes to that window.
+    @Test
+    fun anotherWindowOverTheStreamLetsGoOfWhatThePadHolds() {
+        openStream()
+        val input = backend.sessions.single().input
+        fun stick(x: Float) = rule.runOnUiThread {
+            val at = MotionEvent.obtain(0, 0, MotionEvent.ACTION_MOVE, 1, arrayOf(MotionEvent.PointerProperties()), arrayOf(MotionEvent.PointerCoords().apply { this.x = x }), 0, 0, 1f, 1f, PAD_ID, 0, InputDevice.SOURCE_JOYSTICK, 0)
+            rule.activity.window.decorView.dispatchGenericMotionEvent(at)
+        }
+        stick(1f)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        val held = ControllerState(buttons = ControllerState.R1, leftX = Short.MAX_VALUE)
+        assertEquals(held, input.last())
+        rule.runOnUiThread { rule.activity.window.decorView.dispatchWindowFocusChanged(false) }
+        assertTrue("${input.last()}", input.last().isIdle)
+        rule.runOnUiThread { rule.activity.window.decorView.dispatchWindowFocusChanged(true) }
+        assertTrue(input.last().isIdle)
+        stick(1f)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        assertEquals(held, input.last())
     }
 
     @Test
