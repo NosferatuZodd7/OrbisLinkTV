@@ -173,7 +173,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
   step a value up, Left down, round at either end, and it is kept at once; TalkBack hears the name as the row's
   description and the value as its state, spoken on each step. The level shows and steps the settings as stored, for
-  every console: where a console cannot use HEVC (a PS4, or no HEVC decoder on this TV) Codec keeps the stored value,
+  every console: where a console cannot use HEVC (a PS4, or no hardware HEVC decoder on this TV) Codec keeps the stored value,
   does not change, and says why 4 dp under it ("A PS4 streams in H.264 only."; TalkBack: "HEVC (H.264 on this
   console)" and the reason); the backend resolves the codec per console when a session starts. Then Done, 24 dp
   below. "For every console on this TV" is under the title, and both are the level's pane title. Back or Done returns

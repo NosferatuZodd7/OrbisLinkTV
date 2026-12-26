@@ -146,6 +146,8 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
   `RegistrationUnknown`, `RemotePlayOff`, `InUse` except as below, `VersionMismatch`, `LoginPinRequired`, …). Retried:
   `Unreachable` (also a console that says nothing, or closes the connection without a word), `ConnectTimeout`,
   `ConnectionLost` (incl. a video stall of 15 s), and only after the stream had started.
+- `DecoderUnavailable`: a video decoder that dies, or does not start, has one more session with a new one. When that one fails too
+  before its picture has run for 60 s (`decoderProvenMs`), the session ends with it. No decoder at all is final at once.
 - `InUse` while Reconnecting is retried like those, within the same attempts and backoff: it is almost always our own
   dropped session, which the console has not let go of yet. If the attempts run out the error is `InUse`; on a first
   connect it fails at once, except right after a session of ours that the same console had let in, streamed or not (Back, a wrong passcode): the
@@ -165,11 +167,13 @@ once and detached by a pthread key destructor when it exits. Kotlin only forward
 channel. Video samples go straight from chiaki's video receiver to `AMediaCodec` on the stream `Surface`. chiaki sends the
 codec header (SPS/PPS, and VPS for HEVC) once, and the surface may come later (the launch opens the stream after the
 session connects) or be recreated, so the decoder keeps the latest header and queues it first in every codec it starts;
-before a codec starts mid-stream the session asks for a keyframe and chiaki skips P-frames until it arrives. Audio goes
+before a codec starts mid-stream the session asks for a keyframe and chiaki skips P-frames until it arrives. A picture that
+stands still for a second while the video goes on arriving asks for another, once a second (`ask_if_still`): chiaki asks only
+once, after a failed repair. Audio goes
 from the Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
 `AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
 route its buffer is ~160 ms (or twice the minimum), as the link itself adds ~150-250 ms, and more than ~300 ms queued is
-dropped down to ~180 ms; otherwise ~80 ms. The track is never stopped; it is recreated on an error or a route change. The display
+dropped down to ~180 ms; otherwise ~80 ms. An Opus decoder that dies is made again with the next sound, at most once a second. The track is never stopped; it is recreated on an error or a route change. The display
 sink is always set (§8).
 
 **Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony

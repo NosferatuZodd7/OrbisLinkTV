@@ -1051,6 +1051,85 @@ class SessionCoordinatorTest {
         )
     }
 
+    /** A session whose picture runs for [seconds] and whose decoder then dies. */
+    private fun TestScope.decoderDies(backend: FakeBackend, seconds: Int) {
+        repeat(seconds) {
+            backend.last.frames += 60
+            advanceTimeBy(1_000)
+        }
+        runCurrent()
+        backend.last.events.onDecoderFailed()
+        runCurrent()
+    }
+
+    private fun TestScope.connectAgain(backend: FakeBackend, sessions: Int) {
+        advanceTimeBy(1_300) // past the first backoff
+        runCurrent()
+        assertEquals(sessions, backend.sessions.size)
+        backend.last.events.onConnected()
+        runCurrent()
+    }
+
+    // One more session has a new decoder; when that one dies too before its picture has run for a while, the person is told.
+    @Test
+    fun aDecoderThatDiesIsMadeAgainOnceAndThenTold() = runTest {
+        for (runs in listOf(0, 5, 50)) {
+            val backend = FakeBackend()
+            val c = streaming(backend)
+            decoderDies(backend, 600) // however long it had run
+            assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.DecoderUnavailable), c.state.value)
+            assertTrue(backend.last.closed)
+            connectAgain(backend, 2)
+            assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+            decoderDies(backend, runs)
+            assertEquals("$runs s", SessionState.Failed(TestConsole, SessionError.DecoderUnavailable), c.state.value)
+            advanceTimeBy(60_000)
+            assertEquals(2, backend.sessions.size)
+
+            // Play again is the person's: it starts over.
+            assertTrue(c.start(TestConsole, StreamSettings()))
+            connectAgain(backend, 3)
+            decoderDies(backend, runs)
+            assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.DecoderUnavailable), c.state.value)
+            c.stop()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun aDecoderThatRanForAWhileMayDieAgain() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        repeat(3) {
+            decoderDies(backend, 70)
+            assertEquals(SessionState.Reconnecting(TestConsole, 1, SessionError.DecoderUnavailable), c.state.value)
+            connectAgain(backend, it + 2)
+        }
+        // A lost connection between two deaths proves nothing of the decoder.
+        decoderDies(backend, 70)
+        connectAgain(backend, 5)
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        runCurrent()
+        advanceTimeBy(2_500)
+        runCurrent()
+        assertEquals(6, backend.sessions.size)
+        backend.last.events.onConnected()
+        runCurrent()
+        decoderDies(backend, 5)
+        assertEquals(SessionState.Failed(TestConsole, SessionError.DecoderUnavailable), c.state.value)
+    }
+
+    // No decoder at all for this stream: another session would not find one.
+    @Test
+    fun aTvWithoutADecoderIsToldAtOnce() = runTest {
+        val backend = FakeBackend().apply { failOpen = SessionError.DecoderUnavailable }
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.DecoderUnavailable), c.state.value)
+        assertEquals(1, backend.requests.size)
+    }
+
     // A passcode typed (or still asked for) while reconnecting changes nothing in what the next drop does.
     @Test
     fun aPasscodeWhileReconnectingKeepsTheAttemptsLeft() {

@@ -2,7 +2,9 @@
 package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 
 import android.content.Context
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
 import android.view.Surface
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ChiakiNative
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialStore
@@ -23,7 +25,7 @@ internal const val EVENT_LOGIN_PIN = 3
 internal const val EVENT_CANT_DISPLAY = 4
 internal const val EVENT_DECODER_FAILED = 5
 
-/** The native event codes to [SessionEvents]; a decoder that cannot start ends the session as a lost stream would. */
+/** The native event codes to [SessionEvents]; a decoder that cannot start, or dies, ends the session as a lost stream would. */
 internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvents) {
     when (type) {
         EVENT_CONNECTED -> events.onConnected()
@@ -41,6 +43,10 @@ internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvent
  */
 internal fun registrationFor(consoleId: String, stored: List<RegisteredConsole>): RegisteredConsole =
     stored.lastOrNull { it.hostId.equals(consoleId, ignoreCase = true) } ?: throw SessionStartException(SessionError.NotRegistered)
+
+/** A decoder that runs on the processor, by the name Android and the usual makers give them: before Android 10 nothing else tells. */
+internal fun isSoftwareDecoder(name: String) =
+    listOf("OMX.google.", "c2.android.", "OMX.ffmpeg.", "OMX.qcom.video.decoder.hevcswvdec").any { name.startsWith(it, ignoreCase = true) }
 
 /** [RemotePlaySessionBackend] on chiaki-lib (session-jni.c). Runs on a real TV only: the JVM has no libchiakijni. */
 class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
@@ -87,10 +93,13 @@ class ChiakiSessionBackend(context: Context) : RemotePlaySessionBackend {
         return NativeSession(ptr, registered.passcode?.toCharArray(), MicRoute(context))
     }
 
-    override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime)
+    /** Only the TV's chip: HEVC decoded on the processor is slow and jerky. */
+    override fun hevcDecoderAvailable() = hasDecoder(VideoCodec.H265.mime) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.isHardwareAccelerated else !isSoftwareDecoder(it.name)
+    }
 
-    private fun hasDecoder(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        .any { !it.isEncoder && it.supportedTypes.any { type -> type.equals(mime, ignoreCase = true) } }
+    private fun hasDecoder(mime: String, wanted: (MediaCodecInfo) -> Boolean = { true }) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        .any { !it.isEncoder && it.supportedTypes.any { type -> type.equals(mime, ignoreCase = true) } && wanted(it) }
 }
 
 /**

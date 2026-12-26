@@ -34,10 +34,12 @@ typedef struct oltv_video_decoder_t
 	// there. It may take chiaki's feedback_sender_mutex (lock order: this mutex, then chiaki's).
 	void (*codec_starting)(void *user);
 	void *codec_starting_user;
+	void (*codec_failed)(void *user); // on the output thread, once, when a codec that ran died (failed is set)
+	void *codec_failed_user;
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
 	atomic_llong frames; // frames rendered since init: the measured fps comes from it
-	atomic_bool failed; // the codec could not be created or configured on this device
+	atomic_bool failed; // the codec could not be created or configured on this device, or died
 } OltvVideoDecoder;
 
 ChiakiErrorCode oltv_video_decoder_init(OltvVideoDecoder *decoder, ChiakiLog *log, int32_t width, int32_t height, bool hevc);

@@ -8,6 +8,7 @@
 // hints, and a rendered-frame counter for the overlay.
 
 #include "video-decoder.h"
+#include "codec-error.h"
 
 #include <media/NdkMediaFormat.h>
 
@@ -196,6 +197,14 @@ static void *output_thread_func(void *user)
 	{
 		AMediaCodecBufferInfo info;
 		ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, OUTPUT_TIMEOUT_US);
+		if(oltv_codec_died(index))
+		{
+			CHIAKI_LOGE(decoder->log, "The video decoder died: %d", (int)index);
+			atomic_store(&decoder->failed, true);
+			if(decoder->codec_failed)
+				decoder->codec_failed(decoder->codec_failed_user);
+			break;
+		}
 		if(index < 0)
 			continue; // timeout, format or buffers changed
 		bool render = info.size > 0;

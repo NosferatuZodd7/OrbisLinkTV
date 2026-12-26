@@ -37,7 +37,18 @@ if(CHIAKI_BUILD_DIR)
 	add_executable(registration_test registration_test.c "${CPP_DIR}/registration.c" "${CPP_DIR}/log-filter.c")
 	add_executable(session_refusal_test session_refusal_test.c "${CPP_DIR}/registration.c")
 	add_executable(openssl_test openssl_test.c)
-	foreach(test discovery registration session_refusal openssl)
+	# Our decoders and session-jni.c (included by its test) on a made-up MediaCodec and JNI (fake/).
+	add_executable(video_decoder_test video_decoder_test.c fake/fake_codec.c "${CPP_DIR}/video-decoder.c" "${CPP_DIR}/video-header.c")
+	add_executable(audio_decoder_test audio_decoder_test.c fake/fake_codec.c "${CPP_DIR}/audio-decoder.c")
+	add_executable(session_jni_test session_jni_test.c fake/fake_codec.c "${CPP_DIR}/video-decoder.c" "${CPP_DIR}/video-header.c"
+		"${CPP_DIR}/audio-decoder.c" "${CPP_DIR}/mic.c" "${CPP_DIR}/registration.c" "${CPP_DIR}/log-filter.c")
+	foreach(test video_decoder audio_decoder session_jni)
+		target_include_directories(${test}_test PRIVATE fake)
+	endforeach()
+	target_link_options(audio_decoder_test PRIVATE -Wl,--wrap=chiaki_time_now_monotonic_us)
+	target_link_options(session_jni_test PRIVATE -Wl,--wrap=chiaki_time_now_monotonic_us
+		-Wl,--wrap=stream_connection_send_idr_request,--wrap=stream_connection_send_corrupt_frame)
+	foreach(test discovery registration session_refusal openssl video_decoder audio_decoder session_jni)
 		# chiaki-lib from the host build links system json-c, miniupnpc and libevent (CI installs them).
 		# The generated config.h comes first, as in chiaki's own lib/CMakeLists.txt.
 		target_include_directories(${test}_test PRIVATE "${CHIAKI_BUILD_DIR}/lib/include" "${CHIAKI_DIR}/lib/include")
