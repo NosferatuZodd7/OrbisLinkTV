@@ -42,6 +42,7 @@
 typedef struct oltv_session_t
 {
 	ChiakiSession session;
+	OltvRefusalLog refusal; // the session's log
 	JavaVM *vm;
 	jobject listener; // global ref
 	jmethodID on_event;
@@ -103,7 +104,8 @@ static void event_cb(ChiakiEvent *event, void *user)
 			break;
 		case CHIAKI_EVENT_QUIT:
 			atomic_store(&s->connected, false);
-			send_event(s, EVENT_QUIT, (jint)event->quit.reason, 0); // reason_str is the console's text: not passed on
+			// The console's own code tells a refusal from a silence. reason_str is the console's text: not passed on.
+			send_event(s, EVENT_QUIT, (jint)event->quit.reason, (jint)s->refusal.reason);
 			break;
 		case CHIAKI_EVENT_RUMBLE:
 			send_event(s, EVENT_RUMBLE, event->rumble.left, event->rumble.right);
@@ -217,7 +219,8 @@ Java_io_github_nosferatuzodd7_orbislinktv_remoteplay_ChiakiNative_sessionCreate(
 	}
 	if(err == CHIAKI_ERR_SUCCESS)
 	{
-		err = chiaki_session_init(&s->session, &info, log);
+		oltv_refusal_log_init(&s->refusal, log);
+		err = chiaki_session_init(&s->session, &info, &s->refusal.log);
 		if(err != CHIAKI_ERR_SUCCESS)
 		{
 			oltv_audio_decoder_fini(&s->audio, env);

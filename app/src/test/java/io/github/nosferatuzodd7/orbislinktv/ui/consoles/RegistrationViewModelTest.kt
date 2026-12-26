@@ -85,6 +85,7 @@ class RegistrationViewModelTest {
             RegistrationException.Rejected(RejectReason.InUse) to ConsolesError.ConsoleInUse,
             RegistrationException.Rejected(RejectReason.ConsoleCrashed) to ConsolesError.ConsoleCrashed,
             RegistrationException.Rejected(RejectReason.VersionMismatch) to ConsolesError.VersionMismatch,
+            RegistrationException.Rejected(RejectReason.NotReady) to ConsolesError.NotReady,
             RegistrationException.Rejected(RejectReason.Other) to ConsolesError.Rejected,
             RegistrationException.InvalidPin() to ConsolesError.InvalidPin,
             RegistrationException.InvalidAccountId("bad") to ConsolesError.InvalidAccountId,

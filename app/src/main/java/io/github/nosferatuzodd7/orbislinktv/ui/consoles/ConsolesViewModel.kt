@@ -44,7 +44,7 @@ enum class ConsolesError {
 
     // Registration and wake-up.
     InvalidPin, InvalidAccountId, WrongPin, AccountNotRecognised, ConsoleInUse, ConsoleCrashed, VersionMismatch,
-    Rejected, NotRegistered, RemotePlayUnavailable,
+    NotReady, Rejected, NotRegistered, RemotePlayUnavailable, NeverWoke,
 
     // The credential store: unreadable offers "Forget all registrations", unavailable offers retry only.
     StoreUnreadable, StoreUnavailable,
@@ -289,6 +289,8 @@ class ConsolesViewModel(
                 }
             }
             waking -= console.id
+            if (_state.value.selected?.consoleId != console.id) untold[console.id] = ConsolesError.NeverWoke
+            _state.update { s -> s.onCard(console.id) { it.copy(error = ConsolesError.NeverWoke) } }
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
         waking.put(console.id, wait)?.cancel()
@@ -339,6 +341,8 @@ class ConsolesViewModel(
 
     private fun found(console: Console) {
         if (console.state != ConsoleState.Ready) return
+        untold.remove(console.id, ConsolesError.NeverWoke)
+        _state.update { s -> s.onCard(console.id) { if (it.error == ConsolesError.NeverWoke) it.copy(error = null) else it } }
         if (console.id in waking) {
             justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
             enablerDue.put(console.id, viewModelScope.launch {
@@ -406,6 +410,8 @@ class ConsolesViewModel(
                 consoles = if (session is SessionState.Streaming) s.consoles.map { if (it.id == session.console.id) it.copy(state = ConsoleState.Ready) else it } else s.consoles,
                 selected = s.selected?.let { selected ->
                     when {
+                        // The card says more of why nobody answered.
+                        selected.error == ConsolesError.NeverWoke && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)
                         // A new session: what an earlier action said is no longer news.
                         !session.isOver -> selected.copy(ended = null, error = null)
@@ -723,8 +729,8 @@ private fun ConsolesUiState.withoutSleepers(waking: Set<String>): ConsolesUiStat
     )
 }
 
-/** What a console that is off or asleep gives too: one that does not even refuse the connection ends as refused. */
-private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused)
+/** What a console that is off or asleep gives too. */
+private val MAY_BE_OFF = setOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost)
 
 // shortcut: not measured on a console. One that takes longer to go down is offered as awake until the next look.
 private const val GOING_DOWN_MS = 20_000L
@@ -759,6 +765,7 @@ private fun Throwable.registrationError(): ConsolesError = when (this) {
         RejectReason.InUse -> ConsolesError.ConsoleInUse
         RejectReason.ConsoleCrashed -> ConsolesError.ConsoleCrashed
         RejectReason.VersionMismatch -> ConsolesError.VersionMismatch
+        RejectReason.NotReady -> ConsolesError.NotReady
         RejectReason.Other -> ConsolesError.Rejected
     }
     else -> ConsolesError.RemotePlayUnavailable // RegistrationException.Unavailable, or anything unexpected

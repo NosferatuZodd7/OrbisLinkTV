@@ -527,6 +527,44 @@ class ConsolesViewModelTest {
         assertEquals(5, repository.discoverCalls) // looked for once more, not on a timer
     }
 
+    // Regression: two minutes of nothing, and then only the button back, or a Play that said no more than "did not answer".
+    @Test
+    fun aConsoleThatNeverWokeSaysWhichSettingsThatNeeds() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4, Ps5)))
+        val viewModel = woken(repository)
+        val play = viewModel.whenUp(Ps4.id)!!
+        viewModel.sessionChanged(SessionState.Connecting(Ps4))
+        dispatcher.scheduler.advanceTimeBy(119_000)
+        assertNull(viewModel.state.value.selected!!.error)
+        dispatcher.scheduler.advanceTimeBy(2_000)
+        assertFalse(play.isActive)
+        assertEquals(ConsolesError.NeverWoke, viewModel.state.value.selected!!.error)
+        viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.Unreachable))
+        assertEquals(ConsolesError.NeverWoke to null, viewModel.state.value.selected!!.run { error to ended })
+
+        // With the card of another open, its own says it when it is opened again. Awake after all, it does not.
+        for (awake in listOf(false, true)) {
+            viewModel.openConsole(Ps4.id)
+            viewModel.wake()
+            assertNull(viewModel.state.value.selected!!.error)
+            viewModel.openConsole(Ps5.id)
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            assertNull(viewModel.state.value.selected!!.error)
+            if (awake) repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), Ps5))
+            viewModel.lookQuietly()
+            viewModel.openConsole(Ps4.id)
+            assertEquals("$awake", if (awake) null else ConsolesError.NeverWoke, viewModel.state.value.selected!!.error)
+        }
+        repository.discovered = Result.success(listOf(Ps4, Ps5))
+        viewModel.searchAgain()
+        viewModel.wake()
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertEquals(ConsolesError.NeverWoke, viewModel.state.value.selected!!.error)
+        repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), Ps5))
+        viewModel.lookQuietly()
+        assertNull(viewModel.state.value.selected!!.error)
+    }
+
     /** The wake-up packets sent in the next [seconds]. */
     private fun FakeRemotePlayRepository.wakesIn(seconds: Int): Int {
         val before = wakeCalls.size
@@ -1047,7 +1085,7 @@ class ConsolesViewModelTest {
     }
 
     private val everyEnd = EndReason.entries.map { SessionState.Disconnected(Ps5, it) } +
-        listOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost, SessionError.SessionRefused).map { SessionState.Failed(Ps5, it) }
+        listOf(SessionError.Unreachable, SessionError.ConnectTimeout, SessionError.ConnectionLost).map { SessionState.Failed(Ps5, it) }
 
     /** Added by its address ([answers]), no search finds it; played, and then [end], from when it answers as [after] (null: not at all). */
     private fun farConsolePlayed(answers: MutableMap<String, Console>, end: SessionState, after: ConsoleState?) = viewModel(FakeRemotePlayRepository(answers = answers).apply { registered += Ps5.id }).apply {

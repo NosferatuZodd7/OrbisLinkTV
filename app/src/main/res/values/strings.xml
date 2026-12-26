@@ -582,6 +582,8 @@
     <string name="error_console_in_use">The console\'s Remote Play is in use by another device. Close that session and try again.</string>
     <string name="error_console_crashed">The console\'s Remote Play crashed. Restart the console and try again.</string>
     <string name="error_version_mismatch">The console did not accept the Remote Play version. Update the console and try again.</string>
+    <string name="error_not_ready">The console is not ready to register a device. Check that Remote Play is turned on in its settings and that the user of this account is signed in on it.</string>
+    <string name="error_never_woke">The console did not wake. Turn on its Remote Play and, for rest mode, internet and turning on by network.</string>
     <string name="error_rejected">The console rejected the registration. Check the PIN (valid for a few minutes), the PSN account ID, and that the console is on the same network.</string>
     <string name="error_not_registered">This TV is not registered on that console yet.</string>
     <string name="error_remote_play_unavailable">Remote Play could not start. Try again.</string>
@@ -655,13 +657,15 @@
     <string name="session_ended_rest">The console is entering rest mode.</string>
     <string name="session_error_not_registered">This TV is not registered on this console any more. Register it again.</string>
     <string name="session_error_credentials">The saved registrations cannot be read right now. Try again, or register the console again.</string>
-    <string name="session_error_refused">The console refused the session. If it happens again, forget it in More and register this TV again.</string>
+    <string name="session_error_refused">The console refused the session. Try again.</string>
+    <string name="session_error_registration_unknown">The console no longer knows this TV. Forget it in More and register this TV again.</string>
+    <string name="session_error_remote_play_off">Remote Play is turned off on the console. Turn it on in the console\'s settings and try again.</string>
     <string name="session_error_login_pin">The sign-in passcode was not accepted. Press Play to enter it again.</string>
     <string name="session_login_pin_title">Sign-in passcode</string>
     <string name="session_login_pin_body">Enter this console\'s 4-digit Remote Play sign-in passcode.</string>
     <string name="session_login_pin_retry">That passcode was not accepted. Enter the console\'s 4-digit passcode again.</string>
     <string name="session_error_unreachable">The console did not answer. Check that the console is awake and on the same network as this TV.</string>
-    <string name="session_error_timeout">The console took too long to start the session. Try again.</string>
+    <string name="session_error_timeout">The console took too long. Look at its screen, in case it is asking something, and try again.</string>
     <string name="session_error_lost">The connection to the console was lost. Press Play to connect again.</string>
     <string name="session_error_decoder">This TV could not start the video decoder. Lower the resolution or choose H.264 in More.</string>
     <string name="stream_menu_title">Remote Play</string>

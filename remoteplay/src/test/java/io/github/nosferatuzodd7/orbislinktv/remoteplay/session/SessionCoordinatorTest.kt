@@ -186,6 +186,44 @@ class SessionCoordinatorTest {
         }
     }
 
+    // It says that it is ready some seconds before it takes a session: the first ones are refused, or closed.
+    @Test
+    fun aConsoleJustWokenIsAskedAgainWhenItRefusesAtFirst() = runTest {
+        val noAnswer = { s: FakeSession -> s.events.onQuit(QuitReason.CtrlConnectFailed) }
+        val refused = { s: FakeSession -> s.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108bff.toInt()) }
+        val backend = FakeBackend()
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings(), CompletableDeferred<Console?>(TestConsole))
+        runCurrent()
+        for ((i, early) in listOf(noAnswer, refused, noAnswer).withIndex()) {
+            assertEquals(i + 1, backend.sessions.size)
+            early(backend.last)
+            runCurrent()
+            assertEquals(i + 1, (c.state.value as SessionState.Reconnecting).attempt)
+            advanceTimeBy(9_700) // past the longest jittered backoff, before the attempt's connect timeout
+        }
+        refused(backend.last)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.SessionRefused), c.state.value) // the tries are over
+        c.start(TestConsole, StreamSettings()) // it was woken for the last one
+        runCurrent()
+        refused(backend.last)
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.SessionRefused), c.state.value)
+    }
+
+    @Test
+    fun aConsoleJustWokenIsNotAskedAgainForWhatWaitingDoesNotCure() = runTest {
+        val asleep = TestConsole.copy(state = ConsoleState.Standby)
+        for ((console, error) in listOf(TestConsole to SessionError.InUse, TestConsole to SessionError.RemotePlayOff, TestConsole to SessionError.RegistrationUnknown, asleep to SessionError.Unreachable)) {
+            val backend = FakeBackend().apply { failOpen = error }
+            val c = coordinator(backend)
+            c.start(TestConsole, StreamSettings(), CompletableDeferred<Console?>(console))
+            runCurrent()
+            assertEquals(SessionState.Failed(console, error), c.state.value)
+        }
+    }
+
     // The launch from the billboard holds its cover until the first frame is on the surface.
     @Test
     fun framesShownCountsRenderedFrames() = runTest {
@@ -321,19 +359,24 @@ class SessionCoordinatorTest {
 
     @Test
     fun refusalsDuringConnectFailWithTheirOwnError() = runTest {
-        for ((reason, error) in listOf(
-            QuitReason.SessionRequestInUse to SessionError.InUse,
-            QuitReason.SessionRequestVersionMismatch to SessionError.VersionMismatch,
-            QuitReason.SessionRequestCrash to SessionError.ConsoleCrashed,
-            QuitReason.PsnRegistFailed to SessionError.SessionRefused,
-            QuitReason.SessionRequestUnknown to SessionError.SessionRefused,
-            QuitReason.SessionRequestConnectionRefused to SessionError.Unreachable,
+        for ((reason, code, error) in listOf(
+            Triple(QuitReason.SessionRequestInUse, 0x80108b10, SessionError.InUse),
+            Triple(QuitReason.SessionRequestVersionMismatch, 0x80108b11, SessionError.VersionMismatch),
+            Triple(QuitReason.SessionRequestCrash, 0x80108b15, SessionError.ConsoleCrashed),
+            Triple(QuitReason.PsnRegistFailed, 0L, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b12, SessionError.RemotePlayOff),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b26, SessionError.RegistrationUnknown),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b02, SessionError.RegistrationUnknown),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108bff, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0x80108b03, SessionError.SessionRefused),
+            Triple(QuitReason.SessionRequestUnknown, 0L, SessionError.Unreachable), // silence, or no network
+            Triple(QuitReason.SessionRequestConnectionRefused, 0L, SessionError.Unreachable),
         )) {
             val backend = FakeBackend()
             val c = coordinator(backend)
             c.start(TestConsole, StreamSettings())
             runCurrent()
-            backend.last.events.onQuit(reason)
+            backend.last.events.onQuit(reason, code.toInt())
             runCurrent()
             assertEquals(SessionState.Failed(TestConsole, error), c.state.value)
             assertTrue(backend.last.closed)
@@ -642,6 +685,110 @@ class SessionCoordinatorTest {
         }
     }
 
+    /** Our session holds the console from when it lets it in, streamed or not: how each of these ends it. */
+    private fun TestScope.endedBeforeStreaming(backend: FakeBackend, how: Int): SessionCoordinator {
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        if (how < 2) backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        when (how) {
+            0 -> {
+                c.submitLoginPin("1234".toCharArray())
+                runCurrent()
+                backend.last.events.onLoginPinRequested(incorrect = true)
+            }
+            1 -> c.cancelLoginPin()
+            2 -> c.stop()
+            3 -> advanceTimeBy(timeouts.connectMs + 1)
+        }
+        runCurrent()
+        assertTrue("$how", c.state.value.isOver)
+        return c
+    }
+
+    // Regression: "in use by another device", when the only other one was this TV a moment before.
+    @Test
+    fun inUseRightAfterASessionThatNeverStreamedIsStillOurs() = runTest {
+        for (how in 0..3) {
+            val backend = FakeBackend()
+            val c = endedBeforeStreaming(backend, how)
+            advanceTimeBy(1_000)
+            backend.failOpen = SessionError.InUse
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            assertEquals("$how", SessionState.Reconnecting(TestConsole, 1, SessionError.InUse), c.state.value)
+        }
+    }
+
+    // The console never let us in, so whoever holds it is another device: said at once, however soon Play is pressed again.
+    @Test
+    fun inUseIsNeverTakenForOursWhenOurSessionWasNotLetIn() = runTest {
+        val ends = listOf<(SessionCoordinator, FakeBackend) -> Unit>(
+            { c, backend -> c.start(TestConsole, StreamSettings()); runCurrent(); backend.last.events.onQuit(QuitReason.SessionRequestInUse) },
+            { c, backend -> c.start(TestConsole, StreamSettings()); runCurrent(); backend.last.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108b12.toInt()) },
+            { c, _ -> c.start(TestConsole, StreamSettings(), CompletableDeferred()); runCurrent(); c.stop() }, // Back, while it woke
+        )
+        for ((i, end) in ends.withIndex()) {
+            val backend = FakeBackend()
+            val c = coordinator(backend)
+            end(c, backend)
+            runCurrent()
+            assertTrue("$i", c.state.value.isOver)
+            backend.failOpen = SessionError.InUse
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            assertEquals("$i", SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        }
+    }
+
+    // The tries to get the stream back do not make our session any younger.
+    @Test
+    fun inUseLongAfterOurStreamWasLostIsAnotherDeviceHoweverLateWeGaveUp() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.failOpen = SessionError.InUse
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        advanceTimeBy(9_000) // three tries, over 5.6 to 8.4 s
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+    }
+
+    // A console that lost us, and was not told, may hold the session for half a minute.
+    @Test
+    fun theWaitForOurOwnSessionCoversOneThatWasDropped() = runTest {
+        val backend = FakeBackend()
+        val c = endedStreaming(backend, SessionTimeouts())
+        advanceTimeBy(25_000)
+        backend.failOpen = SessionError.InUse
+        c.start(TestConsole, StreamSettings())
+        advanceTimeBy(5_000)
+        backend.failOpen = null // let go 30 s after the end
+        advanceTimeBy(6_000)
+        backend.last.events.onConnected()
+        runCurrent()
+        assertEquals(SessionState.Streaming(TestConsole), c.state.value)
+    }
+
+    // A console may also close the connection without a word while it still holds our last session.
+    @Test
+    fun aSilenceRightAfterOurOwnStreamIsRetriedUnlessTheConsoleWentToRest() = runTest {
+        for (reason in listOf(EndReason.UserStopped, EndReason.RestMode, null)) {
+            val backend = FakeBackend()
+            val c = if (reason == null) endedBeforeStreaming(backend, 2) else streaming(backend) // null: a start stopped before anything answered
+            if (reason != null) c.stop(reason)
+            runCurrent()
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.SessionRequestUnknown)
+            runCurrent()
+            val expected = if (reason == EndReason.UserStopped) SessionState.Reconnecting(TestConsole, 1, SessionError.Unreachable) else SessionState.Failed(TestConsole, SessionError.Unreachable)
+            assertEquals("$reason", expected, c.state.value)
+        }
+    }
+
     @Test
     fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
         val backend = FakeBackend()
@@ -840,7 +987,7 @@ class SessionCoordinatorTest {
     }
 
     /** What one session does before it ends, from the moment it was opened. */
-    private enum class Fate { NoAnswer, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
+    private enum class Fate { NoAnswer, Silent, Refused, DropBeforePicture, StallBeforePicture, DropAfterOneFrame, DropAfterPicture, DropAtPasscode, PasscodeNoAnswer, PasscodeRefused, PasscodeDropBeforePicture, PasscodeDropAfterPicture }
 
     private fun TestScope.live(c: SessionCoordinator, s: FakeSession, fate: Fate) {
         if ("Passcode" in fate.name) {
@@ -863,7 +1010,8 @@ class SessionCoordinatorTest {
         when (fate) {
             Fate.StallBeforePicture -> advanceTimeBy(timeouts.stallMs + 1_000)
             Fate.NoAnswer, Fate.PasscodeNoAnswer -> s.events.onQuit(QuitReason.CtrlConnectFailed)
-            Fate.Refused, Fate.PasscodeRefused -> s.events.onQuit(QuitReason.PsnRegistFailed)
+            Fate.Silent -> s.events.onQuit(QuitReason.SessionRequestUnknown)
+            Fate.Refused, Fate.PasscodeRefused -> s.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108bff.toInt())
             else -> s.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
         }
         runCurrent()
@@ -915,6 +1063,14 @@ class SessionCoordinatorTest {
         story(SessionError.ConnectionLost, Fate.DropAtPasscode to null)
     }
 
+    // Regression: the first try that met a console or a network not back yet was taken for a refusal, and ended it.
+    @Test
+    fun aSilenceWhileReconnectingIsWaitedOut() {
+        story(null, Fate.DropAfterPicture to 1, Fate.Silent to 2, Fate.Silent to 3, Fate.DropAfterPicture to 1)
+        story(SessionError.Unreachable, Fate.DropAfterPicture to 1, Fate.Silent to 2, Fate.Silent to 3, Fate.Silent to null)
+        story(SessionError.Unreachable, Fate.Silent to null) // before any stream it is final
+    }
+
     @Test
     fun aRefusalWhileReconnectingIsFinal() {
         for (fate in listOf(Fate.Refused, Fate.PasscodeRefused)) {
@@ -946,6 +1102,36 @@ class SessionCoordinatorTest {
         assertEquals(1, backend.last.surfaceCalls) // the current surface is handed to each new session
         c.setControllerState(ControllerState(buttons = ControllerState.CROSS))
         assertEquals(ControllerState(buttons = ControllerState.CROSS), backend.last.controller.single())
+    }
+
+    // Regression: a trigger held over a drop did nothing in the game until it, or anything else on the pad, moved.
+    @Test
+    fun whatIsHeldOnThePadReachesTheSessionThatComesBack() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        val accelerating = ControllerState(r2 = 255)
+        fun drop() {
+            backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+            runCurrent()
+        }
+        c.setControllerState(accelerating)
+        drop()
+        advanceTimeBy(1_300)
+        assertEquals(listOf(accelerating), backend.last.controller)
+        backend.last.events.onConnected()
+        runCurrent()
+        drop()
+        c.setControllerState(ControllerState.IDLE) // let go with no session to tell
+        advanceTimeBy(2_500)
+        assertEquals(3, backend.sessions.size)
+        assertTrue(backend.last.controller.none { it != ControllerState.IDLE })
+
+        c.setControllerState(accelerating)
+        c.stop()
+        runCurrent()
+        c.start(TestConsole, StreamSettings()) // another play
+        runCurrent()
+        assertEquals(emptyList<ControllerState>(), backend.last.controller)
     }
 
     @Test

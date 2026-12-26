@@ -136,6 +136,30 @@ static void a_silent_console_times_out_on_time(ChiakiLog *log)
 	CHECK(elapsed_ms < 2000); // stopped, not waiting out chiaki's own 3 s
 }
 
+// chiaki's own search gives up long before the app's limit: a console that says nothing is not one that says no.
+static void a_silence_is_not_a_refusal(ChiakiLog *log)
+{
+	FakeConsole console = { 0 };
+	console.udp = bound_socket(SOCK_DGRAM, REGIST_PORT);
+	console.tcp = -1;
+	CHECK(console.udp >= 0);
+	OltvRegistResult result;
+	run(&console, 20000, &result, log);
+	close(console.udp);
+	CHECK(result.outcome == OLTV_REGIST_TIMEOUT);
+
+	console.udp = bound_socket(SOCK_DGRAM, REGIST_PORT);
+	console.tcp = bound_socket(SOCK_STREAM, REGIST_PORT);
+	CHECK(console.udp >= 0 && console.tcp >= 0);
+	listen(console.tcp, 1);
+	console.answer_search = true;
+	console.reply = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"; // it says no, and not why
+	run(&console, 20000, &result, log);
+	close(console.udp);
+	close(console.tcp);
+	CHECK(result.outcome == OLTV_REGIST_REJECTED);
+}
+
 static void wakeup_sends_the_key_read_as_hex(ChiakiLog *log)
 {
 	const int udp = bound_socket(SOCK_DGRAM, CHIAKI_DISCOVERY_PORT_PS5);
@@ -171,6 +195,7 @@ int main(void)
 	target_follows_discovery();
 	a_refusal_carries_the_console_reason(&log);
 	a_silent_console_times_out_on_time(&log);
+	a_silence_is_not_a_refusal(&log);
 	wakeup_sends_the_key_read_as_hex(&log);
 	if(failures)
 		fprintf(stderr, "%d check(s) failed\n", failures);

@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.session
 import android.os.SystemClock
 import android.view.Surface
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +38,8 @@ data class SessionTimeouts(
     /** ±fraction of each backoff, so TVs that lost the same console do not all come back at once. */
     val backoffJitter: Double = 0.2,
     val maxReconnectAttempts: Int = 5,
-    /** After a session that had connected ends, "in use" from that console counts as that session still closing this long. */
-    val ownSessionGraceMs: Long = 20_000,
+    /** After a session that the console had let in ends, "in use" from that console counts as that session still closing this long. */
+    val ownSessionGraceMs: Long = 40_000,
     /** How often stats are read (and the stall watchdog runs). */
     val statsIntervalMs: Long = 1_000,
 )
@@ -95,8 +96,12 @@ class SessionCoordinator(
     private val lock = Any()
     private var session: BackendSession? = null // guarded by lock
     private var surface: Surface? = null // guarded by lock
+    private var pad: ControllerState? = null // guarded by lock; the last input since start(), which a new session begins with
     @Volatile private var generation = 0
     private var request: SessionRequest? = null
+
+    /** Whether [start] waited for the console to wake, and it did: it refuses, or does not answer, for some seconds more. */
+    private var justWoken = false
     private var attempt = 0
     private var timer: Job? = null
     private var watchdog: Job? = null
@@ -112,11 +117,15 @@ class SessionCoordinator(
     @Volatile var lastProtectedAt: Long? = null
         private set
 
-    /** Whether the current session has connected; when it ends, [ownEnd] remembers it. */
+    /** Whether a stream was established since the last [start]. */
     private var connected = false
 
-    /** Console id and [clock] time of the last end of a session that had connected. */
-    private var ownEnd: Pair<String, Long>? = null
+    /** Whether the console may have let the open session in: from when it opens, as only a refusal or a silence says no. */
+    private var letIn = false
+
+    /** The last end of a session that the console may have let in: whose, when by [clock], and whether it may be [silent] while it closes it. */
+    private data class OwnEnd(val consoleId: String, val at: Long, val silent: Boolean)
+    private var ownEnd: OwnEnd? = null
 
     /** Which login passcode this session has tried, so a rejection is answered once and never loops (§login-pin). */
     private enum class PinAttempt { None, Stored, User }
@@ -131,6 +140,7 @@ class SessionCoordinator(
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
         _state.value = SessionState.Connecting(console)
+        synchronized(lock) { pad = null }
         events.trySend(Event.Start(SessionRequest(console, settings), after))
         return true
     }
@@ -169,8 +179,11 @@ class SessionCoordinator(
         if (_state.value is SessionState.Streaming) session?.setMicrophone(on)
     }
 
-    /** Input for the console; ignored when nothing is streaming. */
-    fun setControllerState(state: ControllerState) = synchronized(lock) { session?.setControllerState(state) }
+    /** Input for the console; ignored when nothing is streaming, but for what is held when the stream comes back. */
+    fun setControllerState(state: ControllerState) = synchronized(lock) {
+        pad = state
+        session?.setControllerState(state)
+    }
 
     fun hevcDecoderAvailable() = backend.hevcDecoderAvailable()
 
@@ -192,7 +205,7 @@ class SessionCoordinator(
         data class Start(val request: SessionRequest, val after: Deferred<Console?>?) : Event
         data class Stop(val reason: EndReason) : Event
         data class Connected(val generation: Int) : Event
-        data class Quit(val generation: Int, val reason: QuitReason) : Event
+        data class Quit(val generation: Int, val reason: QuitReason, val code: Int) : Event
         data class LoginPin(val generation: Int, val incorrect: Boolean) : Event
         data class SubmitPin(val generation: Int, val pin: CharArray) : Event
         data class DecoderFailed(val generation: Int) : Event
@@ -208,6 +221,7 @@ class SessionCoordinator(
             is Event.Start -> {
                 request = event.request
                 attempt = 0
+                justWoken = false
                 if (event.after == null) return open()
                 val gen = ++generation
                 timer = scope.launch {
@@ -218,7 +232,7 @@ class SessionCoordinator(
             }
             is Event.Stop -> stopSession(event.reason)
             is Event.Connected -> if (event.generation == generation) onConnected()
-            is Event.Quit -> if (event.generation == generation) onQuit(event.reason)
+            is Event.Quit -> if (event.generation == generation) onQuit(event.reason, event.code)
             is Event.LoginPin -> if (event.generation == generation) onLoginPin(event.incorrect) else Unit
             is Event.SubmitPin -> onPinSubmitted(event)
             is Event.DecoderFailed -> if (event.generation == generation) fail(SessionError.DecoderUnavailable)
@@ -227,7 +241,10 @@ class SessionCoordinator(
             is Event.PictureRuns -> if (event.generation == generation) attempt = 0
             is Event.Gone -> if (event.generation == generation) fail(SessionError.Unreachable)
             is Event.Open -> if (event.generation == generation) {
-                event.console?.let { request = request?.copy(console = it) }
+                event.console?.let {
+                    request = request?.copy(console = it)
+                    justWoken = it.state == ConsoleState.Ready
+                }
                 open()
             }
         }
@@ -254,10 +271,12 @@ class SessionCoordinator(
             withContext(blocking) { opened.close() }
             return
         }
+        letIn = true
         synchronized(lock) {
             session = opened
             opened.setSurface(surface)
             opened.setMuted(_muted.value)
+            pad?.let(opened::setControllerState)
         }
         armConnectTimer(gen)
     }
@@ -315,8 +334,9 @@ class SessionCoordinator(
         startWatchdog(generation)
     }
 
-    private suspend fun onQuit(reason: QuitReason) {
-        val error = reason.error()
+    private suspend fun onQuit(reason: QuitReason, code: Int) {
+        if (reason in QuitReason.SessionRequestUnknown..QuitReason.SessionRequestVersionMismatch) letIn = false
+        val error = reason.error(code)
         when {
             error != null -> lost(error)
             reason == QuitReason.StreamConnectionRemoteShutdown -> close(SessionState.Disconnected(request!!.console, EndReason.ConsoleShutDown))
@@ -327,12 +347,12 @@ class SessionCoordinator(
     /**
      * The session ended with [error]. Retried with backoff only if a stream had been established (whatever the state
      * now: a passcode may be asked for while reconnecting) and the error allows it, or before one if
-     * [ownSessionClosing]; otherwise FAILED.
+     * [ownSessionClosing] or, for what a console still starting says, [justWoken]; otherwise FAILED.
      */
     private suspend fun lost(error: SessionError) {
         val console = request?.console ?: return
         releaseSession()
-        val retry = if (connected) retryable(error) else ownSessionClosing(error)
+        val retry = if (connected) retryable(error) else ownSessionClosing(error) || justWoken && (error == SessionError.Unreachable || error == SessionError.SessionRefused)
         if (!retry || attempt >= timeouts.maxReconnectAttempts) {
             return finish(SessionState.Failed(console, error))
         }
@@ -354,14 +374,17 @@ class SessionCoordinator(
         error.retryable || (error == SessionError.InUse && _state.value is SessionState.Reconnecting)
 
     /**
-     * "In use" before connecting, from the console whose connected session we ended under
-     * [SessionTimeouts.ownSessionGraceMs] ago: the console takes a few seconds to close it after our Disconnect, so it is
-     * retried like a reconnect (attempts and backoff) until the window is over. Any other error, another console, or no
+     * "In use" before connecting, from the console that had let in the session we ended under
+     * [SessionTimeouts.ownSessionGraceMs] ago, streamed or not (a passcode, a stop, a timeout): the console takes a few
+     * seconds to close it after our Disconnect, more when it was not told, so it is
+     * retried like a reconnect (attempts and backoff) until the window is over. So is no answer after a session that had
+     * streamed: a console may close the connection without a word meanwhile. Any other error, another console, or no
      * recent session of ours: another device really is using Remote Play, and it fails at once.
      */
     private fun ownSessionClosing(error: SessionError): Boolean {
-        val (id, at) = ownEnd ?: return false
-        return error == SessionError.InUse && request?.console?.id == id && clock() - at < timeouts.ownSessionGraceMs
+        val end = ownEnd ?: return false
+        return (error == SessionError.InUse || error == SessionError.Unreachable && end.silent) &&
+            request?.console?.id == end.consoleId && clock() - end.at < timeouts.ownSessionGraceMs
     }
 
     private suspend fun fail(error: SessionError) {
@@ -376,15 +399,16 @@ class SessionCoordinator(
         close(SessionState.Disconnected(console, reason))
     }
 
-    private suspend fun close(end: SessionState) {
+    private suspend fun close(end: SessionState.Disconnected) {
         releaseSession()
+        // On its way to rest: it is silent for that.
+        if (end.reason == EndReason.RestMode || end.reason == EndReason.ConsoleShutDown) ownEnd = ownEnd?.copy(silent = false)
         finish(end)
     }
 
     private fun finish(end: SessionState) {
         generation++ // anything still in flight for the old session is now stale
         timer?.cancel()
-        if (connected) ownEnd = request?.console?.id?.let { it to clock() }
         connected = false
         _state.value = end
     }
@@ -398,6 +422,7 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
+        if (letIn) ownEnd = request?.console?.id?.let { OwnEnd(it, clock(), silent = connected) }
         onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 
@@ -448,8 +473,8 @@ class SessionCoordinator(
             events.trySend(Event.Connected(gen))
         }
 
-        override fun onQuit(reason: QuitReason) {
-            events.trySend(Event.Quit(gen, reason))
+        override fun onQuit(reason: QuitReason, code: Int) {
+            events.trySend(Event.Quit(gen, reason, code))
         }
 
         override fun onRumble(left: Int, right: Int) {

@@ -27,7 +27,7 @@ internal const val EVENT_DECODER_FAILED = 5
 internal fun dispatchNativeEvent(type: Int, a: Int, b: Int, events: SessionEvents) {
     when (type) {
         EVENT_CONNECTED -> events.onConnected()
-        EVENT_QUIT -> events.onQuit(QuitReason.of(a))
+        EVENT_QUIT -> events.onQuit(QuitReason.of(a), code = b)
         EVENT_RUMBLE -> events.onRumble(a and 0xff, b and 0xff)
         EVENT_LOGIN_PIN -> events.onLoginPinRequested(incorrect = a != 0)
         EVENT_CANT_DISPLAY -> events.onContentBlocked(a != 0)

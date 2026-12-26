@@ -14,7 +14,7 @@ data class Registration(
 )
 
 /** Why the console refused a registration (chiaki `CHIAKI_RP_APPLICATION_REASON_*`). */
-enum class RejectReason { WrongPin, AccountNotRecognised, InUse, ConsoleCrashed, VersionMismatch, Other }
+enum class RejectReason { WrongPin, AccountNotRecognised, InUse, ConsoleCrashed, VersionMismatch, NotReady, Other }
 
 /**
  * Why registration or wake-up failed; the message is fit to show the user. Store failures come as the store's own
@@ -45,6 +45,8 @@ private fun rejectMessage(reason: RejectReason) = when (reason) {
     RejectReason.InUse -> "The console's Remote Play is in use by another device. Close that session and try again."
     RejectReason.ConsoleCrashed -> "The console's Remote Play crashed. Restart the console and try again."
     RejectReason.VersionMismatch -> "The console did not accept the Remote Play version. Update the console and try again."
+    RejectReason.NotReady -> "The console is not ready to register a device. Check that Remote Play is turned on in its " +
+        "settings and that the user of this account is signed in on it."
     RejectReason.Other -> "The console rejected the registration. Check the PIN (valid for a few minutes), the " +
         "PSN account ID, and that the console is on the same network."
 }
@@ -55,6 +57,7 @@ internal fun rejectReason(code: Int): RejectReason = when (code.toLong() and 0xf
     0x80108b10L -> RejectReason.InUse
     0x80108b15L -> RejectReason.ConsoleCrashed
     0x80108b11L -> RejectReason.VersionMismatch
+    0x80108b03L, 0x80108b12L -> RejectReason.NotReady
     else -> RejectReason.Other
 }
 

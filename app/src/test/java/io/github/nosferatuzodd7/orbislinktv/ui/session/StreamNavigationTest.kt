@@ -208,7 +208,7 @@ class StreamNavigationTest {
         press(Key.DirectionCenter)
         rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
         backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
-        waitForText(string(R.string.session_error_unreachable))
+        waitForText(string(R.string.error_never_woke))
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
     }
 
@@ -243,6 +243,7 @@ class StreamNavigationTest {
         waitForText(string(R.string.console_wake_sent))
         idle(120)
         waitForWake(discoveries = 4)
+        waitForText(string(R.string.error_never_woke))
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }
 
