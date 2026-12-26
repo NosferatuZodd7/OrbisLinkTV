@@ -78,7 +78,7 @@ class InstallersTest {
         replies = items() + ("POST /api/install" to (200 to """{"status":"success","message":"Queued","already_queued":false}"""))
         nexhen.check()
         nexhen.install(path)
-        // To the letter: it takes the string as it comes, and "\/" would not be a path.
+        // To the letter as the PC's, which was seen working; nexHEN 1.50 also undoes "\/".
         assertEquals("""{"target":"$path"}""", port.asked.last().second)
         assertTrue(port.heads.none { "Origin" in it }) // nexHEN refuses it
 

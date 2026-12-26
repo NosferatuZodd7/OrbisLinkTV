@@ -148,7 +148,7 @@ internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolea
     }
 
     override fun install(target: String): String {
-        // It takes the string as it comes, and JSONObject writes "/" as "\/".
+        // JSONObject writes "/" as "\/". nexHEN 1.50 undoes that: this only keeps the body the same as the PC's, which was seen working.
         val reply = ask { postJson("/api/install", JSONObject().put("target", target).toString().replace("\\/", "/")) }.body
         val json = parse(reply)
         when (json.text("status")) {
