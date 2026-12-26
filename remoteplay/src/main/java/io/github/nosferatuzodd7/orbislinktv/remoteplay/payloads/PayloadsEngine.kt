@@ -101,16 +101,12 @@ class PayloadsEngine(
     }
 
     private fun config(item: PayloadItem, on: Boolean): BootResult {
-        // Not a name in UTF-8: the console knows the file by another one, which this app cannot write.
-        if ('\uFFFD' in item.path) return BootResult.Failed
         val path = item.configPath
-        // One character a byte, so that a line in any encoding goes back as it came; the item's own is written in UTF-8.
-        fun raw(text: String) = String(text.toByteArray(), StandardCharsets.ISO_8859_1)
         fun text(list: ByteArray?) = list?.toString(StandardCharsets.ISO_8859_1).orEmpty()
         fun changed(text: String) = if (item.bootMechanism == AutoStart.LIST) {
-            PayloadLayout.autoloadSet(text, raw(item.name), on)
+            PayloadLayout.autoloadSet(text, PayloadCatalog.raw(item.name), on)
         } else {
-            PayloadLayout.pluginSet(text, raw(item.path), on)
+            PayloadLayout.pluginSet(text, PayloadCatalog.raw(item.path), on)
         }
         val before = try {
             // Not there, with both of these: a change that was cut between its two renames. The new one takes the place.

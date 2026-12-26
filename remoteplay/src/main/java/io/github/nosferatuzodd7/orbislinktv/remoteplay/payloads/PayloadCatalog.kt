@@ -79,7 +79,7 @@ object PayloadCatalog {
             val config = if (folder.configPath.isNotEmpty() &&
                 (folder.autoStart == AutoStart.LIST || folder.autoStart == AutoStart.INI)
             ) {
-                runCatching { transport.fetch(folder.configPath, maxConfigBytes).toString(StandardCharsets.UTF_8) }
+                runCatching { transport.fetch(folder.configPath, maxConfigBytes).toString(StandardCharsets.ISO_8859_1) }
                     .getOrDefault("")
             } else {
                 ""
@@ -91,8 +91,8 @@ object PayloadCatalog {
                 val onBoot = when (folder.autoStart) {
                     AutoStart.NONE -> false
                     AutoStart.MARKER -> markers.contains(entry.name + MARKER_SUFFIX)
-                    AutoStart.LIST -> PayloadLayout.autoloadListed(config, entry.name)
-                    AutoStart.INI -> PayloadLayout.pluginEnabled(config, entry.path)
+                    AutoStart.LIST -> PayloadLayout.autoloadListed(config, raw(entry.name))
+                    AutoStart.INI -> PayloadLayout.pluginEnabled(config, raw(entry.path))
                 }
                 val known = PayloadLayout.knownPayload(entry.name)
                 items.add(
@@ -115,6 +115,9 @@ object PayloadCatalog {
         }
         return Catalog(items.sortedBy { it.name.lowercase() }, unreachable, PayloadLayout.folders(kind).map { it.path }, missing, activator)
     }
+
+    /** A name as a boot list has it, one character a byte: a line in any encoding is told, and goes back, as it came. */
+    internal fun raw(text: String) = String(FtpClient.encoded(text), StandardCharsets.ISO_8859_1)
 
     private const val MARKER_SUFFIX = ".auto_start"
 }

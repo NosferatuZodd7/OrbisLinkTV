@@ -485,7 +485,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             if (text.toByteArray().contentEquals(those)) text else String(CharArray(those.size) { at -> (0xDC00 + it.value[at].code).toChar() })
         }
 
-        private fun encoded(text: String): ByteArray = ByteArrayOutputStream().also { out ->
+        internal fun encoded(text: String): ByteArray = ByteArrayOutputStream().also { out ->
             text.codePoints().forEach { if (it in 0xDC80..0xDCFF) out.write(it and 0xFF) else out.write(String(Character.toChars(it)).toByteArray()) }
         }.toByteArray()
 

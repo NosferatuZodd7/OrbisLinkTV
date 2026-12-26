@@ -293,10 +293,26 @@ class PayloadsEngineTest {
             assertEquals(BootResult.Changed(false), e.setBoot(listed(own), on = false))
             assertArrayEquals(other, t.files[list])
         }
-        // A file whose own name is not UTF-8 is known here by another name: nothing can be said, or written, of it.
-        val t = FakeTransport().apply { files[list] = other }
-        for (on in listOf(true, false)) assertEquals(BootResult.Failed, engine(t, loaderOk = true).setBoot(listed("j\uFFFD.elf"), on))
-        assertArrayEquals(other, t.files[list])
+    }
+
+    // Regression: such a file was said to be off while the console started it, and turning it on wrote a "?" in its name.
+    @Test
+    fun aFileWhoseNameIsNotUtf8IsReadAndWrittenInTheBootListAsItIsOnTheDisk() {
+        val name = "j\uDCE9.elf" // as FtpClient gives the byte E9
+        val line = byteArrayOf('j'.code.toByte(), 0xE9.toByte()) + ".elf\n".toByteArray()
+        val t = FakeTransport().apply { dir("/data/ps5_autoloader", FtpEntry(name, "/data/ps5_autoloader/$name")); files[list] = line }
+        val e = engine(t, loaderOk = true)
+        assertTrue(e.loadCatalog().items.single().onBoot)
+        assertEquals(BootResult.Changed(false), e.setBoot(listed(name), on = false))
+        assertArrayEquals(ByteArray(0), t.files[list])
+        assertFalse(e.loadCatalog().items.single().onBoot)
+        assertEquals(BootResult.Changed(true), e.setBoot(listed(name), on = true))
+        assertArrayEquals(line, t.files[list])
+
+        val ini = "/data/GoldHEN/plugins.ini"
+        val plugin = item(name, "/data/GoldHEN/plugins/$name", port = null).copy(bootMechanism = AutoStart.INI, configPath = ini)
+        assertEquals(BootResult.Changed(true), e.setBoot(plugin, on = true))
+        assertArrayEquals("[default]\n/data/GoldHEN/plugins/j\u00E9.elf=true\n".toByteArray(Charsets.ISO_8859_1), t.files[ini])
     }
 
     // The console may go away at any moment of a change. The list is then the one before or the one after, whole; where
