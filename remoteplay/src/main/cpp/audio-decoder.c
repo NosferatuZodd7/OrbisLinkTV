@@ -6,6 +6,9 @@
 // an AudioTrack (session.PcmSink) with non-blocking writes: a full buffer drops audio instead of adding latency.
 
 #include "audio-decoder.h"
+#include "codec-error.h"
+
+#include <chiaki/time.h>
 
 #include <media/NdkMediaFormat.h>
 
@@ -13,6 +16,7 @@
 
 #define INPUT_TIMEOUT_US 10000
 #define OUTPUT_TIMEOUT_US 50000
+#define RESTART_MS 1000 // a codec that dies each time is made again at most this often: chiaki's receive thread waits for it
 #define PCM_SINK_CLASS "io/github/nosferatuzodd7/orbislinktv/remoteplay/session/PcmSink"
 
 static void *output_thread_func(void *user);
@@ -22,6 +26,7 @@ ChiakiErrorCode oltv_audio_decoder_init(OltvAudioDecoder *decoder, ChiakiLog *lo
 	memset(decoder, 0, sizeof(*decoder));
 	decoder->log = log;
 	atomic_init(&decoder->shutdown, false);
+	atomic_init(&decoder->died, false);
 	atomic_init(&decoder->muted, false);
 	(*env)->GetJavaVM(env, &decoder->vm);
 	// Looked up here: the output thread's FindClass would only see the system class loader.
@@ -121,22 +126,32 @@ static AMediaCodec *open_codec(OltvAudioDecoder *decoder, uint32_t channels, uin
 	return codec;
 }
 
-static void header_cb(ChiakiAudioHeader *header, void *user)
+// Caller holds the mutex: a codec for decoder's channels and rate, in place of the one there is.
+static void start(OltvAudioDecoder *decoder)
 {
-	OltvAudioDecoder *decoder = user;
-	chiaki_mutex_lock(&decoder->mutex);
-	teardown(decoder); // a new header replaces the old pipeline
-	decoder->channels = header->channels;
-	decoder->rate = header->rate;
-	decoder->codec = open_codec(decoder, header->channels, header->rate);
-	if(decoder->codec && chiaki_thread_create(&decoder->output_thread, output_thread_func, decoder) != CHIAKI_ERR_SUCCESS)
+	teardown(decoder);
+	decoder->started_ms = chiaki_time_now_monotonic_ms();
+	decoder->codec = open_codec(decoder, decoder->channels, decoder->rate);
+	if(!decoder->codec)
+		return; // no sound, the stream goes on
+	atomic_store(&decoder->died, false);
+	if(chiaki_thread_create(&decoder->output_thread, output_thread_func, decoder) != CHIAKI_ERR_SUCCESS)
 	{
 		AMediaCodec_stop(decoder->codec);
 		AMediaCodec_delete(decoder->codec);
 		decoder->codec = NULL;
+		return;
 	}
-	if(decoder->codec) // else no sound, the stream goes on
-		CHIAKI_LOGI(decoder->log, "Audio started: %u channels, %u Hz", (unsigned)header->channels, (unsigned)header->rate);
+	CHIAKI_LOGI(decoder->log, "Audio started: %u channels, %u Hz", (unsigned)decoder->channels, (unsigned)decoder->rate);
+}
+
+static void header_cb(ChiakiAudioHeader *header, void *user)
+{
+	OltvAudioDecoder *decoder = user;
+	chiaki_mutex_lock(&decoder->mutex);
+	decoder->channels = header->channels;
+	decoder->rate = header->rate;
+	start(decoder); // a new header replaces the old pipeline
 	chiaki_mutex_unlock(&decoder->mutex);
 }
 
@@ -144,6 +159,8 @@ static void frame_cb(uint8_t *buf, size_t buf_size, void *user)
 {
 	OltvAudioDecoder *decoder = user;
 	chiaki_mutex_lock(&decoder->mutex);
+	if(atomic_load(&decoder->died) && chiaki_time_now_monotonic_ms() - decoder->started_ms >= RESTART_MS)
+		start(decoder);
 	if(decoder->codec)
 	{
 		ssize_t index = AMediaCodec_dequeueInputBuffer(decoder->codec, INPUT_TIMEOUT_US);
@@ -191,6 +208,12 @@ static void *output_thread_func(void *user)
 	{
 		AMediaCodecBufferInfo info;
 		ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, OUTPUT_TIMEOUT_US);
+		if(oltv_codec_died(index))
+		{
+			CHIAKI_LOGE(decoder->log, "The Opus decoder died: %d", (int)index);
+			atomic_store(&decoder->died, true);
+			break;
+		}
 		if(index < 0)
 			continue;
 		size_t size = 0;

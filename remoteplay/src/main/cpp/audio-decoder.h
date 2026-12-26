@@ -22,7 +22,7 @@
 typedef struct oltv_audio_decoder_t
 {
 	ChiakiLog *log;
-	ChiakiMutex mutex; // guards codec and timestamp
+	ChiakiMutex mutex; // guards codec, timestamp and started_ms
 	AMediaCodec *codec;
 	JavaVM *vm;
 	jclass sink_class; // global ref to PcmSink, or NULL: then the audio is decoded but not played
@@ -30,8 +30,10 @@ typedef struct oltv_audio_decoder_t
 	uint32_t channels;
 	uint32_t rate;
 	uint64_t timestamp;
+	uint64_t started_ms; // when the codec was last made, or tried
 	ChiakiThread output_thread;
 	atomic_bool shutdown;
+	atomic_bool died; // the codec ran and broke: the next sound makes another
 	atomic_bool muted; // decoded audio is dropped instead of played
 } OltvAudioDecoder;
 

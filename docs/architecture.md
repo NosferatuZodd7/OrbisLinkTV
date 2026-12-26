@@ -167,7 +167,7 @@ once, after a failed repair. Audio goes
 from the Opus receiver to `AMediaCodec` (`audio/opus`), whose output thread writes the PCM over JNI to `session.PcmSink`, an
 `AudioTrack` (not AAudio or Oboe: the audio policy moves it to Bluetooth headphones and back by itself). On a Bluetooth
 route its buffer is ~160 ms (or twice the minimum), as the link itself adds ~150-250 ms, and more than ~300 ms queued is
-dropped down to ~180 ms; otherwise ~80 ms. The track is never stopped; it is recreated on an error or a route change. The display
+dropped down to ~180 ms; otherwise ~80 ms. An Opus decoder that dies is made again with the next sound, at most once a second. The track is never stopped; it is recreated on an error or a route change. The display
 sink is always set (§8).
 
 **Controllers.** `ControllerProfile.detect(vendorId, productId)` names DS4 v1/v2, DualSense and DualSense Edge (Sony
