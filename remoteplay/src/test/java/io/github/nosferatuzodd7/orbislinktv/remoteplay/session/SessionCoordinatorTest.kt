@@ -775,10 +775,10 @@ class SessionCoordinatorTest {
     // A console may also close the connection without a word while it still holds our last session.
     @Test
     fun aSilenceRightAfterOurOwnStreamIsRetriedUnlessTheConsoleWentToRest() = runTest {
-        for (reason in listOf(EndReason.UserStopped, EndReason.RestMode, null)) {
+        for (reason in listOf(EndReason.UserStopped, EndReason.RestMode, EndReason.ConsoleShutDown, null)) {
             val backend = FakeBackend()
             val c = if (reason == null) endedBeforeStreaming(backend, 2) else streaming(backend) // null: a start stopped before anything answered
-            if (reason != null) c.stop(reason)
+            if (reason == EndReason.ConsoleShutDown) backend.last.events.onQuit(QuitReason.StreamConnectionRemoteShutdown) else if (reason != null) c.stop(reason)
             runCurrent()
             c.start(TestConsole, StreamSettings())
             runCurrent()
