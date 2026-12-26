@@ -352,19 +352,19 @@ class StoreViewModelTest {
         until { it.sheet?.step == StoreStep.Details }
     }
 
-    // It may take half a minute to let go: the list is free meanwhile, and only what went wrong brings the sheet back.
+    // It may take half a minute to let go: the list is free meanwhile, and only a stop that came too late, or something gone wrong, brings the sheet back.
     @Test
     fun aSheetThatIsStoppingCanBeClosed() {
         val row = until { it.contents != null }.contents!!.rows.single()
-        for (goneWrong in listOf(false, true)) {
+        for (end in listOf(null, StoreStep.Failed::class, StoreStep.Done::class)) {
             val release = CountDownLatch(1)
             viewModel.open(row)
             jobs.start(Ps5, "Jogo de Exemplo") { control ->
                 control.at(Stage.Sending, 1, 10)
                 release.await(10, TimeUnit.SECONDS)
                 control.at(Stage.Installing, 2, 10)
-                if (goneWrong) throw StoreException(StoreFailure.Stopped, oldRemoved = true)
-                control.check()
+                if (end == StoreStep.Failed::class) throw StoreException(StoreFailure.Stopped, oldRemoved = true)
+                if (end == null) control.check()
                 StoreOutcome(R.string.hbstore_installed)
             }
             until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
@@ -378,7 +378,7 @@ class StoreViewModelTest {
             viewModel.back()
             assertNull(step())
             release.countDown()
-            if (goneWrong) assertEquals("LAPY00000", until { it.sheet?.step is StoreStep.Failed }.sheet!!.row?.titleId)
+            if (end != null) assertEquals("LAPY00000", until { end.isInstance(it.sheet?.step) }.sheet!!.row?.titleId)
             else {
                 runBlocking { withTimeout(10_000) { jobs.state.first { it == null } } }
                 until { !it.reading }
