@@ -34,7 +34,7 @@ sealed interface BootResult {
     /** This folder has no way to start a file at boot. */
     object NotSupported : BootResult
 
-    /** The console could not be reached to change the boot setting. */
+    /** The console could not be reached to change the boot setting, or its list cannot hold the file's name. */
     object Failed : BootResult
 }
 
@@ -119,6 +119,7 @@ class PayloadsEngine(
         }
         val wanted = changed(text(before))
         if (wanted == text(before)) return BootResult.Changed(on) // already as wanted
+        if (changed(wanted) != wanted) return BootResult.Failed // a name the list cannot hold: it begins as a comment does, or with a blank
         val replaced = try {
             replace(path, before, wanted.toByteArray(StandardCharsets.ISO_8859_1))
             true

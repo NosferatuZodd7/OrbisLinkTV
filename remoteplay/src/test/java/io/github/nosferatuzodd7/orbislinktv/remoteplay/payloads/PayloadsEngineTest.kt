@@ -332,6 +332,17 @@ class PayloadsEngineTest {
         assertArrayEquals(ByteArray(0), t.files[list])
     }
 
+    // Regression: a list has no way to say such a name, and each press of On added one more line that nothing starts.
+    @Test
+    fun aFileWhoseNameTheBootListCannotHoldChangesNothingInIt() {
+        for (name in listOf(" x.elf", "\tx.elf", "x.elf ", "#x.elf", ";x.elf", "!1000")) for (before in listOf(null, "kstuff.elf\nx.elf\n")) {
+            val t = FakeTransport().apply { before?.let { text(list, it) } }
+            repeat(2) { assertEquals("[$name]", BootResult.Failed, engine(t, loaderOk = true).setBoot(listed(name), on = true)) }
+            assertEquals("[$name]", before, t.files[list]?.decodeToString())
+            assertTrue("[$name]", t.stored.isEmpty())
+        }
+    }
+
     // The console may go away at any moment of a change. The list is then the one before or the one after, whole; where
     // the server does not rename over a file it may be missing, and the next change finds every line of the others again.
     @Test
