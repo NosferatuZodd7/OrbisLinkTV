@@ -21,6 +21,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -156,6 +157,8 @@ class ConsolesViewModel(
     private val wanted = mutableSetOf<String>()
     // The consoles that answered as awake after a wake-up from here, by id: a session gives them a moment ([whenUp]).
     private val justUp = mutableMapOf<String, Job>()
+    // Of those, the ones whose enabler may still be starting, by id: that its FTP server is silent is not kept yet ([probe]).
+    private val enablerDue = mutableMapOf<String, Job>()
     // What a console is once nobody answers for it, by id, as its last session ended: asleep, or not known.
     private val ifSilent = mutableMapOf<String, ConsoleState>()
     // The consoles being registered, woken or forgotten, by id: also while the card of another is open.
@@ -251,6 +254,7 @@ class ConsolesViewModel(
 
     override fun wake() {
         val console = selectedConsole() ?: return
+        wanted += console.id // before the call: the person may leave while it lasts
         runOnSelected(console, call = { onlyOn(console) { repository.wakeConsole(console) } }, onSuccessIo = { waitForTheWake(console) }) { s, _ ->
             s.onCard(console.id) { it.copy(wakeSent = true) }
         }
@@ -264,33 +268,34 @@ class ConsolesViewModel(
     }
 
     private fun waitForTheWake(console: Console) {
-        val wait = viewModelScope.launch {
+        val first = console.id !in waking
+        val wait = viewModelScope.launch(start = CoroutineStart.LAZY) {
             withTimeoutOrNull(WAKING_MS) {
                 var turn = launch { delay(WAKE_AGAIN_MS) }
+                if (first && isUp(console) == true) justUp.remove(console.id)?.cancel() // it was on before
                 while (true) {
                     turn.join()
                     turn = launch { delay(WAKE_AGAIN_MS) }
-                    wakeAgain(console)
+                    // One packet is easily lost: it goes again while the console sleeps or is silent.
+                    if (isUp(console) == false && console.id in wanted) withContext(ioDispatcher) { repository.wakeConsole(console) }
                 }
             }
             waking -= console.id
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
-        wanted += console.id
         waking.put(console.id, wait)?.cancel()
+        wait.start()
     }
 
-    /** One packet is easily lost: it goes again while the console sleeps or is silent, never to another at its address. */
-    private suspend fun wakeAgain(console: Console) {
+    /** Whether [console] answers as awake, which ends its wait and shows on its card; null: another has its address. */
+    private suspend fun isUp(console: Console): Boolean? {
         val there = withContext(ioDispatcher) { repository.addConsole(console.address).getOrNull() }
-        if (there != null && there.id != console.id) return
-        if (there?.state != ConsoleState.Ready) {
-            if (console.id in wanted) withContext(ioDispatcher) { repository.wakeConsole(console) }
-            return
-        }
+        if (there != null && there.id != console.id) return null
+        if (there?.state != ConsoleState.Ready) return false
         found(there)
         _state.update { it.copy(consoles = merge(it.consoles, listOf(there))).withoutSleepers(waking.keys) }
         probeUnlocks(onlyUnknown = true)
+        return true
     }
 
     /** The person left the app: a console that did not hear the wake-up is let sleep. */
@@ -316,7 +321,15 @@ class ConsolesViewModel(
 
     private fun found(console: Console) {
         if (console.state != ConsoleState.Ready) return
-        if (console.id in waking) justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
+        if (console.id in waking) {
+            justUp[console.id] = viewModelScope.launch { delay(SETTLING_MS) }
+            enablerDue.put(console.id, viewModelScope.launch {
+                delay(WAKING_MS)
+                enablerDue -= console.id
+                // Not while it streams: it is asked when that ends ([sessionChanged]).
+                if (console.id !in _state.value.unlocks && lastSession?.isOver != false) lookAgain(console.id)
+            })?.cancel()
+        }
         awake(console.id)
     }
 
@@ -567,6 +580,7 @@ class ConsolesViewModel(
                     return
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
+                if (consoleId in enablerDue && consoleId !in _state.value.unlocks && !trophiesReachable(console, found)) return
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
