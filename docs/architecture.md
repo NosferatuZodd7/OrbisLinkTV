@@ -148,7 +148,7 @@ any ──stop──► Stopping ──► Disconnected(reason)      (UserStoppe
   `ConnectionLost` (incl. a video stall of 15 s), and only after the stream had started.
 - `InUse` while Reconnecting is retried like those, within the same attempts and backoff: it is almost always our own
   dropped session, which the console has not let go of yet. If the attempts run out the error is `InUse`; on a first
-  connect it fails at once, except right after we ended a session on that same console (Back, Disconnect): the
+  connect it fails at once, except right after a session of ours that the same console had let in, streamed or not (Back, a wrong passcode): the
   console takes about 5 s to close it, so for 20 s from that end (`ownSessionGraceMs`) `InUse` is retried the same way
   while the launch still shows "Connecting…", then fails as `InUse`.
 - chiaki's quit reasons map to `QuitReason` → `SessionError` in `SessionTypes.kt`, with the console's own refusal code

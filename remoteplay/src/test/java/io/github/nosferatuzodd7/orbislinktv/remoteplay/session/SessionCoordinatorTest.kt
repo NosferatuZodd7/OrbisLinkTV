@@ -647,6 +647,77 @@ class SessionCoordinatorTest {
         }
     }
 
+    /** Our session holds the console from when it lets it in, streamed or not: how each of these ends it. */
+    private fun TestScope.endedBeforeStreaming(backend: FakeBackend, how: Int): SessionCoordinator {
+        val c = coordinator(backend)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        if (how < 2) backend.last.events.onLoginPinRequested(incorrect = false)
+        runCurrent()
+        when (how) {
+            0 -> {
+                c.submitLoginPin("1234".toCharArray())
+                runCurrent()
+                backend.last.events.onLoginPinRequested(incorrect = true)
+            }
+            1 -> c.cancelLoginPin()
+            2 -> c.stop()
+            3 -> advanceTimeBy(timeouts.connectMs + 1)
+        }
+        runCurrent()
+        assertTrue("$how", c.state.value.isOver)
+        return c
+    }
+
+    // Regression: "in use by another device", when the only other one was this TV a moment before.
+    @Test
+    fun inUseRightAfterASessionThatNeverStreamedIsStillOurs() = runTest {
+        for (how in 0..3) {
+            val backend = FakeBackend()
+            val c = endedBeforeStreaming(backend, how)
+            advanceTimeBy(1_000)
+            backend.failOpen = SessionError.InUse
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            assertEquals("$how", SessionState.Reconnecting(TestConsole, 1, SessionError.InUse), c.state.value)
+        }
+    }
+
+    // The console never let us in, so whoever holds it is another device: said at once, however soon Play is pressed again.
+    @Test
+    fun inUseIsNeverTakenForOursWhenOurSessionWasNotLetIn() = runTest {
+        val ends = listOf<(SessionCoordinator, FakeBackend) -> Unit>(
+            { c, backend -> c.start(TestConsole, StreamSettings()); runCurrent(); backend.last.events.onQuit(QuitReason.SessionRequestInUse) },
+            { c, backend -> c.start(TestConsole, StreamSettings()); runCurrent(); backend.last.events.onQuit(QuitReason.SessionRequestUnknown, 0x80108b12.toInt()) },
+            { c, _ -> c.start(TestConsole, StreamSettings(), CompletableDeferred()); runCurrent(); c.stop() }, // Back, while it woke
+        )
+        for ((i, end) in ends.withIndex()) {
+            val backend = FakeBackend()
+            val c = coordinator(backend)
+            end(c, backend)
+            runCurrent()
+            assertTrue("$i", c.state.value.isOver)
+            backend.failOpen = SessionError.InUse
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            assertEquals("$i", SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        }
+    }
+
+    // The tries to get the stream back do not make our session any younger.
+    @Test
+    fun inUseLongAfterOurStreamWasLostIsAnotherDeviceHoweverLateWeGaveUp() = runTest {
+        val backend = FakeBackend()
+        val c = streaming(backend)
+        backend.failOpen = SessionError.InUse
+        backend.last.events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        advanceTimeBy(9_000) // three tries, over 5.6 to 8.4 s
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+        c.start(TestConsole, StreamSettings())
+        runCurrent()
+        assertEquals(SessionState.Failed(TestConsole, SessionError.InUse), c.state.value)
+    }
+
     @Test
     fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
         val backend = FakeBackend()

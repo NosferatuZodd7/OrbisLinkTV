@@ -37,7 +37,7 @@ data class SessionTimeouts(
     /** ±fraction of each backoff, so TVs that lost the same console do not all come back at once. */
     val backoffJitter: Double = 0.2,
     val maxReconnectAttempts: Int = 5,
-    /** After a session that had connected ends, "in use" from that console counts as that session still closing this long. */
+    /** After a session that the console had let in ends, "in use" from that console counts as that session still closing this long. */
     val ownSessionGraceMs: Long = 20_000,
     /** How often stats are read (and the stall watchdog runs). */
     val statsIntervalMs: Long = 1_000,
@@ -112,10 +112,13 @@ class SessionCoordinator(
     @Volatile var lastProtectedAt: Long? = null
         private set
 
-    /** Whether the current session has connected; when it ends, [ownEnd] remembers it. */
+    /** Whether a stream was established since the last [start]. */
     private var connected = false
 
-    /** Console id and [clock] time of the last end of a session that had connected. */
+    /** Whether the console may have let the open session in: from when it opens, as only a refusal or a silence says no. */
+    private var letIn = false
+
+    /** Console id and [clock] time of the last end of a session that the console may have let in. */
     private var ownEnd: Pair<String, Long>? = null
 
     /** Which login passcode this session has tried, so a rejection is answered once and never loops (§login-pin). */
@@ -254,6 +257,7 @@ class SessionCoordinator(
             withContext(blocking) { opened.close() }
             return
         }
+        letIn = true
         synchronized(lock) {
             session = opened
             opened.setSurface(surface)
@@ -316,6 +320,7 @@ class SessionCoordinator(
     }
 
     private suspend fun onQuit(reason: QuitReason, code: Int) {
+        if (reason in QuitReason.SessionRequestUnknown..QuitReason.SessionRequestVersionMismatch) letIn = false
         val error = reason.error(code)
         when {
             error != null -> lost(error)
@@ -354,8 +359,9 @@ class SessionCoordinator(
         error.retryable || (error == SessionError.InUse && _state.value is SessionState.Reconnecting)
 
     /**
-     * "In use" before connecting, from the console whose connected session we ended under
-     * [SessionTimeouts.ownSessionGraceMs] ago: the console takes a few seconds to close it after our Disconnect, so it is
+     * "In use" before connecting, from the console that had let in the session we ended under
+     * [SessionTimeouts.ownSessionGraceMs] ago, streamed or not (a passcode, a stop, a timeout): the console takes a few
+     * seconds to close it after our Disconnect, more when it was not told, so it is
      * retried like a reconnect (attempts and backoff) until the window is over. Any other error, another console, or no
      * recent session of ours: another device really is using Remote Play, and it fails at once.
      */
@@ -384,7 +390,6 @@ class SessionCoordinator(
     private fun finish(end: SessionState) {
         generation++ // anything still in flight for the old session is now stale
         timer?.cancel()
-        if (connected) ownEnd = request?.console?.id?.let { it to clock() }
         connected = false
         _state.value = end
     }
@@ -398,6 +403,7 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
+        if (letIn) ownEnd = request?.console?.id?.let { it to clock() }
         onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 
