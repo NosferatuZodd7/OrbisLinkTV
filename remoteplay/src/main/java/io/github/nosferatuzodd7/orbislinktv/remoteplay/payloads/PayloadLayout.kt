@@ -156,7 +156,7 @@ object PayloadLayout {
 
     /** The file names it starts, in order (comments and "!<ms>" waits dropped). */
     fun autoloadEntries(text: String): List<String> =
-        splitLines(text).lines.filter { !isComment(it) && !isDelay(it) }.map { it.trim() }
+        splitLines(text).lines.filter { !isComment(it) && !isDelay(it) }.map { it.trimBlanks() }
 
     fun autoloadListed(text: String, name: String): Boolean = autoloadEntries(text).contains(name)
 
@@ -166,13 +166,13 @@ object PayloadLayout {
         if (listed) {
             if (autoloadListed(text, name)) return text
             val items = lines.lines.toMutableList()
-            while (items.isNotEmpty() && items.last().trim().isEmpty()) items.removeAt(items.size - 1)
+            while (items.isNotEmpty() && items.last().trimBlanks().isEmpty()) items.removeAt(items.size - 1)
             items.add(name)
             return joinLines(items, lines.crlf)
         }
         val kept = mutableListOf<String>()
         for (line in lines.lines) {
-            if (!isComment(line) && !isDelay(line) && line.trim() == name) {
+            if (!isComment(line) && !isDelay(line) && line.trimBlanks() == name) {
                 if (kept.isNotEmpty() && isDelay(kept.last())) kept.removeAt(kept.size - 1)
                 continue
             }
@@ -214,10 +214,10 @@ object PayloadLayout {
                 continue
             }
             if (section != "default") continue
-            if (lines[i].trim().isNotEmpty()) defaultEnd = i + 1
+            if (lines[i].trimBlanks().isNotEmpty()) defaultEnd = i + 1
             val plugin = parsePluginLine(lines[i])
             if (plugin != null && plugin.first == path) {
-                if (lines[i].trim() == wanted) return ini
+                if (lines[i].trimBlanks() == wanted) return ini
                 lines[i] = wanted
                 return joinLines(lines, crlf)
             }
@@ -257,31 +257,34 @@ object PayloadLayout {
         return buildString { for (line in lines) { append(line); append(eol) } }
     }
 
+    /** Without the blanks of ASCII around it: the text has one character a byte, and trim() takes the byte A0 for a blank too. */
+    private fun String.trimBlanks() = trim { it <= ' ' }
+
     private fun isDelay(line: String): Boolean {
-        val t = line.trim()
+        val t = line.trimBlanks()
         return t.length >= 2 && t[0] == '!' && t.drop(1).all { it.isDigit() }
     }
 
     private fun isComment(line: String): Boolean {
-        val t = line.trim()
+        val t = line.trimBlanks()
         return t.isEmpty() || t[0] == '#' || t[0] == ';'
     }
 
     /** A plugins.ini line: path and its value ("" when the line has none, which older GoldHEN reads as on). */
     private fun parsePluginLine(line: String): Pair<String, String>? {
-        val t = line.trim()
+        val t = line.trimBlanks()
         if (t.isEmpty() || t[0] == ';' || t[0] == '#' || t[0] == '[') return null
         val eq = t.lastIndexOf('=')
         return if (eq == -1) t to "" else {
-            val p = t.substring(0, eq).trim()
-            if (p.isEmpty()) null else p to t.substring(eq + 1).trim().lowercase()
+            val p = t.substring(0, eq).trimBlanks()
+            if (p.isEmpty()) null else p to t.substring(eq + 1).trimBlanks().lowercase()
         }
     }
 
     private fun sectionHeader(line: String): String? {
-        val t = line.trim()
+        val t = line.trimBlanks()
         if (t.length < 2 || t.first() != '[' || t.last() != ']') return null
-        return t.substring(1, t.length - 1).trim()
+        return t.substring(1, t.length - 1).trimBlanks()
     }
 
     // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a

@@ -315,6 +315,23 @@ class PayloadsEngineTest {
         assertArrayEquals("[default]\n/data/GoldHEN/plugins/j\u00E9.elf=true\n".toByteArray(Charsets.ISO_8859_1), t.files[ini])
     }
 
+    // Regression: the byte A0 is a character of its own here, and Kotlin's trim() took it off as a blank.
+    @Test
+    fun aFileWhoseNameBeginsWithTheByteA0IsNotTakenForTheOneWithoutIt() {
+        val name = "\uDCA0x.elf"
+        val dir = "/data/ps5_autoloader"
+        val line = byteArrayOf(0xA0.toByte()) + "x.elf\n".toByteArray()
+        val t = FakeTransport().apply { dir(dir, FtpEntry(name, "$dir/$name"), FtpEntry("x.elf", "$dir/x.elf")); files[list] = line }
+        val e = engine(t, loaderOk = true)
+        assertEquals(mapOf(name to true, "x.elf" to false), e.loadCatalog().items.associate { it.path.substringAfterLast('/') to it.onBoot })
+        e.setBoot(listed("x.elf"), on = false)
+        assertArrayEquals(line, t.files[list])
+        assertEquals(BootResult.Changed(true), e.setBoot(listed(name), on = true))
+        assertArrayEquals(line, t.files[list])
+        assertEquals(BootResult.Changed(false), e.setBoot(listed(name), on = false))
+        assertArrayEquals(ByteArray(0), t.files[list])
+    }
+
     // The console may go away at any moment of a change. The list is then the one before or the one after, whole; where
     // the server does not rename over a file it may be missing, and the next change finds every line of the others again.
     @Test
