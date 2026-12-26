@@ -400,7 +400,12 @@ contrast, the D-pad order unchanged.
   white; only the focus has a ring. OK opens a dialog (raised panel, 22 dp) with the full name
   and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
-  returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
+  returns to the card, scrolled as it was. An account activator, known by its whole name alone (OffAct, AIO-Activator, ps5-account-activator,
+  np-fake-signin, whatever the version and a copy's number), has no page to open, and the confirmation of its Run or its
+  Start at boot (not of turning that off) also says what it changes and that it cannot be undone; its second button is
+  "Run anyway" or "Start at boot anyway". Every time, on a PS5 and on a console that never said its kind, not on a PS4.
+  Taller than the page, the confirmation's text scrolls with Up and Down over the buttons, which keep the focus, and
+  fades where it goes on; TalkBack hears it whole as the pane's title. A confirmed boot change reloads the list: the last one stays on screen with
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
   A boot list is replaced whole or left as it was (uploaded beside it, read back, renamed over it). On a server that does
   not rename over a file the old one is set aside first: cut between those two renames, there is no list until the next
