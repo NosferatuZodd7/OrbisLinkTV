@@ -221,6 +221,14 @@ class StreamNavigationTest {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         idle(120)
         assertEquals(1 to 0, repository.wakeCalls.size to backend.sessions.size)
+        offersWakeAgainAndBlamesNoSetting(discoveries = 4)
+    }
+
+    /** The wake was called off: one packet may just have been lost. */
+    private fun offersWakeAgainAndBlamesNoSetting(discoveries: Int) {
+        waitForWake(discoveries)
+        assertTrue(rule.onAllNodesWithText(string(R.string.error_never_woke)).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -234,7 +242,7 @@ class StreamNavigationTest {
     }
 
     @Test
-    fun wakeThenHomeAndBackKeepsPlayUntilItIsClearThatItNeverWoke() {
+    fun wakeThenHomeAndBackKeepsPlayUntilItsTwoMinutesAreOver() {
         wake()
         awayAndBack()
         rule.waitUntil(5_000) { repository.discoverCalls == 3 }
@@ -242,9 +250,7 @@ class StreamNavigationTest {
         assertEquals(string(R.string.hero_play), rule.focusedLabel())
         waitForText(string(R.string.console_wake_sent))
         idle(120)
-        waitForWake(discoveries = 4)
-        waitForText(string(R.string.error_never_woke))
-        assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+        offersWakeAgainAndBlamesNoSetting(discoveries = 4)
     }
 
     @Test

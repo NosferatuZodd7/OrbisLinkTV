@@ -563,6 +563,25 @@ class ConsolesViewModelTest {
         repository.discovered = Result.success(listOf(Ps4.copy(state = ConsoleState.Ready), Ps5))
         viewModel.lookQuietly()
         assertNull(viewModel.state.value.selected!!.error)
+        // The person left meanwhile, so it was not asked again: nothing is said, on its card or when it is opened later.
+        repository.discovered = Result.success(listOf(Ps4, Ps5))
+        for (other in listOf(false, true)) {
+            viewModel.searchAgain()
+            viewModel.openConsole(Ps4.id)
+            viewModel.wake()
+            viewModel.left()
+            if (other) viewModel.openConsole(Ps5.id)
+            dispatcher.scheduler.advanceTimeBy(121_000)
+            if (other) viewModel.openConsole(Ps4.id)
+            assertEquals("$other", null to false, viewModel.state.value.selected!!.run { error to wakeSent })
+        }
+        // A refusal is news of its own: the console answered.
+        viewModel.wake()
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        assertEquals(ConsolesError.NeverWoke, viewModel.state.value.selected!!.error)
+        val refused = SessionState.Failed(Ps4, SessionError.SessionRefused)
+        viewModel.sessionChanged(refused)
+        assertEquals(refused, viewModel.state.value.selected!!.ended)
     }
 
     /** The wake-up packets sent in the next [seconds]. */

@@ -289,8 +289,10 @@ class ConsolesViewModel(
                 }
             }
             waking -= console.id
-            if (_state.value.selected?.consoleId != console.id) untold[console.id] = ConsolesError.NeverWoke
-            _state.update { s -> s.onCard(console.id) { it.copy(error = ConsolesError.NeverWoke) } }
+            if (console.id in wanted) { // else it was not asked again: one packet may just have been lost
+                if (_state.value.selected?.consoleId != console.id) untold[console.id] = ConsolesError.NeverWoke
+                _state.update { s -> s.onCard(console.id) { it.copy(error = ConsolesError.NeverWoke) } }
+            }
             lookQuietly() // awake by now, or it never woke and its card offers Wake again
         }
         waking.put(console.id, wait)?.cancel()
