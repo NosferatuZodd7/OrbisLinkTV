@@ -311,6 +311,21 @@ class ControllerManagerTest {
         assertEquals(128, manager.state.l2)
     }
 
+    // One step of noise on an axis that never follows the trigger is not a pull.
+    @Test
+    fun aTriggersKeyStillCountsWhenItsDeadAxisHasNoise() {
+        val manager = ControllerManager(FakeInputDevices(dualSense())).apply { start() }
+        fun l2(down: Boolean) = manager.onKey(7, GAMEPAD, KeyEvent.KEYCODE_BUTTON_L2, down)
+        fun axis(to: Float) = manager.onMotion(7, GAMEPAD) { if (it == MotionEvent.AXIS_LTRIGGER) to else 0f }
+        axis(1f / 255)
+        l2(true); l2(false)
+        repeat(3) {
+            l2(true)
+            assertEquals(255, manager.state.l2)
+            l2(false)
+        }
+    }
+
     @Test
     fun aSonyTouchpadsClickIsTheTouchpadButtonAndOtherPointersAreLeftAlone() {
         val devices = FakeInputDevices(dualSense()).apply { touchpads += 9 }
