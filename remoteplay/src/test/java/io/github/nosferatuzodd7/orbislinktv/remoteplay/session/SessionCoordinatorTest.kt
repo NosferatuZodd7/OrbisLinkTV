@@ -791,6 +791,31 @@ class SessionCoordinatorTest {
         }
     }
 
+    // It may let the next one in and go silent only then: that one never streamed, and the one before is still closing.
+    @Test
+    fun aSessionLetInAndDroppedRightAfterOurOwnStreamIsRetriedToo() = runTest {
+        for ((reason, retried) in listOf(EndReason.UserStopped to true, EndReason.RestMode to false)) {
+            val backend = FakeBackend()
+            val c = streaming(backend)
+            c.stop(reason)
+            runCurrent()
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.CtrlConnectFailed)
+            runCurrent()
+            assertEquals("$reason", if (retried) SessionState.Reconnecting(TestConsole, 1, SessionError.Unreachable) else SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+            if (!retried) continue
+            while (c.state.value is SessionState.Reconnecting) {
+                advanceTimeBy(1_000)
+                if (backend.last.closed) continue
+                backend.last.events.onQuit(QuitReason.CtrlConnectFailed)
+                runCurrent()
+            }
+            assertEquals(SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+            assertTrue("${backend.requests.size}", backend.requests.size in 3..7)
+        }
+    }
+
     @Test
     fun stopWhileWaitingForOurOwnSessionToCloseEndsCleanly() = runTest {
         val backend = FakeBackend()
