@@ -67,12 +67,12 @@ class ConsoleActivityTest {
                 listOf(kind) + listOf(read?.run, read?.count, read?.more).map { it?.toString() ?: "-" } + ids(read?.jobs.orEmpty()) + ids(read?.history.orEmpty()) + first,
             )
         }
-        assertEquals(139, lines.size)
+        assertEquals(163, lines.size)
     }
 
     // Changed here, it is changed in the PC app's repository too, and this constant in both.
     @Test
-    fun theTableIsThePcsToTheByte() = assertEquals("7c0b0d9c5ba7beb88d565b037289abacceee36031d4400e7932ffccaf61c30c7", hexOf("SHA-256", table))
+    fun theTableIsThePcsToTheByte() = assertEquals("63c029d06ef0505712420815cd834b379729399cff6f462edcf5a81da0fc18ad", hexOf("SHA-256", table))
 
     @Test
     fun listsInListsWithoutEndNeverThrow() {
@@ -86,6 +86,13 @@ class ConsoleActivityTest {
         val jobs = listOf(job(1, paths = listOf("/data/a", "/data/b")).copy(from = "phone-tv", titleId = "CUSA00001", bytes = 48_318_382_080, target = "9d3f0c2ab1746e58"), job(2, "paused").copy(why = "no_space"))
         val history = listOf(job(3, "failed", "Maçã \"x\" \\n </b>").copy(why = "list_changed"), job(4, "done"))
         assertEquals(ConsoleActivity("c41b09e2", 5, 0, jobs, history), read("3f9a1c07", ConsoleActivity.write("3f9a1c07", "c41b09e2", 5, jobs, history)))
+    }
+
+    @Test
+    fun aReasonThatIsNoCodeIsNotWritten() {
+        val said = file("3f9a1c07", 1, job(1).copy(why = "secret /home/me"), job(2).copy(why = "no_space")).decodeToString()
+        assertFalse("secret" in said)
+        assertTrue("no_space" in said)
     }
 
     @Test
@@ -227,6 +234,7 @@ class ConsoleActivityTest {
     private val asked = ArrayList<String>()
     private var fetched: (String) -> ByteArray? = { null }
     private val reader = ActivityReader(object : PayloadTransport by console {
+        override fun list(dir: String, maxBytes: Int) = console.list(dir, maxBytes).also { assertEquals(65_536, maxBytes) }
         override fun fetch(path: String, maxBytes: Int): ByteArray {
             val name = path.removePrefix("$dir/").removeSuffix(".json").also(asked::add)
             return fetched(name) ?: console.files[path] ?: throw FtpException("no such file", final = true, missing = true)
@@ -322,6 +330,27 @@ class ConsoleActivityTest {
         assertFalse(known().unknown)
     }
 
+    // No answer says nothing of the file: the transfer that was there a moment ago may well go on.
+    @Test
+    fun whatADeviceWasDoingStaysWhenItsFileCannotBeRead() {
+        put("3f9a1c07", file("3f9a1c07", 1, job(1)))
+        val had = known()
+        for (final in listOf(true, false)) for (everything in listOf(false, false, true)) {
+            fetched = { throw FtpException("not now", final = final) }
+            assertEquals(had.copy(unknown = true), known(everything))
+        }
+        fetched = { null }
+        assertEquals(had, known())
+    }
+
+    @Test
+    fun aFileThatIsNotJsonHidesNoOtherDevice() {
+        put("3f9a1c07", file("3f9a1c07", 1, job(1)))
+        put("3f9a1c08", "/".toByteArray())
+        put("3f9a1c09", """{"format":1,"x":"\uZZZZ"}""".toByteArray())
+        repeat(3) { assertEquals(listOf("3f9a1c07"), known().devices.map { it.id }) }
+    }
+
     @Test
     fun aNewerFileIsSaidAndOneThatLeftJobsOutOrIsTooBigIsNotKnown() {
         put("3f9a1c07", """{"format":2}""".toByteArray())
@@ -369,6 +398,8 @@ class ConsoleActivityTest {
             assertEquals(listOf(device(99)) + (1..31).map(::device), read)
             assertFalse(said!!.unknown)
         }
+        put(device(32), file(device(32), 1, job(32, "waiting"))) // as good as the others, and one too many
+        assertTrue(known(everything = true).unknown)
         for (n in 32..5_000) console.file("$dir/${device(n)}.json", "{")
         turn(everything = true).let { (said, read) ->
             assertEquals(32, read.size)
@@ -402,7 +433,7 @@ class ConsoleActivityTest {
     fun noNewsIsOfARunningJobWhoseCountStoodStillForTwoReadingsAndFortySeconds() {
         put("3f9a1c07", file("3f9a1c07", 5, job(1)))
         put("3f9a1c08", file("3f9a1c08", 5, job(2, "paused"), job(3, "waiting"), job(4, "handed")))
-        fun noNews() = known().devices.associate { it.id to it.noNews }
+        fun noNews() = known(everything = true).devices.associate { it.id to it.noNews }
         val none = mapOf("3f9a1c07" to false, "3f9a1c08" to false)
         repeat(8) { assertEquals(none, noNews()) } // 35 s after the first
         assertEquals(none + ("3f9a1c07" to true), noNews())
@@ -418,9 +449,14 @@ class ConsoleActivityTest {
     @Test
     fun aReadingThatFailsIsNoReadingWithoutNews() {
         put("3f9a1c07", file("3f9a1c07", 5, job(1)))
-        turn()
-        clock += 60_000
-        console.gone = true
-        repeat(3) { assertFalse(known().devices.single().noNews) }
+        repeat(3) { turn() } // the same twice, as it is between two writes
+        for (outage in listOf<() -> Unit>({ console.gone = true }, { fetched = { throw FtpException("no answer") } }, { console.files.clear() })) {
+            outage()
+            repeat(7) { assertFalse(known().devices.single().noNews) }
+            console.gone = false
+            fetched = { null }
+            put("3f9a1c07", file("3f9a1c07", 6L + written, job(1)))
+            repeat(3) { assertFalse(known().devices.single().noNews) }
+        }
     }
 }

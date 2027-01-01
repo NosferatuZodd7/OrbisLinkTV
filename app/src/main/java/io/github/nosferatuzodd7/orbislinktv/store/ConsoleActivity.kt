@@ -22,6 +22,7 @@ private const val PATH_CHARS = 255
 private const val WRITE_BYTES = 32 shl 10
 private const val READ_BYTES = 64 shl 10
 private const val LISTING_BYTES = 64 shl 10
+private const val DEPTH = 256
 private const val WRITE_MS = 10_000L
 private const val FILES = 32
 private const val FILES_A_TURN = 8
@@ -57,9 +58,27 @@ private fun words(all: String) = all.split(Regex("\\s+")).toSet()
 private val HIDDEN = Regex("[\\x{0}-\\x{1F}\\x{7F}-\\x{9F}\\x{AD}\\x{61C}\\x{200B}-\\x{200F}\\x{2028}-\\x{202E}\\x{2060}-\\x{206F}\\x{FEFF}\\x{FFF9}-\\x{FFFB}\\x{E0000}-\\x{E007F}]")
 private val HALF_A_CHARACTER = Regex("[\\x{D800}-\\x{DFFF}]")
 
-private fun plain(text: String) = text.replace(HIDDEN, "").replace(HALF_A_CHARACTER, "\uFFFD")
+// In this order: two halves with a hidden one between them would make a character that was never looked at.
+private fun plain(text: String) = text.replace(HALF_A_CHARACTER, "\uFFFD").replace(HIDDEN, "")
 private fun chars(text: String) = text.codePointCount(0, text.length)
 private fun isPath(path: String) = path.startsWith("/") && chars(path) <= PATH_CHARS && plain(path) == path
+
+private val JSON_PART = Regex(
+    """[ \t\r\n]+|[\{\}\[\],:]|"(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null""",
+).toPattern()
+
+/** As the head of activity_cases.tsv says: every part as JSON writes it, and not too deep. [isJson] looks at their order, but forgives unknown escapes, TRUE, control characters and a byte order mark. */
+private fun isJsonToTheLetter(text: String): Boolean {
+    val part = JSON_PART.matcher(text)
+    var end = 0
+    var depth = 0
+    while (part.find()) {
+        if (part.start() != end) return false
+        end = part.end()
+        when (text[part.start()]) { '{', '[' -> if (++depth > DEPTH) return false; '}', ']' -> depth-- }
+    }
+    return end == text.length && isJson(text)
+}
 
 /** One job in an activity file, in the codes of the common table. [percent], [bytes]: -1 is not known. [target]: the start of the SHA-256 of what nexHEN was given. */
 data class ActivityJob(
@@ -100,7 +119,7 @@ data class ConsoleActivity(val run: String, val count: Long, val more: Long, val
          */
         fun read(device: String, bytes: ByteArray): ActivityReading {
             if (bytes.size > READ_BYTES) return ActivityReading.Damaged
-            val isText = try { isJson(bytes.decodeToString(throwOnInvalidSequence = true)) } catch (_: CharacterCodingException) { false }
+            val isText = try { isJsonToTheLetter(bytes.decodeToString(throwOnInvalidSequence = true)) } catch (_: CharacterCodingException) { false }
             val root = (if (isText) param(bytes) else null) ?: return ActivityReading.Damaged
             val format = root.whole("format", FORMAT..HIGHEST) ?: return ActivityReading.Damaged
             if (format > FORMAT) return ActivityReading.Newer
@@ -164,7 +183,7 @@ data class ConsoleActivity(val run: String, val count: Long, val more: Long, val
 
         private fun json(job: ActivityJob): JSONObject {
             val title = plain(job.title)
-            return JSONObject().put("id", job.id).put("op", job.op).put("from", job.from).put("state", job.state).put("why", job.why)
+            return JSONObject().put("id", job.id).put("op", job.op).put("from", job.from).put("state", job.state).put("why", job.why?.takeIf(WHYS::contains))
                 .put("title", if (chars(title) > TITLE_CHARS) title.substring(0, title.offsetByCodePoints(0, TITLE_CHARS)) else title)
                 .put("titleId", job.titleId).put("percent", job.percent).put("bytes", job.bytes).put("paths", JSONArray(sayable(job.paths))).put("target", job.target)
         }
@@ -232,14 +251,21 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         var says: ConsoleActivity? = null
         var newer = false
 
-        /** Its size and date in the listing when it was read; null: to be read. Only ever compared with the next. */
+        /**
+         * Its size and date in the listing when it was read; null: to be read. Only ever compared with the next.
+         * shortcut: LIST's dates are of minutes, so a change of the same size in the same minute is seen at the next write, or when all are read; read a changed file once more a minute later if a screen needs it.
+         */
         var stamp: Pair<Long, String>? = null
         var turn = 0
         var bad = 0
 
-        /** When its count last went up, and the readings since. */
+        /** The console did not give it the last time: what it says stays, and may be old. */
+        var unread = false
+
+        /** When its count last went up; the readings since, and when the last of them was. */
         var newsAt = 0L
         var still = 0
+        var stillAt = 0L
 
         /** The listings in a row without it, and when the first was. */
         var missed = 0
@@ -296,13 +322,15 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
             answers = e.final
             null
         }
-        seen.bad = if (reading == null || reading == ActivityReading.Damaged) seen.bad + 1 else 0
+        seen.unread = reading == null
+        seen.bad = when (reading) { null -> seen.bad; ActivityReading.Damaged -> seen.bad + 1; else -> 0 }
         seen.stamp = if (reading == null || seen.bad == 1) null else entry?.stamp() ?: seen.stamp
-        if (seen.bad == 1) return answers
+        if (reading == null || seen.bad == 1) return answers
         val before = seen.says
         val says = reading as? ConsoleActivity
         if (says != null && before != null && says.run == before.run && says.count <= before.count) {
             seen.still++
+            seen.stillAt = now()
         } else {
             seen.newsAt = now()
             seen.still = 0
@@ -314,9 +342,9 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
 
     private fun state(everything: Boolean, unknown: Boolean) = OtherDevices(
         known.mapNotNull { (device, seen) ->
-            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && now() - seen.newsAt >= NO_NEWS_MS) }
+            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && seen.stillAt - seen.newsAt >= NO_NEWS_MS) }
         },
-        unknown = unknown || known.values.any { seen -> seen.says.let { it == null || it.more > 0 } || everything && seen.bad > 0 },
+        unknown = unknown || known.values.any { seen -> seen.says.let { it == null || it.more > 0 } || seen.unread || everything && seen.bad > 0 },
         newer = known.values.any { it.newer },
     )
 
