@@ -85,6 +85,16 @@ class ConsoleStore internal constructor(
 
     private fun work(control: JobControl) = StoreWork(files(unlock.port), control, unfinished, installation)
 
+    /** Starts a job that its activity file on the console tells of, if its FTP server answers: [op] and [paths], what it touches there, as the table of operations has them. */
+    private fun start(
+        op: String, name: String, titleId: String, paths: (id: String) -> List<String>, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome,
+    ): Boolean {
+        val said = if (unlock.ftpSilent) null else StoreJobs.Said(jobs.activity(console, unlock.port, installation, files)) { ActivityJob(it, op, "tv", "waiting", name, titleId, paths = paths(it)) }
+        return jobs.start(console, name, stage, titleId, said, work)
+    }
+
+    private fun staged(id: String) = "${StoreWork.STAGING}/$installation/$id"
+
     /** Both lists and what is on the console. A [StoreException] here is the console's: without it nothing can be told. */
     fun refresh(): StoreContents = foreseen {
         val folders = catalogue.refresh()
@@ -112,7 +122,8 @@ class ConsoleStore internal constructor(
     fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
         val titleId = source.folder?.titleId ?: source.pkg!!.titleId
-        return jobs.start(console, name, titleId = titleId) { control ->
+        val paths = { id: String -> listOfNotNull(staged(id), if (source.folder != null) "$HOMEBREW/$titleId" else null) }
+        return start(if (source.folder != null) "store_app" else "store_pkg", name, titleId, paths) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
             if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)
@@ -134,23 +145,23 @@ class ConsoleStore internal constructor(
     }
 
     /** Puts right what [app], a [StoreRow.repairable], lacks on the console; no other version of it is ever put there. */
-    fun repair(app: CatalogueApp): Boolean = jobs.start(console, app.name, Stage.Looking) { control ->
+    fun repair(app: CatalogueApp): Boolean = start("store_app", app.name, app.titleId, { listOf(staged(it), "$HOMEBREW/${app.titleId}") }, Stage.Looking) { control ->
         work(control).installFolder(app, catalogue.detail(app.titleId), folderWeb, agreedToReplace = false, repairs = true)
     }
 
     /** Only a catalogue app ([InstalledAs.Folder]) can be removed from here, as on the PC. */
-    fun remove(row: StoreRow): Boolean = jobs.start(console, row.name, Stage.Removing) { work(it).remove(row.titleId) }
+    fun remove(row: StoreRow): Boolean = start("store_app_remove", row.name, row.titleId, { listOf("$HOMEBREW/${row.titleId}") }, Stage.Removing) { work(it).remove(row.titleId) }
 
     /** What was left on the console's drives. Not while a job runs. Blocking; no longer [active], it throws after the request under way. */
     fun leftovers(active: () -> Boolean): Leftovers = foreseen { work(Reading(active)).leftovers() }
 
-    fun removeLeftover(one: Leftover): Boolean = jobs.start(console, one.name, Stage.Deleting) { control ->
+    fun removeLeftover(one: Leftover): Boolean = start("leftover_delete", one.name, one.titleId, { listOf(one.path) }, Stage.Deleting) { control ->
         // Without its file the console cannot install it: it can be given again.
         work(control).removeLeftover(one).also { if (one.kind == Leftover.Kind.Handed) jobs.arrived(console, one.name.removeSuffix(".pkg")) }
     }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */
-    fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = jobs.start(console, offer.tool.label) { control ->
+    fun putTool(tools: OfficialTools, offer: ToolOffer): Boolean = start("store_tool", offer.tool.label, "", { listOfNotNull(toolFolder?.let { folder -> "$folder/${offer.fileName}" }) }) { control ->
         require(offer.tool in tools.offered(console))
         work(control).putTool(toolFolder ?: throw StoreException(StoreFailure.ToolNoFolder), offer.fileName) { tools.download(offer) }
     }

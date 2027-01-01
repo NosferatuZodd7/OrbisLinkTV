@@ -9,6 +9,9 @@ import io.github.nosferatuzodd7.orbislinktv.R
  * itself. [size]: everything in it. [modified]: as the server writes it.
  */
 data class Leftover(val kind: Kind, val path: String, val name: String, val folder: Boolean, val size: Long, val modified: String) {
+    /** The app's that it is of, where its name says so; else "". */
+    val titleId get() = name.removeSuffix(".pkg").takeIf(Regex("[A-Z0-9]{9}")::matches).orEmpty()
+
     /** [row]: whose it is, with its size and date. [question]: what is asked before it goes, with its name first. */
     enum class Kind(@param:StringRes val row: Int, @param:StringRes val question: Int) {
         Mine(R.string.storage_row_mine, R.string.storage_ask_left),

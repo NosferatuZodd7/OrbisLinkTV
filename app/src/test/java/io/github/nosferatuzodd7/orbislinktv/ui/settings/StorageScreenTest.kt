@@ -67,6 +67,9 @@ class StorageScreenTest {
 
     @After fun tearDown() { scope.cancel(); if (::viewModel.isInitialized) viewModel.viewModelScope.cancel() }
 
+    /** All but what this TV says there of its own jobs. */
+    private fun FakeConsole.left() = files.keys.filterTo(HashSet()) { "/activity/" !in it }
+
     private fun string(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
     private fun press(key: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.waitForIdle() }
     private fun assertFocused(text: String) = rule.onNode(isFocused()).assertTextEquals(text)
@@ -107,14 +110,14 @@ class StorageScreenTest {
         rule.onNodeWithText(string(R.string.storage_ask_left)).assertIsDisplayed()
         press(Key.DirectionCenter)
         assertTrue(rule.onAllNodes(isFocused() and hasText("Jogo de Exemplo.exfat")).fetchSemanticsNodes().isNotEmpty())
-        assertEquals(2, first.files.size)
+        assertEquals(2, first.left().size)
 
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
         assertFocused(string(R.string.accounts_delete))
         press(Key.DirectionCenter)
         settled()
-        assertEquals(setOf("/data/orbislink/previous/PPSA99999-2/eboot.bin"), first.files.keys)
+        assertEquals(setOf("/data/orbislink/previous/PPSA99999-2/eboot.bin"), first.left())
         assertFocused(string(R.string.storage_look_again))
         rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
         rule.onNodeWithText("1 item", substring = true).assertIsDisplayed()
@@ -123,7 +126,7 @@ class StorageScreenTest {
         first.file("/data/orbislink/previous/PPSA99999-2/more.bin", "1")
         press(Key.DirectionDown); press(Key.DirectionCenter); press(Key.DirectionRight); press(Key.DirectionCenter)
         settled()
-        assertEquals(2, first.files.size)
+        assertEquals(2, first.left().size)
         rule.onNodeWithText(string(R.string.storage_changed), substring = true).assertIsDisplayed()
     }
 
@@ -283,7 +286,7 @@ class StorageScreenTest {
         rule.waitForIdle()
         gate.countDown()
         settled()
-        assertEquals(1, first.files.size)
+        assertEquals(1, first.left().size)
         assertEquals(other to null, viewModel.state.value.let { it.chosen to it.note })
         viewModel.choose(Ps5) // but it is said under its own
         settled()

@@ -15,7 +15,6 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.security.MessageDigest
-import java.security.SecureRandom
 
 /**
  * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
@@ -81,6 +80,9 @@ internal interface JobControl {
 
     /** [io.github.nosferatuzodd7.orbislinktv.remoteplay.RemotePlayRepository.isStill] of the job's console; asks the network. */
     fun isStill(sure: Boolean): Boolean = true
+
+    /** The job's name on the console, 16 hexadecimal. */
+    val id: String get() = randomHex(8)
 }
 
 /**
@@ -93,7 +95,7 @@ internal class StoreWork(
     private val unfinished: Unfinished,
     /** This app's name on the console ([InstallationId]): what it sends goes into a folder of its own, and no other is touched. */
     private val installation: String,
-    private val newJob: () -> String = { hex(ByteArray(8).also(SecureRandom()::nextBytes)) },
+    private val newJob: () -> String = { control.id },
     private val sleep: (Long) -> Unit = Thread::sleep,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {

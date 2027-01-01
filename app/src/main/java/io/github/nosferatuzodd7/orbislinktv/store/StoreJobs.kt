@@ -2,7 +2,9 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import android.os.SystemClock
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,10 +42,30 @@ sealed interface StoreJob {
     }
 
     data class Done(override val console: Console, override val name: String, val outcome: StoreOutcome) : StoreJob
-    /** [titleId]: of what it was installing, "" for any other job. */
+    /** [titleId]: of what the job was about; "" for a tool, or when it is not known. */
     data class Failed(override val console: Console, override val name: String, val error: StoreException, val titleId: String = "") : StoreJob
     data class Cancelled(override val console: Console, override val name: String) : StoreJob
 }
+
+/** As [running] is now, in the activity file's words. */
+private fun ActivityJob.at(running: StoreJob.Running) = copy(
+    state = when (running.stage) {
+        Stage.Checking, Stage.Looking -> "waiting" // nothing of the console's is touched yet
+        Stage.Sending -> "sending"
+        Stage.Removing, Stage.Deleting -> "removing"
+        Stage.Replacing, Stage.Installing, Stage.HomeScreen, Stage.Repairing -> "installing"
+    },
+    percent = if (running.totalBytes > 0) (running.doneBytes * 100 / running.totalBytes).toInt().coerceIn(0, 100) else -1,
+    bytes = if (running.totalBytes > 0) running.totalBytes else -1,
+)
+
+private fun ActivityJob.ended(end: StoreJob) = copy(
+    state = when {
+        end is StoreJob.Done -> if (end.outcome.message == R.string.hbstore_install_followed) "handed" else "done"
+        end is StoreJob.Failed -> if (state == "installing" && end.error.failure == StoreFailure.ConsoleLost) "unconfirmed" else "failed"
+        else -> "cancelled"
+    },
+)
 
 /**
  * One Store job at a time, from one of these for the whole app: a console's FTP server does not take kindly to two, and neither does its Downloads list. The
@@ -76,8 +98,18 @@ class StoreJobs(
      */
     internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
 
-    /** False, and nothing done, while another job runs. */
-    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", work: (JobControl) -> StoreOutcome): Boolean {
+    private val activities = ConcurrentHashMap<List<Any>, TvActivity>()
+
+    /** What [own], this installation, says on [console], through its FTP server at [port]. */
+    internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles) = activities.getOrPut(listOf(console.id, console.address, port)) {
+        TvActivity(files(port), own, { sure -> runBlocking { isStill(console, sure) } }, { isOnItsWay(console, it) }, now)
+    }
+
+    /** Where a job is said, and what it is there by its name ([JobControl.id]). */
+    internal class Said(val activity: TvActivity, val job: (id: String) -> ActivityJob)
+
+    /** False, and nothing done, while another job runs. [said]: null, nothing is said on the console. */
+    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", said: Said? = null, work: (JobControl) -> StoreOutcome): Boolean {
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
@@ -87,14 +119,22 @@ class StoreJobs(
             }
         }
         scope.launch(io) {
-            _state.value = try {
+            val id = randomHex(8)
+            val now = { job: ActivityJob -> (_state.value as? StoreJob.Running)?.let(job::at) ?: job }
+            val end = try {
                 if (!isStill(console, false)) throw StoreException(StoreFailure.ConsoleLost)
-                StoreJob.Done(console, name, foreseen { work(Control(console) { isActive }) })
+                said?.run {
+                    activity.begin(job(id))
+                    scope.launch(io) { activity.follow(id, now) }
+                }
+                StoreJob.Done(console, name, foreseen { work(Control(console, id) { isActive }) })
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {
                 StoreJob.Failed(console, name, e, titleId)
             }
+            said?.activity?.change(id) { now(it).ended(end) } // before the next job can begin
+            _state.value = end
         }.invokeOnCompletion { end ->
             // Never left running: the scope ended, maybe before the work began.
             if (end != null) _state.value = StoreJob.Cancelled(console, name)
@@ -122,7 +162,7 @@ class StoreJobs(
         const val ON_ITS_WAY_MS = 2 * 3_600_000L
     }
 
-    private inner class Control(private val console: Console, private val active: () -> Boolean) : JobControl {
+    private inner class Control(private val console: Console, override val id: String, private val active: () -> Boolean) : JobControl {
         private val samples = ArrayDeque<Pair<Long, Long>>()
         private var shown = 0L
 

@@ -312,7 +312,7 @@ class StoreViewModelTest {
             console.folders -= "/user/app/LAPY00000"
             viewModel.readAgain()
         }
-        assertEquals(emptyList<String>(), console.log + installerCalls)
+        assertEquals(emptyList<String>(), console.log.filterNot { "/activity/" in it } + installerCalls)
     }
 
     @Test

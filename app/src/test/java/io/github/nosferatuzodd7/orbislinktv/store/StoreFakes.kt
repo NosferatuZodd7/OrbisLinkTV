@@ -96,7 +96,7 @@ class FakeConsole : ConsoleFiles {
         return (folders + files.keys).filter { it.startsWith("$dir/") && '/' !in it.removePrefix("$dir/") }.sorted()
     }
 
-    override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
+    override fun fetch(path: String, maxBytes: Int): ByteArray = live("fetch $path") { files[path] ?: throw FtpException("no such file", final = true, missing = true) }
     override fun size(path: String): Long? = live("size $path") { files[path]?.size?.toLong() }
     override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
     override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live("read $path") {

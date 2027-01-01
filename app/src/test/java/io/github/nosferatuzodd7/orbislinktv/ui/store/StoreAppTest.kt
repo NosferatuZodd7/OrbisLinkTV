@@ -336,7 +336,7 @@ class StoreAppTest {
     @Test
     fun aRemovalCutByTheConsoleGoingAwaySaysWhereTheFilesAreBeforeThePageCloses() {
         console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
-        console.loses = { call -> call.startsWith("rename ").also { if (it) { console.gone = true; repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly } } }
+        console.loses = { call -> (call.startsWith("rename ") && "/activity/" !in call).also { if (it) { console.gone = true; repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly } } }
         openStore()
         removeExample10()
         rule.waitUntil(10_000) { shown("/data/orbislink/removed/LAPY00020") }

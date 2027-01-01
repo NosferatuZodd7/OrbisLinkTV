@@ -8,6 +8,9 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadTransport
 import java.io.IOException
 import java.security.SecureRandom
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -357,5 +360,83 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         fun device(name: String): String? = FILE.matchEntire(name)?.groupValues?.get(1)
 
         private fun FtpEntry.stamp() = size to modified
+    }
+}
+
+/**
+ * What this TV says of its own jobs on one console. One for the app's whole run ([StoreJobs.activity]), as its file's count must go on.
+ * What ended is only in that file, read before a job is added to it: nothing of it is kept on the TV.
+ */
+internal class TvActivity(
+    private val files: ConsoleFiles,
+    private val own: String,
+    private val isStill: (sure: Boolean) -> Boolean,
+    private val isOnItsWay: (titleId: String) -> Boolean,
+    private val now: () -> Long,
+) {
+    private val writer = ActivityWriter(files, own, { isStill(true) }, run = randomHex(4))
+
+    /** This run's jobs that the file may not have as they are, the newest first: changed without waiting for a write under way. */
+    private val jobs = MutableStateFlow(emptyList<ActivityJob>())
+
+    /** What the file had before [jobs]; null: to be read. */
+    private var past: List<ActivityJob>? = null
+    private var said = emptyList<ActivityJob>()
+    private var written = true
+    private var triedAt = 0L
+
+    private val ActivityJob.goesOn get() = running || state == "waiting"
+    private fun all() = jobs.value + past.orEmpty()
+
+    @Synchronized private fun isSaid() = written && !activityDue(said, all(), written = true, sinceMs = 0)
+
+    /** After the person's yes and before the work's first step: [one] is said to be about to begin. */
+    @Synchronized fun begin(one: ActivityJob) {
+        if (isSaid()) {
+            jobs.value = emptyList()
+            past = null
+            said = emptyList()
+        }
+        jobs.update { listOf(one) + it }
+        write()
+    }
+
+    /** What became of the job [id]; once it ended it stays so. */
+    fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }
+
+    /** Says how the job [id] goes, [to] as in [change], until its end is there, or cannot be. On a coroutine of its own: no write holds the job up. */
+    suspend fun follow(id: String, to: (ActivityJob) -> ActivityJob) {
+        var left = LAST_TRIES_MS / LOOK_MS
+        while (left > 0) {
+            change(id, to)
+            write()
+            if (jobs.value.none { it.id == id && it.goesOn }) if (isSaid()) return else left--
+            delay(LOOK_MS)
+        }
+    }
+
+    @Synchronized private fun write() {
+        if (!activityDue(said, all(), written, now() - triedAt)) return
+        if (past == null) past = before()
+        said = all()
+        written = past != null && said.partition { it.state in ENDED }.let { (ended, unfinished) -> writer.write(unfinished, ended) }
+        triedAt = now()
+    }
+
+    /** What the file says now. What an earlier run did not see the end of may have gone either way. Null: no answer, and its history would be lost. */
+    private fun before(): List<ActivityJob>? {
+        val mine = try {
+            val name = "$DIR/$own.json"
+            ConsoleActivity.read(own, files.asking({ if (!isStill(true)) throw FtpException("the console did not say that it is still there") }) { files.fetch(name, READ_BYTES) }) as? ConsoleActivity
+        } catch (e: FtpException) {
+            if (!e.final || e.passing) return null
+            null
+        } ?: return emptyList()
+        return mine.jobs.map { if (it.state == "handed" && isOnItsWay(it.titleId)) it else it.copy(state = "unconfirmed") } + mine.history
+    }
+
+    private companion object {
+        const val LOOK_MS = 500L
+        const val LAST_TRIES_MS = 60_000L // the console may be gone for good
     }
 }
