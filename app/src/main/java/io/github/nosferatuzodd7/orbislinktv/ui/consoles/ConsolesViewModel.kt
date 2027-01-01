@@ -697,7 +697,7 @@ class ConsolesViewModel(
         if (there != null && offered(there, now.unlocks[consoleId])) return true
         val why = when {
             there == null || there.state == ConsoleState.Unknown -> R.string.session_error_unreachable // nothing says that it lost its unlock
-            (now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true -> R.string.hbstore_error_ftp_silent
+            (now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true -> R.string.console_ftp_silent
             else -> closed
         }
         _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }

@@ -268,7 +268,7 @@ class ConsolesViewModelTest {
         repository.unlocks[Ps5.id] = Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs5, ftpSilent = true)
         val opened = mutableListOf<String>()
         viewModel.openTrophies(Ps5) { opened += "trophies" }
-        assertEquals(R.string.hbstore_error_ftp_silent, viewModel.state.value.selected!!.closed)
+        assertEquals(R.string.console_ftp_silent, viewModel.state.value.selected!!.closed)
         viewModel.openStore(Ps5) { opened += "store" }
         assertEquals(listOf("store"), opened)
         assertFalse(viewModel.state.value.trophiesOffered(Ps5))
