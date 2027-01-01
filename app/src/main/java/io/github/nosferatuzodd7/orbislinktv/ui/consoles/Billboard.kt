@@ -1777,6 +1777,25 @@ internal fun Modifier.fadeCutText(scroll: ScrollState, color: Color? = PanelColo
     if (below > 0) drawRect(Brush.verticalGradient(listOf(inside, edge), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below), blendMode = blend)
 }
 
+/** A question's [text] over its [buttons]. Taller than the screen, Up and Down scroll the text and the buttons keep their place and the focus. */
+@Composable
+internal fun TextOverButtons(modifier: Modifier, gap: Dp, text: @Composable ColumnScope.() -> Unit, buttons: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier.onKeyEvent {
+            val down = it.key == Key.DirectionDown
+            if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
+            scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
+            true
+        },
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        Column(Modifier.weight(1f, fill = false).fadeCutText(scroll, color = null).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(gap), content = text)
+        buttons()
+    }
+}
+
 /**
  * A side sheet's confirmation (the console's Forget, the Store's Install and Remove): the [question] as its title, what
  * will happen under it ([explain], unless blank), and for the foot the safe answer ([cancel]), focused through [cancelFocus], and the action, red

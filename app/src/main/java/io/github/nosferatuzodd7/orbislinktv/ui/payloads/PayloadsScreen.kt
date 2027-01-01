@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
@@ -40,7 +37,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,11 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
@@ -75,7 +66,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
-import io.github.nosferatuzodd7.orbislinktv.ui.consoles.fadeCutText
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
@@ -85,7 +76,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
-import kotlinx.coroutines.launch
 
 @Composable
 fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () -> Unit) {
@@ -448,7 +438,7 @@ internal fun accountActivatorNote(fileName: String): Int? = when (PayloadLayout.
 
 /**
  * The confirmation for a pending Run or Boot change, with Cancel focused (the safe option). An account activator's also
- * says what it changes. Taller than the page, Up and Down scroll the text over the buttons, which keep the focus.
+ * says what it changes.
  */
 @Composable
 private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
@@ -463,25 +453,16 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
     }
     val note = accountActivatorNote(pending.item.name)?.takeIf { !knownPs4 && (bootOn || pending is PendingAction.Execute) }
     val texts = listOfNotNull(question, note?.let { stringResource(it) }, if (note != null && bootOn) stringResource(R.string.payloads_note_boot) else null)
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    Column(
-        Modifier
-            // The focus is on Cancel: the pane's title is what TalkBack reads of the text.
-            .then(if (note != null) Modifier.semantics { paneTitle = texts.joinToString(" ") } else Modifier)
-            .onKeyEvent {
-                val down = it.key == Key.DirectionDown
-                if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
-                scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
-                true
-            },
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-    ) {
-        Column(Modifier.weight(1f, fill = false).fadeCutText(scroll, color = null).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+    TextOverButtons(
+        // The focus is on Cancel: the pane's title is what TalkBack reads of the text.
+        if (note != null) Modifier.semantics { paneTitle = texts.joinToString(" ") } else Modifier,
+        Spacing.Small,
+        text = {
             texts.forEach { Text(it) }
             if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
-        }
+        },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))

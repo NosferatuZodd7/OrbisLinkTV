@@ -1199,6 +1199,18 @@ class StoreWorkTest {
         }
     }
 
+    // Nothing to remove, and nothing to delete first on the console, whose home screen has no such app.
+    @Test
+    fun anEmptyFolderAFailedInstallLeftStopsNoInstall() {
+        web.body(url, pkg)
+        console.folder("/user/app/LAPY00000").folder("/system_data/priv/appmeta/LAPY00001")
+        for (uninstalls in listOf(true, false)) {
+            val installer = TestInstaller(uninstalls = uninstalls)
+            install(installer = installer)
+            assertEquals(listOf("install"), installer.calls)
+        }
+    }
+
     // What is there may be the other app: its version says nothing, and it goes only when the user said so.
     @Test
     fun anAppWhoseIdAnotherOneUsesTakesItsPlaceOnlyOnceAgreedAndWhateverTheVersions() {

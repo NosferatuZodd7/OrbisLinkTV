@@ -95,6 +95,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.PictureOffset
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
@@ -537,15 +538,17 @@ private fun RestConfirmation(isPs5: Boolean, mayTurnOff: Boolean, onCancel: () -
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
-        Column(
+        TextOverButtons(
             Modifier.width(if (mayTurnOff) 720.dp else 460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
                 .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
-            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+            Spacing.Medium,
+            text = {
+                Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.stream_rest_body))
+                if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
+                if (mayTurnOff) Text(stringResource(R.string.stream_rest_ps5_14))
+            },
         ) {
-            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.stream_rest_body))
-            if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
-            if (mayTurnOff) Text(stringResource(R.string.stream_rest_ps5_14))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))
