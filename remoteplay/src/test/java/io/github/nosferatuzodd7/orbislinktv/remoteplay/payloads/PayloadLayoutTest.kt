@@ -172,7 +172,15 @@ class PayloadLayoutTest {
         says("ps5debug-NG_v1.3.4.elf", "3.00 to 14.42")
         says("OnionHEN.elf", "4.03 to 13.60")
         assertFalse("9020" in PayloadLayout.knownPayload("OnionHEN.elf")!!.text) // it answers only the console itself
-        for (file in listOf("kstuff-ng_v1.06.elf", "kstuff-14xx_v1.06.elf", "kstuff-ng-p2k-1.06.5.elf")) says(file, "1.00 to 14.42")
+        // Whatever its author writes after the number.
+        for (version in listOf("v1.06", "1.06", "v1.06-beta", "v1.06-rc1", "v1.06-p2k.5")) {
+            says("kstuff-lite_$version.elf", "turn on the debug settings")
+            says("kstuff-ng_$version.elf", "up to 13.60")
+            says("kstuff-14xx_$version.elf", "only for firmware 14.00 to 14.42")
+            says("kstuff-ng-p2k-$version.elf", "1.00 to 14.42")
+            says("nexHEN_$version.elf", "stops at firmware 13.60")
+        }
+        for (other in listOf("kstuff-15xx.elf", "kstuff-other_v1.0.elf", "kstuff-ng2_v1.0.elf")) assertNull(other, PayloadLayout.knownPayload(other))
         says("nexHEN_v1.50.elf", "PS4 and PS5")
         says("pldmgr.elf", "Payload Manager")
         says("kraken-mount.elf", "Kraken Mount")

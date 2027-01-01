@@ -121,7 +121,7 @@
     <string name="hbstore_error_running">%1$s está a correr na consola. Fecha-a primeiro.</string>
     <string name="hbstore_error_stopped">A instalação foi parada.</string>
     <string name="hbstore_error_tool_silent">O GitHub não respondeu. Tenta mais tarde.</string>
-    <string name="hbstore_error_tool_no_file">O lançamento mais recente não tem um ficheiro para %1$s. O autor pode tê-lo juntado a outro: vê as outras ferramentas aqui.</string>
+    <string name="hbstore_error_tool_no_file">O lançamento mais recente de %1$s não tem um ficheiro que esta app conheça. Nada foi posto na consola.</string>
     <string name="hbstore_error_tool_no_hash">Este lançamento de %1$s não indica um SHA-256 para verificar o ficheiro, por isso não é oferecido.</string>
     <string name="hbstore_error_tool_hash">A transferência de %1$s não é o ficheiro que o lançamento indica (o SHA-256 é diferente). Nada foi posto na consola.</string>
     <string name="hbstore_error_tool_changed">Este lançamento de %1$s indica agora um ficheiro diferente do que foi verificado antes com a mesma versão. Não foi transferido.</string>
@@ -199,13 +199,14 @@
     <string name="hbstore_tool_explain">%1$s, de github.com/%2$s, verificado pelo SHA-256. Vai para %3$s. Não é executado nem fica a arrancar com a consola.</string>
     <string name="hbstore_tool_titan_firmware">Em dezembro de 2026 era para firmware até 13.60.</string>
     <string name="hbstore_tool_kstuff_firmware">Em dezembro de 2026 não servia para firmware 14.10 ou mais recente.</string>
-    <string name="hbstore_tool_ng_firmware">Em janeiro de 2027, a versão 1.06 era para firmware até 13.60; da 14.00 em diante, usa o kstuff-14xx. Há quem diga que bloqueia, e a 1.05 não.</string>
-    <string name="hbstore_tool_14xx_firmware">Só para firmware 14.00 a 14.42, também com o nexHEN 1.50. Na 13.60 e anteriores, usa o kstuff-ng.</string>
+    <string name="hbstore_tool_ng_firmware">Em janeiro de 2027, a 1.06 era para firmware até 13.60; há quem diga que aí bloqueia, e a 1.05 não. Da 14.00 em diante, usa o kstuff-14xx.</string>
+    <string name="hbstore_tool_14xx_firmware">Só para firmware 14.00 a 14.42. O nexHEN 1.50 precisa dele aí, porque o kstuff que traz só vai até à 13.60. Nunca o corras com outro kstuff: o TITAN-CORE já traz um.</string>
     <string name="hbstore_tool_p2k_firmware">Em janeiro de 2027 era para firmware 1.00 a 14.42.</string>
-    <string name="hbstore_tool_nexhen_firmware">Em janeiro de 2027 era para firmware até 14.42. Da 14.00 em diante, a versão 1.50 precisa também do kstuff-14xx.</string>
+    <string name="hbstore_tool_nexhen_firmware">Em janeiro de 2027 era para firmware até 14.42. O kstuff que a versão 1.50 traz só vai até à 13.60: da 14.00 em diante, corre também o kstuff-14xx. Na 13.60 e anteriores, não corras outro kstuff.</string>
     <string name="hbstore_tool_one_kstuff">Nunca corras dois kstuffs ao mesmo tempo: o TITAN-CORE e o nexHEN já trazem um.</string>
     <string name="hbstore_tool_licence">Licença: %1$s.</string>
     <string name="hbstore_tool_no_licence">O projeto não indica licença.</string>
+    <string name="hbstore_tool_others">Ainda estão nessa pasta outros de antes: %1$s. Corre só um: se um dos outros arranca com a consola, desliga isso em Payloads.</string>
     <string name="hbstore_tool_put_action">Pôr na consola</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>

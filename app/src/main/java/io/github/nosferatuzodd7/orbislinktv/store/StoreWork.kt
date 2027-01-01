@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloader
 import java.io.ByteArrayOutputStream
@@ -19,11 +20,12 @@ import java.security.MessageDigest
 /**
  * How a job ended well: a sentence (%1$s the app's name, %2$s [detail]). [left]: where on the console files of the
  * user's stayed that an update could not take into the new version. [copies]: every earlier copy of the app that is kept
- * there, by its name in [StoreWork.PREVIOUS].
+ * there, by its name in [StoreWork.PREVIOUS]. [others]: files of the same tool, from before, in the same folder.
  */
-data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList(), val copies: List<String> = emptyList()) {
+data class StoreOutcome(@param:StringRes val message: Int, val detail: String = "", val left: List<String> = emptyList(), val copies: List<String> = emptyList(), val others: List<String> = emptyList()) {
     fun text(context: Context, app: String): String = listOfNotNull(
         context.getString(message, app, detail) + if (left.isEmpty()) "" else " " + context.getString(R.string.hbstore_files_left, shown(left, "\n")),
+        if (others.isEmpty()) null else context.getString(R.string.hbstore_tool_others, shown(others, ", ")),
         if (copies.isEmpty()) null else context.getString(R.string.hbstore_copies_kept, StoreWork.PREVIOUS, shown(copies, ", ")),
     ).joinToString("\n")
 
@@ -716,7 +718,10 @@ internal class StoreWork(
         val bytes = verified()
         control.check()
         control.at(Stage.Sending, 0, bytes.size.toLong())
-        onConsole {
+        // "kstuff.elf" is what this app called kstuff-lite's before; by that name alone it may be another's too.
+        fun sameTool(name: String) = name != fileName &&
+            (PayloadLayout.payloadKey(name) == PayloadLayout.payloadKey(fileName) || PayloadLayout.knownPayload(fileName)?.let { it == PayloadLayout.knownPayload(name) } == true)
+        val others = onConsole {
             requireStill(sure = true)
             files.makeDir(folder)
             val target = "$folder/$fileName"
@@ -745,8 +750,9 @@ internal class StoreWork(
                 throw e
             }
             if (left || aside) runCatching { files.delete(old) }
+            there.values.filter { !it.isDirectory && sameTool(it.name) }.map { it.name }
         }
-        return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName")
+        return StoreOutcome(R.string.hbstore_tool_put, "$folder/$fileName", others = others)
     }
 
     /**

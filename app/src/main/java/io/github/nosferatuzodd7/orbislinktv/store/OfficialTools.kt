@@ -21,7 +21,7 @@ import org.json.JSONTokener
  * sentence on which firmware one with a kstuff in it is for; null: it has none, or that is not known. [file]: how its
  * file's name begins, in a release with several. [renamed]: put on the console as "<label>_<tag>", as the PC app does,
  * because "kstuff.elf" is what several different ones are called. [picture]: its PNG in that repository, "" for none
- * (the kstuff-ngs have an SVG, which Android does not read).
+ * (the kstuff-ngs have an SVG, which Android does not read). [firmwareSaysAll]: that sentence also says what it can run with.
  */
 enum class OfficialTool(
     val label: String,
@@ -32,19 +32,20 @@ enum class OfficialTool(
     internal val endings: List<String> = listOf(".elf"),
     internal val renamed: Boolean = false,
     internal val picture: String = "",
+    val firmwareSaysAll: Boolean = false,
 ) {
     TitanCore("TITAN-CORE", "devchmod/TITAN-CORE", "GPL-3.0", R.string.hbstore_tool_titan_firmware, picture = "ps5/icon0.png"),
-    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", R.string.hbstore_tool_kstuff_firmware, renamed = true),
+    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", R.string.hbstore_tool_kstuff_firmware, file = "kstuff.elf", renamed = true),
 
     // One release, with a file for each range of firmware.
     KstuffNg("kstuff-ng", "EchoStretch/kstuff-ng", "GPL-3.0", R.string.hbstore_tool_ng_firmware, file = "kstuff.elf", renamed = true),
-    Kstuff14("kstuff-14xx", "EchoStretch/kstuff-ng", "GPL-3.0", R.string.hbstore_tool_14xx_firmware, file = "kstuff-14xx.elf", renamed = true),
+    Kstuff14("kstuff-14xx", "EchoStretch/kstuff-ng", "GPL-3.0", R.string.hbstore_tool_14xx_firmware, file = "kstuff-14xx.elf", renamed = true, firmwareSaysAll = true),
     KstuffNgP2k("kstuff-ng-p2k", "Pharaoh2k/kstuff-ng-p2k", "GPL-3.0", R.string.hbstore_tool_p2k_firmware, file = "kstuff-ng-p2k-"),
 
     // The release has the PS4's file too.
     NexHen(
         "nexHEN", "ItsJokerZz/nexHEN", "GPL-3.0-or-later", R.string.hbstore_tool_nexhen_firmware, file = "nexHEN-PS5.elf", renamed = true,
-        picture = "source/bootstrapper/assets/images/icons/logo.png",
+        picture = "source/bootstrapper/assets/images/icons/logo.png", firmwareSaysAll = true,
     ),
 
     // Its releases may carry a .bin instead: not seen from here, to be confirmed on a real release.
@@ -113,17 +114,18 @@ class OfficialTools internal constructor(
     }
 
     /**
-     * The PNG of [tool] in its author's repository, kept on this TV; null when it has none or it did not come: it is only a picture.
-     * shortcut: one kept is never asked for again, so an author's new one shows only after the app's data is cleared.
+     * The picture of [tool], a PNG in its author's repository, kept on this TV once [decode] could read it; null when it has
+     * none or it did not come: it is only a picture.
+     * shortcut: a good one is never asked for again, so an author's new one shows only after the app's data is cleared.
      */
-    fun picture(tool: OfficialTool): ByteArray? {
+    fun <T : Any> picture(tool: OfficialTool, decode: (ByteArray) -> T?): T? {
         if (!enabled || tool.picture.isEmpty()) return null
         val kept = File(pictureFolder, "${tool.label}.png")
+        runCatching { decode(kept.readBytes()) }.getOrNull()?.let { return it }
         return runCatching {
-            if (kept.exists()) return kept.readBytes()
-            pictures.bytes("https://raw.githubusercontent.com/${tool.repository}/HEAD/${tool.picture}", MAX_PICTURE)
-                .takeIf { it.size > PNG.size && it.copyOf(PNG.size).contentEquals(PNG) }
-                ?.also { runCatching { pictureFolder.mkdirs(); kept.replaceWith(it) } }
+            val png = pictures.bytes("https://raw.githubusercontent.com/${tool.repository}/HEAD/${tool.picture}", MAX_PICTURE)
+            if (!png.copyOf(PNG.size).contentEquals(PNG)) return null
+            decode(png)?.also { runCatching { pictureFolder.mkdirs(); kept.replaceWith(png) } }
         }.getOrNull()
     }
 

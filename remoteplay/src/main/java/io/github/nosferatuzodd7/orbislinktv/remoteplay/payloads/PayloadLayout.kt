@@ -118,6 +118,8 @@ object PayloadLayout {
     // No \d and \s in these two, nor lowercase() below: on Android they take the digits, spaces and letters of every alphabet.
     private val VERSION = Regex("""^(.*?[^ ])[-_ .](v[0-9]+(\.[0-9]+)*[a-z]*[0-9]*(\.[0-9]+)*|[0-9]+(\.[0-9]+)+[a-z]*[0-9]*(\.[0-9]+)*)$""")
 
+    private val TAG = Regex("^[-_]v?[0-9]+\\.[0-9]")
+
     // What a copy gets, from a browser or from the PC app ("x (2)"), from Windows ("x - Copy") or from Linux ("x (copy)"); macOS writes an accent apart.
     private const val COPY_WORD = "(copy|copia|c(\u00F3|\u00D3|o\u0301)pia)"
     private val COPY = Regex("^(.*[^ ])( *\\(([0-9]+|$COPY_WORD)\\)| - $COPY_WORD)$")
@@ -162,7 +164,10 @@ object PayloadLayout {
     fun knownPayload(fileName: String): KnownPayload? {
         val key = payloadKey(fileName)
         if (key.isEmpty()) return null
-        return KNOWN.firstOrNull { entry -> entry.keys.split('|').any { it == key } }
+        // A tag with words after its number ("kstuff-ng_v1.06-beta") is no version to payloadKey: the longest name before one.
+        return KNOWN.flatMap { entry -> entry.keys.split('|').map { it to entry } }
+            .filter { (name, _) -> key == name || key.startsWith(name) && TAG.containsMatchIn(key.substring(name.length)) }
+            .maxByOrNull { (name, _) -> name.length }?.second
     }
 
     // ── autoload.txt (PS5 autoloader) ───────────────────────────────────────────
@@ -339,9 +344,14 @@ object PayloadLayout {
         ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
         KnownPayload(
-            "kstuff-ng|kstuff_ng|kstuff-14xx",
-            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its authors list firmware 1.00 to 14.42; " +
-                "version 1.06 has a separate file for 14.x (kstuff-14xx). Never run two kstuffs at the same time.",
+            "kstuff-ng|kstuff_ng",
+            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its version 1.06 is for firmware up to 13.60, " +
+                "with a separate file for 14.x (kstuff-14xx). Never run two kstuffs at the same time.",
+            "",
+        ),
+        KnownPayload(
+            "kstuff-14xx",
+            "kstuff-ng's file only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there; never run it with another kstuff.",
             "",
         ),
         KnownPayload(
@@ -349,7 +359,12 @@ object PayloadLayout {
             "Pharaoh2k's build of kstuff-ng: one file for firmware 1.00 to 14.42. Never run two kstuffs at the same time.",
             "",
         ),
-        KnownPayload("nexhen|nexhen-ps4|nexhen-ps5|nexhen_ps5", "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload(
+            "nexhen|nexhen-ps4|nexhen-ps5|nexhen_ps5",
+            "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins), with a kstuff inside. " +
+                "In version 1.50 that one stops at firmware 13.60: from 14.00 on, load kstuff-14xx with it.",
+            "",
+        ),
         KnownPayload(
             "pldmgr|payload-manager|payload_manager|payloadmanager",
             "Payload Manager: keeps payloads on the PS5 and starts them, from its own page on port 8084 of the console.",

@@ -156,11 +156,12 @@ class OfficialToolsTest {
     }
 
     @Test
-    fun aPictureIsASmallPngOfTheAuthorsAndIsKept() {
+    fun aPictureIsASmallPngOfTheAuthorsAndIsKeptOnceItCouldBeRead() {
+        fun OfficialTools.picture(tool: OfficialTool) = picture(tool) { bytes -> bytes.takeIf { it.last() == 2.toByte() } }
         val address = "https://raw.githubusercontent.com/devchmod/TITAN-CORE/HEAD/ps5/icon0.png"
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
         assertNull(tools().picture(tool)) // none there: 404
-        for (wrong in listOf("<svg/>".toByteArray(), "<html>".toByteArray(), png.copyOf(8), png + ByteArray(512 shl 10))) {
+        for (wrong in listOf("<svg/>".toByteArray(), "<html>".toByteArray(), png.copyOf(4), png.copyOf(8), png + ByteArray(512 shl 10))) {
             web.body(address, wrong)
             assertNull(tools().picture(tool))
         }
@@ -170,12 +171,31 @@ class OfficialToolsTest {
         assertTrue(tools().picture(tool).contentEquals(png))
         assertNull(tools().picture(OfficialTool.NexHen)) // no answer
         web.down = false
+        // One kept that went bad is asked for again.
+        for (bad in listOf(byteArrayOf(), png.copyOf(9))) {
+            File(temp.root, "tool-pictures/TITAN-CORE.png").writeBytes(bad)
+            assertTrue(tools().picture(tool).contentEquals(png))
+        }
         web.asked.clear()
         for (none in listOf(OfficialTool.KstuffNg, OfficialTool.KstuffLite, OfficialTool.EtaHen)) assertNull(tools().picture(none))
         assertNull(tools(enabled = false).picture(OfficialTool.NexHen))
         assertEquals(emptyList<String>(), web.asked)
         // No room to keep it: shown all the same.
         assertTrue(OfficialTools(temp.newFile(), web.downloader, enabled = true).picture(tool).contentEquals(png))
+    }
+
+    // Its name has the version, so an earlier one stays: both could start with the console.
+    @Test
+    fun earlierOnesOfTheSameToolAreSaid() {
+        val console = FakeConsole()
+        for (name in listOf("kstuff.elf", "kstuff-lite_v1.11.elf", "kstuff-ng_v1.06.elf", "kstuff-14xx_v1.06.elf", "nexHEN-PS5.elf", "titan.elf", "autoload.txt")) console.file("/data/ps5_autoloader/$name", "x")
+        console.folder("/data/ps5_autoloader/kstuff-lite_v1.0.elf")
+        fun others(name: String) = StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool("/data/ps5_autoloader", name) { bytes }.others
+        assertEquals(setOf("kstuff.elf", "kstuff-lite_v1.11.elf"), others("kstuff-lite_v1.12.elf").toSet())
+        assertEquals(listOf("kstuff-ng_v1.06.elf"), others("kstuff-ng_v1.07-beta.elf"))
+        assertEquals(listOf("nexHEN-PS5.elf"), others("nexHEN_v1.50.elf"))
+        assertEquals(emptyList<String>(), others("kstuff-14xx_v1.06.elf")) // the same one, put again
+        assertEquals(emptyList<String>(), others("etaHEN.bin"))
     }
 
     @Test

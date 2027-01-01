@@ -71,7 +71,7 @@ class StoreViewModel(
         // One by one: nobody waits for them, and a picture that does not come changes nothing.
         viewModelScope.launch {
             for (tool in store.offered(tools)) {
-                val picture = withContext(io) { tools.picture(tool)?.let(::decodePicture) } ?: continue
+                val picture = withContext(io) { tools.picture(tool, ::decodePicture) } ?: continue
                 _state.update { it.copy(toolPictures = it.toolPictures + (tool to picture)) }
             }
         }

@@ -682,7 +682,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   build refuses it with a stable tag; the Release workflow passes it for a `-dev.N` tag only). PS5 only. The project's own latest
   release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. Each takes its
   own file of the release, never one with "debug" in its name or nexHEN's for the PS4; the kstuffs and nexHEN are put as
-  `<name>_<tag>.elf`, because several authors call theirs `kstuff.elf`, and none takes the place of another. TITAN-CORE's and nexHEN's
+  `<name>_<tag>.elf`, because several authors call theirs `kstuff.elf`, and none takes the place of another: an earlier one of the same tool stays, and the sheet says so at the end. TITAN-CORE's and nexHEN's
   pictures come from their own repositories (PNG, 512 KB at most, kept on the TV); the others have a sign. The file goes
   to the payload folder (etaHEN's only when etaHEN answers, asked when the tool is opened, and not when OnionHEN's folder is in `/data`, or `/data` was not read, and no greeting names etaHEN; none, and the sheet says so, when nothing answers and etaHEN's folder is there; else `/data/ps5_autoloader`, which belongs to no jailbreak and Payloads lists under each), where an earlier one is set aside as `<name>.old` (`<name>.old-2` when the user has a file of that name, which stays) until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).

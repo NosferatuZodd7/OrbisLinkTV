@@ -124,7 +124,7 @@
     <string name="hbstore_error_running">%1$s is running on the console. Close it first.</string>
     <string name="hbstore_error_stopped">The install was stopped.</string>
     <string name="hbstore_error_tool_silent">GitHub did not answer. Try again later.</string>
-    <string name="hbstore_error_tool_no_file">The latest release has no file for %1$s. Its author may have put it in another one: look at the other tools here.</string>
+    <string name="hbstore_error_tool_no_file">The latest release of %1$s has no file that this app knows. Nothing was put on the console.</string>
     <string name="hbstore_error_tool_no_hash">This release of %1$s gives no SHA-256 to check the file against, so it is not offered.</string>
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
     <string name="hbstore_error_tool_changed">This release of %1$s now gives another file than the one checked before under the same version. It was not downloaded.</string>
@@ -202,13 +202,14 @@
     <string name="hbstore_tool_explain">%1$s, from github.com/%2$s, checked by its SHA-256. It goes to %3$s. It is not run, nor set to start with the console.</string>
     <string name="hbstore_tool_titan_firmware">In December 2026 it was for firmware up to 13.60.</string>
     <string name="hbstore_tool_kstuff_firmware">In December 2026 it was not for firmware 14.10 or newer.</string>
-    <string name="hbstore_tool_ng_firmware">In January 2027, version 1.06 was for firmware up to 13.60; from 14.00 on, take kstuff-14xx. Some users say that it crashes, and 1.05 does not.</string>
-    <string name="hbstore_tool_14xx_firmware">Only for firmware 14.00 to 14.42, also with nexHEN 1.50. On 13.60 and older, take kstuff-ng.</string>
+    <string name="hbstore_tool_ng_firmware">In January 2027, version 1.06 was for firmware up to 13.60; some users say that it crashes there, and 1.05 does not. From 14.00 on, take kstuff-14xx.</string>
+    <string name="hbstore_tool_14xx_firmware">Only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there, because its own kstuff stops at 13.60. Never run it with another kstuff: TITAN-CORE has one inside.</string>
     <string name="hbstore_tool_p2k_firmware">In January 2027 it was for firmware 1.00 to 14.42.</string>
-    <string name="hbstore_tool_nexhen_firmware">In January 2027 it was for firmware up to 14.42. From 14.00 on, version 1.50 needs kstuff-14xx too.</string>
+    <string name="hbstore_tool_nexhen_firmware">In January 2027 it was for firmware up to 14.42. The kstuff inside version 1.50 stops at 13.60: from 14.00 on, load kstuff-14xx with it. On 13.60 and older, load no other kstuff.</string>
     <string name="hbstore_tool_one_kstuff">Never run two kstuffs at the same time: TITAN-CORE and nexHEN have one inside.</string>
     <string name="hbstore_tool_licence">Licence: %1$s.</string>
     <string name="hbstore_tool_no_licence">The project states no licence.</string>
+    <string name="hbstore_tool_others">Earlier ones are still in that folder: %1$s. Run only one: if an earlier one starts with the console, turn that off in Payloads.</string>
     <string name="hbstore_tool_put_action">Put on the console</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>

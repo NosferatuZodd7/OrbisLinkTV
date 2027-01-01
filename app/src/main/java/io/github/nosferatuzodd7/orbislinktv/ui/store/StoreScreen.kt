@@ -473,7 +473,7 @@ private fun StoreList(
             }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
-                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label)) { ToolPicture(state.toolPictures[tool]) }
+                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label), tagLines = 2) { ToolPicture(state.toolPictures[tool]) }
                 }
             }
         }
@@ -596,7 +596,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     stringResource(R.string.hbstore_tool_confirm, tool.label, step.offer.tag),
                     listOfNotNull(
                         // First: at Large the text's end is under the buttons.
-                        tool.firmware?.let { stringResource(it) + " " + stringResource(R.string.hbstore_tool_one_kstuff) },
+                        tool.firmware?.let { stringResource(it) + if (tool.firmwareSaysAll) "" else " " + stringResource(R.string.hbstore_tool_one_kstuff) },
                         stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder),
                         licence,
                     ).joinToString("\n"),
