@@ -204,9 +204,9 @@
     <string name="hbstore_tool_kstuff_firmware">In December 2026 it was not for firmware 14.10 or newer.</string>
     <string name="hbstore_tool_etahen_firmware">In January 2027, version 3.0 Beta was for firmware 14.00 to 14.42. On 13.60 and older, its author says to stay on 2.5B.</string>
     <string name="hbstore_tool_ng_firmware">In January 2027, version 1.06 was for firmware up to 13.60; some users say that it crashes there, and 1.05 does not. From 14.00 on, take kstuff-14xx.</string>
-    <string name="hbstore_tool_14xx_firmware">Only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there, because its own kstuff stops at 13.60. Never run it with another kstuff: TITAN-CORE has one inside.</string>
+    <string name="hbstore_tool_14xx_firmware">Only for firmware 14.00 to 14.42. nexHEN up to 1.50 needs it there: its own kstuff stops at 13.60. Never run it with another kstuff: TITAN-CORE and nexHEN 2.00 have one inside.</string>
     <string name="hbstore_tool_p2k_firmware">In January 2027 it was for firmware 1.00 to 14.42.</string>
-    <string name="hbstore_tool_nexhen_firmware">In January 2027 it was for firmware up to 14.42. The kstuff inside version 1.50 stops at 13.60: from 14.00 on, load kstuff-14xx with it. On 13.60 and older, load no other kstuff.</string>
+    <string name="hbstore_tool_nexhen_firmware">In January 2027 it was for firmware up to 14.42. The kstuff inside stops at 13.60 up to version 1.50: only then, and only from 14.00 on, load kstuff-14xx too. Otherwise, load no other kstuff.</string>
     <string name="hbstore_tool_one_kstuff">Never run two kstuffs at the same time: TITAN-CORE and nexHEN have one inside.</string>
     <string name="hbstore_tool_licence">Licence: %1$s.</string>
     <string name="hbstore_tool_no_licence">The project states no licence.</string>
