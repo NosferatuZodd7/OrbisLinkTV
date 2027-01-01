@@ -1762,15 +1762,19 @@ private val SheetFootColor = Color(0xFF111114)
 private val SheetButtonFill = Color.White.copy(alpha = 0.24f)
 private val SheetHairline = Color.White.copy(alpha = 0.12f)
 
-/** Fades text out, over whatever is behind it, at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
-internal fun Modifier.fadeCutText(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+/**
+ * Fades text into [color], at an edge it goes on past: there is more that way. No deeper than what is hidden there. Null: over
+ * whatever is behind it, in a layer that cuts what is drawn past its sides (the glow of the Store's progress).
+ */
+internal fun Modifier.fadeCutText(scroll: ScrollState, color: Color? = PanelColor) = (if (color == null) graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else this).drawWithContent {
     drawContent()
-    val whole = Color.Black
-    val gone = Color.Transparent
+    val edge = color ?: Color.Transparent
+    val inside = color?.copy(alpha = 0f) ?: Color.Black
+    val blend = if (color == null) BlendMode.DstIn else BlendMode.SrcOver
     val above = minOf(48.dp.toPx(), scroll.value.toFloat())
     val below = minOf(48.dp.toPx(), (scroll.maxValue - scroll.value).toFloat())
-    if (above > 0) drawRect(Brush.verticalGradient(listOf(gone, whole), endY = above), size = Size(size.width, above), blendMode = BlendMode.DstIn)
-    if (below > 0) drawRect(Brush.verticalGradient(listOf(whole, gone), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below), blendMode = BlendMode.DstIn)
+    if (above > 0) drawRect(Brush.verticalGradient(listOf(edge, inside), endY = above), size = Size(size.width, above), blendMode = blend)
+    if (below > 0) drawRect(Brush.verticalGradient(listOf(inside, edge), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below), blendMode = blend)
 }
 
 /**
