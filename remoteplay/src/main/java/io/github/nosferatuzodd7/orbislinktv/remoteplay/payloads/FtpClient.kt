@@ -5,10 +5,13 @@ import java.io.ByteArrayOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 /** One entry a listing returned. [name] is a single path segment; [path] is the absolute path on the console. */
@@ -187,7 +190,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         val readTimeoutMs: Int = 15_000,
         /** A console that takes nothing of an upload for this long is gone (sockets have no write timeout of their own). */
         val writeTimeoutMs: Int = 30_000,
+        /** How long a server that has no room for one more connection now is asked again. */
+        val busyMs: Int = 8_000,
     )
+
+    private val server = "${config.host}:${config.port}"
 
     // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
     override fun list(dir: String, maxBytes: Int): List<FtpEntry> = entries(dir, maxBytes).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
@@ -257,24 +264,37 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         if (!reply.startsWith("2")) throw FtpException("server said: ${reply.trim()}", final = true)
     }
 
+    /** One that is turned away is asked for again ([Config.busyMs]): only before the greeting, when nothing was sent yet. */
     private fun <T> session(block: (Session) -> T): T {
-        val control = Socket()
-        try {
-            control.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
-            control.soTimeout = config.readTimeoutMs
-            val s = Session(control, config)
-            greeting = s.greeting
-            s.login()
-            asks.get()?.invoke()
-            return block(s)
-        } catch (e: FtpException) {
-            throw e
-        } catch (e: IOException) {
-            // A console or folder that does not answer (refused, timed out, reset): a failure the menu can report,
-            // not a thrown exception the caller must know the socket layer for. Not final: trying again may work.
-            throw FtpException(e.message ?: e.javaClass.simpleName, final = false)
-        } finally {
-            runCatching { control.close() }
+        val began = System.nanoTime()
+        while (true) {
+            val control = Socket()
+            var greeted = false
+            try {
+                control.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
+                control.soTimeout = config.readTimeoutMs
+                val s = Session(control, config)
+                if (s.greeting.startsWith("421")) throw FtpException("server said: ${s.greeting.trim()}")
+                greeted = true
+                lastThere[server] = System.nanoTime()
+                greeting = s.greeting
+                s.login()
+                asks.get()?.invoke()
+                return block(s)
+            } catch (e: IOException) {
+                val since = when {
+                    greeted || e is SocketTimeoutException -> null
+                    control.isConnected -> began
+                    else -> lastThere[server].takeIf { e is ConnectException } // off, unless it was there a moment ago
+                }
+                // A console or folder that does not answer (refused, timed out, reset): a failure the menu can report,
+                // not a thrown exception the caller must know the socket layer for. Not final: trying again may work.
+                if (since == null || System.nanoTime() - since >= config.busyMs * 1_000_000L) throw e as? FtpException ?: FtpException(e.message ?: e.javaClass.simpleName, final = false)
+            } finally {
+                runCatching { control.close() }
+                if (greeted) lastThere[server] = System.nanoTime()
+            }
+            Thread.sleep(AGAIN_MS)
         }
     }
 
@@ -472,6 +492,11 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     }
 
     companion object {
+        private const val AGAIN_MS = 250L
+
+        /** When each server last had a connection of this app's. */
+        private val lastThere = ConcurrentHashMap<String, Long>()
+
         private val PASV = Regex("""\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)""")
 
         // The forms servers are known to use, the whole answer to the letter; \u0001 is the very path asked for.

@@ -64,7 +64,7 @@ class ChiakiRemotePlayRepository internal constructor(
 
     override suspend fun gameIcon(console: Console, titleId: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         val ftp = FirstAnsweringTransport(
-            UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it, connectTimeoutMs = 1_200, readTimeoutMs = 3_000)) },
+            UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it, connectTimeoutMs = 1_200, readTimeoutMs = 3_000, busyMs = 0)) },
         )
         GameIcon.fetch(ftp, titleId)?.let { Result.success(it) } ?: Result.failure(IOException("no icon for $titleId"))
     }

@@ -134,7 +134,7 @@ class UnlockProbe(private val answering: (Console) -> PackageInstaller? = { null
         fun ports(console: Console) = if (console.isPs5) listOf(1337, 2121) else listOf(2121)
 
         private fun probeFtp(host: String, port: Int): Pair<String, List<FtpEntry>?>? {
-            val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = 1_200, readTimeoutMs = 3_000))
+            val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = 1_200, readTimeoutMs = 3_000, busyMs = 0))
             val data = try {
                 client.list("/data/")
             } catch (e: FtpException) {
