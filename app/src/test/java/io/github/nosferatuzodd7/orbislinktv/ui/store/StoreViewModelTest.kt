@@ -197,7 +197,8 @@ class StoreViewModelTest {
         val shown = CopyOnWriteArrayList<StoreJob.Running>()
         scope.launch(Dispatchers.Unconfined) { viewModel.state.collect { s -> (s.sheet?.step as? StoreStep.Working)?.let { shown += it.job } } }
         viewModel.open(row)
-        console.refuses = { it.startsWith("rename /data/orbislink/staging") || it.startsWith("rename /data/orbislink/previous") }
+        var first: Stage? = null // at the job's first request: who looks at the state from another thread may miss it
+        console.refuses = { if (first == null) first = (step() as StoreStep.Working).job.stage; it.startsWith("rename /data/orbislink/staging") || it.startsWith("rename /data/orbislink/previous") }
         viewModel.repair()
         val cut = until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
         assertEquals(StoreFailure.UpdateCut to true, cut.error.failure to cut.canRetry)
@@ -206,7 +207,7 @@ class StoreViewModelTest {
         viewModel.retry()
         assertEquals(R.string.hbstore_repaired, (until { it.sheet?.step is StoreStep.Done }.sheet!!.step as StoreStep.Done).outcome.message)
         assertEquals(setOf("eboot.bin", "sce_sys/param.json", "save.dat"), console.under(app))
-        assertEquals(Stage.Looking, shown.first().stage)
+        assertEquals(Stage.Looking, first)
         assertTrue("$shown", shown.all { it.repairs } && shown.any { it.stage == Stage.Repairing })
         // Another version by now: nothing is done, and the list is read again.
         until { s -> !s.reading && s.contents!!.rows.single { it.titleId == "PPSA99999" }.repairable != null }
@@ -771,6 +772,21 @@ class StoreViewModelTest {
         gate.countDown()
         until { it.sheet?.step is StoreStep.Done }
         assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
+    }
+
+    // Regression: its sheet said for ever that it was under way.
+    @Test
+    fun aJobThatEndsBeforeItIsNoLongerWaitingIsSeenToEnd() {
+        until { it.contents != null && !it.reading }
+        jobs.queue(StoreJob.Running(Ps5, "Jogo de Exemplo")) {
+            jobs.start(Ps5, "Jogo de Exemplo") { StoreOutcome(R.string.hbstore_installed) }
+            Thread.sleep(300)
+            true
+        }
+        until { it.sheet?.step is StoreStep.Done }
+        runBlocking { withTimeout(10_000) { jobs.waiting.first { it.isEmpty() } } }
+        Thread.sleep(100)
+        assertTrue("${step()}", step() is StoreStep.Done)
     }
 
     // Left waiting, the page closed: it is the app's to begin, and how it ended is said once where it was asked for.

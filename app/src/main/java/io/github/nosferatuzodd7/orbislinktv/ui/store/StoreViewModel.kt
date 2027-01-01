@@ -63,11 +63,10 @@ class StoreViewModel(
                 // As they are now, not as they came: one given up meanwhile must not come back. In this order, as one that begins is for a moment in both.
                 val waiting = jobs.waiting.value.firstOrNull(::isHere)
                 val running = jobs.state.value as? StoreJob.Running
-                val here = running?.takeIf(::isHere)
-                _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here ?: waiting, waits = here == null && waiting != null) }
-                // Another console's may have begun before this one's end was seen.
-                if (here == null) jobs.taken(store.console)?.let { jobEnded(it) }
-                (here ?: waiting)?.let(::jobChanged)
+                val here = running?.takeIf(::isHere) ?: waiting
+                _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting) }
+                // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
+                if (here != null) jobChanged(here) else jobs.taken(store.console)?.let { jobEnded(it) }
             }
         }
         read()
