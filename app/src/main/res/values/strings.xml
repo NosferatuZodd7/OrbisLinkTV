@@ -534,6 +534,12 @@
     <string name="ui_size_medium">Medium</string>
     <string name="ui_size_large">Large</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="theme_own" translatable="false">OrbisLink TV</string>
+    <string name="theme_tactical">Tactical</string>
+    <string name="theme_ember">Ember</string>
+    <string name="theme_bloom">Bloom</string>
+    <string name="appearance_scene">Scene on the Consoles page</string>
     <string name="appearance_accent">Colour</string>
     <string name="appearance_background">Background</string>
     <string name="appearance_intensity">Background intensity</string>
@@ -630,9 +636,10 @@
     <string name="credit_androidx">Screens, navigation and state</string>
     <string name="credit_kotlin">The language and its coroutines</string>
     <string name="credit_fonts">Typefaces</string>
+    <string name="credit_theme_fonts">The themes\' typefaces</string>
     <string name="credit_okhttp">The NOVA Bridge connection (experimental)</string>
     <string name="credit_lucide">Icons</string>
-    <string name="credit_orbislink">The sister app on the PC: the log filter and the NosferatuZodd7 wordmark, © the OrbisLink authors</string>
+    <string name="credit_orbislink">The sister app on the PC: the log filter, the themes\' scenes and the NosferatuZodd7 wordmark, © the OrbisLink authors</string>
 
     <string name="license_loading">Loading…</string>
 
@@ -895,7 +902,7 @@
     <string name="settings_tv_name_desc">The name the PC shows for this TV when it sends a registration.</string>
     <string name="settings_ui_size_desc">How large the whole interface is drawn. It applies at once.</string>
     <string name="settings_pad_layout_desc">How the TV\'s system delivers a PlayStation controller\'s buttons. Automatic asks for Cross and Circle once.</string>
-    <string name="settings_appearance_desc">The accent colour (decoration only), the backdrop behind the screens and its strength.</string>
+    <string name="settings_appearance_desc">The theme; with the app\'s own look, its colour and backdrop too.</string>
     <string name="about_credits_open">Credits</string>
     <string name="stream_stats">Stats</string>
     <string name="stream_controller_hint">Controller: hold Create (Share), then press Options for a touchpad click; Options first, then Create, opens this menu.</string>

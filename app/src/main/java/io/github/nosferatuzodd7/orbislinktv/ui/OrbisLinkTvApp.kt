@@ -150,10 +150,12 @@ import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ThemeBackdrop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
@@ -377,7 +379,8 @@ fun OrbisLinkTvApp(
         // Nor under a last screen played, which covers it whole.
         val videoAllowed = (!(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null) && !topBar.hidesBackdrop
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route || route == NOVA_ROUTE)
-        if (!fullScreen) Scrims()
+        val theme = OrbisTheme.appearance.theme
+        if (!fullScreen) { if (theme == Theme.Premiere) Scrims() else ThemeBackdrop(theme) }
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
         Box(Modifier.fillMaxSize().padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding())) {
@@ -740,7 +743,7 @@ private fun TopBar(
         Text(
             "OrbisLink",
             Modifier.padding(start = Spacing.Medium, end = 64.dp),
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
+            style = MaterialTheme.typography.titleMedium.display().copy(fontSize = 20.sp),
         )
         TopLevel.entries.forEach { destination ->
             if (destination == TopLevel.About) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(Spacing.Small))
@@ -775,7 +778,7 @@ private fun TopTab(destination: TopLevel, current: Boolean, modifier: Modifier, 
     val iconOnly = destination == TopLevel.About
     Surface(
         onClick = onClick,
-        modifier = modifier.height(TabHeight).focusLook(focusedState, 1.05f),
+        modifier = modifier.height(TabHeight).focusLook(focusedState, 1.05f).outlined({ focusedState.value }, PillShape, Color.Transparent),
         shape = ClickableSurfaceDefaults.shape(PillShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (focused) colors.focus else Color.Transparent,

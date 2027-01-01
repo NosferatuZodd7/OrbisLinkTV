@@ -43,6 +43,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
@@ -94,7 +95,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(TipSheetWidth)
-                .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
+                .raisedPanel(RoundedCornerShape(topStart = corner(20.dp), bottomStart = corner(20.dp)))
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
         ) {

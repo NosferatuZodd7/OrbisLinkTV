@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
@@ -76,17 +77,16 @@ import androidx.compose.ui.text.withStyle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 
-private val Pill = PillShape
 
 /**
  * About (ADR-0002), lean: the logo, the name, the version, the channel, Check for updates in the first slot, the
@@ -196,7 +196,7 @@ private fun Hero(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
                     // Alone on its line: Left and Right stay, never down a line to the buttons.
                     modifier = Modifier.focusLook(tagFocused, 1.05f).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
-                    shape = ClickableSurfaceDefaults.shape(Pill),
+                    shape = ClickableSurfaceDefaults.shape(PillShape),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = if (tagFocused.value) colors.focus else Color.Transparent,
                         focusedContainerColor = colors.focus,
@@ -308,13 +308,13 @@ private fun CreditCard(credit: Credit, modifier: Modifier = Modifier) {
     // Focusable so the D-pad reaches and scrolls to it; there is nothing to open.
     OrbisCard(onClick = {}, modifier = modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(credit.name, style = type.titleSmall, color = colors.text)
+            Text(credit.name, style = type.titleSmall.asWritten(), color = colors.text)
             Text(stringResource(credit.what), style = type.bodySmall, color = colors.textMuted)
             // Only the version is mono: it is what gets compared.
             Text(
                 buildAnnotatedString {
                     append(credit.license)
-                    if (credit.version.isNotEmpty()) withStyle(SpanStyle(fontFamily = MonoFamily)) { append("  " + credit.version) }
+                    if (credit.version.isNotEmpty()) withStyle(SpanStyle(fontFamily = type.bodySmall.mono().fontFamily)) { append("  " + credit.version) }
                 },
                 Modifier.padding(top = 4.dp),
                 style = type.labelSmall,
@@ -337,7 +337,7 @@ private fun Footer() {
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .border(FocusBorderWidth, if (focused) colors.focus else Color.Transparent, shape)
+            .border(FocusBorderWidth, if (focused) colors.ring else Color.Transparent, shape)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
@@ -366,9 +366,9 @@ private val CoolWhite = ColorFilter.colorMatrix(
 private fun Tag(text: String, tone: Color, mono: Boolean = false, pill: Boolean = false) = Text(
     text,
     Modifier
-        .then(if (pill) Modifier.background(tone.copy(alpha = 0.14f), Pill) else Modifier)
+        .then(if (pill) Modifier.background(tone.copy(alpha = 0.14f), PillShape) else Modifier)
         .padding(horizontal = if (pill) 12.dp else 0.dp, vertical = 4.dp),
-    style = MaterialTheme.typography.labelMedium.let { if (mono) it.copy(fontFamily = MonoFamily) else it },
+    style = MaterialTheme.typography.labelMedium.let { if (mono) it.mono() else it },
     color = tone,
 )
 

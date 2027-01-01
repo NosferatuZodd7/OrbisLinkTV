@@ -294,6 +294,34 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 - Screenshots: `docs/screenshots/` (fictitious data); `ScreenshotTest` checks each shows its screen's title, and
   `ScreenshotFilesTest` fails when two are the same image.
 
+## Themes (2027-01-01)
+
+Settings > Appearance > Theme: the app's own look (the default, everything else in this file) and three that OrbisLink has
+on every device: Tactical (old instrument panels), Ember (a bonfire) and Bloom (a rose). Kept as `theme` in the "appearance"
+preferences by the names every OrbisLink uses (`tactical`, `ember`, `bloom`); an unknown one is the app's own look. They
+change colours, faces, shapes and the backdrop, never a size, a place or a step; where this section is silent, Premiere holds.
+
+- Values: `ui/theme/Themes.kt`, over the tokens of `OrbisColors`, which hold the app's own values where a theme gives none.
+  `ThemesTest` measures every text of a theme on every surface, the brightest point of its backdrop included: 4.5:1.
+- With a theme on, Colour, Background, its palette, motion and strength are hidden and do nothing; they come back as they
+  were with the app's own look. Transfers, last screens, the tip and the interface size stay as chosen.
+  The billboard's grade by the console's state (darker and amber at rest) is the app's own look only; its dot and its word say it.
+- Focus: the theme's fill, dark words on it, the usual growth, and a 3 dp ring around it. What is chosen without the focus
+  has its own fill and its edge, and no ring.
+- Tactical: square corners; Barlow Condensed, its titles, buttons and labels in capitals that are only drawn
+  (`scripts/make-caps-fonts.py`: the text, and what a screen reader says, stays as written); a name somebody gave is never
+  in capitals (`asWritten`, `naming`); Share Tech Mono for figures and addresses; a sign beside each page's name, which is
+  not read; a caution band over questions and sheets; a still field of hexagons behind.
+- Ember and Bloom: EB Garamond in titles, a light at the bottom right corner, and a scene on the Consoles page, right of the
+  hero. A console's name stays in its dots of light in both; in Tactical it is in type.
+- The scene (`ui/theme/SceneView.kt`) is OrbisLink's letter engine, copied byte for byte (`remoteplay/src/main/cpp/scenes`,
+  checked by `SceneSourcesTest`; correct it there and copy it again), in a library of its own: without it the theme has no
+  scene and nothing else changes. At most 96 x 54 letters, 30 pictures a second (Bloom 24), on its own thread, one at a
+  time. Above a third of the interval for 40 pictures it goes to 20 a second, then 12, then one still picture
+  (`SceneCeiling`), until the app starts again. It is a still picture too with the system's animations off. It stops under a
+  sheet, while Remote Play connects or runs, out of view and behind another app, and is not there with a last screen or a
+  Store message in its place, or with "Scene on the Consoles page" off. How long a picture takes on a TV is not known yet.
+
 ## Night aurora redesign (2026-12-13)
 
 Replaces the Graphite look (brass, cream and warm lights are gone). The owner's brief: minimalist and modern, smaller
@@ -318,7 +346,7 @@ contrast, the D-pad order unchanged.
   accent and accent2 at opposite corners, a faint third), Gradient (one diagonal accent wash), Solid (night only); and
   Background intensity Low / Medium / High (0.55×, 1×, 1.45× the glows' alpha; hidden with Solid). Gradients only: no
   image, no live blur (Orbit, below, is the one exception). Kept in the "appearance" SharedPreferences next to the
-  interface size (`AppearanceStore`: `accent`, `background`, `background_intensity`, `orbit_palette`,
+  interface size (`AppearanceStore`: `theme`, `theme_scene`, `accent`, `background`, `background_intensity`, `orbit_palette`,
   `background_motion`, `transfer_look`; an unknown value is its default) and applied at once, app-wide.
 - Orbit (Settings > Appearance > Background > Orbit, `ui/theme/OrbitBackground.kt`): an original looping video behind
   the interface, made from the `orbit.html` prototype by the owner's `make_tv_video.py` (1280×720, 30 fps, 16 s,
@@ -370,7 +398,7 @@ contrast, the D-pad order unchanged.
   connected controllers and one to Test controller), Microphone in Remote Play (On / Off chips, Off by default; a refusal
   of the permission, or a microphone that cannot be opened, leaves it Off with a line saying why; "Unavailable" with no
   chips on a TV with no built-in microphone and no USB or Bluetooth one plugged in, read again each time Settings opens),
-  Interface size, and Appearance (Colour, Background, with Orbit its
+  Interface size, and Appearance (Theme, Colour, Background, with Orbit its
   palette and Animated background, Background intensity, and Transfers, with the chosen look at work under its chips). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
   Settings > PSN accounts: Add account first, then one opaque panel row per account, its name over "ID ending in

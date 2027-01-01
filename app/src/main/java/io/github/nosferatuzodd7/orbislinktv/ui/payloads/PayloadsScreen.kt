@@ -78,11 +78,15 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.fadeCutText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
 import kotlinx.coroutines.launch
@@ -152,7 +156,7 @@ fun PayloadsScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             Column {
-                Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+                PageTitle(stringResource(R.string.payloads_title, consoleName), Sign.Payloads, name = consoleName)
                 // Here before there is a result: TalkBack says what changes in it, with the focus elsewhere.
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     message?.let { Text(it.text(ps5 != null), Modifier.padding(top = Spacing.Medium), color = it.color()) }
@@ -252,7 +256,7 @@ private fun ReadyList(
 private fun FolderHeading(folderId: String) {
     val path = (PayloadLayout.folders(PayloadLayout.Kind.PS5) + PayloadLayout.folders(PayloadLayout.Kind.PS4))
         .firstOrNull { it.id == folderId }?.path ?: folderId
-    Text(path, Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily), color = OrbisTheme.colors.textMuted)
+    Text(path, Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.mono(), color = OrbisTheme.colors.textMuted)
 }
 
 /**
@@ -294,7 +298,7 @@ internal fun InfoCard(title: String, description: String, tags: List<String>, to
     val type = MaterialTheme.typography
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(title, style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = type.titleSmall.asWritten(), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(description, style = type.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
@@ -335,14 +339,14 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
         }
         Column(
             Modifier.widthIn(max = if (largest()) 720.dp else 560.dp)
-                .panel(colors, MaterialTheme.shapes.large, raised = true)
+                .panel(colors, MaterialTheme.shapes.large, raised = true).cautioned()
                 .padding(Spacing.XLarge)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .testTag(PAYLOAD_DIALOG_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(heading(item), style = type.headlineSmall, color = colors.text)
+            Text(heading(item), style = type.headlineSmall.asWritten(), color = colors.text)
             // Laid out after the rest: were there no room for all of it, the warnings and the buttons still have theirs.
             Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.textMuted, overflow = TextOverflow.Ellipsis)
             if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -387,7 +391,7 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { closeFocus.requestFocus() }
     Row(
-        Modifier.panel(colors, MaterialTheme.shapes.large, raised = true)
+        Modifier.panel(colors, MaterialTheme.shapes.large, raised = true).cautioned()
             .padding(Spacing.XLarge)
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup()
@@ -403,10 +407,10 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
                 Modifier.weight(1f, fill = false).qrSize(code, PayloadQrSize),
                 filterQuality = FilterQuality.None,
             )
-            Text(item.source.removePrefix("https://"), style = type.bodyMedium.copy(fontFamily = MonoFamily), color = colors.text)
+            Text(item.source.removePrefix("https://"), style = type.bodyMedium.mono(), color = colors.text)
         }
         Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(heading(item), style = type.headlineSmall, color = colors.text)
+            Text(heading(item), style = type.headlineSmall.asWritten(), color = colors.text)
             Text(stringResource(R.string.payloads_qr_hint), style = type.bodyMedium, color = colors.textMuted)
             OrbisButton(onClick = onClose, modifier = Modifier.padding(top = Spacing.Small).focusRequester(closeFocus), compact = true) {
                 Text(stringResource(R.string.sheet_close))

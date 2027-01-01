@@ -535,6 +535,11 @@
     <string name="ui_size_medium">Médio</string>
     <string name="ui_size_large">Grande</string>
     <string name="settings_appearance">Aparência</string>
+    <string name="appearance_theme">Tema</string>
+    <string name="theme_tactical">Tático</string>
+    <string name="theme_ember">Ember</string>
+    <string name="theme_bloom">Bloom</string>
+    <string name="appearance_scene">Cena na página Consolas</string>
     <string name="appearance_accent">Cor</string>
     <string name="appearance_background">Fundo</string>
     <string name="appearance_intensity">Intensidade do fundo</string>
@@ -631,9 +636,10 @@
     <string name="credit_androidx">Ecrãs, navegação e estado</string>
     <string name="credit_kotlin">A linguagem e as corrotinas</string>
     <string name="credit_fonts">Tipos de letra</string>
+    <string name="credit_theme_fonts">Tipos de letra dos temas</string>
     <string name="credit_okhttp">A ligação à NOVA Bridge (experimental)</string>
     <string name="credit_lucide">Ícones</string>
-    <string name="credit_orbislink">A app irmã no PC: o filtro do registo e o logótipo NosferatuZodd7, © os autores do OrbisLink</string>
+    <string name="credit_orbislink">A app irmã no PC: o filtro do registo, as cenas dos temas e o logótipo NosferatuZodd7, © os autores do OrbisLink</string>
 
     <string name="license_loading">A carregar…</string>
 
@@ -897,7 +903,7 @@
     <string name="settings_tv_name_desc">O nome que o PC mostra para esta TV quando envia um registo.</string>
     <string name="settings_ui_size_desc">O tamanho com que toda a interface é desenhada. Aplica-se de imediato.</string>
     <string name="settings_pad_layout_desc">Como o sistema da TV entrega os botões de um comando PlayStation. Automático pede Cruz e Círculo uma vez.</string>
-    <string name="settings_appearance_desc">A cor de destaque (só decoração), o fundo por trás dos ecrãs e a sua intensidade.</string>
+    <string name="settings_appearance_desc">O tema e, no aspeto de origem, também a cor e o fundo.</string>
     <string name="about_credits_open">Créditos</string>
     <string name="stream_stats">Estatísticas</string>
     <string name="stream_controller_hint">Comando: mantém Create (Share) e carrega em Options para um clique no painel tátil; Options primeiro e depois Create abre este menu.</string>

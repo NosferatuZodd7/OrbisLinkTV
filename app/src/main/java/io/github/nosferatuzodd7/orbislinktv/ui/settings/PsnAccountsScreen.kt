@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import androidx.compose.foundation.text.input.rememberTextFieldState
 
 @Composable
@@ -119,7 +122,7 @@ fun PsnAccountsScreen(
     val scroll = rememberScrollState()
     val formOpen = !confirming && state.error == null && state.form != null
     Column(modifier.fillMaxSize().then(if (formOpen) Modifier.verticalScroll(scroll) else Modifier), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.accounts_title), Sign.Settings)
         // About 64 characters a line at 17 sp.
         Text(stringResource(R.string.accounts_help), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
         when {
@@ -219,7 +222,7 @@ private fun PanelRow(title: String, detail: String?, actions: @Composable RowSco
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall.asWritten(), color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
         }
         actions()
