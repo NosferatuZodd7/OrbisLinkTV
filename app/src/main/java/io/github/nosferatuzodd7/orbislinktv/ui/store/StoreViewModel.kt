@@ -60,13 +60,15 @@ class StoreViewModel(
     init {
         viewModelScope.launch {
             merge(jobs.state, jobs.waiting).collect {
+                // A failure is looked into before it is taken, and the job is shown as it was until then: a page closed meanwhile leaves it to be said, and no other job is asked for here.
+                val lost = jobs.waiting.value.none(::isHere) && jobs.ended(store.console) is StoreJob.Failed && lost()
                 // As they are now, not as they came: one given up meanwhile must not come back. In this order, as one that begins is for a moment in both.
                 val waiting = jobs.waiting.value.firstOrNull(::isHere)
                 val running = jobs.state.value as? StoreJob.Running
                 val here = running?.takeIf(::isHere) ?: waiting
                 _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting) }
                 // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
-                if (here != null) jobChanged(here) else jobs.taken(store.console)?.let { jobEnded(it) }
+                if (here != null) jobChanged(here) else jobs.taken(store.console)?.let { jobEnded(it, lost) }
             }
         }
         read()
@@ -134,16 +136,18 @@ class StoreViewModel(
         show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
     }
 
-    private suspend fun jobEnded(job: StoreJob) {
-        if (job is StoreJob.Cancelled) hidden = null else unhide() // as the user asked: there is nothing to say
+    /** [lost]: of a failure, whether the console is no longer unlocked. */
+    private fun jobEnded(job: StoreJob, lost: Boolean) {
+        // As the user asked, or the page closes: there is nothing to say.
+        val quiet = job is StoreJob.Cancelled || job is StoreJob.Failed && lost && !job.error.oldRemoved && job.error.failure !in CUT
+        if (quiet) hidden = null else unhide()
         when (job) {
             is StoreJob.Done -> {
                 show(StoreStep.Done(job.name, job.outcome))
                 read(asks = true)
             }
             is StoreJob.Failed -> {
-                val lost = lost()
-                if (lost && !job.error.oldRemoved && job.error.failure !in CUT) return
+                if (quiet) return
                 if (job.error.oldRemoved) telling = job.titleId
                 show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost && job.error.failure != StoreFailure.AppNotWhole)) // that one is installed by now
                 if (!lost && (job.error.oldRemoved || job.error.failure in LIST_IS_OLD)) read()

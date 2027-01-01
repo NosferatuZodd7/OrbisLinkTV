@@ -755,6 +755,31 @@ class StoreViewModelTest {
         assertNull(jobs.taken(Ps5))
     }
 
+    // The console is asked about before it is said, which takes seconds on a slow one.
+    @Test
+    fun aFailureIsNotLostWithAPageThatClosesWhileTheConsoleIsAskedAndNoOtherJobIsAskedForMeanwhile() {
+        val probing = CountDownLatch(1)
+        var slow = false
+        fun page() = StoreViewModel(store(), jobs, tools, { if (slow) { probing.countDown(); kotlinx.coroutines.delay(60_000) }; running })
+        fun StoreViewModel.wait(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { state.first(what) } }
+        val first = page()
+        first.wait { it.contents != null }
+        jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); throw StoreException(StoreFailure.NoSpace) }
+        first.wait { it.sheet?.step is StoreStep.Working }
+        first.back()
+        slow = true
+        gate.countDown()
+        assertTrue(probing.await(10, TimeUnit.SECONDS))
+        assertNull(first.state.value.sheet)
+        assertEquals("Jogo de Exemplo", first.state.value.here?.name) // another card opens this one's sheet
+        runBlocking { first.viewModelScope.coroutineContext.job.cancelAndJoin() }
+        slow = false
+        val second = page()
+        assertEquals(StoreFailure.NoSpace, (second.wait { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+        assertNull(jobs.taken(Ps5))
+        runBlocking { second.viewModelScope.coroutineContext.job.cancelAndJoin() }
+    }
+
     @Test
     fun aJobAskedForWhileAnotherConsolesRunsWaitsForItAndStoppingTheWaitStopsNothingThere() {
         console.file("/data/homebrew/LAPY00000/eboot.bin", "x")

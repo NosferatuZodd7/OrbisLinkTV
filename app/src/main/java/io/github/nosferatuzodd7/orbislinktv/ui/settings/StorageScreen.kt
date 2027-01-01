@@ -171,13 +171,18 @@ class StorageViewModel(
         val s = _state.value
         val name = s.other?.name ?: s.asked?.name ?: return
         _state.update { it.copy(asked = null, other = null, note = null) }
-        if (!(s.other?.goOn?.invoke() ?: stores.getValue(s.chosen!!).removeLeftover(s.asked!!))) {
+        // A question of the Store's has its yes as there: it begins after another console's job, which may have begun meanwhile.
+        val queued = s.other?.takeIf { it.stage != Stage.Deleting }?.let { StoreJob.Running(it.console, name, it.stage) }
+        if (queued != null) {
+            jobs.queue(queued, s.other.goOn)
+        } else if (!(s.other?.goOn?.invoke() ?: stores.getValue(s.chosen!!).removeLeftover(s.asked!!))) {
             // A job began meanwhile: the list says so, and comes after it.
-            if (s.other == null || s.other.stage == Stage.Deleting) _state.update { it.copy(note = StoreJob.Done(s.chosen!!, name, StoreOutcome(R.string.hbstore_nothing_deleted))) }
+            _state.update { it.copy(note = StoreJob.Done(s.chosen!!, name, StoreOutcome(R.string.hbstore_nothing_deleted))) }
             return look()
         }
-        _state.update { it.copy(busy = true) }
+        _state.update { it.copy(busy = true, waits = queued != null) }
         reading = viewModelScope.launch { // given up for a look that is asked for meanwhile, which waits for it too
+            jobs.waiting.first { all -> all.none { it === queued } }
             jobs.state.first { it !is StoreJob.Running }
             look()
         }

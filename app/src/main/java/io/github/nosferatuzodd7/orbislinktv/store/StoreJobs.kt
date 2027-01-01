@@ -204,11 +204,11 @@ class StoreJobs(
     /** The one on [console]. Takes effect between two blocks; a job past that point (see [StoreJob.Running.stoppable]) goes on to its end. */
     fun cancel(console: Console) = updateRunning { if (it.stoppable && it.console.id == console.id) it.copy(cancelling = true) else it }
 
+    /** What [taken] gives next. */
+    internal fun ended(console: Console): StoreJob? = _state.value?.takeIf { it !is StoreJob.Running && it.console.id == console.id } ?: untold[console.id]
+
     /** How the job on [console] ended, for the one who tells the user: it is given once. */
-    internal fun taken(console: Console): StoreJob? {
-        val ended = _state.value?.takeIf { it !is StoreJob.Running && it.console.id == console.id }
-        return if (ended != null && _state.compareAndSet(ended, null)) ended else untold.remove(console.id)
-    }
+    internal fun taken(console: Console): StoreJob? = ended(console)?.takeIf { _state.compareAndSet(it, null) || untold.remove(console.id, it) }
 
     private fun updateRunning(change: (StoreJob.Running) -> StoreJob.Running) {
         while (true) {
