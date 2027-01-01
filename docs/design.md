@@ -306,12 +306,20 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
 - With a theme on, Colour, Background, its palette, motion and strength are hidden and do nothing; they come back as they
   were with the app's own look. Transfers, last screens, the tip and the interface size stay as chosen.
   The billboard's grade by the console's state (darker and amber at rest) is the app's own look only; its dot and its word say it.
+- In all three: one face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window
+  of the stream's are `displaySmall` (`asTitle` where the size is another); a part of a page is `headlineSmall` (`asSection`).
+  The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
+  say no state; the colours that say one stay.
 - Focus: the theme's fill, dark words on it, the usual growth, and a 3 dp ring around it. What is chosen without the focus
   has its own fill and its edge, and no ring.
-- Tactical: square corners; Barlow Condensed, its titles, buttons and labels in capitals that are only drawn
-  (`scripts/make-caps-fonts.py`: the text, and what a screen reader says, stays as written); a name somebody gave is never
-  in capitals (`asWritten`, `naming`); Share Tech Mono for figures and addresses; a sign beside each page's name, which is
-  not read; a caution band over questions and sheets; a still field of hexagons behind.
+- Tactical: nothing round (`PillShape`, `DotShape`, `corner`, `mark`, `OrbisIcons.themed`: dots, pills, switches, the
+  "i", the ends and lights of NOVA's line); a quiet line around what rests (`outline`), the live amber only for the
+  focus, what is chosen and the main action (`mainOutline`: `OrbisButton(main = true)`, and the yes to a question);
+  Barlow Condensed, its titles, buttons and labels in capitals that are only drawn (`scripts/make-caps-fonts.py`: the
+  text, and what a screen reader says, stays as written); a name somebody gave is never in capitals, in a button or a
+  question too (`asWritten`, `naming`; checked by `TacticalTest`); Share Tech Mono for figures and addresses; a sign
+  beside each page's name, which is not read; a caution band only over a warning or a question that changes something
+  (`cautioned`, `SheetAction.changes`); a still field of hexagons behind.
 - Ember and Bloom: EB Garamond in titles, a light at the bottom right corner, and a scene on the Consoles page, right of the
   hero. A console's name stays in its dots of light in both; in Tactical it is in type.
 - The scene (`ui/theme/SceneView.kt`) is OrbisLink's letter engine, copied byte for byte (`remoteplay/src/main/cpp/scenes`,

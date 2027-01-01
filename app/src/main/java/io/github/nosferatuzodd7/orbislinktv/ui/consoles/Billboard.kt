@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.ContentScale
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.TilePicture
 import io.github.nosferatuzodd7.orbislinktv.session.tilePicture
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.CautionHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.SceneView
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
@@ -85,7 +86,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -132,6 +132,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -200,6 +201,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.rememberOpeners
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotLamp
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
@@ -214,6 +216,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.archivoDots
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.coverTint
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.dotPitch
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
@@ -222,10 +225,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.inArchivo
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.litBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberDotLamp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -588,7 +593,7 @@ private fun HeroText(
                 // Never larger than a console's name: from 44 sp. An error carries its alert sign, not only its colour.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!state.isSearching && state.searchError != null) {
-                        Icon(OrbisIcons.Alert, contentDescription = null, Modifier.size(28.dp), tint = colors.error)
+                        Icon(OrbisIcons.themed(OrbisIcons.Alert), contentDescription = null, Modifier.size(28.dp), tint = colors.error)
                         Spacer(Modifier.width(12.dp))
                     }
                     HeroName(stringResource(title), lamp, light = null, current = id == hero?.id, steps = HeroSteps.drop(1))
@@ -887,7 +892,7 @@ internal fun HeroMeta(console: Console, isRegistered: Boolean, unlock: Unlock?) 
     val style = MaterialTheme.typography.bodyLarge
     MetaLine(Modifier.semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(console.state.dotColor(colors), CircleShape))
+            Box(Modifier.size(10.dp).background(console.state.dotColor(colors), DotShape))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(console.state.labelRes()), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
         }
@@ -1125,7 +1130,7 @@ private fun HeroActions(
                     // Information, not decoration: only the system's "Remove animations" takes it away (the word says it all).
                     if (slot in ConsoleSlots && motion && busyT > 0f) {
                         val sweep = rememberInfiniteTransition(label = "connecting").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
-                        Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = busyT }.progressBar(LocalContentColor.current, sweep))
+                        Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = busyT }.progressBar(LocalContentColor.current, sweep, square))
                     }
                 }
             }
@@ -1144,19 +1149,19 @@ private fun HeroActions(
  * The primary slot's indeterminate bar, 6 dp above the button's bottom and 16 dp in from its sides (drawn from the
  * label's box, which sits centred in the 48 dp button inside its 20 dp padding).
  */
-private fun Modifier.progressBar(color: Color, sweep: State<Float>) = drawBehind {
+private fun Modifier.progressBar(color: Color, sweep: State<Float>, square: Boolean) = drawBehind {
     val left = -4.dp.toPx()
-    drawProgress(color, left, size.height / 2 + FocusTargetHeight.toPx() / 2 - 6.dp.toPx() - 3.dp.toPx(), size.width - 2 * left, sweep.value)
+    drawProgress(color, left, size.height / 2 + FocusTargetHeight.toPx() / 2 - 6.dp.toPx() - 3.dp.toPx(), size.width - 2 * left, sweep.value, square)
 }
 
 /**
  * An indeterminate bar, 3 dp tall: the track at 20% of [color], and a segment 30% of its width at [at] (0 to 1) of its
  * crossing, which takes 1.2 s. It starts from the middle of the track, so the first frame already shows it moving; it
- * wraps unseen, past the right end. With a [fraction] the bar is filled from the left up to it instead.
+ * wraps unseen, past the right end. Its ends are round unless [square]. With a [fraction] the bar is filled from the left up to it instead.
  */
-internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float, fraction: Float? = null) {
+internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width: Float, at: Float, square: Boolean, fraction: Float? = null) {
     val h = 3.dp.toPx()
-    val corner = CornerRadius(h / 2)
+    val corner = CornerRadius(if (square) 0f else h / 2)
     drawRoundRect(color, Offset(left, top), Size(width, h), corner, alpha = 0.2f)
     if (fraction != null) {
         if (fraction > 0f) drawRoundRect(color, Offset(left, top), Size(maxOf(width * fraction.coerceAtMost(1f), h), h), corner)
@@ -1181,7 +1186,7 @@ private fun ActionButton(action: Action, resting: Color, modifier: Modifier = Mo
             .then(if (action.description != null) Modifier.semantics { contentDescription = action.description } else Modifier),
         resting = resting,
     ) {
-        if (action.icon != null) Icon(action.icon, contentDescription = null, Modifier.size(20.dp))
+        if (action.icon != null) Icon(OrbisIcons.themed(action.icon), contentDescription = null, Modifier.size(20.dp))
         if (action.icon != null && !folded) Spacer(Modifier.width(10.dp))
         if (!folded) Text(action.label, maxLines = 1)
     }
@@ -1332,7 +1337,7 @@ private fun ConsoleTile(
     )
     val small = MaterialTheme.typography.labelSmall
     OrbisCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.semantics { contentDescription = description }) {
-        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, picture, console.id, console.state, colors.warn))
+        Box(Modifier.fillMaxSize().tileArt(atlas, scrim, picture, console.id, console.state, colors))
         Row(Modifier.fillMaxWidth().padding(8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
             if (unlock is Unlock.Hen) CornerPill {
                 Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
@@ -1350,7 +1355,7 @@ private fun ConsoleTile(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(console.state.dotColor(colors), CircleShape))
+                Box(Modifier.size(8.dp).background(console.state.dotColor(colors), DotShape))
                 Spacer(Modifier.width(6.dp))
                 Text(state, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(12.dp))
@@ -1395,7 +1400,7 @@ private fun UtilityTile(consoles: Int, icon: ImageVector, label: String, words: 
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(32.dp).semantics { this[TileIcon] = icon })
+            Icon(OrbisIcons.themed(icon), contentDescription = null, Modifier.size(32.dp).semantics { this[TileIcon] = icon })
             Text(label, Modifier.graphicsLayer { alpha = words() }, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
@@ -1413,7 +1418,7 @@ private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
  * cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two tiles look alike; graded by state (standby
  * darker and a little amber, unknown mostly black), then the bottom scrim.
  */
-internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, amber: Color) = drawBehind {
+internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, colors: OrbisColors, tint: ColorFilter? = coverTint(colors.cover)) = drawBehind {
     val w = size.width.roundToInt()
     val h = size.height.roundToInt()
     if (picture != null) {
@@ -1421,10 +1426,10 @@ internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: I
         val sw = minOf(picture.width, picture.height * w / h)
         val sh = minOf(picture.height, picture.width * h / w)
         drawImage(picture, IntOffset((picture.width - sw) / 2, (picture.height - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h))
-    } else drawAtlasFrame(atlas, id, w, h)
+    } else drawAtlasFrame(atlas, id, w, h, tint)
     val (dim, warm) = grade(state)
     if (dim > 0f) drawRect(Color.Black, alpha = dim)
-    if (warm > 0f) drawRect(amber, alpha = warm)
+    if (warm > 0f) drawRect(colors.warn, alpha = warm)
     val top = (h * 0.3f).roundToInt()
     drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
 }
@@ -1435,7 +1440,7 @@ internal fun tileAtlas() = ImageBitmap.imageResource(
     if (OrbisTheme.appearance.orbit == OrbitPalette.Indigo) R.drawable.orbit_indigo_tiles else R.drawable.orbit_graphite_tiles,
 )
 
-private fun DrawScope.drawAtlasFrame(atlas: ImageBitmap, id: String, w: Int, h: Int) {
+private fun DrawScope.drawAtlasFrame(atlas: ImageBitmap, id: String, w: Int, h: Int, tint: ColorFilter?) {
     val hash = id.lowercase().hashCode()
     val frame = Math.floorMod(hash, 8)
     val zoom = TileZooms[Math.floorMod(hash / 8, TileZooms.size)]
@@ -1444,7 +1449,7 @@ private fun DrawScope.drawAtlasFrame(atlas: ImageBitmap, id: String, w: Int, h: 
     val fh = atlas.height / 2
     val sw = (fw / zoom).roundToInt()
     val sh = (fh / zoom).roundToInt()
-    drawImage(atlas, IntOffset(frame % 4 * fw + ((fw - sw) * across).roundToInt(), frame / 4 * fh + (fh - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h))
+    drawImage(atlas, IntOffset(frame % 4 * fw + ((fw - sw) * across).roundToInt(), frame / 4 * fh + (fh - sh) / 2), IntSize(sw, sh), dstSize = IntSize(w, h), colorFilter = tint)
 }
 
 /** Over a last screen, under the grade and the scrims: the hero's text keeps its contrast over any game's picture. */
@@ -1611,7 +1616,7 @@ internal fun ConsoleSheet(
  * edge, the top bar covered, the focus kept inside, its content in one scrolling column 12 dp apart. Up and Down
  * past its last control scroll it: the text there takes no focus. A line of the text that Up would scroll out of view
  * gives the focus to the foot, and the text goes back to its start. [modifier] goes where the console's sheet keeps its
- * focus in. [content] gives back the actions of the bar at the foot ([SheetFoot]), which stay on screen under a content
+ * focus in. With a yes to give ([SheetAction.changes]) Tactical's caution band is over it. [content] gives back the actions of the bar at the foot ([SheetFoot]), which stay on screen under a content
  * taller than the window: that one opens at its top and fades where it goes on.
  */
 @Composable
@@ -1635,6 +1640,7 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
             .semantics { this[Underlay] = listOf(SheetDim) }
             .background(SheetDim),
     ) {
+        var actions = emptyList<SheetAction>()
         Column(
             Modifier
                 .align(Alignment.CenterEnd)
@@ -1658,7 +1664,6 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroupReading(focused),
         ) {
-            var actions = emptyList<SheetAction>()
             Column(
                 Modifier
                     .weight(1f)
@@ -1671,14 +1676,16 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
             ) { actions = content() }
             SheetFoot(actions, SheetWidth, foot)
         }
+        if (actions.any { it.changes }) Spacer(Modifier.align(Alignment.TopEnd).size(SheetWidth, CautionHeight).cautioned())
     }
 }
 
 /**
- * One of the actions at a side sheet's foot; [danger] is one that cannot be undone. [up] is a line at the end of the text,
+ * One of the actions at a side sheet's foot; [danger] is one that cannot be undone, [changes] the yes to a question, [name]
+ * what in its label is a name, never in capitals. [up] is a line at the end of the text,
  * for Up: with more text than fits it is below the foot, where Up would not look for it.
  */
-internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val up: FocusRequester? = null, val onClick: () -> Unit)
+internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val changes: Boolean = danger, val name: String = "", val up: FocusRequester? = null, val onClick: () -> Unit)
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
@@ -1716,28 +1723,28 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp, first: FocusReques
                 SheetButton(
                     it.label, it.onClick,
                     Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                    if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
+                    if (it.danger) SheetLook.Danger else if (it.changes) SheetLook.Yes else SheetLook.Plain, size, it.name,
                 )
             }
         }
     }
 }
 
-/** [Plain] and [Danger] stand at the foot; the lines, in the content, are for what is asked for less often. */
-internal enum class SheetLook { Plain, Danger, Line, DangerLine }
+/** [Plain], [Yes] (the answer to a question that changes something) and [Danger] stand at the foot; the lines, in the content, are for what is asked for less often. */
+internal enum class SheetLook { Plain, Yes, Danger, Line, DangerLine }
 
 /**
  * A side sheet's button: one box whether focused or not. At rest a grey fill (a dangerous one an outline and red text, a
  * line only its text under a hairline); focused, a white fill inside a white ring.
  */
 @Composable
-internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first) {
+internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first, name: String = "") {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
     val on = focused.value
     val line = look == SheetLook.Line || look == SheetLook.DangerLine
     val danger = look == SheetLook.Danger || look == SheetLook.DangerLine
-    val resting = if (look == SheetLook.Plain) c.glass else Color.Transparent
+    val resting = if (look == SheetLook.Plain || look == SheetLook.Yes) c.glass else Color.Transparent
     val ink = if (on) c.onFocus else if (danger) c.danger else c.control
     val corner = corner(12.dp)
     val themed = OrbisTheme.appearance.theme != Theme.Premiere
@@ -1761,14 +1768,14 @@ internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier 
                     }
                     when {
                         on -> { box(c.ring, 0.dp, if (themed) FocusBorderWidth else 2.dp); box(c.focus, 5.dp) }
-                        look == SheetLook.Plain -> { box(c.glass, 0.dp); if (themed) box(c.outline, 0.dp, 2.dp) }
+                        look == SheetLook.Plain || look == SheetLook.Yes -> { box(c.glass, 0.dp); if (themed) box(if (look == SheetLook.Yes) c.mainOutline else c.outline, 0.dp, 2.dp) }
                         look == SheetLook.Danger -> box(if (themed) c.error else c.glass, 0.dp, 2.dp)
                         else -> drawRect(SheetHairline, size = Size(this.size.width, 1.dp.toPx()))
                     }
                 }
                 .padding(horizontal = SheetButtonPadding),
             contentAlignment = Alignment.Center,
-        ) { Text(label, style = sheetLabel(MaterialTheme.typography.labelLarge, size), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        ) { Text(MaterialTheme.typography.labelLarge.naming(label, name), style = sheetLabel(MaterialTheme.typography.labelLarge, size), maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -1810,7 +1817,7 @@ internal fun sheetConfirm(
 ): List<SheetAction> {
     Text(question, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
     if (explain.isNotBlank()) Text(explain, style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    return listOf(SheetAction(cancel, cancelFocus, onClick = onCancel), SheetAction(action, danger = danger, onClick = onConfirm))
+    return listOf(SheetAction(cancel, cancelFocus, onClick = onCancel), SheetAction(action, danger = danger, changes = true, onClick = onConfirm))
 }
 
 /**
@@ -1940,7 +1947,7 @@ private val TileGap = 16.dp
 @Composable
 internal fun Modifier.raisedPanel(shape: Shape): Modifier {
     val c = OrbisTheme.colors
-    return semantics { this[Underlay] = listOf(c.panel) }.panel(c, shape).cautioned()
+    return semantics { this[Underlay] = listOf(c.panel) }.panel(c, shape)
 }
 
 internal val SheetDim = Color.Black.copy(alpha = 0.6f)

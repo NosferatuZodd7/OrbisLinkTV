@@ -87,6 +87,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asSection
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DecimalFormatSymbols
@@ -462,7 +463,7 @@ private fun StoreList(
         }
         if (shownTools.isNotEmpty()) {
             item(key = "tools") {
-                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium, color = muted)
+                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.asSection(), color = muted)
             }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
@@ -698,13 +699,13 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val removes = row.installedAs == InstalledAs.Folder && state.elsewhere == null
     val last = remember { FocusRequester() }
     Column {
-        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || each != others.last().first) Modifier else Modifier.focusRequester(last)) }
+        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || each != others.last().first) Modifier else Modifier.focusRequester(last), name = each.origin.label) }
         if (row.repairable != null && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
         if (removes) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, Modifier.focusRequester(last), look = SheetLook.DangerLine)
     }
     val up = last.takeIf { removes || others.isNotEmpty() }
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first, up = up) { events.askInstall(it) } },
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first, name = it.origin.label, up = up) { events.askInstall(it) } },
         SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, up = up, onClick = events::back),
     )
 }

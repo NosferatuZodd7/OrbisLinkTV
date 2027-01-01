@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.selected
@@ -114,6 +113,7 @@ fun OrbisButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     primary: Boolean = false,
+    main: Boolean = primary, // the action the screen or the question is for, wherever it stands: a theme's line says so
     compact: Boolean = false,
     danger: Boolean = false,
     resting: Color = OrbisTheme.colors.glass,
@@ -131,7 +131,7 @@ fun OrbisButton(
         onLongClick = onLongClick,
         // A primary button opens a row at the page's keyline: it grows from its left edge, so it keeps that line.
         modifier = modifier.focusLook(focused, grow, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else resting, origin = if (primary) GrowFromStart else TransformOrigin.Center)
-            .outlined({ on }, shape, if (!enabled) Color.Transparent else if (danger) c.error else c.outline).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
+            .outlined({ on }, shape, if (!enabled) Color.Transparent else if (danger) c.error else if (main) c.mainOutline else c.outline).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -171,6 +171,7 @@ fun OrbisChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     swatch: Brush? = null,
+    name: String = "", // in the label: never in capitals
 ) {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
@@ -197,10 +198,10 @@ fun OrbisChip(
                 Spacer(Modifier.width(8.dp))
             }
             if (swatch != null) {
-                Box(Modifier.size(16.dp).background(swatch, CircleShape))
+                Box(Modifier.size(16.dp).background(swatch, DotShape))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(MaterialTheme.typography.labelLarge.naming(label, name), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

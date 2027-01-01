@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -73,6 +74,8 @@ data class OrbisColors(
     val edge: Color = Color.Transparent,
     /** The line around a button or a chip at rest, and its words. */
     val outline: Color = Color.Transparent,
+    /** The same line around a screen's main action, or the yes to a question. */
+    val mainOutline: Color = outline,
     val control: Color = text,
     /** The chosen one of a few while the focus is elsewhere. */
     val chosen: Color = glass,
@@ -83,6 +86,8 @@ data class OrbisColors(
     val second: Float = 0.72f,
     /** A page's title. */
     val title: Color = Color.Unspecified,
+    /** What the consoles' grey pictures are tinted with. */
+    val cover: Color = Color.Unspecified,
     /** The foot of a side sheet, under its buttons. */
     val foot: Color = Color(0xFF111114),
 )
@@ -238,7 +243,10 @@ internal fun typography(size: UiSize, theme: Theme = Theme.Premiere, title: Colo
 /** [radius], or none in Tactical, where everything is square. */
 @Composable
 @ReadOnlyComposable
-internal fun corner(radius: Dp) = if (LocalAppearance.current.theme == Theme.Tactical) 0.dp else radius
+internal fun corner(radius: Dp) = if (square) 0.dp else radius
+
+/** Whether nothing is round: Tactical. */
+internal val square: Boolean @Composable @ReadOnlyComposable get() = LocalAppearance.current.theme == Theme.Tactical
 
 /** Radius follows hierarchy: buttons and fields 12, tiles and rows 12, sheets and dialogs 20; chips and tabs are pills. */
 private val AppShapes = Shapes(
@@ -253,7 +261,10 @@ private val SquareShapes = RoundedCornerShape(0.dp).let { Shapes(it, it, it, it,
 
 private val Pill = RoundedCornerShape(percent = 50)
 
-val PillShape: Shape @Composable @ReadOnlyComposable get() = if (LocalAppearance.current.theme == Theme.Tactical) SquareShapes.small else Pill
+val PillShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareShapes.small else Pill
+
+/** A state's dot, a ring around a number or a sign. */
+internal val DotShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareShapes.small else CircleShape
 
 private fun colorScheme(c: OrbisColors) = darkColorScheme(
     primary = c.focus,

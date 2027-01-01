@@ -99,6 +99,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.edged
@@ -369,7 +370,7 @@ private fun BlockedBanner(blocked: Boolean) {
             Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(22.dp), tint = colors.textMuted)
+            Icon(OrbisIcons.themed(OrbisIcons.Info), contentDescription = null, Modifier.size(22.dp), tint = colors.textMuted)
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.session_content_blocked), color = colors.text, style = MaterialTheme.typography.bodyLarge)
         }
@@ -454,7 +455,7 @@ private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () 
     var focused by remember { mutableStateOf(false) }
     val text = stringResource(label)
     OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, onLongClick = onLongClick) {
-        Icon(icon, contentDescription = if (focused) null else text, Modifier.size(20.dp))
+        Icon(OrbisIcons.themed(icon), contentDescription = if (focused) null else text, Modifier.size(20.dp))
         if (focused) {
             Spacer(Modifier.width(10.dp))
             Text(text, maxLines = 1)
@@ -509,16 +510,16 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(380.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large).edged(OrbisTheme.colors, MaterialTheme.shapes.large).cautioned()
+            Modifier.width(380.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large).edged(OrbisTheme.colors, MaterialTheme.shapes.large)
                 .padding(Spacing.XLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
             if (resizing) {
-                Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium.asTitle())
                 Text(stringResource(R.string.stream_picture_size_hint))
                 Text(stringResource(R.string.stream_picture_size_value, "${picture.size / 10} %"))
             } else {
-                Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium.asTitle())
                 Text(stringResource(R.string.stream_picture_hint))
                 Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
             }
@@ -539,14 +540,14 @@ private fun RestConfirmation(isPs5: Boolean, onCancel: () -> Unit, onConfirm: ()
                 .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall.asTitle())
             Text(stringResource(R.string.stream_rest_body))
             if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))
                 }
-                OrbisButton(onClick = onConfirm) { Text(stringResource(R.string.stream_rest)) }
+                OrbisButton(onClick = onConfirm, main = true) { Text(stringResource(R.string.stream_rest)) }
             }
         }
     }
@@ -565,11 +566,11 @@ internal fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCan
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().background(OrbisTheme.colors.background.copy(alpha = 0.88f)).padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).cautioned().padding(Spacing.XLarge).testTag(LOGIN_PIN_TAG),
+            Modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).padding(Spacing.XLarge).testTag(LOGIN_PIN_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall.asTitle())
             Text(
                 stringResource(if (retry) R.string.session_login_pin_retry else R.string.session_login_pin_body),
                 color = if (retry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,

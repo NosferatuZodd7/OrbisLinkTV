@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -124,6 +123,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.keepFocusIn
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.kind
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
@@ -134,9 +134,11 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mark
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import java.util.Locale
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
@@ -484,6 +486,7 @@ private fun Actions(buttons: List<NovaButton>, wide: Dp, armed: Boolean, each: (
                     onClick = { if (armed || i > 0) button.onClick() },
                     modifier = each(i).then(if (icon) Modifier.width(FocusTargetHeight).semantics { contentDescription = button.label } else Modifier.width(width)),
                     resting = OrbisTheme.colors.panel,
+                    main = i == 0,
                     grow = 1f, // it would eat the gap at one side only
                     side = inside,
                 ) {
@@ -506,7 +509,7 @@ private fun Panel(modifier: Modifier, above: Dp = Spacing.Large, content: @Compo
     Column(modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.medium).padding(Spacing.Large, above), verticalArrangement = Arrangement.spacedBy(Spacing.Small), content = content)
 
 @Composable
-private fun PanelTitle(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+private fun PanelTitle(text: Int) = Text(MaterialTheme.typography.titleSmall.naming(stringResource(text), stringResource(R.string.theme_own)), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 
 @Composable
 private fun Small(text: Int, modifier: Modifier = Modifier, low: Boolean = false) =
@@ -563,7 +566,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         ProvideTextStyle(style) {
             Column(Modifier.padding(top = if (low) 3.dp else 5.dp).widthIn(max = if (low) Dp.Unspecified else 690.dp).heightIn(min = if (shown) 0.dp else two).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 if (offered) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(OrbisIcons.Newer, contentDescription = null, Modifier.size(20.dp))
+                    Icon(OrbisIcons.themed(OrbisIcons.Newer), contentDescription = null, Modifier.size(20.dp))
                     Text(stringResource(R.string.nova_update_available, settled.newest.orEmpty().removePrefix("v")), fontWeight = FontWeight.SemiBold)
                 }
                 sentences(live, settled, steps, wantsNewest).forEach { (text, error) -> if (error) ErrorText(text) else Text(text) }
@@ -631,7 +634,7 @@ private fun Steps(action: String, low: Boolean) {
 @Composable
 private fun Step(number: Int, text: String, ring: Color, size: TextUnit, low: Boolean = false) =
     Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(if (low) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, ring, DotShape), contentAlignment = Alignment.Center) {
             Text("$number", style = MaterialTheme.typography.labelSmall.copy(fontSize = if (low) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold))
         }
         Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = 1.3.em))
@@ -788,9 +791,10 @@ private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.display
 @Composable
 private fun UsedBar(space: DiskSpace?, height: Dp, modifier: Modifier) {
     val full = OrbisTheme.colors.text
+    val square = square
     Spacer(
         modifier.fillMaxWidth().height(height).drawBehind {
-            val corner = CornerRadius(size.height / 2)
+            val corner = CornerRadius(if (square) 0f else size.height / 2)
             drawRoundRect(BarTone, cornerRadius = corner)
             val used = space?.takeIf { it.totalBytes > 0 }?.let { 1f - it.freeBytes.toFloat() / it.totalBytes } ?: 0f
             if (used > 0f) drawRoundRect(full, size = Size(maxOf(size.width * used.coerceAtMost(1f), size.height), size.height), cornerRadius = corner)
@@ -833,14 +837,15 @@ private fun NovaSwitch(label: Int, what: Int?, on: Boolean, low: Boolean, onChan
         }
         val focused = ink == OrbisTheme.colors.onFocus
         val fill = if (focused) ink else OrbisTheme.colors.ok
+        val square = square
         val knob = if (focused) OrbisTheme.colors.focus else OrbisTheme.colors.onFocus
         Spacer(
             Modifier.padding(start = Spacing.Large).size(44.dp, 26.dp).drawBehind {
                 val line = 2.dp.toPx()
-                val corner = CornerRadius(size.height / 2)
+                val corner = CornerRadius(if (square) 0f else size.height / 2)
                 if (on) drawRoundRect(fill, cornerRadius = corner)
                 else drawRoundRect(ink, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-                drawCircle(if (on) knob else ink, size.height / 2 - 6.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, center.y))
+                mark(square, if (on) knob else ink, size.height / 2 - 6.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, center.y))
             },
         )
     }
@@ -934,7 +939,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
                 SheetButton(stringResource(R.string.nova_settings_not_now), leave)
                 listOf(
                     SheetAction(stringResource(R.string.nova_settings_keep), first) { events.answer(NovaConfigChoice.KeepThere) },
-                    SheetAction(stringResource(R.string.nova_settings_bring_back)) { events.answer(NovaConfigChoice.BringBack) },
+                    SheetAction(stringResource(R.string.nova_settings_bring_back), changes = true) { events.answer(NovaConfigChoice.BringBack) },
                 )
             }
             NovaSheet.Forget -> sheetConfirm(
@@ -968,7 +973,7 @@ private fun offerQuestion(offer: NovaOffer, first: FocusRequester, onNo: () -> U
         DetailLine(R.string.nova_offer_licence, "GPL-3.0-or-later")
     }
     Text(stringResource(R.string.nova_offer_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first, onClick = onNo), SheetAction(stringResource(R.string.nova_download), onClick = onYes))
+    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first, onClick = onNo), SheetAction(stringResource(R.string.nova_download), changes = true, onClick = onYes))
 }
 
 @Composable

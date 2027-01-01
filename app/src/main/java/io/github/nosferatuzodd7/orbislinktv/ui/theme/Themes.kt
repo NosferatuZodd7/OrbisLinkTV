@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.Outline
@@ -26,10 +27,15 @@ import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.isUnspecified
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -72,13 +78,14 @@ private val TacticalColors = OrbisColors(
     error = Color(0xFFFF7A70),
     ring = Color(0xFFFFF3E4),
     edge = Color(0x73F08724),
-    outline = Color(0xFFF08724),
-    control = Color(0xFFF59A3E),
+    outline = Color(0x73F08724),
+    mainOutline = Color(0xFFF08724),
     chosen = Color(0xFF241206),
     chosenEdge = Color(0xFFF08724),
     second = 0.8f,
     danger = Color(0xFFFF7A70),
     title = Color(0xFFF59A3E),
+    cover = Color(0xFFF0A860),
     foot = Color(0xFF0B0607),
 )
 
@@ -104,6 +111,7 @@ private val EmberColors = OrbisColors(
     chosenEdge = Color(0xFFD88A32),
     second = 0.8f,
     danger = Color(0xFFEDA79B),
+    cover = Color(0xFFE8B080),
     foot = Color(0xFF0F1013),
 )
 
@@ -129,6 +137,7 @@ private val BloomColors = OrbisColors(
     chosenEdge = Color(0xFFE0668E),
     second = 0.8f,
     danger = Color(0xFFF0AC9A),
+    cover = Color(0xFFE8A0B8),
     foot = Color(0xFF110E11),
 )
 
@@ -183,11 +192,26 @@ internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme
     }
     Theme.Ember, Theme.Bloom -> {
         fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
-        copy(displayMedium = displayMedium.title(), headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title())
+        copy(displayMedium = displayMedium.title(), displaySmall = displaySmall.title(), headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title())
     }
 }
 
 private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == BarlowCapitals
+
+/**
+ * A theme's one recipe for the title of a sheet, a question or a window of the stream's: its face, its weight and its
+ * spacing, in the size the place has; what it asks is never in capitals. The app's own look keeps each place's style.
+ */
+@Composable
+internal fun TextStyle.asTitle() = like(MaterialTheme.typography.displaySmall)
+
+/** The same for the title of a part of a page. */
+@Composable
+internal fun TextStyle.asSection() = like(MaterialTheme.typography.headlineSmall)
+
+@Composable
+private fun TextStyle.like(level: TextStyle) =
+    if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing)
 
 /** For what a person wrote, or a file's own name: its capitals are never more than those of the text. */
 internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow) else this
@@ -275,12 +299,15 @@ private fun DrawScope.line(shape: Shape, color: Color, width: Float, out: Float 
     drawRoundRect(color, Offset(-by, -by), Size(size.width + 2 * by, size.height + 2 * by), CornerRadius(corner), Stroke(width))
 }
 
-/** Tactical's caution band over a dialog: stripes at 45 degrees, which never move. */
+/** Where the caution band is, for tests. */
+internal val Cautioned = SemanticsPropertyKey<Unit>("Cautioned")
+
+/** Tactical's caution band over a warning or a question that changes something, and nothing else: stripes at 45 degrees, which never move. */
 @Composable
-internal fun Modifier.cautioned(): Modifier {
-    if (OrbisTheme.appearance.theme != Theme.Tactical) return this
+internal fun Modifier.cautioned(asks: Boolean = true): Modifier {
+    if (!asks || !square) return this
     val dark = OrbisTheme.colors.background
-    return drawWithContent {
+    return semantics { this[Cautioned] = Unit }.drawWithContent {
         drawContent()
         val high = CautionHeight.toPx()
         clipRect(bottom = high) {
@@ -299,6 +326,16 @@ internal fun Modifier.cautioned(): Modifier {
         }
     }
 }
+
+/** A round mark on a canvas (a knob, a light): a square where nothing is round ([square]). */
+internal fun DrawScope.mark(square: Boolean, color: Color, radius: Float, center: Offset, alpha: Float = 1f, style: DrawStyle = Fill) =
+    if (square) drawRect(color, center - Offset(radius, radius), Size(2 * radius, 2 * radius), alpha, style) else drawCircle(color, radius, center, alpha, style)
+
+/** The consoles' grey pictures in a theme's own [cover][OrbisColors.cover]: their light, of that colour. Null leaves them as they are. */
+internal fun coverTint(cover: Color): ColorFilter? = if (cover.isUnspecified) null else ColorFilter.colorMatrix(ColorMatrix(FloatArray(20).also {
+    for ((row, c) in listOf(cover.red, cover.green, cover.blue).withIndex()) { it[row * 5] = 0.2126f * c; it[row * 5 + 1] = 0.7152f * c; it[row * 5 + 2] = 0.0722f * c }
+    it[18] = 1f
+}))
 
 internal val CautionHeight = 8.dp
 private val Caution = Color(0xFFEAA626)

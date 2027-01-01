@@ -31,7 +31,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import kotlinx.coroutines.delay
@@ -106,7 +105,7 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     // A fresh EnterCode (a wrong or malformed re-ask makes a new one) clears the entry and re-focuses Cancelar (§6.1).
     val code = remember(state) { mutableStateOf("") }
     LaunchedEffect(state) { cancelFocus.requestFocus() }
-    OneLine(stringResource(R.string.receive_code_title, iso(state.pcName)), style = MaterialTheme.typography.headlineMedium.asWritten())
+    PageTitle(stringResource(R.string.receive_code_title, iso(state.pcName)), Sign.Transfers, name = iso(state.pcName), maxLines = 1)
     Text(stringResource(R.string.receive_code_warning))
     Text(stringResource(R.string.receive_code_hint))
     Text(state.sas, style = MaterialTheme.typography.headlineSmall.mono())
@@ -120,7 +119,7 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     )
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        OrbisButton(onClick = { onSubmitCode(code.value) }) { Text(stringResource(R.string.receive_continue)) }
+        OrbisButton(onClick = { onSubmitCode(code.value) }, main = true) { Text(stringResource(R.string.receive_continue)) }
     }
 }
 
@@ -144,7 +143,7 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
     Text(stringResource(R.string.receive_shared_warning), Modifier.widthIn(max = 960.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        OrbisButton(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
+        OrbisButton(onClick = onSave, main = true) { Text(stringResource(R.string.receive_save)) }
     }
 }
 

@@ -52,6 +52,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asSection
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import androidx.compose.foundation.text.input.rememberTextFieldState
 
@@ -197,7 +198,7 @@ private fun AccountList(
         }
         // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.
         if (state.passcodes.isNotEmpty()) {
-            item { Text(stringResource(R.string.accounts_passcodes_title), Modifier.padding(top = Spacing.Medium), style = MaterialTheme.typography.titleMedium) }
+            item { Text(stringResource(R.string.accounts_passcodes_title), Modifier.padding(top = Spacing.Medium), style = MaterialTheme.typography.titleMedium.asSection()) }
         }
         items(state.passcodes, key = { "passcode:" + it.hostId + "/" + it.accountId }) { saved ->
             val account = accountLabel(accounts.firstOrNull { it.accountId == saved.accountId } ?: PsnAccount(saved.accountId))
@@ -274,7 +275,7 @@ private fun AccountFormView(
             ErrorText(stringResource(it.messageRes()), Modifier.bringIntoViewRequester(shown))
         }
         Row(Modifier.padding(bottom = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) { // room for a focused one to grow
-            OrbisButton(onClick = submit) { Text(stringResource(R.string.accounts_save)) }
+            OrbisButton(onClick = submit, main = true) { Text(stringResource(R.string.accounts_save)) }
             OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
     }

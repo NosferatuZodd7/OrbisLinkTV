@@ -83,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import java.text.DateFormat
 import java.util.Date
 
@@ -305,7 +306,8 @@ private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> 
     PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, if (OrbisTheme.uiSize == UiSize.Large) GamePictureLarge else GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, fraction = game.progress.coerceIn(0, 100) / 100f) })
+            val square = square
+            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, square, fraction = game.progress.coerceIn(0, 100) / 100f) })
             Text(stringResource(R.string.trophies_percent, game.progress), style = style)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {

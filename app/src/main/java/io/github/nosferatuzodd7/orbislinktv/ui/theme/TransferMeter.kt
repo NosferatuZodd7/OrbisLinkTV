@@ -100,11 +100,12 @@ internal fun percent(fraction: Float): Int = (fraction * 100 + 0.001f).toInt().c
 @Composable
 private fun Bar(fraction: Float?, modifier: Modifier) {
     val color = OrbisTheme.colors.text
+    val square = square
     val info = Modifier.fillMaxWidth().height(Spacing.Small).then(modifier)
-    if (fraction != null) return Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, 0f, fraction) })
+    if (fraction != null) return Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, 0f, square, fraction) })
     if (!remember { ValueAnimator.areAnimatorsEnabled() }) return
     val sweep = rememberInfiniteTransition(label = "store progress").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
-    Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, sweep.value) })
+    Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, sweep.value, square) })
 }
 
 /** "37%" in dots, its numbers [rows] tall and its sign smaller, from column 0. */
@@ -615,7 +616,7 @@ private fun Cover(fraction: Float?, stopping: Boolean, moves: Boolean, name: Str
     }
     val side = with(density) { (CELLS * pitch).toDp() }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.size(side).clip(RoundedCornerShape(12.dp)).drawBehind { tile?.run { draw(pulse.front, pulse.time, cold.value, fraction == null, runs) } })
+        Spacer(Modifier.size(side).clip(RoundedCornerShape(corner(12.dp))).drawBehind { tile?.run { draw(pulse.front, pulse.time, cold.value, fraction == null, runs) } })
         val dot = with(density) { 2.5.dp.toPx().roundToInt() }
         val rows = 16
         DotText(fraction?.let(::percent), dot, if (stopping) 0.62f else 1f, Offset(0f, (rows * dot).toFloat()), moves, Modifier.size(100.dp, with(density) { (rows * dot).toDp() })) {

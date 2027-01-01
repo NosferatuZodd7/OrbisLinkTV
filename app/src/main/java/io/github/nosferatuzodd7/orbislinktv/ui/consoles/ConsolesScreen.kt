@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -76,6 +75,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
@@ -522,7 +522,7 @@ private fun AddConsoleFormContent(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             // Stays enabled while adding: a disabled button would drop the focus; the view model ignores a second submit.
-            OrbisButton(onClick = submit, modifier = Modifier.focusRequester(confirmFocus)) { Text(stringResource(R.string.consoles_add_confirm)) }
+            OrbisButton(onClick = submit, modifier = Modifier.focusRequester(confirmFocus), main = true) { Text(stringResource(R.string.consoles_add_confirm)) }
             OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
         when {
@@ -618,7 +618,7 @@ internal fun Message(text: String, isError: Boolean = false) {
 @Composable
 internal fun ErrorText(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 8.dp).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+        Box(Modifier.padding(top = 8.dp).size(10.dp).background(MaterialTheme.colorScheme.error, DotShape))
         Spacer(Modifier.width(10.dp))
         Text(text)
     }

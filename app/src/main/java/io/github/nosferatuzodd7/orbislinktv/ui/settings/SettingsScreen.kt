@@ -270,7 +270,7 @@ private fun CategoryRow(
 @Composable
 private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, first: FocusRequester, page: ScrollState) {
     Choices(R.string.appearance_theme, first, page) {
-        Theme.entries.forEach { theme -> OrbisChip(stringResource(theme.labelRes()), theme == appearance.theme, { onAppearanceChange(appearance.copy(theme = theme)) }) }
+        Theme.entries.forEach { theme -> OrbisChip(stringResource(theme.labelRes()), theme == appearance.theme, { onAppearanceChange(appearance.copy(theme = theme)) }, name = stringResource(R.string.theme_own)) }
     }
     if (appearance.theme == Theme.Premiere) OwnLookChoices(appearance, onAppearanceChange)
     if (appearance.theme.scene != null) Choices(R.string.appearance_scene) {

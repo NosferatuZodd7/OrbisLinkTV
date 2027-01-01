@@ -83,6 +83,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
@@ -303,7 +304,7 @@ internal fun InfoCard(title: String, description: String, tags: List<String>, to
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
+                    if (icon != null) Icon(OrbisIcons.themed(icon), contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
                     Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -339,14 +340,14 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
         }
         Column(
             Modifier.widthIn(max = if (largest()) 720.dp else 560.dp)
-                .panel(colors, MaterialTheme.shapes.large, raised = true).cautioned()
+                .panel(colors, MaterialTheme.shapes.large, raised = true).cautioned(item.critical)
                 .padding(Spacing.XLarge)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .testTag(PAYLOAD_DIALOG_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(heading(item), style = type.headlineSmall.asWritten(), color = colors.text)
+            Text(heading(item), style = type.headlineSmall.asTitle(), color = colors.text)
             // Laid out after the rest: were there no room for all of it, the warnings and the buttons still have theirs.
             Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.textMuted, overflow = TextOverflow.Ellipsis)
             if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -391,7 +392,7 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { closeFocus.requestFocus() }
     Row(
-        Modifier.panel(colors, MaterialTheme.shapes.large, raised = true).cautioned()
+        Modifier.panel(colors, MaterialTheme.shapes.large, raised = true)
             .padding(Spacing.XLarge)
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup()
@@ -410,7 +411,7 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
             Text(item.source.removePrefix("https://"), style = type.bodyMedium.mono(), color = colors.text)
         }
         Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(heading(item), style = type.headlineSmall.asWritten(), color = colors.text)
+            Text(heading(item), style = type.headlineSmall.asTitle(), color = colors.text)
             Text(stringResource(R.string.payloads_qr_hint), style = type.bodyMedium, color = colors.textMuted)
             OrbisButton(onClick = onClose, modifier = Modifier.padding(top = Spacing.Small).focusRequester(closeFocus), compact = true) {
                 Text(stringResource(R.string.sheet_close))
@@ -485,7 +486,7 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))
             }
-            OrbisButton(onClick = onConfirm) {
+            OrbisButton(onClick = onConfirm, main = true) {
                 Text(stringResource(if (note == null) R.string.payloads_confirm else if (bootOn) R.string.payloads_boot_on_anyway else R.string.payloads_run_anyway))
             }
         }

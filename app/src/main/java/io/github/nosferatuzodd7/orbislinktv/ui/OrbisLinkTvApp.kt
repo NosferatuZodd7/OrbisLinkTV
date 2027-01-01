@@ -164,6 +164,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
@@ -797,7 +798,7 @@ private fun TopTab(destination: TopLevel, current: Boolean, modifier: Modifier, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Folded, the icon is all there is: it carries the name for TalkBack.
-            if (iconOnly) Icon(destination.icon, contentDescription = if (focused) null else label, Modifier.size(28.dp))
+            if (iconOnly) Icon(OrbisIcons.themed(destination.icon), contentDescription = if (focused) null else label, Modifier.size(28.dp))
             if (!iconOnly || focused) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
         if (current && !focused) {
@@ -827,7 +828,7 @@ private fun CalibrationBanner(controllers: ControllerManager, padLayouts: PadLay
             .panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium)
             .testTag(CALIBRATION_BANNER_TAG),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleSmall.asWritten(),
     )
 }
 

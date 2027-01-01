@@ -232,6 +232,7 @@ fun StorageScreen(
                             OrbisChip(
                                 console.name, console == state.chosen, { onChoose(console) },
                                 Modifier.onFocusChanged { if (it.isFocused) focusedChip = console.id else if (focusedChip == console.id) focusedChip = null },
+                                name = console.name,
                             )
                         }
                     }

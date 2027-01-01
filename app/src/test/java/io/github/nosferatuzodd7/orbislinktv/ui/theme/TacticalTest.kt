@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.theme
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadItem
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.AutoStart
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
+import io.github.nosferatuzodd7.orbislinktv.store.Leftover
+import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
+import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
+import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveState
+import io.github.nosferatuzodd7.orbislinktv.transfer.ReceiveTransferScreen
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
+import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.BillboardFocus
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsoleSheet
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaExamples
+import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.SettingsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** Tactical over the app's screens: no name of a person's or of a file goes through its capitals, and its caution band is only over a question that changes something, or a warning. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class TacticalTest {
+    @get:Rule val rule = createComposeRule()
+
+    /** [asks]: whether the band is over it. [open]: pressed first. */
+    private class Shown(val name: String, val asks: Boolean = false, val open: String? = null, val content: @Composable () -> Unit)
+
+    private fun string(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+
+    private val ps4 = NovaExamples.ps4
+    private val ps5 = NovaExamples.ps5
+    private val resting = ps4.copy(id = "0A1B2C3D4E62", name = "Cave PS4", state = ConsoleState.Standby)
+    private val account = PsnAccount("AQIDBAUGBwg=", "PlayerOne")
+    private val app = ps4Contents().rows[0]
+    private val job = StoreJob.Running(ps4, app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+    private val left = Leftover(Leftover.Kind.Other, "/data/pkg/example.pkg", "example.pkg", false, 1_000, "")
+    private val storage = StorageUiState(listOf(ps4, ps5), left = Leftovers(listOf(left), true))
+
+    private fun payload(name: String, critical: Boolean = false) = PayloadItem(
+        name = name, path = "/data/$name", folderId = "data", size = 1, version = "", description = "", source = "", port = 9021,
+        critical = critical, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
+    )
+    private val files = PayloadsState.Ready(listOf(payload("ftpsrv.elf"), payload("loader.bin", critical = true)), emptyList())
+
+    private fun consoles(selected: SelectedConsole, registered: Set<String> = setOf(ps4.id)) = ConsolesUiState(listOf(ps4, ps5, resting), registeredIds = registered, selected = selected)
+
+    private fun store(step: StoreStep) = @Composable { StoreScreen(ps4.name, StoreUiState(ps4Contents(), sheet = StoreSheet(app, step, ""), replacesPackages = true, toolFolder = "/data"), object : StoreEvents {}, onDone = {}) }
+
+    private fun payloads(pending: PendingAction? = null) = @Composable { PayloadsScreen(ps4.name, files, pending, null, {}, { _, _ -> }, {}, {}, {}, {}) }
+
+    private val shown = listOf(
+        Shown("consoles") { ConsolesScreen(consoles(SelectedConsole(ps4.id)), object : ConsolesEvents {}) },
+        Shown("forget a console", asks = true) { Sheet(SelectedConsole(ps4.id, confirmingForget = true)) },
+        Shown("a console's details") { Sheet(SelectedConsole(ps4.id)) },
+        Shown("store") { StoreScreen(ps4.name, StoreUiState(ps4Contents()), object : StoreEvents {}, onDone = {}) },
+        Shown("store details", content = store(StoreStep.Details)),
+        Shown("store install", asks = true, content = store(StoreStep.ConfirmInstall(app.sources[0]))),
+        Shown("store remove", asks = true, content = store(StoreStep.ConfirmRemove)),
+        Shown("store tool", asks = true, content = store(StoreStep.ConfirmTool(ToolOffer(OfficialTool.EtaHen, "v1.0", "etaHEN.elf", "", "", "2026-12-01")))),
+        Shown("store transfer", content = store(StoreStep.Working(job))),
+        Shown("store stop", asks = true, content = store(StoreStep.ConfirmStop(job))),
+        Shown("payloads", content = payloads()),
+        Shown("payload", open = "ftpsrv.elf", content = payloads()),
+        Shown("payload that warns", asks = true, open = "loader.bin", content = payloads()),
+        Shown("storage") { StorageScreen(storage) },
+        Shown("storage question", asks = true) { StorageScreen(storage.copy(asked = left)) },
+        Shown("accounts") { PsnAccountsScreen(PsnAccountsUiState(listOf(account))) },
+        Shown("account delete") { PsnAccountsScreen(PsnAccountsUiState(listOf(account), confirmingDelete = account.accountId)) },
+        Shown("settings", open = string(R.string.settings_appearance)) { SettingsScreen(appearance = Appearance(theme = Theme.Tactical)) },
+        Shown("about") { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) },
+        Shown("nova") { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
+        Shown("nova details", open = string(R.string.nova_details)) { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
+        Shown("nova offer", asks = true) { NovaScreen(ps4, NovaExamples.offer, object : NovaEvents {}, onDone = {}) },
+        Shown("nova settings question", asks = true) { NovaScreen(ps4, NovaExamples.settingsDiffer, object : NovaEvents {}, onDone = {}) },
+        Shown("transfer code") { ReceiveTransferScreen(ReceiveState.EnterCode("123 456", "Office-PC", 3, lastWrong = false), {}, {}, {}, {}) },
+    )
+
+    @Composable
+    private fun Sheet(selected: SelectedConsole) {
+        val state = consoles(selected)
+        ConsolesScreen(state, object : ConsolesEvents {})
+        ConsoleSheet(ps4, state, remember { BillboardFocus() }, {}, {}, {}, {}, {})
+    }
+
+    /** Everything that is called something on these screens, and the app itself. */
+    private val names = listOf(ps4.name, ps5.name, resting.name, "ftpsrv.elf", "loader.bin", "example.pkg", "etaHEN", "etaHEN.elf", "PlayerOne", "Office-PC", "OrbisLink", "PKG-Zone", "prosperostore.net") + ps4Contents().rows.map { it.name }
+
+    private fun each(check: (Shown) -> Unit) {
+        var now by mutableStateOf(shown.first())
+        rule.setContent {
+            OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Tactical)) { Box(Modifier.fillMaxSize().padding(top = 72.dp)) { key(now) { now.content() } } }
+        }
+        for (each in shown) {
+            now = each
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            if (each.open != null) {
+                val opens = rule.onNode(hasText(each.open, substring = true) and hasClickAction())
+                opens.performSemanticsAction(SemanticsActions.RequestFocus)
+                opens.performSemanticsAction(SemanticsActions.OnClick)
+                rule.waitForIdle()
+            }
+            check(each)
+        }
+    }
+
+    @Test
+    fun aNameNeverGoesThroughTheCapitals() {
+        val capitals = typography(UiSize.Medium, Theme.Tactical).headlineMedium.fontFamily
+        val failures = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        each { on ->
+            for (node in rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
+                val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.firstOrNull()?.layoutInput ?: continue
+                for (name in names) for (at in Regex.fromLiteral(name).findAll(text.text.text).map { it.range }) {
+                    seen += on.name
+                    val spans = text.text.spanStyles.filter { it.item.fontFamily != null }
+                    if (at.any { i -> (spans.lastOrNull { i >= it.start && i < it.end }?.item?.fontFamily ?: text.style.fontFamily) == capitals }) failures += "${on.name}: \"${text.text.text}\""
+                }
+            }
+        }
+        assertEquals("with no name on them", emptyList<String>(), shown.map { it.name } - seen)
+        assertEquals(emptyList<String>(), failures.distinct())
+    }
+
+    @Test
+    fun theCautionBandIsOnlyOverAWarningOrAQuestionThatChangesSomething() {
+        val wrong = mutableListOf<String>()
+        each { on -> if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(Cautioned), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() != on.asks) wrong += on.name }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** Ember and Bloom are round, and so is the app's own look. */
+    @Test
+    fun nothingIsRoundInTacticalAndOnlyThere() {
+        var theme by mutableStateOf(Theme.Premiere)
+        val at = mutableMapOf<Theme, List<Any>>()
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = theme)) { at[theme] = listOf(DotShape, PillShape, MaterialTheme.shapes.large, corner(12.dp), OrbisIcons.themed(OrbisIcons.Info) === OrbisIcons.Info, square) } }
+        for (each in Theme.entries) { theme = each; rule.waitForIdle() }
+        val own = at.getValue(Theme.Premiere)
+        val none = RoundedCornerShape(0.dp)
+        assertEquals(own, at[Theme.Ember])
+        assertEquals(own, at[Theme.Bloom])
+        assertEquals(listOf(none, none, none, 0.dp, false, true), at[Theme.Tactical])
+    }
+
+    /** A circle set in a screen would stay round in Tactical: [DotShape] is the theme's. */
+    @Test
+    fun noScreenSetsACircleOfItsOwn() {
+        val main = java.io.File("src/main/java/io/github/nosferatuzodd7/orbislinktv")
+        val files = main.walk().filter { it.extension == "kt" && it.name != "Theme.kt" }.toList()
+        assertTrue("read ${files.size}", files.size > 60)
+        assertEquals(emptyList<String>(), files.filter { "CircleShape" in it.readText() }.map { it.name })
+    }
+
+    /** At rest a line is quiet; the live one is for the main action and for what is chosen. */
+    @Test
+    fun onlyTheMainActionAndWhatIsChosenHaveTheLiveLine() {
+        val c = Theme.Tactical.colors!!
+        assertEquals(c.edge, c.outline)
+        assertEquals(c.focus, c.mainOutline)
+        assertEquals(c.focus, c.chosenEdge)
+    }
+}

@@ -71,6 +71,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -84,6 +85,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 
@@ -184,7 +186,7 @@ private fun Hero(
             Modifier.size(80.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(stringResource(R.string.app_name), style = type.displayMedium, color = colors.text)
+            Text(stringResource(R.string.app_name), style = type.displayMedium.asWritten(), color = colors.title.takeOrElse { colors.text })
             Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
@@ -268,8 +270,8 @@ private fun MadeBy() {
                     contentDescription = "NosferatuZodd7",
                     Modifier.size(width = 200.dp, height = 92.dp),
                     contentScale = ContentScale.Fit,
-                    // Its cream graded to the cool white of the text: black stays black, light turns blue-white.
-                    colorFilter = CoolWhite,
+                    // Its cream graded to the cool white of the text: black stays black, light turns blue-white; a theme keeps the cream.
+                    colorFilter = CoolWhite.takeIf { OrbisTheme.appearance.theme == Theme.Premiere },
                 )
                 Text(stringResource(R.string.about_creator_role), style = type.bodySmall, color = colors.textMuted)
             }

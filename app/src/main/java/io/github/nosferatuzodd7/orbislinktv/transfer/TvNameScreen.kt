@@ -45,6 +45,6 @@ fun TvNameScreen(store: TvNameStore, onDone: () -> Unit) {
             onSubmit = save,
         )
         if (invalid) ErrorText(stringResource(R.string.tv_name_invalid))
-        OrbisButton(onClick = save) { Text(stringResource(R.string.tv_name_save)) }
+        OrbisButton(onClick = save, main = true) { Text(stringResource(R.string.tv_name_save)) }
     }
 }
