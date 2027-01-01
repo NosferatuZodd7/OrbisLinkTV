@@ -2,6 +2,8 @@ package io.github.nosferatuzodd7.orbislinktv.ui.payloads
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetup
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FirstAnsweringTransport
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
@@ -54,6 +56,9 @@ class PayloadsViewModel(
 
     /** Its address when it is a PS5. */
     val ps5: String? = console.address.takeIf { console.isPs5 }
+
+    /** The console itself said that it is a PS4. */
+    val knownPs4 = NovaSetup.typeOf(console) == NovaConsole.Ps4
 
     val state: StateFlow<PayloadsState> = coordinator.state
     val pending: StateFlow<PendingAction?> = coordinator.pending

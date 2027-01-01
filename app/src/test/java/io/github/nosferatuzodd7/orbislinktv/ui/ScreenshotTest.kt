@@ -1367,6 +1367,42 @@ class ScreenshotTest {
         assertEquals(emptyList<String>(), cut)
     }
 
+    @Test fun activatorQuestionAtEverySizeEn() = activatorQuestionAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun activatorQuestionAtEverySizePt() = activatorQuestionAtEverySize("pt")
+
+    /** What an account activator changes, in its question: both answers whole, and all the text whole or, where it scrolls, reached with Down and Up. */
+    private fun activatorQuestionAtEverySize(language: String) {
+        val notes = mapOf("AIO-Activator_v1.2 (1).elf" to R.string.payloads_note_activator, "np-fake-signin.elf" to R.string.payloads_note_fake_signin, "offact.elf" to R.string.payloads_note_offact)
+        var shown by mutableStateOf<PendingAction>(PendingAction.Execute(item(notes.keys.first(), "/data/etaHEN/payloads", 9021)))
+        val problems = mutableListOf<String>()
+        atEverySize("activator-$language", { key(shown) { Box(Modifier.padding(top = 72.dp)) {
+            PayloadsScreen("PS5 Sala", PayloadsState.Ready(listOf(shown.item), emptyList()), shown, null, {}, { _, _ -> }, {}, {}, {}, {}, ps5 = "192.0.2.200")
+        } } }) { case ->
+            for ((name, note) in notes) for (boot in listOf(false, true)) {
+                val file = item(name, "/data/etaHEN/payloads", 9021)
+                shown = if (boot) PendingAction.Boot(file, true) else PendingAction.Execute(file)
+                rule.waitForIdle()
+                val what = "$case-${PayloadLayout.payloadKey(name)}${if (boot) "-boot" else ""}"
+                save(what, name)
+                for (button in listOf(R.string.payloads_cancel, if (boot) R.string.payloads_boot_on_anyway else R.string.payloads_run_anyway)) if (wholeLines(string(button)) != 1) problems += "$what: ${string(button)}"
+                val texts = listOfNotNull(string(if (boot) R.string.payloads_confirm_boot_on else R.string.payloads_confirm_run, name), string(note), string(R.string.payloads_note_boot).takeIf { boot })
+                val range = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+                if (range.maxValue() == 0f) for (text in texts) if (wholeLines(text) == null) problems += "$what: '$text'"
+                if (range.maxValue() == 0f) continue
+                var steps = 0
+                while (range.value() < range.maxValue() && steps++ < 10) press(Key.DirectionDown)
+                save("$what-end", texts.last())
+                if (range.value() < range.maxValue()) problems += "$what: its end is not reached"
+                repeat(steps) { press(Key.DirectionUp) }
+                if (range.value() > 0f) problems += "$what: its start is not reached again"
+                if (focusedText() != string(R.string.payloads_cancel)) problems += "$what: the focus is on ${focusedText()}"
+            }
+        }
+        assertEquals(emptyList<String>(), problems)
+    }
+
     @Test fun novaSettingsQuestionAtEverySizeEn() = novaSettingsQuestionAtEverySize("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")

@@ -154,6 +154,10 @@ class PayloadLayoutTest {
         assertEquals("ftpsrv", PayloadLayout.payloadKey("ftpsrv.self"))
         assertEquals("fan threshold", PayloadLayout.payloadKey("Fan Threshold 1.0.bin"))
         assertEquals("force_30_fps", PayloadLayout.payloadKey("force_30_fps.prx"))
+        // The number a second copy gets.
+        assertEquals("kstuff-lite", PayloadLayout.payloadKey("kstuff-lite_v1.10 (2).elf"))
+        assertEquals("np-fake-signin", PayloadLayout.payloadKey("np-fake-signin(1) (2).elf"))
+        assertEquals("(1)", PayloadLayout.payloadKey("(1).elf"))
 
         assertEquals("v2.4b18.3", PayloadLayout.payloadVersion("GoldHEN_v2.4b18.3.bin"))
         assertEquals("v1.10", PayloadLayout.payloadVersion("kstuff-lite_v1.10.elf"))
@@ -209,5 +213,17 @@ class PayloadLayoutTest {
             assertTrue(url.startsWith("https://github.com/"))
             assertFalse(url.contains("/download/"))
         }
+    }
+
+    // Named and described only: never a link to an author's page.
+    @Test
+    fun knowsTheAccountActivatorsByTheirWholeName() {
+        fun text(file: String) = PayloadLayout.knownPayload(file)?.also { assertEquals(file, "", it.source) }?.text
+        for (file in listOf("offact.elf", "OffAct_v0.3.elf", "offact_v0.1 (1).elf")) assertEquals(file, "Activates a PSN account on the console offline.", text(file))
+        for (file in listOf("AIO-Activator.elf", "aio-activator_v1.2.elf", "AIO-Activator (1).elf", "ps5-account-activator.elf")) {
+            assertTrue(file, text(file).orEmpty().startsWith("An account activator: writes an Account ID and a fake PSN sign-in"))
+        }
+        for (file in listOf("np-fake-signin.elf", "np-fake-signin(1) (2).elf")) assertTrue(file, text(file).orEmpty().startsWith("Writes a fake PSN sign-in"))
+        for (file in listOf("my-activator.elf", "offact2.elf", "np-fake-signin-off.elf", "account-activator.elf")) assertNull(file, text(file))
     }
 }

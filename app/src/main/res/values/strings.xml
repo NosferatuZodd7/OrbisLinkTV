@@ -229,6 +229,12 @@
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
+    <string name="payloads_run_anyway">Run anyway</string>
+    <string name="payloads_boot_on_anyway">Start at boot anyway</string>
+    <string name="payloads_note_activator">By its name, which is all the app goes by here, this file is an account activator. If the console\'s current user has no Account ID, it writes one, offline. Unless that account is already marked as signed in, it also writes a fake PSN sign-in: it overwrites the user\'s auth.dat and config.dat without keeping a copy, and changes settings in the console\'s registry, including the first user\'s when another is the current one. This cannot be undone from the app. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_fake_signin">By its name, which is all the app goes by here, this file writes a fake PSN sign-in. Unless the current user\'s account is already marked as signed in, it overwrites the user\'s auth.dat and config.dat without keeping a copy, and changes settings in the console\'s registry, including the first user\'s when another is the current one. This cannot be undone from the app. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_offact">By its name, which is all the app goes by here, this file is OffAct. If the console\'s current user has no Account ID, it writes one in the console\'s registry, offline. This cannot be undone from the app. Its README says that it enables neither Remote Play nor exporting or importing saves. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_boot">Starting by itself, it runs again each time, for whichever user is the current one then.</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
     <string name="payloads_sent_ps5">Sent %1$s to the console. If nothing happens there, this version may not know its firmware: look for a newer one.</string>
     <string name="payloads_port_closed">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>

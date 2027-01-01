@@ -117,9 +117,12 @@ object PayloadLayout {
     // A version at the end after "-", "_", " " or ".": "-2.5b", "_v1.10", " 1.0" — a "v" or a dot in it, so "_30_fps" stays.
     private val VERSION = Regex("""^(.+?)[-_ .](v\d+(\.\d+)*[a-z]*\d*(\.\d+)*|\d+(\.\d+)+[a-z]*\d*(\.\d+)*)$""")
 
-    /** A payload's name whatever its version and type: "kstuff-lite_v1.10.elf" -> "kstuff-lite", "GoldHEN_v2.4b18.bin" -> "goldhen". */
+    // The number a second copy gets, from a browser or from the PC app: "x (2)".
+    private val COPY = Regex("""^(.+?)(\s*\(\d+\))+$""")
+
+    /** A payload's name whatever its version, type and the number of a copy: "kstuff-lite_v1.10.elf" -> "kstuff-lite", "GoldHEN_v2.4b18 (1).bin" -> "goldhen". */
     fun payloadKey(fileName: String): String {
-        val key = stripExtensions(fileName.lowercase())
+        val key = stripExtensions(fileName.lowercase()).let { COPY.matchEntire(it)?.groupValues?.get(1) ?: it }
         return VERSION.matchEntire(key)?.groupValues?.get(1) ?: key
     }
 
@@ -355,7 +358,19 @@ object PayloadLayout {
             "https://github.com/devchmod/TITAN-CORE",
         ),
         KnownPayload("gdbsrv", "A GDB debugging server on the console.", ""),
+        // Account activators: named and described only, never linked; the app's page says what each changes before it runs.
         KnownPayload("offact", "Activates a PSN account on the console offline.", ""),
+        KnownPayload(
+            "aio-activator|ps5-account-activator",
+            "An account activator: writes an Account ID and a fake PSN sign-in for the console's current user. Not needed " +
+                "when the account is already activated.",
+            "",
+        ),
+        KnownPayload(
+            "np-fake-signin",
+            "Writes a fake PSN sign-in for the console's current user. Not needed when the account is already activated.",
+            "",
+        ),
         KnownPayload(
             "ps5debug-ng|ps5debug_ng",
             "ps5debug-NG: a debugger for PS5 cheat tools that works with ps5debug's clients (port 744). Its authors list " +
