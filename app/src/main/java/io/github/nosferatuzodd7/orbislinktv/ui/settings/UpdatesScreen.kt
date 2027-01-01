@@ -22,6 +22,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import io.github.nosferatuzodd7.orbislinktv.updater.Downloaded
@@ -174,7 +176,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.updates_title), Sign.Settings)
         if (!state.enabled) {
             // Nothing to press: a debug or locally built release cannot be updated by the official releases.
             Text(stringResource(R.string.updates_disabled))

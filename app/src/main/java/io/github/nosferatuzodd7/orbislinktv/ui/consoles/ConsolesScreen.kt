@@ -79,6 +79,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import androidx.compose.ui.unit.LayoutDirection
@@ -482,7 +484,7 @@ private fun StoreBanner(
 @Composable
 private fun AddConsolePage(form: AddConsoleForm, fieldFocus: FocusRequester, onSubmit: (String) -> Unit, onCancel: () -> Unit) {
     Column(Modifier.padding(top = LocalTopInset.current), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        Text(stringResource(R.string.consoles_add_by_address), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.consoles_add_by_address), Sign.Consoles)
         AddConsoleFormContent(form, fieldFocus, onSubmit, onCancel)
     }
 }

@@ -60,6 +60,10 @@ val credits = listOf(
         "Archivo · Figtree · JetBrains Mono", R.string.credit_fonts, "OFL-1.1",
         notices = listOf("notices/archivo.txt", "notices/figtree.txt", "notices/jetbrains-mono.txt"),
     ),
+    Credit(
+        "Barlow Condensed · EB Garamond · Share Tech Mono · Shippori Mincho B1", R.string.credit_theme_fonts, "OFL-1.1",
+        notices = listOf("notices/barlow-condensed.txt", "notices/eb-garamond.txt", "notices/share-tech-mono.txt", "notices/shippori-mincho.txt"),
+    ),
     Credit("Lucide", R.string.credit_lucide, "ISC", notices = listOf("notices/lucide.txt")),
     Credit("OrbisLink", R.string.credit_orbislink, "AGPL-3.0-or-later", notices = listOf("LICENSE")),
 )

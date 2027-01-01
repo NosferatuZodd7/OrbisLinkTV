@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -74,9 +75,14 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
 import java.text.DateFormat
 import java.util.Date
 
@@ -100,7 +106,7 @@ fun TrophiesRoute(viewModel: TrophiesViewModel, consoleName: String, onDone: () 
  */
 @Composable
 internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: TrophiesState, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
-    val title = stringResource(R.string.trophies_title, consoleName)
+    val title = MaterialTheme.typography.headlineMedium.naming(stringResource(R.string.trophies_title, consoleName), consoleName)
     val reading = state as? TrophiesState.Reading
     val done = state as? TrophiesState.Done ?: reading?.kept
     when {
@@ -155,7 +161,7 @@ private class Place {
 }
 
 @Composable
-private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, reading: TrophiesState.Reading?, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
+private fun Users(title: AnnotatedString, isPs5: Boolean, users: List<UserTrophies>, reading: TrophiesState.Reading?, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
     val several = users.size > 1
     var user by remember { mutableStateOf(if (several) null else 0) }
     var game by remember { mutableStateOf<TrophyGame?>(null) } // itself, not its position: more games may come while it is open
@@ -202,9 +208,10 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, read
 
 /** A page as the Payloads one: the title, with Try again beside it when it can help (its quiet lines need the whole width), those lines, then [content]. */
 @Composable
-private fun Page(title: String, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun Page(title: AnnotatedString, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge), verticalAlignment = Alignment.CenterVertically) {
+            PageSign(Sign.Trophies)
             Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             if (onRetry != null) OrbisButton(onClick = onRetry, compact = true) { Text(stringResource(R.string.payloads_retry)) }
         }
@@ -284,7 +291,7 @@ private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick:
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 picture()
                 // Android breaks a word anywhere before it breaks it at its own hyphen, unless told that it may.
-                Text(if (largest()) title.replace("-", "-\u200B") else title, style = MaterialTheme.typography.titleSmall, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                Text(if (largest()) title.replace("-", "-\u200B") else title, style = MaterialTheme.typography.titleSmall.asWritten(), maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             }
             content()
         }
@@ -294,7 +301,7 @@ private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick:
 @Composable
 private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
-    val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val style = MaterialTheme.typography.labelMedium.figures()
     PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, if (OrbisTheme.uiSize == UiSize.Large) GamePictureLarge else GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +330,7 @@ private fun GamePage(game: TrophyGame, user: TrophyUser, pictures: TrophyPicture
     BackHandler(enabled = open != null, onBack = close)
     Box(Modifier.fillMaxSize()) {
         Page(
-            game.label(),
+            game.label().let { MaterialTheme.typography.headlineMedium.naming(it, it) },
             listOf(listOf(user.label(), stringResource(R.string.trophies_percent, game.progress), pluralStringResource(R.plurals.trophies_of, game.total, game.earned, game.total)).joinToString(SEPARATOR)),
             // Two lines would leave the list less room than one card takes: the game's own card has the name in three.
             titleLines = if (largest()) 1 else 2,

@@ -139,6 +139,7 @@ class FocusStateAppTest {
     fun appearanceChoicesThatAddOrRemoveGroupsKeepTheFocusOnTheChip() {
         openChoices(R.string.settings_appearance)
         remote()
+        press(Key.DirectionDown) // the theme is over them
         moveTo(string(R.string.accent_nova))
         ok()
         assertEquals(string(R.string.accent_nova), focused())

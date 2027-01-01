@@ -17,9 +17,11 @@ class UiSizeStore(private val prefs: SharedPreferences) {
     }
 }
 
-/** Accent, backdrop, intensity, Orbit palette, motion, the transfers' look and the sibling app's tip, next to the interface size. Each unknown or missing value is its default. */
+/** The theme, its scene, accent, backdrop, intensity, Orbit palette, motion, the transfers' look and the sibling app's tip, next to the interface size. Each unknown or missing value is its default. */
 class AppearanceStore(private val prefs: SharedPreferences) {
     fun load() = Appearance(
+        theme = prefs.getString(THEME, null).let { key -> Theme.entries.firstOrNull { it.key == key } } ?: Theme.Premiere,
+        scene = prefs.getBoolean(SCENE, true),
         accent = read(ACCENT, Accent.entries) ?: Accent.Aurora,
         backdrop = read(BACKDROP, Backdrop.entries) ?: Backdrop.Orbit,
         intensity = read(INTENSITY, Intensity.entries) ?: Intensity.Medium,
@@ -31,6 +33,8 @@ class AppearanceStore(private val prefs: SharedPreferences) {
     )
 
     fun save(appearance: Appearance) = prefs.edit {
+        putString(THEME, appearance.theme.key)
+        putBoolean(SCENE, appearance.scene)
         putString(ACCENT, appearance.accent.name)
         putString(BACKDROP, appearance.backdrop.name)
         putString(INTENSITY, appearance.intensity.name)
@@ -44,6 +48,8 @@ class AppearanceStore(private val prefs: SharedPreferences) {
     private fun <E : Enum<E>> read(key: String, entries: List<E>) = prefs.getString(key, null)?.let { name -> entries.firstOrNull { it.name == name } }
 
     companion object {
+        private const val THEME = "theme"
+        private const val SCENE = "theme_scene"
         private const val ACCENT = "accent"
         private const val BACKDROP = "background"
         private const val INTENSITY = "background_intensity"

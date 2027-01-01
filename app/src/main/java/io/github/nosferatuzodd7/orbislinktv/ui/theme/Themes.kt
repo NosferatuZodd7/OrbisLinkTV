@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.ui.theme
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import androidx.tv.material3.Typography
+import io.github.nosferatuzodd7.orbislinktv.R
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+// Tactical, Ember and Bloom (docs/design.md, "Themes"): the values OrbisLink has on every device. What is not here is the app's own.
+
+private val TacticalColors = OrbisColors(
+    background = Color(0xFF060405),
+    panel = Color(0xFF0F0809),
+    panelAlt = Color(0xFF12090A),
+    glass = Color(0xFF0B0607),
+    glassRaised = Color(0xFF12090A),
+    focus = Color(0xFFF08724),
+    onFocus = Color(0xFF060405),
+    text = Color(0xFFF4E8DC),
+    textMuted = Color(0xFFB9ADA3),
+    accent = Color(0xFFF08724),
+    accent2 = Color(0xFFF59A3E),
+    ok = Color(0xFF5EE39B),
+    warn = Color(0xFFF2C230),
+    error = Color(0xFFFF7A70),
+    ring = Color(0xFFFFF3E4),
+    edge = Color(0x73F08724),
+    outline = Color(0xFFF08724),
+    control = Color(0xFFF59A3E),
+    chosen = Color(0xFF241206),
+    chosenEdge = Color(0xFFF08724),
+    second = 0.8f,
+    danger = Color(0xFFFF7A70),
+    title = Color(0xFFF59A3E),
+    foot = Color(0xFF0B0607),
+)
+
+private val EmberColors = OrbisColors(
+    background = Color(0xFF090A0C),
+    panel = Color(0xFF151619),
+    panelAlt = Color(0xFF1D1E22),
+    glass = Color(0xFF24252A),
+    glassRaised = Color(0xFF1D1E22),
+    focus = Color(0xFFD88A32),
+    onFocus = Color(0xFF160C04),
+    text = Color(0xFFE8E2D8),
+    textMuted = Color(0xFFAAA39A),
+    accent = Color(0xFFFF9B38),
+    accent2 = Color(0xFFF0A457),
+    ok = Color(0xFF7DBB87),
+    warn = Color(0xFFE9BD72),
+    error = Color(0xFFEDA79B),
+    ring = Color(0xFFFFD9A0),
+    edge = Color(0x26E9BD72),
+    outline = Color(0x2EE9BD72),
+    chosen = Color(0xFF291E14),
+    chosenEdge = Color(0xFFD88A32),
+    second = 0.8f,
+    danger = Color(0xFFEDA79B),
+    foot = Color(0xFF0F1013),
+)
+
+private val BloomColors = OrbisColors(
+    background = Color(0xFF0B090B),
+    panel = Color(0xFF181417),
+    panelAlt = Color(0xFF201A1E),
+    glass = Color(0xFF282126),
+    glassRaised = Color(0xFF201A1E),
+    focus = Color(0xFFE8729A),
+    onFocus = Color(0xFF1D060E),
+    text = Color(0xFFEFE4E8),
+    textMuted = Color(0xFFB3A4AB),
+    accent = Color(0xFFF2789F),
+    accent2 = Color(0xFFF48FB0),
+    ok = Color(0xFF7FBF88),
+    warn = Color(0xFFE6BE7A),
+    error = Color(0xFFF0AC9A),
+    ring = Color(0xFFFFD3E1),
+    edge = Color(0x26F2B8CB),
+    outline = Color(0x2EF2B8CB),
+    chosen = Color(0xFF2B1720),
+    chosenEdge = Color(0xFFE0668E),
+    second = 0.8f,
+    danger = Color(0xFFF0AC9A),
+    foot = Color(0xFF110E11),
+)
+
+/** Null for the app's own look, whose colours follow its accent ([orbisColors]). */
+internal val Theme.colors
+    get() = when (this) {
+        Theme.Premiere -> null
+        Theme.Tactical -> TacticalColors
+        Theme.Ember -> EmberColors
+        Theme.Bloom -> BloomColors
+    }
+
+private val Barlow = FontFamily(
+    Font(R.font.barlow_condensed_medium, FontWeight.Normal),
+    Font(R.font.barlow_condensed_medium, FontWeight.Medium),
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+)
+
+/** Its small letters are drawn as capitals (scripts/make-caps-fonts.py): the text stays as it is written, for whoever hears it. */
+private val BarlowCapitals = FontFamily(Font(R.font.barlow_condensed_semibold_caps, FontWeight.SemiBold), Font(R.font.barlow_condensed_bold_caps, FontWeight.Bold))
+
+private val ShareTechMono = FontFamily(Font(R.font.share_tech_mono_regular))
+private val Garamond = FontFamily(Font(R.font.eb_garamond_semibold, FontWeight.SemiBold))
+private val Shippori = FontFamily(Font(R.font.shippori_mincho_b1_signs))
+
+/** The app's type in [theme]: its sizes stay, and so do the lines' heights. */
+internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme) {
+    Theme.Premiere -> this
+    Theme.Tactical -> {
+        fun TextStyle.text() = copy(fontFamily = Barlow, fontWeight = FontWeight.Medium)
+        fun TextStyle.label() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+        fun TextStyle.title() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = title)
+        fun TextStyle.name() = copy(fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        Typography(
+            displayLarge = displayLarge.name(),
+            displayMedium = displayMedium.title(),
+            displaySmall = displaySmall.name(),
+            headlineLarge = headlineLarge.title(),
+            headlineMedium = headlineMedium.title(),
+            headlineSmall = headlineSmall.label(),
+            titleLarge = titleLarge.copy(fontFamily = Barlow),
+            titleMedium = titleMedium.copy(fontFamily = Barlow),
+            titleSmall = titleSmall.label(),
+            bodyLarge = bodyLarge.text(),
+            bodyMedium = bodyMedium.text(),
+            bodySmall = bodySmall.text(),
+            labelLarge = labelLarge.label(),
+            labelMedium = labelMedium.copy(fontFamily = Barlow, fontWeight = FontWeight.SemiBold), // captions too: [asButton]
+            labelSmall = labelSmall.text(),
+        )
+    }
+    Theme.Ember, Theme.Bloom -> {
+        fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+        copy(displayMedium = displayMedium.title(), headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title())
+    }
+}
+
+private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == BarlowCapitals
+
+/** For what a person wrote, or a file's own name: its capitals are never more than those of the text. */
+internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow) else this
+
+/** For the words of a button set in a caption's size. */
+internal fun TextStyle.asButton() = if (tactical) copy(fontFamily = BarlowCapitals, letterSpacing = 0.8.sp) else this
+
+/** For figures that change or stand one under another. */
+internal fun TextStyle.figures() = if (tactical) copy(fontFamily = ShareTechMono, letterSpacing = 0.sp) else copy(fontFeatureSettings = "tnum")
+
+/** For what is copied or compared: addresses, ports, versions. */
+internal fun TextStyle.mono() = copy(fontFamily = if (tactical) ShareTechMono else MonoFamily)
+
+/** For the app's own name and a console's on its tile. */
+internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
+
+/** [text] in this style, and the [name] in it as its owner wrote it. */
+internal fun TextStyle.naming(text: String, name: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val at = text.indexOf(name)
+    if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow), at, at + name.length)
+}
+
+/** A page's name and, in Tactical, its [sign] before it, which no screen reader reads: it says nothing more. */
+@Composable
+internal fun PageTitle(text: String, sign: String, modifier: Modifier = Modifier, name: String = "", maxLines: Int = Int.MAX_VALUE) {
+    val style = MaterialTheme.typography.headlineMedium
+    val title = @Composable { around: Modifier -> Text(style.naming(text, name), around, style = style, maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis) }
+    if (OrbisTheme.appearance.theme != Theme.Tactical) return title(modifier)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+        PageSign(sign)
+        title(modifier)
+    }
+}
+
+/** One of Tactical's signs, for a title in a row of its own; nothing in another look. */
+@Composable
+internal fun PageSign(sign: String) {
+    if (OrbisTheme.appearance.theme != Theme.Tactical) return
+    val title = MaterialTheme.typography.headlineMedium
+    Text(
+        sign,
+        Modifier.clearAndSetSemantics {},
+        style = TextStyle(fontFamily = Shippori, fontSize = title.fontSize * 0.8f, lineHeight = title.lineHeight, textGeometricTransform = TextGeometricTransform(scaleX = 0.78f)),
+        color = OrbisTheme.colors.textMuted,
+        maxLines = 1,
+    )
+}
+
+/** Tactical's signs, one for each page's name ([PageTitle]). */
+internal object Sign {
+    const val Store = "配給"
+    const val Trophies = "勲章"
+    const val Payloads = "装填"
+    const val Nova = "新星"
+    const val Transfers = "転送"
+    const val Settings = "設定"
+    const val Consoles = "端末"
+}
+
+private val EdgeWidth: Dp @Composable get() = if (OrbisTheme.appearance.theme == Theme.Tactical) 2.dp else 1.dp
+
+/** A theme's line just inside a card or a panel; nothing in the app's own look. */
+internal fun Modifier.edged(c: OrbisColors, shape: Shape) = if (c.edge == Color.Transparent) this else drawWithContent { drawContent(); line(shape, c.edge, 1.5.dp.toPx()) }
+
+/**
+ * What a theme draws around a control, and the app's own look does not: its ring while it has the focus, over the same
+ * fill and growth as always, and its [edge] otherwise.
+ */
+@Composable
+internal fun Modifier.outlined(focused: () -> Boolean, shape: Shape, edge: Color): Modifier {
+    if (OrbisTheme.appearance.theme == Theme.Premiere) return this
+    val ring = OrbisTheme.colors.ring
+    val width = EdgeWidth
+    return drawWithContent {
+        drawContent()
+        if (focused()) line(shape, ring, FocusBorderWidth.toPx(), out = FocusBorderWidth.toPx()) else if (edge != Color.Transparent) line(shape, edge, width.toPx())
+    }
+}
+
+/** A line [width] px wide along [shape]'s edge: inside it, or [out] px outside. */
+private fun DrawScope.line(shape: Shape, color: Color, width: Float, out: Float = 0f) {
+    val by = out - width / 2 // the stroke is centred on its path
+    val corner = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.run { maxOf(roundRect.topLeftCornerRadius.x, roundRect.bottomLeftCornerRadius.x) + by } ?: 0f
+    drawRoundRect(color, Offset(-by, -by), Size(size.width + 2 * by, size.height + 2 * by), CornerRadius(corner), Stroke(width))
+}
+
+/** Tactical's caution band over a dialog: stripes at 45 degrees, which never move. */
+@Composable
+internal fun Modifier.cautioned(): Modifier {
+    if (OrbisTheme.appearance.theme != Theme.Tactical) return this
+    val dark = OrbisTheme.colors.background
+    return drawWithContent {
+        drawContent()
+        val high = CautionHeight.toPx()
+        clipRect(bottom = high) {
+            drawRect(Caution, size = Size(size.width, high))
+            val stripe = Path()
+            var x = 0f
+            while (x < size.width + high) {
+                stripe.moveTo(x, 0f)
+                stripe.lineTo(x + high, 0f)
+                stripe.lineTo(x, high)
+                stripe.lineTo(x - high, high)
+                stripe.close()
+                x += 2 * high
+            }
+            drawPath(stripe, dark)
+        }
+    }
+}
+
+internal val CautionHeight = 8.dp
+private val Caution = Color(0xFFEAA626)
+
+/** Behind everything in a theme, in place of the app's own backdrop and its scrims: dark enough by itself for any text (ThemesTest). */
+@Composable
+internal fun ThemeBackdrop(theme: Theme) {
+    val c = theme.colors ?: return
+    Box(
+        Modifier.fillMaxSize().then(
+            if (theme == Theme.Tactical) Modifier.drawWithCache {
+                val field = hexagons(size.width.toInt(), size.height.toInt(), 22.dp.toPx())
+                onDrawBehind { drawRect(c.background); drawImage(field, colorFilter = ColorFilter.tint(c.accent)) }
+            } else Modifier.drawBehind { drawRect(c.background); cornerLight(if (theme == Theme.Ember) EmberLight else BloomLight) },
+        ),
+    )
+}
+
+internal val EmberLight = Color(0xFF96521C).copy(alpha = 0.34f)
+internal val BloomLight = Color(0xFF962C54).copy(alpha = 0.30f)
+
+/** The fire's light, or the rose's, from under the bottom right corner. */
+private fun DrawScope.cornerLight(color: Color) {
+    val center = Offset(size.width, size.height * 1.05f)
+    val wide = size.width * 0.85f
+    scale(1f, size.height * 0.95f / wide, center) { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center, wide), wide, center) }
+}
+
+internal const val HexagonLight = 0.57f
+
+/** A faint field of hexagons of [side] px, a few of them lit: strong at the top right, gone towards the bottom left. Its light alone, drawn once. */
+internal fun hexagons(width: Int, height: Int, side: Float): ImageBitmap {
+    val field = ImageBitmap(maxOf(width, 1), maxOf(height, 1), ImageBitmapConfig.Alpha8)
+    val canvas = Canvas(field)
+    val lit = Random(11)
+    val (across, down) = side * sqrt(3f) to side * 1.5f
+    val line = Paint().apply { style = PaintingStyle.Stroke; strokeWidth = side / 29 }
+    val fill = Paint()
+    fun hexagon(x: Float, y: Float, radius: Float) = Path().apply {
+        for (i in 0..5) { val a = PI / 3 * i; lineOrMove(i, x + radius * sin(a).toFloat(), y - radius * cos(a).toFloat()) }
+        close()
+    }
+    for (row in -1..(height / down).toInt() + 1) for (column in -1..(width / across).toInt() + 1) {
+        val x = (column + (row and 1) / 2f) * across
+        val y = row * down
+        val reach = (1.15f - hypot((x - width) / width, y / height)).coerceIn(0.1f, 1f) * HexagonLight
+        if (lit.nextFloat() < 0.05f) canvas.drawPath(hexagon(x, y, side * 0.9f), fill.apply { alpha = 0.14f * reach })
+        canvas.drawPath(hexagon(x, y, side * 0.94f), line.apply { alpha = 0.59f * reach })
+    }
+    return field
+}
+
+private fun Path.lineOrMove(i: Int, x: Float, y: Float) = if (i == 0) moveTo(x, y) else lineTo(x, y)

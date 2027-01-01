@@ -14,12 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 /** Edits the TV name used for PC transfers (§7). A name with digits or no visible character is refused and not saved. */
@@ -33,7 +34,7 @@ fun TvNameScreen(store: TvNameStore, onDone: () -> Unit) {
         if (store.save(text.text.toString())) onDone() else invalid = true
     }
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.tv_name_title), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.tv_name_title), Sign.Settings)
         Text(stringResource(R.string.tv_name_help))
         Text(stringResource(R.string.tv_name_label))
         RemoteTextField(

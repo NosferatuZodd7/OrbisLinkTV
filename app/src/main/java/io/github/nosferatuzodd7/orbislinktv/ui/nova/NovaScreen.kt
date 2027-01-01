@@ -128,7 +128,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import java.util.Locale
@@ -259,9 +264,11 @@ private fun PageTitle(console: Console) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
         val address = " (${console.address})"
         val own = console.name.removeSuffix(address)
+        val style = MaterialTheme.typography.headlineMedium
+        PageSign(Sign.Nova)
         Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { heading() }) {
-            Text(stringResource(R.string.nova_title, own), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (own != console.name) Text(address, style = MaterialTheme.typography.headlineMedium, maxLines = 1) // it tells two of one name apart: never shortened
+            Text(style.naming(stringResource(R.string.nova_title, own), own), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (own != console.name) Text(address, style = style, maxLines = 1) // it tells two of one name apart: never shortened
         }
         Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.warn)
     }
@@ -541,7 +548,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
             if (tight < 2) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val style = type.bodyLarge.copy(lineHeight = 24.sp)
                 Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, maxLines = 1) }
+                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.figures(), color = OrbisTheme.colors.textMuted, maxLines = 1) }
                 Text(stringResource(R.string.nova_experimental), style = style, color = OrbisTheme.colors.warn, maxLines = 1)
             }
             val size = if (tight > 0) 36 else if (low) 46 else 56
@@ -742,7 +749,7 @@ private fun HalfDisks(disks: List<Pair<String, DiskSpace?>>, none: String) = Box
 @Composable
 private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: Boolean) = BoxWithConstraints(Modifier.padding(bottom = 4.dp)) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp, fontFeatureSettings = "tnum").open()
+    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp).figures().open()
     val ink = OrbisTheme.colors.text
     val muted = OrbisTheme.colors.textMuted
     val texts = disks.map { (name, space) -> Triple(name, space?.let { gigabytes(it.freeBytes) }, space?.let { " " + stringResource(R.string.nova_disk_of, gigabytes(it.totalBytes)) }.orEmpty()) }
@@ -774,7 +781,7 @@ private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: 
 private fun NoNumber(word: String) = Text(word, style = MaterialTheme.typography.headlineSmall, color = OrbisTheme.colors.textMuted)
 
 @Composable
-private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.displayLarge.copy(fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum").open()
+private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.displayLarge.copy(fontSize = size.sp, lineHeight = line.sp).figures().open()
 
 /** How full a disk is. */
 @Composable
@@ -821,7 +828,7 @@ private fun NovaSwitch(label: Int, what: Int?, on: Boolean, low: Boolean, onChan
         val ink = LocalContentColor.current
         Column(Modifier.weight(1f).padding(vertical = if (low) 9.dp else 10.dp)) {
             Text(stringResource(label))
-            if (what != null) Text(stringResource(what), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall.low(low), color = ink.copy(alpha = 0.72f))
+            if (what != null) Text(stringResource(what), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall.low(low), color = ink.copy(alpha = OrbisTheme.colors.second))
         }
         val focused = ink == OrbisTheme.colors.onFocus
         val fill = if (focused) ink else OrbisTheme.colors.ok

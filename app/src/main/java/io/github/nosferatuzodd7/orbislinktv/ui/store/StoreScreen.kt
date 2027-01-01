@@ -81,10 +81,13 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DecimalFormatSymbols
 import java.util.Date
@@ -201,7 +204,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+            PageTitle(stringResource(R.string.hbstore_title, consoleName), Sign.Store, name = consoleName)
             // An installer that does not answer matters again once something can be installed here.
             val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
             val unread = contents?.unread == true && !state.reading
@@ -608,7 +611,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 if (known) {
                     Text(
                         stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
-                        style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        style = type.bodySmall.figures(),
                         color = muted,
                     )
                 }

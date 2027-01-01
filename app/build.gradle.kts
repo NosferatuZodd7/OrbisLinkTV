@@ -41,6 +41,10 @@ val bundledNotices = mapOf(
     "archivo.txt" to "app/third-party-notices/Archivo-OFL.txt",
     "figtree.txt" to "third-party/fonts/Figtree-OFL.txt",
     "jetbrains-mono.txt" to "third-party/fonts/JetBrainsMono-OFL.txt",
+    "barlow-condensed.txt" to "third-party/fonts/BarlowCondensed-OFL.txt",
+    "eb-garamond.txt" to "third-party/fonts/EBGaramond-OFL.txt",
+    "share-tech-mono.txt" to "third-party/fonts/ShareTechMono-OFL.txt",
+    "shippori-mincho.txt" to "third-party/fonts/ShipporiMinchoB1-OFL.txt",
     "lucide.txt" to "third-party/icons/Lucide-LICENSE.txt",
 )
 
@@ -101,6 +105,8 @@ check(releaseCertSha256.isNotEmpty() && releaseCertSha256.all { Regex("[0-9a-f]{
 // ScreenshotTest is skipped and every other test keeps Robolectric's legacy graphics.
 val screenshotRuntime = providers.gradleProperty("screenshotRuntime").orNull
 val screenshotDir = providers.gradleProperty("screenshotDir").orNull
+// The themes' scenes drawn by this machine: -PscreenshotScenes=<libscenes.so built from remoteplay/src/main/cpp/scenes>.
+val screenshotScenes = providers.gradleProperty("screenshotScenes").orNull
 // CI test builds: signed with a key made for that one run and deleted with it, never the debug key (docs/testing.md).
 val testKeystore = providers.environmentVariable("ORBISLINKTV_TEST_KEYSTORE_FILE").orNull
 
@@ -189,6 +195,7 @@ android {
     testOptions.unitTests.all { test ->
         // Native graphics cannot even start without the runtime jar, so the test is not run at all unless asked for.
         if (screenshotDir == null) test.exclude("**/ScreenshotTest*") else test.systemProperty("orbislinktv.screenshots", screenshotDir)
+        if (screenshotScenes != null) test.systemProperty("orbislinktv.scenes", screenshotScenes)
     }
 }
 
