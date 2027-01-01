@@ -651,7 +651,7 @@
     <string name="setting_codec">Codec</string>
     <string name="setting_codec_fallback">%1$s (H.264 on this console)</string>
     <string name="setting_codec_ps4">A PS4 streams in H.264 only.</string>
-    <string name="setting_codec_no_decoder">This TV has no HEVC decoder, so H.264 is used.</string>
+    <string name="setting_codec_no_decoder">This TV\'s chip does not decode HEVC, so H.264 is used.</string>
     <string name="session_connecting">Connecting to %1$s…</string>
     <string name="session_cancelling">Cancelling the connection…</string>
     <string name="session_connect_no_controller">Turn on or pair a controller to play.</string>
