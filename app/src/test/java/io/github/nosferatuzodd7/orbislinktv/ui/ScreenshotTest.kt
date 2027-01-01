@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui
 
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
+import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RegistrationPage
 import android.view.MotionEvent
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
@@ -364,7 +368,7 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun themeBloomLarge1080p() = themeInApp(Theme.Bloom, UiSize.Large, 1.3f, "large-text130")
 
-    /** The themes' other screens, each in the room the app gives it: the stream's menu and its question, the Store's list, a transfer under way, NOVA and Payloads. */
+    /** The themes' other screens, each in the room the app gives it: the stream's menu and its question, the Store's list, a transfer under way, NOVA, Payloads and one of them, the PIN's page, Storage and About. */
     private fun themesElsewhere(size: UiSize, tag: String) {
         val app = ps4Contents().rows[0]
         val sending = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
@@ -414,6 +418,14 @@ class ScreenshotTest {
             save("$name-nova-$tag", "NOVA")
             page = { Box(Modifier.padding(top = 72.dp)) { Payloads(examplePayloads) } }
             save("$name-payloads-$tag", "ftpsrv.elf")
+            rule.onNode(androidx.compose.ui.test.hasText("ftpsrv.elf", substring = true) and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            saveFocused("$name-payload-$tag", "ftpsrv.elf")
+            page = { Box(Modifier.padding(top = 72.dp)) { RegistrationPage(SampleConsoles[0], SelectedConsole(SampleConsoles[0].id), listOf(PsnAccount("AQIDBAUGBwg=", "PlayerOne")), remember { FocusRequester() }, remember { FocusRequester() }, object : ConsolesEvents {}) } }
+            save("$name-pin-$tag", "PlayerOne")
+            page = { Box(Modifier.padding(top = 72.dp)) { StorageScreen(StorageUiState(SampleConsoles.take(2), left = Leftovers(listOf(Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")), whole = true))) } }
+            save("$name-storage-$tag", "Jogo de Exemplo.pkg")
+            page = { Box(Modifier.padding(top = 72.dp)) { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) } }
+            save("$name-about-$tag", "0.1.0")
             page = null
         }
     }
