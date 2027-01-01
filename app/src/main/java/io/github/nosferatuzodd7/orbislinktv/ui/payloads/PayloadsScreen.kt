@@ -472,7 +472,7 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
             },
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
-        Column(Modifier.weight(1f, fill = false).fadeCutText(scroll, Color.Black).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+        Column(Modifier.weight(1f, fill = false).fadeCutText(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             texts.forEach { Text(it) }
             if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))

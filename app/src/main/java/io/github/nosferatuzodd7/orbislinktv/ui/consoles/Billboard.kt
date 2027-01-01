@@ -121,6 +121,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -1741,14 +1743,15 @@ private val SheetFootColor = Color(0xFF111114)
 private val SheetButtonFill = Color.White.copy(alpha = 0.24f)
 private val SheetHairline = Color.White.copy(alpha = 0.12f)
 
-/** Fades text into the panel, or [color], at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
-internal fun Modifier.fadeCutText(scroll: ScrollState, color: Color = PanelColor) = drawWithContent {
+/** Fades text out, over whatever is behind it, at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
+internal fun Modifier.fadeCutText(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
-    val clear = color.copy(alpha = 0f)
+    val whole = Color.Black
+    val gone = Color.Transparent
     val above = minOf(48.dp.toPx(), scroll.value.toFloat())
     val below = minOf(48.dp.toPx(), (scroll.maxValue - scroll.value).toFloat())
-    if (above > 0) drawRect(Brush.verticalGradient(listOf(color, clear), endY = above), size = Size(size.width, above))
-    if (below > 0) drawRect(Brush.verticalGradient(listOf(clear, color), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below))
+    if (above > 0) drawRect(Brush.verticalGradient(listOf(gone, whole), endY = above), size = Size(size.width, above), blendMode = BlendMode.DstIn)
+    if (below > 0) drawRect(Brush.verticalGradient(listOf(whole, gone), startY = size.height - below, endY = size.height), Offset(0f, size.height - below), Size(size.width, below), blendMode = BlendMode.DstIn)
 }
 
 /**
