@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -163,10 +164,11 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
                 verticalArrangement = Arrangement.spacedBy(Spacing.Small),
             ) {
                 items(jobs, key = { it.key }) { one ->
+                    val focus = remember(one.key) { rows.getOrPut(one.key) { FocusRequester() } }
                     OrbisRow(
                         onClick = { open = one },
                         modifier = Modifier.widthIn(max = 720.dp + RowGrows * 2).fillMaxWidth().padding(horizontal = RowGrows)
-                            .focusRequester(rows.getOrPut(one.key) { FocusRequester() }).onFocusChanged { if (it.isFocused) { focused = one.key; onFocused(one.key) } },
+                            .focusRequester(focus).onFocusChanged { if (it.isFocused) { focused = one.key; onFocused(one.key) } },
                     ) {
                         // Every line is one line, or a reading would move the rows under it.
                         Column(Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium)) {
@@ -203,7 +205,8 @@ private val OtherJob.moves get() = job.running && !noNews && job.percent >= 0
 @Composable
 private fun OtherJob.what(): String {
     val context = LocalContext.current
-    return doing(context, job.op).replaceFirstChar { it.titlecase(context.resources.configuration.locales[0]) } + " · " + whoOf(context, job.from)
+    val locale = LocalConfiguration.current.locales[0]
+    return doing(context, job.op).replaceFirstChar { it.titlecase(locale) } + " · " + whoOf(context, job.from)
 }
 
 private val TextWidth = 640.dp
