@@ -436,8 +436,8 @@ fun OrbisLinkTvApp(
                                 val wakes = console.state == ConsoleState.Standby
                                 microphone.beforeStream(wakes) { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (wakes && coordinator.state.value.isOver) consoles.wakeToPlay(console.id)
-                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id))) {
+                                    val wake = if (wakes && coordinator.state.value.isOver) consoles.wakeToPlay(console.id) else null
+                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id, wake))) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }

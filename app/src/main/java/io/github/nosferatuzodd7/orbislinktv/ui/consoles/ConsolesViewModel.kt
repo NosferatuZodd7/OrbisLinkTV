@@ -263,19 +263,19 @@ class ConsolesViewModel(
         selectedConsole()?.let { wake(it, toPlay = false) }
     }
 
-    /** What a Play of [consoleId], the open console, does first when it sleeps and was not woken yet; its session then waits ([whenUp]). */
-    fun wakeToPlay(consoleId: String) {
-        val console = selectedConsole()?.takeIf { it.id == consoleId && it.state == ConsoleState.Standby && it.id !in waking } ?: return
-        wake(console, toPlay = true)
+    /** What a Play of [consoleId], the open console, does first when it sleeps and was not woken yet; its session then waits ([whenUp]). Null: no wake-up was needed. */
+    fun wakeToPlay(consoleId: String): Job? {
+        val console = selectedConsole()?.takeIf { it.id == consoleId && it.state == ConsoleState.Standby && it.id !in waking } ?: return null
+        return wake(console, toPlay = true)
     }
 
-    private fun wake(console: Console, toPlay: Boolean) {
+    private fun wake(console: Console, toPlay: Boolean): Job {
         wanted += console.id // before the call: the person may leave while it lasts
         // A Play left before its wake-up went out sends none: null.
         val send = suspend { if (toPlay && console.id !in wanted) Result.success(null) else repository.wakeConsole(console) }
-        sending[console.id] = runOnSelected(console, call = { onlyOn(console, send) }, onSuccessIo = { waitForTheWake(console) }) { s, sent ->
+        return runOnSelected(console, call = { onlyOn(console, send) }, onSuccessIo = { waitForTheWake(console) }) { s, sent ->
             if (sent == null) s else s.onCard(console.id) { it.copy(wakeSent = true, wokenToPlay = toPlay && console.id in waking) }
-        }
+        }.also { sending[console.id] = it }
     }
 
     /** [call], unless another console has [console]'s address by now: this one is then looked for. */
@@ -336,9 +336,10 @@ class ConsolesViewModel(
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
      * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
      * with the name the pages say, or null when another has its address and it was not found elsewhere, or when the wake-up failed (its card says why). Null for any other: it goes at once.
+     * [wake]: what [wakeToPlay] gave; it may have failed already.
      */
-    fun whenUp(consoleId: String): Deferred<Console?>? {
-        if (consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
+    fun whenUp(consoleId: String, wake: Job? = null): Deferred<Console?>? {
+        if (wake == null && consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
         // The person had left, and nobody woke it since: its two minutes begin again.
         if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId }, pause = 0)
         return viewModelScope.async {

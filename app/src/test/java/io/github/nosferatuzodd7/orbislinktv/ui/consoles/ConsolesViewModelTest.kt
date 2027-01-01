@@ -884,6 +884,18 @@ class ConsolesViewModelTest {
         assertFalse(play.isActive)
     }
 
+    // Regression: refused before the session asked what it waits for, it went at once to the sleeping console.
+    @Test
+    fun aPlayWhoseWakeFailedAtOnceOpensNoSession() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id; wakeFailure = RegistrationException.NoAnswer(Ps4.address) }
+        val viewModel = viewModel(repository).apply { openConsole(Ps4.id) }
+        val wake = viewModel.wakeToPlay(Ps4.id)!!
+        assertFalse(wake.isActive)
+        val play = viewModel.whenUp(Ps4.id, wake)!!
+        assertFalse(play.isActive)
+        assertNull(runBlocking { play.await() })
+    }
+
     // Regression: it had only what was left of the first wake's time, and nobody had asked the console since.
     @Test
     fun aPlayAfterThePersonLeftHasItsOwnTwoMinutes() {

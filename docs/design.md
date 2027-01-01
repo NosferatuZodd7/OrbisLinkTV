@@ -224,9 +224,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 - Wake and play (the launch of a console in standby): one press asks for the microphone as any Play does, sends the
   wake-up, waits until the console answers as awake and 5 s more, and connects; a wake-up already sent is not sent anew.
   In the button, each step as it is: "Waking…", "Preparing…" (it is on), "Connecting…"; after 6 s the line under the
-  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console was already asked to
-  turn on.", then "The console was turned on and stays on." once it answers; nothing when it was on before,
-  or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
+  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console was
+  already asked to turn on.", then "The console was turned on and stays on." once it answers; nothing when it was on
+  before, or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
   wakes nothing; a refusal plays without it. A wake-up that fails opens no session: its own error shows. One that never
   woke says so after two minutes. More has Wake alone, for the Store or the captures.
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
