@@ -199,6 +199,7 @@
     <string name="hbstore_tool_explain">%1$s, de github.com/%2$s, verificado pelo SHA-256. Vai para %3$s. Não é executado nem fica a arrancar com a consola.</string>
     <string name="hbstore_tool_titan_firmware">Em dezembro de 2026 era para firmware até 13.60.</string>
     <string name="hbstore_tool_kstuff_firmware">Em dezembro de 2026 não servia para firmware 14.10 ou mais recente.</string>
+    <string name="hbstore_tool_etahen_firmware">Em janeiro de 2027, a versão 3.0 Beta era para firmware 14.00 a 14.42. Na 13.60 e anteriores, o autor diz para ficares na 2.5B.</string>
     <string name="hbstore_tool_ng_firmware">Em janeiro de 2027, a 1.06 era para firmware até 13.60; há quem diga que aí bloqueia, e a 1.05 não. Da 14.00 em diante, usa o kstuff-14xx.</string>
     <string name="hbstore_tool_14xx_firmware">Só para firmware 14.00 a 14.42. O nexHEN 1.50 precisa dele aí, porque o kstuff que traz só vai até à 13.60. Nunca o corras com outro kstuff: o TITAN-CORE já traz um.</string>
     <string name="hbstore_tool_p2k_firmware">Em janeiro de 2027 era para firmware 1.00 a 14.42.</string>

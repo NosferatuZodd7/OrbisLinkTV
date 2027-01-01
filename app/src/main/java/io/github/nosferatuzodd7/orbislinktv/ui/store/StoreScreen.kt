@@ -594,9 +594,9 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val licence = if (tool.licence.isEmpty()) stringResource(R.string.hbstore_tool_no_licence) else stringResource(R.string.hbstore_tool_licence, tool.licence)
                 sheetConfirm(
                     stringResource(R.string.hbstore_tool_confirm, tool.label, step.offer.tag),
-                    listOfNotNull(
+                    listOf(
                         // First: at Large the text's end is under the buttons.
-                        tool.firmware?.let { stringResource(it) + if (tool.firmwareSaysAll) "" else " " + stringResource(R.string.hbstore_tool_one_kstuff) },
+                        stringResource(tool.firmware) + if (tool.firmwareSaysAll) "" else " " + stringResource(R.string.hbstore_tool_one_kstuff),
                         stringResource(R.string.hbstore_tool_explain, step.offer.fileName, tool.repository, state.toolFolder),
                         licence,
                     ).joinToString("\n"),

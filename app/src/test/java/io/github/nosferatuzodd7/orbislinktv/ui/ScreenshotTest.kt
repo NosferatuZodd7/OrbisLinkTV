@@ -1347,9 +1347,9 @@ class ScreenshotTest {
             press(Key.DirectionCenter)
             check("plugin", string(R.string.payloads_boot_onionhen_plugins), string(R.string.payloads_run), string(R.string.payloads_boot_off), string(R.string.payloads_cancel))
             page = "tool"
-            for (shown in OfficialTool.entries.filter { it.firmware != null }) {
+            for (shown in OfficialTool.entries) {
                 tool = shown
-                val limit = string(shown.firmware!!) + if (shown.firmwareSaysAll) "" else " " + string(R.string.hbstore_tool_one_kstuff)
+                val limit = string(shown.firmware) + if (shown.firmwareSaysAll) "" else " " + string(R.string.hbstore_tool_one_kstuff)
                 save("$case-tool-${shown.name}", limit)
                 if (wholeLines(string(R.string.hbstore_tool_put_action)) == null) cut += "$case-${shown.name}"
                 // The rest of the text may take a Down, not the warning.

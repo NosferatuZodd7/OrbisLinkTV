@@ -202,6 +202,7 @@
     <string name="hbstore_tool_explain">%1$s, from github.com/%2$s, checked by its SHA-256. It goes to %3$s. It is not run, nor set to start with the console.</string>
     <string name="hbstore_tool_titan_firmware">In December 2026 it was for firmware up to 13.60.</string>
     <string name="hbstore_tool_kstuff_firmware">In December 2026 it was not for firmware 14.10 or newer.</string>
+    <string name="hbstore_tool_etahen_firmware">In January 2027, version 3.0 Beta was for firmware 14.00 to 14.42. On 13.60 and older, its author says to stay on 2.5B.</string>
     <string name="hbstore_tool_ng_firmware">In January 2027, version 1.06 was for firmware up to 13.60; some users say that it crashes there, and 1.05 does not. From 14.00 on, take kstuff-14xx.</string>
     <string name="hbstore_tool_14xx_firmware">Only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there, because its own kstuff stops at 13.60. Never run it with another kstuff: TITAN-CORE has one inside.</string>
     <string name="hbstore_tool_p2k_firmware">In January 2027 it was for firmware 1.00 to 14.42.</string>

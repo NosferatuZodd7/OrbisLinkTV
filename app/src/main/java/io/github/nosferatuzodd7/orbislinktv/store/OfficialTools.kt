@@ -18,7 +18,7 @@ import org.json.JSONTokener
 
 /**
  * A PS5 tool fetched only from its author's own GitHub releases. [licence] "" when the project gives none. [firmware]: the
- * sentence on which firmware one with a kstuff in it is for; null: it has none, or that is not known. [file]: how its
+ * sentence on which firmware it is for. [file]: how its
  * file's name begins, in a release with several. [renamed]: put on the console as "<label>_<tag>", as the PC app does,
  * because "kstuff.elf" is what several different ones are called. [picture]: its PNG in that repository, "" for none
  * (the kstuff-ngs have an SVG, which Android does not read). [firmwareSaysAll]: that sentence also says what it can run with.
@@ -27,7 +27,7 @@ enum class OfficialTool(
     val label: String,
     val repository: String,
     val licence: String,
-    @param:StringRes val firmware: Int? = null,
+    @param:StringRes val firmware: Int,
     internal val file: String = "",
     internal val endings: List<String> = listOf(".elf"),
     internal val renamed: Boolean = false,
@@ -49,7 +49,7 @@ enum class OfficialTool(
     ),
 
     // Its releases may carry a .bin instead: not seen from here, to be confirmed on a real release.
-    EtaHen("etaHEN", "etaHEN/etaHEN", "GPL-3.0", endings = listOf(".elf", ".bin")),
+    EtaHen("etaHEN", "etaHEN/etaHEN", "GPL-3.0", R.string.hbstore_tool_etahen_firmware, endings = listOf(".elf", ".bin"), firmwareSaysAll = true),
 }
 
 /** One release of a tool, with the SHA-256 its file must have: what the user is asked about, by its [tag]. [fileName]: its name on the console. */

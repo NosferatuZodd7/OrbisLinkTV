@@ -306,7 +306,7 @@ object PayloadLayout {
     }
 
     // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a
-    // source is the project's page, never a download address. Ported from payload_layout.cpp (Dec 2026).
+    // source is the project's page, never a download address. Ported from payload_layout.cpp (Jan 2027).
     // Public for the app's PayloadQrTest and scripts/make-payload-qrs.py: each source has a QR made at build time.
     val KNOWN = listOf(
         KnownPayload("afr", "Redirects a game's files to /data/, for mods (Application File Redirector).", ""),
@@ -338,8 +338,8 @@ object PayloadLayout {
         KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
         KnownPayload(
             "etahen",
-            "etaHEN: a PS5 homebrew enabler (FTP, the package installer, cheats, plugins), with no public release since " +
-                "December 2025.",
+            "etaHEN: a PS5 homebrew enabler (FTP, the package installer, cheats, plugins). 3.0 Beta is for firmware 14.00 to 14.42: " +
+                "on 13.60 and older, its author says to stay on 2.5B.",
             "https://github.com/etaHEN/etaHEN",
         ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
@@ -372,7 +372,7 @@ object PayloadLayout {
         ),
         KnownPayload(
             "kraken-mount|kraken_mount|krakenmount",
-            "Kraken Mount: mounts game images on a PS5. Not to be loaded together with TITAN-CORE.",
+            "Kraken Mount: mounts game images on a PS5. Not to be loaded together with TITAN-CORE or ShadowMountPlus.",
             "",
         ),
         KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),
@@ -410,7 +410,7 @@ object PayloadLayout {
         KnownPayload(
             "onionhen",
             "OnionHEN: a PS5 homebrew enabler with a Toolbox in the settings (payloads, plugins, cheats). Load your own " +
-                "kstuff first. Its author lists firmware 4.03 to 13.60.",
+                "kstuff first. Its author lists firmware 4.03 to 14.42.",
             "https://github.com/aydencharles/onionHEN",
         ),
         // Carries the hypervisor jailbreak and fakelibs: named only, never linked or explained (project rule).
