@@ -36,6 +36,7 @@ static int object;
 static JNIEnv env;
 static JavaVM vm;
 static atomic_int decoder_failed;
+static uint32_t quit_code; // what the console said, as Kotlin gets it
 static jint get_vm(JNIEnv *e, JavaVM **out) { (void)e; *out = &vm; return JNI_OK; }
 static jclass find_class(JNIEnv *e, const char *name) { (void)e; (void)name; return NULL; } // no PcmSink: no sound here
 static jclass class_of(JNIEnv *e, jobject o) { (void)e; (void)o; return &object; }
@@ -45,8 +46,14 @@ static void on_event(JNIEnv *e, jobject o, jmethodID m, ...)
 	(void)e; (void)o;
 	va_list args;
 	va_start(args, m);
-	if(va_arg(args, jint) == EVENT_DECODER_FAILED)
+	const jint type = va_arg(args, jint);
+	if(type == EVENT_DECODER_FAILED)
 		decoder_failed++;
+	if(type == EVENT_QUIT)
+	{
+		(void)va_arg(args, jint); // chiaki's own reason
+		quit_code = (uint32_t)va_arg(args, jint);
+	}
 	va_end(args);
 }
 static jobject ref(JNIEnv *e, jobject o) { (void)e; return o; }
@@ -288,6 +295,12 @@ int main(void)
 	fake_codec_answer = AMEDIA_ERROR_UNKNOWN;
 	EVENTUALLY(decoder_failed == 1);
 	fake_codec_answer = 0; // its output thread is over
+
+	// The console's own code, which chiaki only logs, reaches Kotlin with the end of the session.
+	CHIAKI_LOGE(session->session.log, "Reported Application Reason: 0x%x", 0x80108b09);
+	ChiakiEvent quit = { .type = CHIAKI_EVENT_QUIT, .quit.reason = CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN };
+	event_cb(&quit, session);
+	CHECK(quit_code == 0x80108b09);
 	close_stream();
 	CHECK(decoder_failed == 1);
 	return failures ? 1 : 0;
