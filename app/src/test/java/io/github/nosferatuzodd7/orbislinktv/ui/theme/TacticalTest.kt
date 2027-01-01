@@ -68,7 +68,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Tactical over the app's screens: no name of a person's or of a file goes through its capitals, and its caution band is only over a question that changes something, or a warning. */
+/** Tactical over the app's screens: no name of a person's or of a file, and no row or label, goes through its capitals, and its caution band is only over a question that changes something, or a warning. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TacticalTest {
@@ -137,6 +137,9 @@ class TacticalTest {
     /** Everything that is called something on these screens, and the app itself. */
     private val names = listOf(ps4.name, ps5.name, resting.name, "ftpsrv.elf", "loader.bin", "example.pkg", "etaHEN", "etaHEN.elf", "PlayerOne", "Office-PC", "OrbisLink", "PKG-Zone", "prosperostore.net") + ps4Contents().rows.map { it.name }
 
+    /** The navigation, the rows of a list and the labels beside a value or a field: never in capitals either. */
+    private val labels = listOf(R.string.settings_ui_size, R.string.session_settings, R.string.sheet_address, R.string.hbstore_size, R.string.nova_choice_space, R.string.nova_choice_notices, R.string.consoles_add_by_address).map(::string)
+
     private fun each(check: (Shown) -> Unit) {
         var now by mutableStateOf(shown.first())
         rule.setContent {
@@ -164,7 +167,7 @@ class TacticalTest {
         each { on ->
             for (node in rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
                 val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.firstOrNull()?.layoutInput ?: continue
-                for (name in names) for (at in Regex.fromLiteral(name).findAll(text.text.text).map { it.range }) {
+                for (name in names + labels) for (at in Regex.fromLiteral(name).findAll(text.text.text).map { it.range }) {
                     seen += on.name
                     val spans = text.text.spanStyles.filter { it.item.fontFamily != null }
                     if (at.any { i -> (spans.lastOrNull { i >= it.start && i < it.end }?.item?.fontFamily ?: text.style.fontFamily) == capitals }) failures += "${on.name}: \"${text.text.text}\""
@@ -203,14 +206,5 @@ class TacticalTest {
         val files = main.walk().filter { it.extension == "kt" && it.name != "Theme.kt" }.toList()
         assertTrue("read ${files.size}", files.size > 60)
         assertEquals(emptyList<String>(), files.filter { "CircleShape" in it.readText() }.map { it.name })
-    }
-
-    /** At rest a line is quiet; the live one is for the main action and for what is chosen. */
-    @Test
-    fun onlyTheMainActionAndWhatIsChosenHaveTheLiveLine() {
-        val c = Theme.Tactical.colors!!
-        assertEquals(c.edge, c.outline)
-        assertEquals(c.focus, c.mainOutline)
-        assertEquals(c.focus, c.chosenEdge)
     }
 }

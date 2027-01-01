@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
@@ -87,7 +89,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asSection
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import java.text.DecimalFormatSymbols
@@ -463,7 +465,7 @@ private fun StoreList(
         }
         if (shownTools.isNotEmpty()) {
             item(key = "tools") {
-                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.asSection(), color = muted)
+                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.copy(color = muted).asGroup())
             }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
@@ -612,7 +614,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 if (known) {
                     Text(
                         stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
-                        style = type.bodySmall.figures(),
+                        style = type.bodySmall.figures().copied(),
                         color = muted,
                     )
                 }
@@ -664,7 +666,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     Column {
         if (row.author.isNotBlank()) DetailLine(R.string.hbstore_author, row.author)
         DetailLine(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label })
-        source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it) }
+        source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it, mono = !OrbisTheme.colors.own) }
         DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version })
         val installed = when {
             row.doubt != null -> stringResource(row.doubt.brief)
@@ -705,7 +707,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     }
     val up = last.takeIf { removes || others.isNotEmpty() }
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first, name = it.origin.label, up = up) { events.askInstall(it) } },
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first, main = true, name = it.origin.label, up = up) { events.askInstall(it) } },
         SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, up = up, onClick = events::back),
     )
 }

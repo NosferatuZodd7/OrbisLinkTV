@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
@@ -11,11 +12,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.TilePicture
 import io.github.nosferatuzodd7.orbislinktv.session.tilePicture
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.CautionHeight
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.SceneView
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
 import java.io.File
@@ -213,7 +217,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.archivoDots
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.coverTint
@@ -432,9 +435,10 @@ internal fun Billboard(
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Box(Modifier.padding(horizontal = edge).fillMaxWidth().heightIn(min = actionsTop - 24.dp)) {
                     // The theme's scene beside the text, from the top margin down to the actions and clear of the tabs at their longest; a last
-                    // screen or a message of the Store's has the place to itself.
+                    // screen or a message of the Store's has the place to itself, and nothing burns or flowers beside a failure.
                     val look = OrbisTheme.appearance
-                    if (look.scene && heroShot == null && storeBanner == null) SceneView(
+                    val failed = state.searchError != null || state.selected?.error != null || state.selected?.ended is SessionState.Failed
+                    if (look.scene && heroShot == null && storeBanner == null && !failed) SceneView(
                         look.theme,
                         covered = bar.covered || launching != null,
                         Modifier.matchParentSize().padding(start = screenWidth * 0.61f + 16.dp - edge, end = 60.dp),
@@ -490,7 +494,7 @@ internal fun Billboard(
                     Text(
                         stringResource(R.string.consoles_title),
                         Modifier.padding(horizontal = edge),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.asGroup(),
                     )
                     Spacer(Modifier.height(12.dp))
                     TileRow(
@@ -900,7 +904,7 @@ internal fun HeroMeta(console: Console, isRegistered: Boolean, unlock: Unlock?) 
         if (!isRegistered) Text(stringResource(R.string.console_unregistered), style = style, color = colors.textMuted, maxLines = 1)
         UnlockLabel(unlock, style)
         Text(console.kind, Modifier.layoutId(KIND), style = style, color = colors.textMuted, maxLines = 1)
-        Text(console.address, style = style.figures(), color = colors.textMuted, maxLines = 1)
+        Text(console.address, style = style.figures().copied(), color = colors.textMuted, maxLines = 1)
     }
 }
 
@@ -914,7 +918,7 @@ private fun UnlockLabel(unlock: Unlock?, style: TextStyle) {
         null -> return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = color)
+        Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = if (unlock is Unlock.Hen) colors.hen.takeOrElse { color } else color)
         Spacer(Modifier.width(8.dp))
         Text(text, style = style, color = color, maxLines = 1)
     }
@@ -1344,7 +1348,7 @@ private fun ConsoleTile(
         Row(Modifier.fillMaxWidth().padding(if (tight) 5.dp else 8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
             val enabler = @Composable {
                 if (unlock is Unlock.Hen) CornerPill {
-                    Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
+                    Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp), tint = colors.hen.takeOrElse { LocalContentColor.current })
                     Spacer(Modifier.width(6.dp))
                     Text(unlock.name, style = small, maxLines = 1, overflow = if (tight) TextOverflow.Ellipsis else TextOverflow.Clip)
                 }
@@ -1365,13 +1369,13 @@ private fun ConsoleTile(
                     Spacer(Modifier.width(6.dp))
                     Text(state, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(console.address, Modifier.layoutId(KIND), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = colors.textMuted, maxLines = 1)
+                Text(console.address, Modifier.layoutId(KIND), style = MaterialTheme.typography.bodySmall.figures().copied(), color = colors.textMuted, maxLines = 1)
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(console.state.dotColor(colors), DotShape))
                 Spacer(Modifier.width(6.dp))
                 Text(state, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(12.dp))
-                Text(console.address, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = colors.textMuted, maxLines = 1)
+                Text(console.address, style = MaterialTheme.typography.bodySmall.figures().copied(), color = colors.textMuted, maxLines = 1)
             }
         }
     }
@@ -1517,7 +1521,7 @@ private val TileZooms = listOf(1f, 1.6f, 2.2f)
 
 internal fun ConsoleState.dotColor(c: OrbisColors) = when (this) {
     ConsoleState.Ready -> c.ok
-    ConsoleState.Standby -> c.warn
+    ConsoleState.Standby -> c.info.takeOrElse { c.warn }
     ConsoleState.Unknown -> c.textMuted
 }
 
@@ -1592,16 +1596,16 @@ internal fun ConsoleSheet(
             // The first focus is always harmless: Register or Wake when offered, else Stream settings (it only opens a
             // level), else Close.
             val first = when {
-                !registered -> SheetAction(stringResource(R.string.hero_register), focus.sheet, onClick = onRegister)
+                !registered -> SheetAction(stringResource(R.string.hero_register), focus.sheet, main = true, onClick = onRegister)
                 // Also one not known to sleep: its primary slot is Play.
-                console.state != ConsoleState.Ready -> SheetAction(stringResource(R.string.console_wake), focus.sheet, onClick = onWake)
+                console.state != ConsoleState.Ready -> SheetAction(stringResource(R.string.console_wake), focus.sheet, main = true, onClick = onWake)
                 else -> null
             }
             if (registered) {
                 OrbisButton(
                     onClick = onOpenStream,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus.sheetStream).then(if (first != null) Modifier else Modifier.focusRequester(focus.sheet)),
-                    grow = 1f,
+                    row = true,
                 ) {
                     // A choice's value under its name (64 dp): what is set, without opening it. Smaller, not dimmer:
                     // 72% on the resting row's glass is 5:1, under the 7:1 its 15 sp needs.
@@ -1694,10 +1698,10 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
 
 /**
  * One of the actions at a side sheet's foot; [danger] is one that cannot be undone, [changes] the yes to a question, [name]
- * what in its label is a name, never in capitals. [up] is a line at the end of the text,
+ * what in its label is a name, never in capitals, [main] the one it is open for. [up] is a line at the end of the text,
  * for Up: with more text than fits it is below the foot, where Up would not look for it.
  */
-internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val changes: Boolean = danger, val name: String = "", val up: FocusRequester? = null, val onClick: () -> Unit)
+internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val changes: Boolean = danger, val main: Boolean = changes, val name: String = "", val up: FocusRequester? = null, val onClick: () -> Unit)
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
@@ -1735,19 +1739,19 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp, first: FocusReques
                 SheetButton(
                     it.label, it.onClick,
                     Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                    if (it.danger) SheetLook.Danger else if (it.changes) SheetLook.Yes else SheetLook.Plain, size, it.name,
+                    if (it.danger) SheetLook.Danger else if (it.main) SheetLook.Main else SheetLook.Plain, size, it.name,
                 )
             }
         }
     }
 }
 
-/** [Plain], [Yes] (the answer to a question that changes something) and [Danger] stand at the foot; the lines, in the content, are for what is asked for less often. */
-internal enum class SheetLook { Plain, Yes, Danger, Line, DangerLine }
+/** [Plain], [Main] (the yes to a question, or what the sheet is open for) and [Danger] stand at the foot; the lines, in the content, are for what is asked for less often. */
+internal enum class SheetLook { Plain, Main, Danger, Line, DangerLine }
 
 /**
  * A side sheet's button: one box whether focused or not. At rest a grey fill (a dangerous one an outline and red text, a
- * line only its text under a hairline); focused, a white fill inside a white ring.
+ * line only its text under a hairline); focused, a white fill inside a white ring. A theme draws it as its other buttons.
  */
 @Composable
 internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first, name: String = "") {
@@ -1756,13 +1760,18 @@ internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier 
     val on = focused.value
     val line = look == SheetLook.Line || look == SheetLook.DangerLine
     val danger = look == SheetLook.Danger || look == SheetLook.DangerLine
-    val resting = if (look == SheetLook.Plain || look == SheetLook.Yes) c.glass else Color.Transparent
-    val ink = if (on) c.onFocus else if (danger) c.danger else c.control
+    val resting = when (look) {
+        SheetLook.Plain -> c.glass
+        SheetLook.Main -> c.main.takeOrElse { c.glass }
+        SheetLook.Danger -> c.delete.takeOrElse { Color.Transparent }
+        else -> Color.Transparent
+    }
+    val words = if (look == SheetLook.Main) c.onMain else if (look == SheetLook.Danger) c.onDelete else if (danger) c.danger else c.control
+    val ink = if (on) c.onFocus.takeOrElse { words } else words
     val corner = corner(12.dp)
-    val themed = OrbisTheme.appearance.theme != Theme.Premiere
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { role = Role.Button }.focusLook(focused, 1f, resting = resting),
+        modifier = modifier.semantics { role = Role.Button }.focusLook(focused, 1f, resting = resting).outlined({ on }, MaterialTheme.shapes.small, if (look == SheetLook.Plain) c.outline else Color.Transparent),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         // Drawn here, from [focused], as the app's other controls are (see rememberFocused).
         colors = ClickableSurfaceDefaults.colors(Color.Transparent, ink, Color.Transparent, ink, Color.Transparent, ink),
@@ -1779,10 +1788,10 @@ internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier 
                         drawRoundRect(color, Offset(by, by), Size(this.size.width - 2 * by, this.size.height - 2 * by), CornerRadius((corner.toPx() - by).coerceAtLeast(0f)), stroke?.let { Stroke(it.toPx()) } ?: Fill)
                     }
                     when {
-                        on -> { box(c.ring, 0.dp, if (themed) FocusBorderWidth else 2.dp); box(c.focus, 5.dp) }
-                        look == SheetLook.Plain || look == SheetLook.Yes -> { box(c.glass, 0.dp); if (themed) box(if (look == SheetLook.Yes) c.mainOutline else c.outline, 0.dp, 2.dp) }
-                        look == SheetLook.Danger -> box(if (themed) c.error else c.glass, 0.dp, 2.dp)
-                        else -> drawRect(SheetHairline, size = Size(this.size.width, 1.dp.toPx()))
+                        on && c.own -> { box(c.ring, 0.dp, 2.dp); box(c.focus, 5.dp) }
+                        line -> drawRect(c.divider, size = Size(this.size.width, 1.dp.toPx()))
+                        look == SheetLook.Danger && c.own -> box(c.glass, 0.dp, 2.dp)
+                        else -> box(resting, 0.dp)
                     }
                 }
                 .padding(horizontal = SheetButtonPadding),
@@ -1798,7 +1807,6 @@ private val SheetSide = 48.dp
 private val SheetGap = 12.dp
 private val SheetButtonHeight = 56.dp
 private val SheetButtonPadding = 12.dp
-private val SheetHairline = Color.White.copy(alpha = 0.12f)
 
 /** Fades text out, over whatever is behind it, at an edge it goes on past: there is more that way. No deeper than what is hidden there. */
 internal fun Modifier.fadeCutText(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
@@ -1891,7 +1899,7 @@ private fun SettingRow(label: String, value: String, modifier: Modifier = Modifi
                 contentDescription = label
                 stateDescription = spoken
             },
-        grow = 1f,
+        row = true,
     ) {
         Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
@@ -1921,7 +1929,7 @@ internal fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier,
     val type = MaterialTheme.typography
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(label), style = type.bodySmall, color = OrbisTheme.colors.textMuted)
-        Text(value, style = type.titleSmall.asWritten().copy(fontWeight = FontWeight.Normal).let { if (mono) it.mono() else it })
+        Text(value, style = type.titleSmall.copy(fontWeight = FontWeight.Normal).let { if (mono) it.mono() else it })
     }
 }
 
@@ -1932,18 +1940,19 @@ internal fun DetailLine(label: Int, value: String, mono: Boolean = false) = Deta
 @Composable
 internal fun DetailLine(label: String, value: String, mono: Boolean = false) {
     val type = MaterialTheme.typography
+    val line = OrbisTheme.colors.divider
     Row(
         Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
-            .drawBehind { drawRect(SheetHairline, size = Size(size.width, 1.dp.toPx())) }
+            .drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }
             .heightIn(min = 36.dp)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = type.bodySmall, color = OrbisTheme.colors.textMuted)
-        Text(value, Modifier.weight(1f), style = type.titleSmall.asWritten().copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.End).let { if (mono) it.mono() else it })
+        Text(value, Modifier.weight(1f), style = type.titleSmall.copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.End).let { if (mono) it.mono() else it })
     }
 }
 

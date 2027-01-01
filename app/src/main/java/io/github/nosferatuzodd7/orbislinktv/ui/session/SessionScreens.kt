@@ -5,6 +5,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.session.mayKeepFrame
 import io.github.nosferatuzodd7.orbislinktv.session.copyFrame
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
@@ -42,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +103,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.edged
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
@@ -370,7 +372,7 @@ private fun BlockedBanner(blocked: Boolean) {
             Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(OrbisIcons.themed(OrbisIcons.Info), contentDescription = null, Modifier.size(22.dp), tint = colors.textMuted)
+            Icon(OrbisIcons.themed(OrbisIcons.Info), contentDescription = null, Modifier.size(22.dp), tint = colors.info.takeOrElse { colors.textMuted })
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.session_content_blocked), color = colors.text, style = MaterialTheme.typography.bodyLarge)
         }
@@ -510,7 +512,7 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(380.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large).edged(OrbisTheme.colors, MaterialTheme.shapes.large)
+            Modifier.width(380.dp).background(OrbisTheme.colors.run { if (own) panelAlt.copy(alpha = 0.94f) else panelAlt }, MaterialTheme.shapes.large).edged(OrbisTheme.colors, MaterialTheme.shapes.large)
                 .padding(Spacing.XLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
@@ -571,10 +573,7 @@ internal fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCan
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall.asTitle())
-            Text(
-                stringResource(if (retry) R.string.session_login_pin_retry else R.string.session_login_pin_body),
-                color = if (retry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
+            if (retry) ToneText(stringResource(R.string.session_login_pin_retry), OrbisTheme.colors.error) else Text(stringResource(R.string.session_login_pin_body), color = OrbisTheme.colors.text)
             NumericKeypad(
                 value = digits,
                 onValueChange = { digits = it },
@@ -611,7 +610,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
             OrbisCard(onClick = {}, modifier = (if (index == 0) Modifier.focusRequester(firstFocus).showsPageTop(scroll) else Modifier).fillMaxWidth(RowWidth)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val buttons = layouts[pad.id] ?: ButtonLayout.Android
-                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall.asWritten(), color = colors.text)
+                    Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.text)
                     Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelSmall.mono(), color = colors.textMuted)
                     Text(stringResource(R.string.capability_sent_as_ds4), Modifier.padding(top = 6.dp), style = type.bodySmall)
                     Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())), style = type.bodySmall)

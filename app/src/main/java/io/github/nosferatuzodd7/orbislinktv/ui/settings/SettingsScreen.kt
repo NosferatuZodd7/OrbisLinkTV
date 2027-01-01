@@ -1,5 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
@@ -191,7 +193,7 @@ fun SettingsScreen(
             Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().focusRestorer(firstChoice).focusGroup().verticalScroll(paneScroll).padding(top = PaneTop, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
-            Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall.asPlace())
             Text(stringResource(current.description), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
             when (current) {
                 Category.Size -> Choices(null, firstChoice, paneScroll) {
@@ -255,8 +257,8 @@ private fun CategoryRow(
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() },
         chosen = open,
     ) {
-        // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab.
-        if (open && !focused) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
+        // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab. In a theme always: the focus is outside it.
+        if (open && !(focused && OrbisTheme.colors.own)) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleSmall)

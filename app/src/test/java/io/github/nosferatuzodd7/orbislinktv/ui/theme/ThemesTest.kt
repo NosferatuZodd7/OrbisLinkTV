@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -64,15 +67,89 @@ class ThemesTest {
                 if (ratio < least) failures += "$theme: $what is %.2f:1, under $least".format(ratio)
             }
             val surfaces = mapOf("background" to c.background, "backdrop's brightest" to brightest(theme, c), "card" to c.panel, "dialog" to c.panelAlt, "button" to c.glass, "sheet's foot" to c.foot, "chosen" to c.chosen)
-            val texts = mapOf("text" to c.text, "muted" to c.textMuted, "danger" to c.danger, "error" to c.error, "warning" to c.warn, "good" to c.ok, "button's words" to c.control)
+            val texts = mapOf("text" to c.text, "its second line" to c.text.copy(alpha = c.second), "muted" to c.textMuted, "danger" to c.danger, "warning" to c.warn, "good" to c.ok, "button's words" to c.control, "a group's name" to c.accent2)
             for ((on, surface) in surfaces) for ((name, text) in texts) check("$name on $on", text, surface)
             if (theme == Theme.Tactical) check("page title", c.title, brightest(theme, c))
-            check("focused words", c.onFocus, c.focus)
-            check("focused words' second line", c.onFocus.copy(alpha = c.second), c.focus)
-            for ((on, surface) in surfaces) check("ring on $on", c.ring, surface, 3f)
-            check("ring by its fill", c.ring, c.focus, 1.3f)
+            check("main button's words", c.onMain, c.main)
+            check("chosen one's words", c.onPick, c.pick)
+            check("words that delete", c.onDelete, c.delete)
+            check("what is typed", c.text, c.field)
+            check("a tag's words", c.control, c.tag.compositeOver(brightest(theme, c)))
+            // What is not a word: signs, marks and the lines a control is known by.
+            val signs = mapOf("ring" to c.ring, "error's mark" to c.error, "information" to c.info, "padlock" to c.hen, "progress" to c.accent, "chosen one's line" to c.pickEdge)
+            for ((on, surface) in surfaces) for ((name, sign) in signs) check("$name on $on", sign, surface, 3f)
+            check("field's line", c.fieldEdge, c.panelAlt, 3f)
+            check("ring by a filled button", c.ring, c.main, 1.3f)
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** The shared table (docs/design.md, "Themes"): what OrbisLink has on every device. Only its colour under a mouse is not here. */
+    @Test
+    fun theThreePalettesAreTheSharedTable() {
+        val table = """
+            background    060405 0B0A09 0B090B
+            panel         0F0809 181614 181417
+            panelAlt      12090A 211E1B 201A1E
+            glass         0B0607 2A2622 282126
+            field         060405 0D0B0A 0C0A0C
+            text          F4E8DC E8E2D8 EFE4E8
+            textMuted     B9ADA3 AAA39A B3A4AB
+            accent        F08724 FF9B38 F2789F
+            accent2       F59A3E F0A457 F48FB0
+            main          F08724 D88A32 E8729A
+            onMain        060405 160C04 1D060E
+            chosen        2B1607 291E14 2B1720
+            pickEdge      F08724 D88A32 E0668E
+            ring          FFF3E4 FFD9A0 FFD3E1
+            edge          73F08724 26E9BD72 26F2B8CB
+            fieldEdge     B86A22 85766A 96768A
+            divider       3DF08724 21E9BD72 21F2B8CB
+            ok            5EE39B 7DBB87 7FBF88
+            warn          F2C230 E6CB5A E6CB5A
+            error         F0382E DE7466 F0564A
+            danger        FF7A70 EDA79B FF9A8F
+            delete        E3352B C2402B C73A24
+            onDelete      0A0102 FFF4F0 FFF4F0
+            info          4C96FF 8FA9BC A5A3D2
+            hen           C2B5A8 C9BBA6 CDB6C0
+            tag           24F08724 14FFE9C8 14FFD9E4
+        """.trimIndent().lines().map { it.split(Regex(" +")) }
+        fun OrbisColors.of(role: String) = mapOf(
+            "background" to background, "panel" to panel, "panelAlt" to panelAlt, "glass" to glass, "field" to field, "text" to text, "textMuted" to textMuted, "accent" to accent, "accent2" to accent2,
+            "main" to main, "onMain" to onMain, "chosen" to chosen, "pickEdge" to pickEdge, "ring" to ring, "edge" to edge, "fieldEdge" to fieldEdge, "divider" to divider, "ok" to ok, "warn" to warn,
+            "error" to error, "danger" to danger, "delete" to delete, "onDelete" to onDelete, "info" to info, "hen" to hen, "tag" to tag,
+        ).getValue(role)
+        themes.forEachIndexed { i, (theme, c) ->
+            assertEquals("$theme", table.map { row -> "${row[0]} ${row[i + 1].padStart(8, 'F')}" }, table.map { row -> "${row[0]} ${"%08X".format(c.of(row[0]).toArgb())}" })
+        }
+        assertEquals(3, themes.size)
+    }
+
+    /** The ring alone is the focus, so that it is never taken for what is chosen; in Tactical a small control's line is a field's, and the chosen one of a few is filled as the main button. */
+    @Test
+    fun theFocusFillsNothingAndWhatIsChosenDoes() {
+        for ((theme, c) in themes) {
+            assertEquals("$theme", listOf(Color.Unspecified, Color.Unspecified), listOf(c.focus, c.onFocus))
+            assertTrue("$theme", c.pick != c.glass && c.chosen != c.glass && c.ring != c.pickEdge)
+        }
+        val tactical = Theme.Tactical.colors!!
+        assertEquals(listOf(tactical.main, tactical.onMain, tactical.fieldEdge), listOf(tactical.pick, tactical.onPick, tactical.outlineSmall))
+        assertEquals("1 dp for a frame; what is chosen has twice that", 1.dp, EdgeWidth)
+        for (theme in listOf(Theme.Ember, Theme.Bloom)) assertEquals("$theme", theme.colors!!.chosen, theme.colors!!.pick)
+    }
+
+    /** A group's name is in the accent in every theme; a place's in the accent only where its letters are capitals, and the name in it in the text's. */
+    @Test
+    fun aGroupIsInTheAccentAndANameIsNot() {
+        val group = mutableMapOf<Theme, Color>()
+        var theme by mutableStateOf(Theme.Premiere)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = theme)) { group[theme] = MaterialTheme.typography.headlineSmall.asGroup().color } }
+        for (each in Theme.entries) { theme = each; rule.waitForIdle() }
+        assertEquals(Theme.entries.associateWith { it.colors?.accent2 ?: Color.Unspecified }, group)
+        for ((each, c) in themes) assertEquals("$each", c.title, typography(UiSize.Medium, each, c.title).headlineMedium.color)
+        val c = Theme.Tactical.colors!!
+        assertEquals(listOf(c.text), typography(UiSize.Medium, Theme.Tactical, c.title).headlineMedium.naming("Store · Sala", "Sala").spanStyles.map { it.item.color })
     }
 
     @Test
@@ -108,14 +185,28 @@ class ThemesTest {
         var size by mutableStateOf(UiSize.Medium)
         var state by mutableStateOf(found)
         rule.setContent { OrbisLinkTvTheme(size, Appearance(theme = Theme.Ember)) { ConsolesScreen(state, object : ConsolesEvents {}) } }
-        for (each in UiSize.entries) for (next in listOf(found, ConsolesUiState(), ConsolesUiState(searchError = ConsolesError.entries.first()))) {
+        for (each in UiSize.entries) for (next in listOf(found, ConsolesUiState())) {
             size = each
             state = next
             rule.waitForIdle()
             val scene = rule.onNodeWithTag(SCENE_TAG).fetchSemanticsNode().boundsInRoot
-            assertTrue("$each: $scene", scene.width > 0 && scene.height > 0)
+            assertTrue("$each: $scene", scene.width > 0 && scene.height >= with(rule.density) { 200.dp.toPx() })
             val others = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) or hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals("$each", emptyList<String>(), others.filter { it.boundsInRoot.overlaps(scene) }.map { "${it.config.getOrNull(SemanticsProperties.Text)} ${it.boundsInRoot}" })
+        }
+    }
+
+    @Test
+    fun theSceneIsNotBesideAFailure() {
+        var state by mutableStateOf(found)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Ember)) { ConsolesScreen(state, object : ConsolesEvents {}) } }
+        for (failed in listOf(ConsolesUiState(searchError = ConsolesError.DiscoveryFailed), found.copy(selected = SelectedConsole(console.id, error = ConsolesError.NoAnswer)))) {
+            state = failed
+            rule.waitForIdle()
+            rule.onAllNodesWithTag(SCENE_TAG).assertCountEquals(0)
+            state = found
+            rule.waitForIdle()
+            rule.onAllNodesWithTag(SCENE_TAG).assertCountEquals(1)
         }
     }
 

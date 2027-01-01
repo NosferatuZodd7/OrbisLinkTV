@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -54,7 +56,7 @@ data class OrbisColors(
     val glass: Color,
     /** A raised panel or sheet over a dimmed screen: white at 26%. */
     val glassRaised: Color,
-    /** The one white fill: whatever has the focus. Its content is [onFocus]. */
+    /** The one white fill: whatever has the focus. Its content is [onFocus]. Unspecified in a theme, whose [ring] alone is the focus. */
     val focus: Color,
     val onFocus: Color,
     val text: Color,
@@ -62,26 +64,46 @@ data class OrbisColors(
     val textMuted: Color,
     /** Decoration only (the current tab's underline, progress, small detail): never focus, never a large fill. */
     val accent: Color,
-    /** The accent gradient's second stop. */
+    /** The accent gradient's second stop; in a theme, the accent for words: a group's name. */
     val accent2: Color,
     val ok: Color,
     val warn: Color,
     val error: Color,
-    // What only a theme changes ([Theme]); these are the app's own look.
+    // What only a theme changes ([Theme]); these are the app's own look. Unspecified: it has no colour of its own for that.
     /** The line around a card with the focus, and around a theme's every control with it. */
     val ring: Color = focus,
-    /** The line around a card or a panel. */
+    /** The line around a card, a panel or a row. */
     val edge: Color = Color.Transparent,
-    /** The line around a button or a chip at rest, and its words. */
+    /** The line around a button at rest, its words, and the line around a small one or a chip. */
     val outline: Color = Color.Transparent,
-    /** The same line around a screen's main action, or the yes to a question. */
-    val mainOutline: Color = outline,
     val control: Color = text,
-    /** The chosen one of a few while the focus is elsewhere. */
+    val outlineSmall: Color = outline,
+    /** The page's or the question's one main action, and its words. */
+    val main: Color = Color.Unspecified,
+    val onMain: Color = control,
+    /** What can be typed in, and its line. */
+    val field: Color = panelAlt,
+    val fieldEdge: Color = Color.Transparent,
+    /** The open one of a list. */
     val chosen: Color = glass,
-    val chosenEdge: Color = Color.Transparent,
+    /** The chosen one of a few, its words and its line. */
+    val pick: Color = chosen,
+    val onPick: Color = text,
+    val pickEdge: Color = Color.Transparent,
+    /** The line between two rows. */
+    val divider: Color = Color.White.copy(alpha = 0.12f),
     /** The error red for words: #FF5D6C reaches 7:1 only on pure black. */
     val danger: Color = Color(0xFFFF8A95),
+    /** The line around a button that deletes; filled, the yes to deleting, and its words. */
+    val dangerEdge: Color = error,
+    val delete: Color = Color.Unspecified,
+    val onDelete: Color = danger,
+    /** Neither good nor wrong: the sign of a piece of information, a console in rest mode. */
+    val info: Color = Color.Unspecified,
+    /** The open padlock of a jailbreak. */
+    val hen: Color = Color.Unspecified,
+    /** A fact's fill. */
+    val tag: Color = Color.Unspecified,
     /** How strong a second line is in its control's own colour. */
     val second: Float = 0.72f,
     /** A page's title. */
@@ -91,6 +113,9 @@ data class OrbisColors(
     /** The foot of a side sheet, under its buttons. */
     val foot: Color = Color(0xFF111114),
 )
+
+/** Whether these are the app's own look's: a theme never fills what has the focus. */
+internal val OrbisColors.own get() = focus.isSpecified
 
 /** The accent presets, named after the ecosystem's logos: [start] → [end]. */
 enum class Accent(val start: Color, val end: Color) {
@@ -267,8 +292,8 @@ val PillShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareS
 internal val DotShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareShapes.small else CircleShape
 
 private fun colorScheme(c: OrbisColors) = darkColorScheme(
-    primary = c.focus,
-    onPrimary = c.onFocus,
+    primary = c.focus.takeOrElse { c.main },
+    onPrimary = c.onFocus.takeOrElse { c.onMain },
     secondary = c.accent,
     background = c.background,
     onBackground = c.text,
@@ -276,8 +301,8 @@ private fun colorScheme(c: OrbisColors) = darkColorScheme(
     onSurface = c.text,
     surfaceVariant = c.panelAlt,
     onSurfaceVariant = c.textMuted,
-    inverseSurface = c.focus,
-    inverseOnSurface = c.onFocus,
+    inverseSurface = c.focus.takeOrElse { c.main },
+    inverseOnSurface = c.onFocus.takeOrElse { c.onMain },
     border = c.ring, // the focus ring
     borderVariant = Color.Transparent,
     error = c.error,

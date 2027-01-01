@@ -67,52 +67,77 @@ private val TacticalColors = OrbisColors(
     panelAlt = Color(0xFF12090A),
     glass = Color(0xFF0B0607),
     glassRaised = Color(0xFF12090A),
-    focus = Color(0xFFF08724),
-    onFocus = Color(0xFF060405),
+    focus = Color.Unspecified,
+    onFocus = Color.Unspecified,
     text = Color(0xFFF4E8DC),
     textMuted = Color(0xFFB9ADA3),
     accent = Color(0xFFF08724),
     accent2 = Color(0xFFF59A3E),
     ok = Color(0xFF5EE39B),
     warn = Color(0xFFF2C230),
-    error = Color(0xFFFF7A70),
+    error = Color(0xFFF0382E),
     ring = Color(0xFFFFF3E4),
     edge = Color(0x73F08724),
-    outline = Color(0x73F08724),
-    mainOutline = Color(0xFFF08724),
-    chosen = Color(0xFF241206),
-    chosenEdge = Color(0xFFF08724),
-    second = 0.8f,
+    outline = Color(0xFFF08724),
+    control = Color(0xFFF59A3E),
+    outlineSmall = Color(0xFFB86A22),
+    main = Color(0xFFF08724),
+    onMain = Color(0xFF060405),
+    field = Color(0xFF060405),
+    fieldEdge = Color(0xFFB86A22),
+    chosen = Color(0xFF2B1607),
+    pick = Color(0xFFF08724),
+    onPick = Color(0xFF060405),
+    pickEdge = Color(0xFFF08724),
+    divider = Color(0x3DF08724),
     danger = Color(0xFFFF7A70),
+    dangerEdge = Color(0xFFE3352B),
+    delete = Color(0xFFE3352B),
+    onDelete = Color(0xFF0A0102),
+    info = Color(0xFF4C96FF),
+    hen = Color(0xFFC2B5A8),
+    tag = Color(0x24F08724),
+    second = 0.8f,
     title = Color(0xFFF59A3E),
     cover = Color(0xFFF0A860),
     foot = Color(0xFF0B0607),
 )
 
 private val EmberColors = OrbisColors(
-    background = Color(0xFF090A0C),
-    panel = Color(0xFF151619),
-    panelAlt = Color(0xFF1D1E22),
-    glass = Color(0xFF24252A),
-    glassRaised = Color(0xFF1D1E22),
-    focus = Color(0xFFD88A32),
-    onFocus = Color(0xFF160C04),
+    background = Color(0xFF0B0A09),
+    panel = Color(0xFF181614),
+    panelAlt = Color(0xFF211E1B),
+    glass = Color(0xFF2A2622),
+    glassRaised = Color(0xFF211E1B),
+    focus = Color.Unspecified,
+    onFocus = Color.Unspecified,
     text = Color(0xFFE8E2D8),
     textMuted = Color(0xFFAAA39A),
     accent = Color(0xFFFF9B38),
     accent2 = Color(0xFFF0A457),
     ok = Color(0xFF7DBB87),
-    warn = Color(0xFFE9BD72),
-    error = Color(0xFFEDA79B),
+    warn = Color(0xFFE6CB5A),
+    error = Color(0xFFDE7466),
     ring = Color(0xFFFFD9A0),
     edge = Color(0x26E9BD72),
     outline = Color(0x2EE9BD72),
+    main = Color(0xFFD88A32),
+    onMain = Color(0xFF160C04),
+    field = Color(0xFF0D0B0A),
+    fieldEdge = Color(0xFF85766A),
     chosen = Color(0xFF291E14),
-    chosenEdge = Color(0xFFD88A32),
-    second = 0.8f,
+    pickEdge = Color(0xFFD88A32),
+    divider = Color(0x21E9BD72),
     danger = Color(0xFFEDA79B),
+    dangerEdge = Color(0x99D9655A),
+    delete = Color(0xFFC2402B),
+    onDelete = Color(0xFFFFF4F0),
+    info = Color(0xFF8FA9BC),
+    hen = Color(0xFFC9BBA6),
+    tag = Color(0x14FFE9C8),
+    second = 0.8f,
     cover = Color(0xFFE8B080),
-    foot = Color(0xFF0F1013),
+    foot = Color(0xFF100F0D),
 )
 
 private val BloomColors = OrbisColors(
@@ -121,24 +146,35 @@ private val BloomColors = OrbisColors(
     panelAlt = Color(0xFF201A1E),
     glass = Color(0xFF282126),
     glassRaised = Color(0xFF201A1E),
-    focus = Color(0xFFE8729A),
-    onFocus = Color(0xFF1D060E),
+    focus = Color.Unspecified,
+    onFocus = Color.Unspecified,
     text = Color(0xFFEFE4E8),
     textMuted = Color(0xFFB3A4AB),
     accent = Color(0xFFF2789F),
     accent2 = Color(0xFFF48FB0),
     ok = Color(0xFF7FBF88),
-    warn = Color(0xFFE6BE7A),
-    error = Color(0xFFF0AC9A),
+    warn = Color(0xFFE6CB5A),
+    error = Color(0xFFF0564A),
     ring = Color(0xFFFFD3E1),
     edge = Color(0x26F2B8CB),
     outline = Color(0x2EF2B8CB),
+    main = Color(0xFFE8729A),
+    onMain = Color(0xFF1D060E),
+    field = Color(0xFF0C0A0C),
+    fieldEdge = Color(0xFF96768A),
     chosen = Color(0xFF2B1720),
-    chosenEdge = Color(0xFFE0668E),
+    pickEdge = Color(0xFFE0668E),
+    divider = Color(0x21F2B8CB),
+    danger = Color(0xFFFF9A8F),
+    dangerEdge = Color(0x99F0564A),
+    delete = Color(0xFFC73A24),
+    onDelete = Color(0xFFFFF4F0),
+    info = Color(0xFFA5A3D2),
+    hen = Color(0xFFCDB6C0),
+    tag = Color(0x14FFD9E4),
     second = 0.8f,
-    danger = Color(0xFFF0AC9A),
     cover = Color(0xFFE8A0B8),
-    foot = Color(0xFF110E11),
+    foot = Color(0xFF0F0C0F),
 )
 
 /** Null for the app's own look, whose colours follow its accent ([orbisColors]). */
@@ -178,10 +214,10 @@ internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme
             displaySmall = displaySmall.name(),
             headlineLarge = headlineLarge.title(),
             headlineMedium = headlineMedium.title(),
-            headlineSmall = headlineSmall.label(),
+            headlineSmall = headlineSmall.name(),
             titleLarge = titleLarge.copy(fontFamily = Barlow),
             titleMedium = titleMedium.copy(fontFamily = Barlow),
-            titleSmall = titleSmall.label(),
+            titleSmall = titleSmall.copy(fontFamily = Barlow),
             bodyLarge = bodyLarge.text(),
             bodyMedium = bodyMedium.text(),
             bodySmall = bodySmall.text(),
@@ -205,13 +241,21 @@ private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == Bar
 @Composable
 internal fun TextStyle.asTitle() = like(MaterialTheme.typography.displaySmall)
 
-/** The same for the title of a part of a page. */
+/** The same for the title of a place inside a page: a section of the settings. */
 @Composable
-internal fun TextStyle.asSection() = like(MaterialTheme.typography.headlineSmall)
+internal fun TextStyle.asPlace() = like(MaterialTheme.typography.headlineMedium)
+
+/** The same for the name over a group of rows or cards, in the accent; capitals in Tactical. */
+@Composable
+internal fun TextStyle.asGroup() = when (OrbisTheme.appearance.theme) {
+    Theme.Premiere -> this
+    Theme.Tactical -> copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = OrbisTheme.colors.accent2)
+    else -> copy(color = OrbisTheme.colors.accent2)
+}
 
 @Composable
 private fun TextStyle.like(level: TextStyle) =
-    if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing)
+    if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing, color = level.color)
 
 /** For what a person wrote, or a file's own name: its capitals are never more than those of the text. */
 internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow) else this
@@ -225,14 +269,18 @@ internal fun TextStyle.figures() = if (tactical) copy(fontFamily = ShareTechMono
 /** For what is copied or compared: addresses, ports, versions. */
 internal fun TextStyle.mono() = copy(fontFamily = if (tactical) ShareTechMono else MonoFamily)
 
+/** For an address, an identifier, a path, a size, a port or a file's name; the app's own look writes it as the words around it. */
+@Composable
+internal fun TextStyle.copied() = if (OrbisTheme.appearance.theme == Theme.Premiere) this else mono()
+
 /** For the app's own name and a console's on its tile. */
 internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
 
-/** [text] in this style, and the [name] in it as its owner wrote it. */
+/** [text] in this style, and the [name] in it as its owner wrote it; where the title has a colour, that is a place's and the name is in the text's. */
 internal fun TextStyle.naming(text: String, name: String): AnnotatedString = buildAnnotatedString {
     append(text)
     val at = text.indexOf(name)
-    if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow), at, at + name.length)
+    if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow, color = if (color.isUnspecified) color else TacticalColors.text), at, at + name.length)
 }
 
 /** A page's name and, in Tactical, its [sign] before it, which no screen reader reads: it says nothing more. */
@@ -247,11 +295,10 @@ internal fun PageTitle(text: String, sign: String, modifier: Modifier = Modifier
     }
 }
 
-/** One of Tactical's signs, for a title in a row of its own; nothing in another look. */
+/** One of Tactical's signs, for a [title] in a row of its own, or a page's name in the navigation; nothing in another look. */
 @Composable
-internal fun PageSign(sign: String) {
+internal fun PageSign(sign: String, title: TextStyle = MaterialTheme.typography.headlineMedium) {
     if (OrbisTheme.appearance.theme != Theme.Tactical) return
-    val title = MaterialTheme.typography.headlineMedium
     Text(
         sign,
         Modifier.clearAndSetSemantics {},
@@ -272,23 +319,24 @@ internal object Sign {
     const val Consoles = "端末"
 }
 
-private val EdgeWidth: Dp @Composable get() = if (OrbisTheme.appearance.theme == Theme.Tactical) 2.dp else 1.dp
+/** A frame's, a field's or a button's line; twice that around what is chosen. */
+internal val EdgeWidth = 1.dp
 
-/** A theme's line just inside a card or a panel; nothing in the app's own look. */
-internal fun Modifier.edged(c: OrbisColors, shape: Shape) = if (c.edge == Color.Transparent) this else drawWithContent { drawContent(); line(shape, c.edge, 1.5.dp.toPx()) }
+/** A theme's line just inside a card, a panel or, as [edge], a field; nothing in the app's own look. */
+internal fun Modifier.edged(c: OrbisColors, shape: Shape, edge: Color = c.edge) = if (c.own) this else drawWithContent { drawContent(); line(shape, edge, EdgeWidth.toPx()) }
 
 /**
- * What a theme draws around a control, and the app's own look does not: its ring while it has the focus, over the same
- * fill and growth as always, and its [edge] otherwise.
+ * What a theme draws around a control, and the app's own look does not: its [edge], and its ring outside it while it has
+ * the focus, which changes nothing else of it but its size.
  */
 @Composable
-internal fun Modifier.outlined(focused: () -> Boolean, shape: Shape, edge: Color): Modifier {
+internal fun Modifier.outlined(focused: () -> Boolean, shape: Shape, edge: Color, width: Dp = EdgeWidth): Modifier {
     if (OrbisTheme.appearance.theme == Theme.Premiere) return this
     val ring = OrbisTheme.colors.ring
-    val width = EdgeWidth
     return drawWithContent {
         drawContent()
-        if (focused()) line(shape, ring, FocusBorderWidth.toPx(), out = FocusBorderWidth.toPx()) else if (edge != Color.Transparent) line(shape, edge, width.toPx())
+        if (edge != Color.Transparent) line(shape, edge, width.toPx())
+        if (focused()) line(shape, ring, FocusBorderWidth.toPx(), out = (FocusRingGap + FocusBorderWidth).toPx())
     }
 }
 

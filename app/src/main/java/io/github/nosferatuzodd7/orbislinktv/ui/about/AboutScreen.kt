@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -197,12 +201,12 @@ private fun Hero(
                 Surface(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
                     // Alone on its line: Left and Right stay, never down a line to the buttons.
-                    modifier = Modifier.focusLook(tagFocused, 1.05f).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
+                    modifier = Modifier.focusLook(tagFocused, 1.05f).outlined({ tagFocused.value }, PillShape, colors.outlineSmall).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
                     shape = ClickableSurfaceDefaults.shape(PillShape),
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (tagFocused.value) colors.focus else Color.Transparent,
-                        focusedContainerColor = colors.focus,
-                        pressedContainerColor = colors.focus,
+                        containerColor = if (tagFocused.value) colors.focus.takeOrElse { Color.Transparent } else Color.Transparent,
+                        focusedContainerColor = colors.focus.takeOrElse { Color.Transparent },
+                        pressedContainerColor = colors.focus.takeOrElse { Color.Transparent },
                     ),
                     glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
                     scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
@@ -210,7 +214,7 @@ private fun Hero(
                     val beta = updates.channel == Channel.BETA
                     Tag(
                         stringResource(if (beta) R.string.about_channel_beta else R.string.about_channel_stable),
-                        if (tagFocused.value) colors.onFocus else if (beta) colors.warn else colors.textMuted,
+                        if (!colors.own) colors.control else if (tagFocused.value) colors.onFocus else if (beta) colors.warn else colors.textMuted,
                         pill = true,
                     )
                 }
@@ -239,7 +243,7 @@ private fun Hero(
                     else -> null
                 }
             }
-            status?.let { (text, color) -> Text(text, style = type.bodySmall, color = color) }
+            status?.let { (text, tone) -> ToneText(text, tone, style = type.bodySmall) }
             Text(
                 stringResource(R.string.about_source, stringResource(R.string.source_url).removePrefix("https://")),
                 Modifier.padding(top = Spacing.Small),
@@ -262,7 +266,7 @@ private fun MadeBy() {
             .padding(horizontal = Spacing.XLarge, vertical = Spacing.Large),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
-        Text(stringResource(R.string.about_made_by), style = type.labelLarge, color = colors.textMuted)
+        Text(stringResource(R.string.about_made_by), style = type.labelLarge.copy(color = colors.textMuted).asGroup())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
@@ -293,7 +297,7 @@ private fun Credits(firstRow: Modifier = Modifier) {
     // Each card spans 4 of the 12 columns: three a row at every interface size.
     val columns = 3
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.about_credits_title), style = type.headlineSmall, color = colors.text)
+        Text(stringResource(R.string.about_credits_title), style = type.headlineSmall.asGroup())
         credits.chunked(columns).forEachIndexed { i, row ->
             Row((if (i == 0) firstRow else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 row.forEach { CreditCard(it, Modifier.weight(1f).fillMaxHeight()) }
@@ -310,7 +314,7 @@ private fun CreditCard(credit: Credit, modifier: Modifier = Modifier) {
     // Focusable so the D-pad reaches and scrolls to it; there is nothing to open.
     OrbisCard(onClick = {}, modifier = modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(credit.name, style = type.titleSmall.asWritten(), color = colors.text)
+            Text(credit.name, style = type.titleSmall, color = colors.text)
             Text(stringResource(credit.what), style = type.bodySmall, color = colors.textMuted)
             // Only the version is mono: it is what gets compared.
             Text(
@@ -368,7 +372,7 @@ private val CoolWhite = ColorFilter.colorMatrix(
 private fun Tag(text: String, tone: Color, mono: Boolean = false, pill: Boolean = false) = Text(
     text,
     Modifier
-        .then(if (pill) Modifier.background(tone.copy(alpha = 0.14f), PillShape) else Modifier)
+        .then(if (pill) Modifier.background(OrbisTheme.colors.tag.takeOrElse { tone.copy(alpha = 0.14f) }, PillShape) else Modifier)
         .padding(horizontal = if (pill) 12.dp else 0.dp, vertical = 4.dp),
     style = MaterialTheme.typography.labelMedium.let { if (mono) it.mono() else it },
     color = tone,

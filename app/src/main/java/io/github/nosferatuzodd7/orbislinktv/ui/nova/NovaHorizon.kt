@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
@@ -109,8 +110,8 @@ internal class Arc(val width: Float, sag: Float) {
 
 internal fun NovaPanelState.tint(c: OrbisColors) = when (this) {
     NovaPanelState.Connected -> c.ok
-    NovaPanelState.NotConnected -> if (c.edge == Color.Transparent) Color(0xFFC9CDD6) else c.textMuted
-    NovaPanelState.Working -> if (c.edge == Color.Transparent) Color(0xFFDDE6FF) else c.text
+    NovaPanelState.NotConnected -> if (c.own) Color(0xFFC9CDD6) else c.textMuted
+    NovaPanelState.Working -> if (c.own) Color(0xFFDDE6FF) else c.text
     NovaPanelState.NoAnswer -> c.warn
     NovaPanelState.Failed -> c.error
 }

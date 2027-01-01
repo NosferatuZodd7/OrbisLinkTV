@@ -18,8 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
@@ -201,7 +202,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
             UpdateStatus.UpToDate -> Text(stringResource(R.string.updates_up_to_date))
             is UpdateStatus.Found -> {
                 Text(stringResource(R.string.updates_found, status.version))
-                OrbisButton(onClick = viewModel::install) { Text(stringResource(R.string.updates_install)) }
+                OrbisButton(onClick = viewModel::install, main = true) { Text(stringResource(R.string.updates_install)) }
             }
             UpdateStatus.Downloading -> Text(stringResource(R.string.updates_downloading))
             UpdateStatus.Verifying -> Text(stringResource(R.string.updates_verifying))
@@ -211,12 +212,12 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, updates: Updates) {
                     OrbisButton(onClick = { context.startActivity(updates.unknownSourcesSettings()) }) {
                         Text(stringResource(R.string.updates_open_settings))
                     }
-                    OrbisButton(onClick = viewModel::install) { Text(stringResource(R.string.updates_install_now)) }
+                    OrbisButton(onClick = viewModel::install, main = true) { Text(stringResource(R.string.updates_install_now)) }
                 }
             }
             UpdateStatus.WaitingForUser -> Text(stringResource(R.string.updates_waiting))
             is UpdateStatus.Failed -> {
-                Text(stringResource(status.failure?.labelRes() ?: R.string.updates_install_failed), color = MaterialTheme.colorScheme.error)
+                ToneText(stringResource(status.failure?.labelRes() ?: R.string.updates_install_failed), OrbisTheme.colors.error)
                 Text(stringResource(R.string.updates_nothing_installed))
             }
         }

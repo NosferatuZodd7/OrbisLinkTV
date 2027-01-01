@@ -99,7 +99,7 @@ internal fun percent(fraction: Float): Int = (fraction * 100 + 0.001f).toInt().c
  */
 @Composable
 private fun Bar(fraction: Float?, modifier: Modifier) {
-    val color = OrbisTheme.colors.text
+    val color = OrbisTheme.colors.run { if (own) text else accent }
     val square = square
     val info = Modifier.fillMaxWidth().height(Spacing.Small).then(modifier)
     if (fraction != null) return Spacer(info.drawBehind { drawProgress(color, 0f, 0f, size.width, 0f, square, fraction) })

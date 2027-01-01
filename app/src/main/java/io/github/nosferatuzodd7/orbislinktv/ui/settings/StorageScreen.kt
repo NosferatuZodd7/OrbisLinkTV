@@ -50,6 +50,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
@@ -72,7 +73,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -270,7 +271,7 @@ fun StorageScreen(
                         modifier = Modifier.widthIn(max = 720.dp + RowGrows * 2).fillMaxWidth().padding(horizontal = RowGrows).focusRequester(focus),
                     ) {
                         Column(Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium)) {
-                            Text(one.name, style = MaterialTheme.typography.titleSmall.asWritten(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(one.name, style = MaterialTheme.typography.titleSmall.copied(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(stringResource(one.kind.row, size(context, one.size), date(context, one.modified)).removeSuffix(" · "), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -284,9 +285,9 @@ fun StorageScreen(
             SideSheet {
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                 Column {
-                    DetailLine(R.string.storage_name, asked.name)
+                    DetailLine(R.string.storage_name, asked.name, mono = !OrbisTheme.colors.own)
                     state.chosen?.let { DetailLine(R.string.storage_console, it.name) }
-                    DetailLine(R.string.storage_size, size(context, asked.size))
+                    DetailLine(R.string.storage_size, size(context, asked.size), mono = !OrbisTheme.colors.own)
                     date(context, asked.modified).takeIf(String::isNotEmpty)?.let { DetailLine(R.string.storage_date, it) }
                 }
                 Text(stringResource(asked.kind.question), style = MaterialTheme.typography.bodyMedium, color = muted)

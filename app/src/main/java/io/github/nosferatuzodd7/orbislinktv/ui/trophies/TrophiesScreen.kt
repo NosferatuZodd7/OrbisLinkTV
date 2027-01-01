@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.trophies.Grade
 import io.github.nosferatuzodd7.orbislinktv.trophies.GradeCount
@@ -79,7 +80,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
@@ -292,7 +292,7 @@ private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick:
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 picture()
                 // Android breaks a word anywhere before it breaks it at its own hyphen, unless told that it may.
-                Text(if (largest()) title.replace("-", "-\u200B") else title, style = MaterialTheme.typography.titleSmall.asWritten(), maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                Text(if (largest()) title.replace("-", "-\u200B") else title, style = MaterialTheme.typography.titleSmall, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             }
             content()
         }
@@ -307,7 +307,7 @@ private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> 
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
             val square = square
-            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, square, fraction = game.progress.coerceIn(0, 100) / 100f) })
+            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(if (colors.own) colors.text else colors.accent, 0f, 0f, size.width, 0f, square, fraction = game.progress.coerceIn(0, 100) / 100f) })
             Text(stringResource(R.string.trophies_percent, game.progress), style = style)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Message
@@ -54,11 +55,7 @@ internal fun ReceiveTransferScreen(
 ) {
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         // In every step: this is not yet tested end to end with a real TV and console (debug builds only).
-        Text(
-            stringResource(R.string.receive_experimental),
-            style = MaterialTheme.typography.labelMedium,
-            color = OrbisTheme.colors.warn,
-        )
+        ToneText(stringResource(R.string.receive_experimental), OrbisTheme.colors.warn, style = MaterialTheme.typography.labelMedium)
         when (state) {
             // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
             ReceiveState.Opening -> {
