@@ -223,6 +223,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.inArchivo
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.litBy
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
@@ -1336,15 +1337,19 @@ private fun ConsoleTile(
         console.address,
     )
     val small = MaterialTheme.typography.labelSmall
+    // Where not all of it fits, a theme keeps the kind and the state whole: the address is the hero's too. The own look stays as it was.
+    val tight = largest() && OrbisTheme.appearance.theme != Theme.Premiere
     OrbisCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxSize().tileArt(atlas, scrim, picture, console.id, console.state, colors))
-        Row(Modifier.fillMaxWidth().padding(8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
-            if (unlock is Unlock.Hen) CornerPill {
-                Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(unlock.name, style = small, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(if (tight) 5.dp else 8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
+            val enabler = @Composable {
+                if (unlock is Unlock.Hen) CornerPill {
+                    Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(unlock.name, style = small, maxLines = 1, overflow = if (tight) TextOverflow.Ellipsis else TextOverflow.Clip)
+                }
             }
-            Spacer(Modifier.weight(1f))
+            if (tight) Box(Modifier.weight(1f)) { enabler() } else { enabler(); Spacer(Modifier.weight(1f)) }
             CornerPill { Text(console.kind, style = small, color = colors.textMuted, maxLines = 1) }
         }
         Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = words() }.padding(12.dp).clearAndSetSemantics { this[OverArt] = true }) {
@@ -1354,7 +1359,14 @@ private fun ConsoleTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (tight) MetaLine(gap = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(console.state.dotColor(colors), DotShape))
+                    Spacer(Modifier.width(6.dp))
+                    Text(state, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(console.address, Modifier.layoutId(KIND), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = colors.textMuted, maxLines = 1)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(console.state.dotColor(colors), DotShape))
                 Spacer(Modifier.width(6.dp))
                 Text(state, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -309,7 +309,8 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
 - In all three: one face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window
   of the stream's are `displaySmall` (`asTitle` where the size is another); a part of a page is `headlineSmall` (`asSection`).
   The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
-  say no state; the colours that say one stay.
+  say no state; the colours that say one stay. At Large a tile keeps its kind and its state whole and leaves out the
+  address, which the hero has too.
 - Focus: the theme's fill, dark words on it, the usual growth, and a 3 dp ring around it. What is chosen without the focus
   has its own fill and its edge, and no ring.
 - Tactical: nothing round (`PillShape`, `DotShape`, `corner`, `mark`, `OrbisIcons.themed`: dots, pills, switches, the
