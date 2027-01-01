@@ -151,7 +151,7 @@ class TvActivityTest {
         until { jobs.state.value.let { it is StoreJob.Running && it.stage == Stage.Installing } }
         assertEquals(listOf("store_pkg", "Jogo de Exemplo", "LAPY00000", staging), written.first().jobs.single().run { listOf(op, title, titleId) + paths.map { it.replace(id, "<id>") } })
         assertTrue(console.folders.any { it == written.first().jobs.single().paths.single() }) // the very folder
-        jobs.cancel()
+        jobs.cancel(Ps5)
         ended()
     }
 
@@ -160,7 +160,7 @@ class TvActivityTest {
     fun aPackageThatCannotBeFollowedIsHandedAndStaysSoWhileItIsOnItsWay() {
         store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
         until { jobs.state.value.let { it is StoreJob.Running && it.stage == Stage.Installing } }
-        jobs.cancel()
+        jobs.cancel(Ps5)
         ended()
         until { written.last().jobs.singleOrNull()?.state == "handed" }
         start("Outro Jogo") { done }
@@ -402,7 +402,7 @@ class TvActivityTest {
     @Test
     fun aStopWhileTheOthersAreReadAsksNothing() {
         others(theirs)
-        loses = { if (it.startsWith("fetch")) jobs.cancel(); false }
+        loses = { if (it.startsWith("fetch")) jobs.cancel(Ps5); false }
         start(work = never)
         assertTrue(ended() is StoreJob.Cancelled)
         Thread.sleep(700)

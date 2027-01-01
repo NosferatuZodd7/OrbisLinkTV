@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
@@ -16,7 +17,6 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.foreseen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.decodePicture
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ import kotlinx.coroutines.withContext
  * unless that says what became of the user's app: then it closes after it.
  */
 class StoreViewModel(
-    private val store: ConsoleStore,
+    internal val store: ConsoleStore,
     private val jobs: StoreJobs,
     private val tools: OfficialTools,
     private val stillOffered: suspend () -> Unlock.Hen?,
@@ -48,13 +49,10 @@ class StoreViewModel(
 
     private var reading: Job? = null
     private var counting: Job? = null
-    // Work of the open sheet that is not a job of the console: an app's own file, a tool's release, a job waiting to start.
+    // Work of the open sheet that is not a job of the console: an app's own file, a tool's release.
     private var asking: Job? = null
-    // The job of [asking] while it waits for a reading to end: under way to the user, not yet to [jobs].
-    private val _waiting = MutableStateFlow<StoreJob.Running?>(null)
-    val waiting: StateFlow<StoreJob.Running?> = _waiting.asStateFlow()
     private var again: (() -> Unit)? = null
-    // The sheet, closed, of a job nobody could stop, or that is stopping: its progress stays out of the way until it ends or can be stopped again.
+    // The sheet, closed, of the job here: it goes on, and the sheet comes back when it ends or the user asks for it.
     private var hidden: StoreSheet? = null
     // The title whose installed version the open sheet says is gone: noted on this TV until the user has answered it, as the page may not be in view.
     private var telling: String? = null
@@ -62,10 +60,14 @@ class StoreViewModel(
 
     init {
         viewModelScope.launch {
-            jobs.taken(store.console)?.let { jobChanged(it) }
-            jobs.state.collect { job ->
-                _state.update { it.copy(elsewhere = job?.takeUnless { isHere(job) } as? StoreJob.Running) }
-                if (job != null && isHere(job)) jobChanged(job)
+            merge(jobs.state, jobs.waiting).collect {
+                // As they are now, not as they came: one given up meanwhile must not come back. In this order, as one that begins is for a moment in both.
+                val waiting = jobs.waiting.value.firstOrNull(::isHere)
+                val running = jobs.state.value as? StoreJob.Running
+                val here = running?.takeIf(::isHere) ?: waiting
+                _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting) }
+                // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
+                if (here != null) jobChanged(here) else jobs.taken(store.console)?.let { jobEnded(it) }
             }
         }
         // One by one: nobody waits for them, and a picture that does not come changes nothing.
@@ -79,7 +81,6 @@ class StoreViewModel(
     }
 
     private fun isHere(job: StoreJob) = job.console.id == store.console.id
-    private fun running() = (jobs.state.value as? StoreJob.Running)?.takeIf(::isHere)
 
     /** By the user, who may have turned the installer on since. */
     override fun readAgain() = read(asks = true)
@@ -112,7 +113,7 @@ class StoreViewModel(
             } catch (e: StoreException) {
                 if (!lost()) _state.update { it.copy(error = said(e), reading = false) }
             }
-        }
+        }.also { jobs.reads(store.console, it) }
     }
 
     private suspend fun lost(): Boolean {
@@ -135,15 +136,14 @@ class StoreViewModel(
 
     private fun show(step: StoreStep) = _state.update { it.copy(sheet = (it.sheet ?: StoreSheet()).copy(step = step)) }
 
-    private suspend fun jobChanged(job: StoreJob) {
-        if (job is StoreJob.Running) {
-            if (hidden != null && !job.canBeStopped) return
-            unhide()
-            val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.canBeStopped
-            return show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
-        }
+    private fun jobChanged(job: StoreJob.Running) {
+        if (hidden != null) return
+        val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.canBeStopped
+        show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
+    }
+
+    private suspend fun jobEnded(job: StoreJob) {
         if (job is StoreJob.Cancelled) hidden = null else unhide() // as the user asked: there is nothing to say
-        jobs.taken(store.console) // the next job may end just like this one
         when (job) {
             is StoreJob.Done -> {
                 show(StoreStep.Done(job.name, job.outcome))
@@ -189,11 +189,15 @@ class StoreViewModel(
     }
 
     private fun showRunning(): Boolean {
-        val running = running() ?: waiting.value ?: return false
+        val job = _state.value.here ?: return false
         unhide()
-        show(StoreStep.Working(running))
+        show(StoreStep.Working(job))
         return true
     }
+
+    internal fun othersRead(now: OtherDevices?) = _state.update { it.copy(others = now) }
+
+    override fun openJob() { showRunning() }
 
     override fun openTool(tool: OfficialTool) {
         if (showRunning()) return
@@ -239,12 +243,7 @@ class StoreViewModel(
                 start(step.offer.tool.label) { store.putTool(tools, step.offer) }
             }
             is StoreStep.ConfirmOther -> start(step.job.name, step.job.stage, step.job.goOn)
-            is StoreStep.ConfirmStop -> if (running() != null) {
-                jobs.cancel()
-            } else {
-                asking?.cancel()
-                stopped()
-            }
+            is StoreStep.ConfirmStop -> jobs.cancel(store.console)
             else -> Unit
         }
     }
@@ -253,19 +252,14 @@ class StoreViewModel(
         if (_state.value.sheet?.step is StoreStep.Working) return // a second press, before the first one was drawn
         again = { start(name, stage, job) }
         val begins = StoreJob.Running(store.console, name, stage)
+        _state.update { it.copy(here = begins, waits = true) }
         show(StoreStep.Working(begins))
-        asking = viewModelScope.launch {
-            _waiting.value = begins
-            try {
-                // Closing the page does not stop one that cannot be stopped, not even while it waits.
-                withContext(if (begins.stoppable) EmptyCoroutineContext else NonCancellable) {
-                    reading?.join()
-                    while (!job()) jobs.state.first { it !is StoreJob.Running } // another console's
-                }
-            } finally {
-                _waiting.value = null
-            }
-        }
+        jobs.queue(begins, job)
+    }
+
+    override fun stop() {
+        val job = (_state.value.sheet?.step as? StoreStep.Working)?.job ?: return
+        if (jobs.giveUp(store.console)) stopped() else if (job.canBeStopped) show(StoreStep.ConfirmStop(job))
     }
 
     override fun retry() {
@@ -278,7 +272,7 @@ class StoreViewModel(
             is StoreStep.ConfirmInstall, StoreStep.ConfirmRemove -> show(StoreStep.Details)
             is StoreStep.ConfirmOther -> stopped()
             is StoreStep.ConfirmStop -> show(StoreStep.Working(step.job))
-            is StoreStep.Working -> if (step.job.canBeStopped) show(StoreStep.ConfirmStop(step.job)) else {
+            is StoreStep.Working -> {
                 hidden = _state.value.sheet
                 close()
             }

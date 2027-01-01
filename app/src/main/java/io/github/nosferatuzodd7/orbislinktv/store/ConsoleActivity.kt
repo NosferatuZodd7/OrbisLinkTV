@@ -437,6 +437,9 @@ internal class TvActivity(
 
     private fun others() = if (isStill(false)) reader.turn(everything = true) else null
 
+    /** What the others are doing, for a page that shows it: a light reading, and a job that begins meanwhile waits for it. */
+    @Synchronized fun look(): OtherDevices? = if (isStill(false)) reader.turn() else null
+
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }
 

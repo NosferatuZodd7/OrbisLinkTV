@@ -252,6 +252,8 @@ internal class BillboardFocus {
     /** The sheet's Stream settings, where its second level's Back returns, and that level's first control. */
     val sheetStream = FocusRequester()
     val streamFirst = FocusRequester()
+    /** The sheet's On another device, where its page's Back returns. */
+    val sheetOthers = FocusRequester()
     /** Each console tile's bounds in the window (unclipped, so a tile peeking at the bottom keeps its shape) and its picture: where a launch grows from. */
     val tileRects = mutableMapOf<String, Rect>()
     val tileArt = mutableMapOf<String, ImageBitmap?>()
@@ -1513,6 +1515,8 @@ internal fun ConsoleSheet(
     onOpenStream: () -> Unit = {},
     onCloseStream: () -> Unit = {},
     onSettingsChange: (StreamSettings) -> Unit = {},
+    /** What other devices do on this console; null: not offered. */
+    onOpenOthers: (() -> Unit)? = null,
 ) {
     val type = MaterialTheme.typography
     val registered = state.isRegistered(console.id)
@@ -1582,6 +1586,9 @@ internal fun ConsoleSheet(
                     }
                     Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
                 }
+            }
+            onOpenOthers?.let { SheetButton(stringResource(R.string.others_open), it, Modifier.focusRequester(focus.sheetOthers)) }
+            if (registered) {
                 SheetButton(stringResource(R.string.console_forget), onAskForget, Modifier.focusRequester(focus.sheetForget), look = SheetLook.DangerLine)
             }
             listOfNotNull(first, SheetAction(stringResource(R.string.sheet_close), onClick = onClose))

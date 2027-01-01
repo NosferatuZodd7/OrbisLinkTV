@@ -168,7 +168,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   long OK opens a side sheet: the name in Archivo 32, a table of details (console, address, registration, PSN
   account as its name or "ID ending in 7201", never the full id; unlock), then Stream
   settings (registered; the values in use under its name, "720p · 60 fps · Auto · H.264", 15 sp in tabular figures,
-  full white: 72% on a resting row's glass is 5:1) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
+  full white: 72% on a resting row's glass is 5:1), On another device (while the console's FTP server answers) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
   wide. The first focus is Register, Wake, Stream settings or Close, never Forget. Stream settings opens a second level
   of the same sheet: Resolution, Frame rate, Bitrate and Codec as full-width rows, the name on the left and the value
   on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
@@ -723,10 +723,19 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   of light goes down the figures and pushes the rows' end; no amount: only a light along the rows. Orbit: the figure in a slanted belt with
   a light at its head; no amount: three lights winding round. Cover: a tile that lights up dot by dot, with the figure beside
   it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
-  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. One that is
-  stopping can be closed too, and its sheet comes back only if it did not stop, or something went wrong. The TV stays awake while a
-  job runs, on every page, or waits in the open Store for a reading to end. L1/R1 change no tab under a sheet.
+  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Close (focused) and Back only close the sheet: the job goes on. "Stop" is beside Close while
+  the job can be stopped, and asks first ("Keep installing" focused, "Stop" red).
+- **A job left running** is a line under the page's title, with its name, what it is doing and how far; OK there, or on any card, opens its sheet again.
+  It goes on when the Store is left. Its end opens the sheet by itself, once: in the open Store, or the next time that console's Store opens
+  (or Storage). One that was stopped as asked says nothing more.
+- **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
+  question. It may be left waiting too, with the Store closed; jobs begin in the order they were asked for. The TV stays awake while one runs or
+  waits, on every page. L1/R1 change no tab under a sheet.
+- **On another device** (`ui/store/OthersScreen.kt`): what the other devices say they are doing on a console, from the console's More while its FTP
+  server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
+  only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes
+  over the focused row. The console is read every 5 s, light, while the page or the Store is in front and no other page of the app reads it; not during Remote
+  Play. In the Store a device at work is one line beside the title, which moves nothing; the other device's title comes last in it and is what is cut.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 

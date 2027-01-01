@@ -10,9 +10,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -86,6 +89,19 @@ class StoreJobs(
     private val _state = MutableStateFlow<StoreJob?>(null)
     val state: StateFlow<StoreJob?> = _state.asStateFlow()
 
+    private val _waiting = MutableStateFlow<List<StoreJob.Running>>(emptyList())
+
+    /** Asked for and not begun, in that order. They wait here, not in the page that asked, which may close. */
+    val waiting: StateFlow<List<StoreJob.Running>> = _waiting.asStateFlow()
+
+    private val readings = ConcurrentHashMap<String, Job>()
+
+    /** A page's [reading] of [console]: one that waits begins after it, as the console's FTP server does not take kindly to two at once. */
+    fun reads(console: Console, reading: Job) { readings[console.id] = reading }
+
+    /** Whether a page is reading [console] now. */
+    internal fun isRead(console: Console) = readings[console.id]?.isCompleted == false
+
     /** The ends nobody was told of before another job began, by console. */
     private val untold = ConcurrentHashMap<String, StoreJob>()
 
@@ -158,8 +174,33 @@ class StoreJobs(
         return true
     }
 
-    /** Takes effect between two blocks; a job past that point (see [StoreJob.Running.stoppable]) goes on to its end. */
-    fun cancel() = updateRunning { if (it.stoppable) it.copy(cancelling = true) else it }
+    /** [one] begins with [begin], which is [start], after those that wait already, the job under way and a page's reading of its console. */
+    fun queue(one: StoreJob.Running, begin: () -> Boolean) {
+        _waiting.update { it + one }
+        scope.launch {
+            do {
+                _waiting.first { all -> all.firstOrNull() === one || all.none { it === one } }
+                _state.first { it !is StoreJob.Running }
+                while (readings[one.console.id]?.isCompleted == false) readings[one.console.id]?.join()
+            } while (!begun(one, begin))
+        }
+    }
+
+    @Synchronized private fun begun(one: StoreJob.Running, begin: () -> Boolean): Boolean {
+        if (_waiting.value.any { it === one } && !begin()) return false
+        _waiting.update { all -> all.filter { it !== one } }
+        return true
+    }
+
+    /** Whether one was waiting for [console]: it never begins. */
+    @Synchronized fun giveUp(console: Console): Boolean {
+        val all = _waiting.value
+        _waiting.value = all.filter { it.console.id != console.id }
+        return _waiting.value.size < all.size
+    }
+
+    /** The one on [console]. Takes effect between two blocks; a job past that point (see [StoreJob.Running.stoppable]) goes on to its end. */
+    fun cancel(console: Console) = updateRunning { if (it.stoppable && it.console.id == console.id) it.copy(cancelling = true) else it }
 
     /** How the job on [console] ended, for the one who tells the user: it is given once. */
     internal fun taken(console: Console): StoreJob? {

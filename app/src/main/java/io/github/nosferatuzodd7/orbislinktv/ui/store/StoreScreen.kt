@@ -45,16 +45,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -62,6 +63,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.Origin
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -72,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import io.github.nosferatuzodd7.orbislinktv.store.atWork
 import io.github.nosferatuzodd7.orbislinktv.store.text
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
@@ -92,6 +95,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.percent
 import java.text.DecimalFormatSymbols
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -116,8 +120,13 @@ data class StoreUiState(
     val toolPictures: Map<OfficialTool, ImageBitmap> = emptyMap(),
     /** Where a tool goes on this console. */
     val toolFolder: String = "",
-    /** The job under way on another console: until it ends nothing begins here. */
+    /** The job under way on another console: what is asked for here begins after it. */
     val elsewhere: StoreJob.Running? = null,
+    /** The job on this console, with its sheet open or closed; [waits]: it has not begun. */
+    val here: StoreJob.Running? = null,
+    val waits: Boolean = false,
+    /** What the other devices do on this console; null: it does not say. */
+    val others: OtherDevices? = null,
     /** The console is no longer unlocked: the page closes, once a [sheet] that is still open was closed. */
     val lost: Boolean = false,
 )
@@ -167,7 +176,11 @@ interface StoreEvents {
     fun askRemove() {}
     fun confirm() {}
     fun retry() {}
-    /** The safe way out of the sheet's step: Close, Cancel, Keep installing and the remote's Back. */
+    /** The sheet of the job on this console, again. */
+    fun openJob() {}
+    /** Of the job the sheet shows: one that has not begun is given up at once, else it is asked first. */
+    fun stop() {}
+    /** The safe way out of the sheet's step: Close, which leaves the job going on, Cancel, Keep installing and the remote's Back. */
     fun back() {}
 }
 
@@ -176,9 +189,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Uni
     val state by viewModel.state.collectAsState()
     val closes = state.lost && state.sheet == null
     LaunchedEffect(closes) { if (closes) onDone() }
-    // From its confirmation on; once it runs, OrbisLinkTvApp does, on every page.
-    val waiting by viewModel.waiting.collectAsState()
-    if (waiting != null) Box(Modifier.keepScreenOn())
+    ReadOthers(viewModel.store, viewModel::othersRead)
     StoreScreen(consoleName, state, viewModel, onDone)
 }
 
@@ -211,13 +222,24 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+            // A device at work here is said beside the title: it comes and goes, and moves nothing under the focus.
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+                Text(stringResource(R.string.hbstore_title, consoleName), Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineMedium)
+                state.others?.atWork(LocalContext.current)?.let {
+                    Text(it, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             // An installer that does not answer matters again once something can be installed here.
-            val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null }
+            val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null && state.here == null }
             val unread = contents?.unread == true && !state.reading
             // Where room is short the list says it, if there is any left.
-            state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
-            // Every state keeps a focused control: with none, focus falls to the tab row.
+            val onJob = remember { booleanArrayOf(false) }
+            val hadJob = onJob[0] // read while composing the change, before it removes it
+            LaunchedEffect(state.here == null) { if (state.here == null && hadJob) returnTo = lastCard[0] }
+            if (state.here != null) JobButton(state.here, state.waits, events::openJob, Modifier.onFocusChanged { onJob[0] = it.hasFocus })
+            else state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
+            // Every state keeps a focused control, also when the job's line goes with it: with none, focus falls to the tab row.
+            val idle = state.here == null
             when {
                 contents != null && contents.rows.isNotEmpty() -> {
                     // Its Try again asks the installer too: one line at a time.
@@ -254,27 +276,36 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                     when {
                         errors.isEmpty() -> {
                             Text(stringResource(R.string.hbstore_empty))
-                            FocusedButton(onDone, stringResource(R.string.payloads_back), contents, takesFocus = sheet == null)
+                            FocusedButton(onDone, stringResource(R.string.payloads_back), contents to idle, takesFocus = sheet == null)
                         }
                         else -> {
                             if (errors.size == 2 && errors.all { it.second.silent }) ErrorText(stringResource(R.string.hbstore_unreachable))
                             else errors.forEach { (origin, error) -> ErrorText(error.ofSource(origin)) }
-                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents, takesFocus = sheet == null)
+                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents to idle, takesFocus = sheet == null)
                         }
                     }
                 }
                 state.error != null -> {
                     ErrorText(state.error.text(LocalContext.current, consoleName))
-                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error, takesFocus = sheet == null)
+                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error to idle, takesFocus = sheet == null)
                 }
                 else -> {
                     Text(stringResource(R.string.hbstore_reading))
-                    FocusedButton(onDone, stringResource(R.string.payloads_back), Unit, takesFocus = sheet == null)
+                    FocusedButton(onDone, stringResource(R.string.payloads_back), idle, takesFocus = sheet == null)
                 }
             }
         }
         sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
+}
+
+/** The job on this console while its sheet is closed: how far it is, and OK opens the sheet again. */
+@Composable
+private fun JobButton(job: StoreJob.Running, waits: Boolean, onClick: () -> Unit, modifier: Modifier) = OrbisButton(onClick, modifier) {
+    Text(job.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val how = stringResource(if (waits) R.string.hbstore_job_waits else if (job.cancelling) R.string.hbstore_stopping else job.stage.label)
+    val percent = if (waits || job.totalBytes <= 0) "" else " · ${percent(job.doneBytes.toFloat() / job.totalBytes)}%"
+    Text(" · $how$percent", style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1)
 }
 
 /** What another console's job is, for this one's page: its name comes told apart from another of the same name. */
@@ -288,6 +319,10 @@ private fun StoreJob.Running.elsewhere(): String = stringResource(
     },
     name, console.name,
 )
+
+/** The same where something of this console comes after it. */
+@Composable
+private fun StoreJob.Running.waits() = elsewhere() + " " + stringResource(R.string.hbstore_elsewhere_waits)
 
 /** At Large, or with the largest text, one card has room under one notice of two lines and one line of filters, not under more of either. */
 @Composable
@@ -365,11 +400,12 @@ private fun StoreList(
     val tight = tight()
     val both = tight && state.error == null && kept.size + refused.size > 1
     val unread = when {
-        tight && (state.reading || state.silent != null || contents.unread) -> emptyList()
+        tight && (state.here != null || state.reading || state.silent != null || contents.unread) -> emptyList()
         both -> listOf(stringResource(R.string.hbstore_no_new_lists, Origin.Packages.label, Origin.Catalogue.label))
         else -> refused
     }
     when {
+        state.here != null && tight -> null // its line has the room
         // A notice, of the console or of a store, goes first.
         state.elsewhere != null && tight -> state.elsewhere.elsewhere().takeIf { unread.isEmpty() && state.error == null && (!contents.unread || state.reading) }
         state.reading -> stringResource(R.string.hbstore_reading)
@@ -548,7 +584,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.repairable == null, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.canBeStopped, (step as? StoreStep.ConfirmOther)?.job) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.repairable == null, row?.doubt, (step as? StoreStep.Working)?.let { state.waits || it.job.canBeStopped }, (step as? StoreStep.ConfirmOther)?.job) { first.requestFocus() }
     SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()
@@ -611,7 +647,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val job = step.job
                 Title(job.name)
                 // With another console's under way this one only waits for it.
-                Text(state.elsewhere?.let { it.elsewhere() + " " + stringResource(R.string.hbstore_elsewhere_waits) } ?: stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
+                Text(state.elsewhere?.waits() ?: stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
                 // How much is only known while bytes move.
                 val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
                 val look = OrbisTheme.appearance.transfer
@@ -629,7 +665,14 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     )
                 }
                 job.told.text(context).forEach { Text(it, style = type.bodyMedium, color = muted) }
-                listOf(SheetAction(stringResource(if (job.canBeStopped) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
+                listOfNotNull(
+                    SheetAction(stringResource(R.string.sheet_close), first, onClick = events::back),
+                    when {
+                        state.waits -> SheetAction(stringResource(R.string.consoles_add_cancel), onClick = events::stop)
+                        job.canBeStopped -> SheetAction(stringResource(R.string.hbstore_stop), danger = true, onClick = events::stop)
+                        else -> null
+                    },
+                )
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
                 stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
@@ -684,9 +727,8 @@ private fun Title(name: String) = Text(name, Modifier.semantics { heading() }, s
 private fun details(row: StoreRow, description: String?, state: StoreUiState, consoleName: String, first: FocusRequester, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
-    val can = row.ready(state.replacesPackages)
-    val ready = if (state.elsewhere == null) can else emptyList()
-    val source = can.firstOrNull() ?: row.sources.firstOrNull { it.newer } ?: row.sources.first()
+    val ready = row.ready(state.replacesPackages)
+    val source = ready.firstOrNull() ?: row.sources.firstOrNull { it.newer } ?: row.sources.first()
     Title(row.name)
     Text(description?.ifBlank { stringResource(R.string.payloads_no_description) }.orEmpty(), style = type.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
     Column {
@@ -704,8 +746,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     // What stands in the way: a package's silent installer, or that no store can put it on this console.
     val note = row.sources.firstOrNull { it.note != null }
     val why = when {
-        row.doubt != null && row.doubt != Doubt.NotRead && can.isEmpty() -> stringResource(row.doubt.text)
-        (can.isNotEmpty() || row.installedAs == InstalledAs.Folder) && state.elsewhere != null -> state.elsewhere.elsewhere() + " " + stringResource(R.string.hbstore_elsewhere_first)
+        row.doubt != null && row.doubt != Doubt.NotRead && ready.isEmpty() -> stringResource(row.doubt.text)
         // Over what may be another app, its version says nothing.
         row.sources.any { it.older && !row.mayReplaceAnother(it) } -> stringResource(R.string.hbstore_error_newer_installed, row.name)
         row.sources.any { it.finishes } -> stringResource(R.string.hbstore_error_update_cut, row.name, StoreWork.PREVIOUS)
@@ -715,7 +756,8 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
         row.installedAs == null && note != null -> stringResource(note.note!!.text, note.noteDetail)
         else -> null
     }
-    why?.let { Text(it, style = type.bodyMedium, color = muted) }
+    val removes = row.installedAs == InstalledAs.Folder
+    listOfNotNull(why, state.elsewhere?.takeIf { ready.isNotEmpty() || removes }?.waits()).forEach { Text(it, style = type.bodyMedium, color = muted) }
     val installs = ready.map { each ->
         when {
             ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
@@ -724,11 +766,10 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
         }
     }
     val others = ready.zip(installs).drop(1)
-    val removes = row.installedAs == InstalledAs.Folder && state.elsewhere == null
     val last = remember { FocusRequester() }
     Column {
         others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || each != others.last().first) Modifier else Modifier.focusRequester(last)) }
-        if (row.repairable != null && state.elsewhere == null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
+        if (row.repairable != null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
         if (removes) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, Modifier.focusRequester(last), look = SheetLook.DangerLine)
     }
     val up = last.takeIf { removes || others.isNotEmpty() }

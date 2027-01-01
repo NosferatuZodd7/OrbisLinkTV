@@ -39,7 +39,7 @@
     <string name="hbstore_elsewhere_repairing">Repairing %1$s on %2$s.</string>
     <string name="hbstore_elsewhere_deleting">Deleting %1$s, which OrbisLink left on %2$s.</string>
     <string name="hbstore_elsewhere_waits">This begins when that ends.</string>
-    <string name="hbstore_elsewhere_first">One console at a time: when it ends, you can go on here.</string>
+    <string name="hbstore_job_waits">Waiting its turn</string>
     <string name="hbstore_installed">Installed on the console.</string>
     <string name="hbstore_update_to">Update to %1$s</string>
     <string name="hbstore_author">Author</string>
@@ -988,4 +988,26 @@
     <string name="activity_in_use">%2$s is using this now.</string>
     <string name="activity_let_finish">Let it finish</string>
     <string name="activity_install_anyway">Install anyway</string>
+    <string name="activity_who_of_pc">from the PC</string>
+    <string name="activity_who_of_tv">from another TV</string>
+    <string name="activity_who_of_phone_pc">from the phone, through the PC</string>
+    <string name="activity_who_of_phone_tv">from the phone, through the TV</string>
+    <string name="activity_state_waiting">Waiting %1$s: it goes on when OrbisLink is open there</string>
+    <string name="activity_state_paused">Paused</string>
+    <string name="activity_state_sending">Sending</string>
+    <string name="activity_state_installing">Installing</string>
+    <string name="activity_state_handed">Handed to the console. It does not say when it ends</string>
+    <string name="activity_state_removing">Removing</string>
+    <string name="activity_state_asking">Waiting for an answer</string>
+    <string name="activity_state_done">Done</string>
+    <string name="activity_state_failed">Failed</string>
+    <string name="activity_state_cancelled">Cancelled</string>
+    <string name="activity_state_unconfirmed">The console stopped answering. Check there whether it was installed.</string>
+    <string name="activity_state_no_news">No news %1$s. It may be closed, or off the network.</string>
+    <string name="activity_where_it_was_started">It was started %1$s. It can be cancelled, paused or repeated only there.</string>
+    <string name="activity_at_work">On another device: %1$s · %2$s</string>
+    <string name="others_open">On another device</string>
+    <string name="others_title">On another device · %1$s</string>
+    <string name="others_reading">Reading what the other devices are doing…</string>
+    <string name="others_none">No other device is doing anything on this console.</string>
 </resources>
