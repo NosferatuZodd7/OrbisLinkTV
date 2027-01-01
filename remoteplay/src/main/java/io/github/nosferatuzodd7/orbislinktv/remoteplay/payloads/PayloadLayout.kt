@@ -113,17 +113,27 @@ object PayloadLayout {
         return fileName.substring(dot).lowercase()
     }
 
-    private val PAYLOAD_EXTENSIONS = listOf(".elf", ".bin", ".self", ".prx", ".sprx", ".lua", ".jar", ".js", ".so")
+    private val PAYLOAD_EXTENSIONS = listOf(".elf", ".bin", ".self", ".prx", ".sprx", ".plugin", ".lua", ".jar", ".js", ".so")
     // A version at the end after "-", "_", " " or ".": "-2.5b", "_v1.10", " 1.0" — a "v" or a dot in it, so "_30_fps" stays.
-    private val VERSION = Regex("""^(.+?)[-_ .](v\d+(\.\d+)*[a-z]*\d*(\.\d+)*|\d+(\.\d+)+[a-z]*\d*(\.\d+)*)$""")
+    // No \d and \s in these two, nor lowercase() below: on Android they take the digits, spaces and letters of every alphabet.
+    private val VERSION = Regex("""^(.*?[^ ])[-_ .](v[0-9]+(\.[0-9]+)*[a-z]*[0-9]*(\.[0-9]+)*|[0-9]+(\.[0-9]+)+[a-z]*[0-9]*(\.[0-9]+)*)$""")
 
-    // The number a second copy gets, from a browser or from the PC app: "x (2)".
-    private val COPY = Regex("""^(.+?)(\s*\(\d+\))+$""")
+    // What a copy gets, from a browser or from the PC app ("x (2)"), from Windows ("x - Copy") or from Linux ("x (copy)"); macOS writes an accent apart.
+    private const val COPY_WORD = "(copy|copia|c(\u00F3|\u00D3|o\u0301)pia)"
+    private val COPY = Regex("^(.*[^ ])( *\\(([0-9]+|$COPY_WORD)\\)| - $COPY_WORD)$")
 
-    /** A payload's name whatever its version, type and the number of a copy: "kstuff-lite_v1.10.elf" -> "kstuff-lite", "GoldHEN_v2.4b18 (1).bin" -> "goldhen". */
+    /**
+     * A payload's name whatever its version, its type and the mark of a copy, in any order: "kstuff-lite_v1.10.elf" -> "kstuff-lite",
+     * "GoldHEN_v2.4b18 (1).bin" -> "goldhen". The PC app has the same rule: payload_names.tsv says it in words.
+     */
     fun payloadKey(fileName: String): String {
-        val key = stripExtensions(fileName.lowercase()).let { COPY.matchEntire(it)?.groupValues?.get(1) ?: it }
-        return VERSION.matchEntire(key)?.groupValues?.get(1) ?: key
+        var key = fileName.map { if (it in 'A'..'Z') it + 32 else it }.joinToString("")
+        do {
+            val before = key
+            key = stripExtensions(key)
+            key = (COPY.matchEntire(key) ?: VERSION.matchEntire(key))?.groupValues?.get(1) ?: key
+        } while (key != before)
+        return key
     }
 
     /** The version read off a file name, or "" when it has none: "GoldHEN_v2.4b18.bin" -> "v2.4b18", "ps4debug.bin" -> "". */
