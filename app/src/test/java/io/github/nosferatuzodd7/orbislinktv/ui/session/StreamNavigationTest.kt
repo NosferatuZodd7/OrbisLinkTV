@@ -624,10 +624,14 @@ class StreamNavigationTest {
         assertEquals(ControllerState(buttons = ControllerState.PS or ControllerState.R1), input.last())
         key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
         assertEquals(ps, input.last())
-        rule.mainClock.advanceTimeBy(150)
-        assertEquals(ControllerState.IDLE, input.last())
+        // Still held when the press ends, it stays held.
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
         rule.mainClock.advanceTimeBy(5_000)
-        assertEquals(listOf(ps, ControllerState(buttons = ControllerState.PS or ControllerState.R1), ps, ControllerState.IDLE), input.changes(before))
+        val r1 = ControllerState(buttons = ControllerState.R1)
+        val both = ControllerState(buttons = ControllerState.PS or ControllerState.R1)
+        assertEquals(listOf(ps, both, ps, both, r1), input.changes(before))
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
+        assertEquals(ControllerState.IDLE, input.last())
     }
 
     @Test
@@ -672,6 +676,22 @@ class StreamNavigationTest {
         cross(KeyEvent.ACTION_UP)
         rule.mainClock.advanceTimeBy(1_000)
         assertEquals(listOf(ps, ControllerState.IDLE), input.changes(again))
+    }
+
+    // Nor is it a press on the next screen: letting it go there does nothing.
+    @Test
+    fun crossHeldSinceThePsButtonPressesNothingInTheNextMenu() {
+        openStream()
+        openMenuOnPs()
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.ACTION_DOWN, GAMEPAD)
+        waitForTag(STREAM_MENU_TAG)
+        cross(KeyEvent.ACTION_UP)
+        rule.onNodeWithTag(STREAM_MENU_TAG).assertExists()
     }
 
     @Test

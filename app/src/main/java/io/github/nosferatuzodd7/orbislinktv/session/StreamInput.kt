@@ -5,6 +5,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputNormalizer
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 
 /**
  * Gamepad input while a stream is in front: MainActivity offers every key and motion here before the UI. Only
@@ -24,6 +26,9 @@ class StreamInput(
 
     fun onKey(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
+        // A Cross held since a screen (the stream menu's PS button) only repeats: it is the game's when it is pressed again.
+        if (event.repeatCount > 0 && InputNormalizer.isGamepadSource(event.source) && controllers.buttonOf(event) == PadButton.Cross &&
+            !controllers.state.isPressed(ControllerState.CROSS)) return true
         if (!controllers.onKeyEvent(event)) return false
         if (controllers.state.buttons and MENU_CHORD == MENU_CHORD) {
             controllers.releaseAll() // the chord itself never reaches a game as a held Options + Share

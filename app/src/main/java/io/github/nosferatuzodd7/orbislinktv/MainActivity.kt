@@ -67,16 +67,13 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val taken = ControllerTestInput.active?.onKey(event) == true ||
             RemotePlaySession.padLayouts(this).onKey(event, RemotePlaySession.controllers(this).controllers.value) ||
-            !stillPressedHere(event) && StreamInput.active?.onKey(event) == true
+            StreamInput.active?.onKey(event) == true
         if (taken && crossOrCircle(event) == PadButton.Cross) crossPressed = false
         return taken || super.dispatchKeyEvent(event)
     }
 
     /** Whether the Cross held now was pressed here: one held since the game (a passcode prompt opened) presses nothing. */
     private var crossPressed = false
-
-    /** A Cross held since a screen (the stream menu's PS button) only repeats: it is the game's when it is pressed again. */
-    private fun stillPressedHere(event: KeyEvent) = crossPressed && event.repeatCount > 0 && crossOrCircle(event) == PadButton.Cross
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         ControllerTestInput.active?.onMotion(event) == true ||
