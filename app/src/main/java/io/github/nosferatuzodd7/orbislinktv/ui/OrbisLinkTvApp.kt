@@ -677,7 +677,8 @@ fun OrbisLinkTvApp(
 @Composable
 private fun AwakeWhileAJobRuns(jobs: StoreJobs) {
     val job by jobs.state.collectAsState()
-    if (job is StoreJob.Running) Box(Modifier.keepScreenOn())
+    val waiting by jobs.waiting.collectAsState()
+    if (job is StoreJob.Running || waiting.isNotEmpty()) Box(Modifier.keepScreenOn())
 }
 
 private val TopBarHeight = 48.dp

@@ -66,11 +66,34 @@ class StoreJobsTest {
         assertNull(jobs.state.value)
     }
 
+    /** Two consoles ask while a third works: each in its turn, one given up never, and one whose console a page reads only after that. */
+    @Test
+    fun whatWaitsBeginsInTheOrderAsked() {
+        val begun = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val consoles = (1..4).map { Ps5.copy(id = "0A1B2C3D4E6$it") }
+        fun queue(at: Console) = jobs.queue(StoreJob.Running(at, at.id)) { jobs.start(at, at.id) { begun += at.id; StoreOutcome(R.string.hbstore_installed) } }
+        jobs.start(Ps5, "um") { gate.await(); StoreOutcome(R.string.hbstore_installed) }
+        val reading = kotlinx.coroutines.Job()
+        jobs.reads(consoles[1], reading)
+        consoles.forEach(::queue)
+        assertEquals(consoles, jobs.waiting.value.map { it.console })
+        assertTrue(jobs.giveUp(consoles[2]))
+        assertFalse(jobs.giveUp(consoles[2]))
+        gate.countDown()
+        runBlocking { withTimeout(10_000) { jobs.waiting.first { it.size == 2 } } }
+        Thread.sleep(200)
+        assertEquals(listOf(consoles[0].id), begun)
+        reading.complete()
+        runBlocking { withTimeout(10_000) { jobs.waiting.first { it.isEmpty() }; jobs.state.first { it is StoreJob.Done && it.console == consoles[3] } } }
+        assertEquals(listOf(0, 1, 3).map { consoles[it].id }, begun)
+        assertTrue(listOf(Ps5, consoles[0], consoles[1], consoles[3]).all { jobs.taken(it) is StoreJob.Done })
+    }
+
     @Test
     fun cancellingOrTheScopesEndStopsTheWork() {
         jobs.start(Ps5, "um", work = ::endless)
         started.await(5, TimeUnit.SECONDS)
-        jobs.cancel()
+        jobs.cancel(Ps5)
         ended(StoreJob.Cancelled::class.java)
 
         val running = CountDownLatch(1)
@@ -102,7 +125,7 @@ class StoreJobsTest {
     fun pastThePointOfNoReturnACancelIsNotTaken() {
         jobs.start(Ps5, "um") { it.at(Stage.HomeScreen, stoppable = false); started.countDown(); gate.await(); it.check(); StoreOutcome(R.string.hbstore_installed) }
         started.await(5, TimeUnit.SECONDS)
-        jobs.cancel()
+        jobs.cancel(Ps5)
         assertFalse((jobs.state.value as StoreJob.Running).cancelling)
         gate.countDown()
         ended(StoreJob.Done::class.java)
@@ -178,7 +201,7 @@ class StoreJobsTest {
         fun give() {
             store.install(source, agreedToReplace = false)
             runBlocking { withTimeout(10_000) { jobs.state.first { (it as? StoreJob.Running)?.stage == Stage.Installing } } }
-            jobs.cancel()
+            jobs.cancel(Ps5)
             assertEquals(R.string.hbstore_install_followed, ended(StoreJob.Done::class.java).outcome.message)
             jobs.taken(Ps5)
         }

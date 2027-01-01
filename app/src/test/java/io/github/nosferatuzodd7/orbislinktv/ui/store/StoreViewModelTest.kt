@@ -101,9 +101,13 @@ class StoreViewModelTest {
     private val viewModel by lazy {
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
         val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
-        val store = ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader, catalogue = Catalogue(temp.root, web.downloader, signer), packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! })
-        StoreViewModel(store, jobs, tools, { probes++; running.takeIf { offered } })
+        StoreViewModel(store(packages), jobs, tools, { probes++; running.takeIf { offered } })
     }
+
+    private fun store(packages: PackageStore = PackageStore(temp.root, web.downloader) { emptyList() }) = ConsoleStore(
+        Ps5, running, jobs, temp.root, "0a1b2c3d", { ftpPort = it; console }, web.downloader, web.downloader,
+        catalogue = Catalogue(temp.root, web.downloader, signer), packages = packages, answering = { running.installer.takeIf { installer != null } }, installer = { installer!! },
+    )
 
     private fun until(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { viewModel.state.first(what) } }
     private fun step() = viewModel.state.value.sheet?.step
@@ -252,7 +256,7 @@ class StoreViewModelTest {
             console.refuses = { call -> held.await(); press == viewModel::repair && call.startsWith("mkdir ") }
             repeat(2) { press() }
             // The first may still wait for a reading that just ended; a second would wait for as long as the first is held.
-            val waits = runBlocking { withTimeoutOrNull(5_000) { viewModel.waiting.first { it == null }; false } } ?: true
+            val waits = runBlocking { withTimeoutOrNull(5_000) { jobs.waiting.first { it.isEmpty() }; false } } ?: true
             held.countDown()
             assertFalse(waits)
             val end = until { it.sheet?.step !is StoreStep.Working && !it.reading }.sheet!!.step
@@ -358,12 +362,12 @@ class StoreViewModelTest {
         viewModel.open(viewModel.state.value.contents!!.rows.single())
         install()
         until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
-        viewModel.back()
+        viewModel.stop()
         assertTrue(step() is StoreStep.ConfirmStop)
         assertTrue(jobs.state.value is StoreJob.Running)
         viewModel.back() // Keep installing
         assertTrue(step() is StoreStep.Working)
-        viewModel.back()
+        viewModel.stop()
         viewModel.confirm()
         until { it.sheet?.step == StoreStep.Details }
         assertNull(jobs.state.value)
@@ -382,7 +386,7 @@ class StoreViewModelTest {
             StoreOutcome(R.string.hbstore_installed)
         }
         until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
-        viewModel.back()
+        viewModel.stop()
         viewModel.confirm()
         until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
         gate.countDown()
@@ -405,7 +409,7 @@ class StoreViewModelTest {
                 StoreOutcome(R.string.hbstore_installed)
             }
             until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Sending }
-            viewModel.back()
+            viewModel.stop()
             viewModel.confirm()
             until { (it.sheet?.step as? StoreStep.Working)?.job?.cancelling == true }
             viewModel.back()
@@ -438,9 +442,9 @@ class StoreViewModelTest {
         until { it.sheet?.step is StoreStep.Done }
     }
 
-    // Closed in the seconds when the installed version goes: minutes of installing follow, which can be stopped.
+    // Whatever it can do by then, it opens over nothing: the page's top says how far it is, and OK there opens it with its app.
     @Test
-    fun aJobThatCanBeStoppedAgainIsShownAgainWithItsApp() {
+    fun aJobWhoseSheetWasClosedGoesOnUntilItIsAskedFor() {
         val row = until { it.contents != null }.contents!!.rows.single()
         viewModel.open(row)
         jobs.start(Ps5, "Jogo de Exemplo") { control ->
@@ -455,8 +459,14 @@ class StoreViewModelTest {
         Thread.sleep(500) // it is told five times a second
         assertNull(step())
         gate.countDown()
-        val sheet = until { (it.sheet?.step as? StoreStep.Working)?.job?.stage == Stage.Installing }.sheet!!
-        assertEquals("LAPY00000", sheet.row?.titleId) // the question before a stop goes by it
+        until { it.here?.stage == Stage.Installing }
+        assertNull(step())
+        viewModel.openJob()
+        assertEquals("LAPY00000", viewModel.state.value.sheet!!.row?.titleId) // the question before a stop goes by it
+        assertEquals(Stage.Installing, (step() as StoreStep.Working).job.stage)
+        viewModel.back()
+        assertNull(step())
+        assertFalse((jobs.state.value as StoreJob.Running).cancelling)
     }
 
     @Test
@@ -752,16 +762,39 @@ class StoreViewModelTest {
         viewModel.open(row)
         viewModel.askInstall(row.sources.single())
         viewModel.confirm()
-        viewModel.back()
-        assertTrue(step() is StoreStep.ConfirmStop)
-        viewModel.confirm()
+        viewModel.stop() // nothing was done: nothing is asked
         assertEquals(StoreStep.Details, step())
+        until { it.here == null }
         viewModel.askRemove()
         viewModel.confirm()
         assertFalse((jobs.state.value as StoreJob.Running).cancelling)
         gate.countDown()
         until { it.sheet?.step is StoreStep.Done }
         assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
+    }
+
+    // Left waiting, the page closed: it is the app's to begin, and how it ended is said once where it was asked for.
+    @Test
+    fun aJobLeftWaitingIsNotLostWithItsPageAndAnotherPageShowsIt() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        val row = until { it.contents != null }.contents!!.rows.single()
+        jobs.start(Ps4, "Jogo de Exemplo") { gate.await(); StoreOutcome(R.string.hbstore_installed) }
+        viewModel.open(row)
+        viewModel.askRemove()
+        viewModel.confirm()
+        viewModel.back()
+        assertNull(step())
+        assertTrue(until { it.elsewhere != null }.waits)
+        viewModel.viewModelScope.cancel()
+        val again = StoreViewModel(store(), jobs, tools, { running })
+        fun sheet(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { again.state.first(what) } }.sheet
+        assertEquals(Stage.Removing, (sheet { it.waits && it.contents != null }!!.step as StoreStep.Working).job.stage) // its list is there meanwhile
+        again.back()
+        gate.countDown()
+        assertTrue(sheet { it.sheet?.step is StoreStep.Done } != null)
+        assertNull(jobs.taken(Ps5))
+        assertEquals(setOf("LAPY00000/eboot.bin"), console.under("/data/orbislink/removed"))
+        runBlocking { again.viewModelScope.coroutineContext.job.cancelAndJoin() }
     }
 
     @Test

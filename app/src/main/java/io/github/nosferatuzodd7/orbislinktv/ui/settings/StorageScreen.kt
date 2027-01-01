@@ -156,7 +156,7 @@ class StorageViewModel(
             val error = found.exceptionOrNull()
             if (error != null && error !is StoreException) throw error
             _state.update { it.copy(busy = false, left = found.getOrNull(), error = error as StoreException?) }
-        }
+        }.also { jobs.reads(chosen, it) }
     }
 
     fun ask(one: Leftover) = _state.update { if (it.busy) it else it.copy(asked = one) }

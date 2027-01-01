@@ -720,10 +720,14 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   of light goes down the figures and pushes the rows' end; no amount: only a light along the rows. Orbit: the figure in a slanted belt with
   a light at its head; no amount: three lights winding round. Cover: a tile that lights up dot by dot, with the figure beside
   it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
-  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. One that is
-  stopping can be closed too, and its sheet comes back only if it did not stop, or something went wrong. The TV stays awake while a
-  job runs, on every page, or waits in the open Store for a reading to end. L1/R1 change no tab under a sheet.
+  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Close (focused) and Back only close the sheet: the job goes on. "Stop" is beside Close while
+  the job can be stopped, and asks first ("Keep installing" focused, "Stop" red).
+- **A job left running** is a line under the page's title, with its name, what it is doing and how far; OK there, or on any card, opens its sheet again.
+  It goes on when the Store is left. Its end opens the sheet by itself, once: in the open Store, or the next time that console's Store opens
+  (or Storage). One that was stopped as asked says nothing more.
+- **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
+  question. It may be left waiting too, with the Store closed; jobs begin in the order they were asked for. The TV stays awake while one runs or
+  waits, on every page. L1/R1 change no tab under a sheet.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 

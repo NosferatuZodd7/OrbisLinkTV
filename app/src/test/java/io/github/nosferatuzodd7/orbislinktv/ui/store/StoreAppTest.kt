@@ -283,12 +283,45 @@ class StoreAppTest {
         assertTrue(awake())
         repeat(12) { press(Key.DirectionDown) }
         val card = focused()!!
-        assertTrue(card, card.startsWith("Exemplo") && !shown("Exemplo 10"))
+        assertTrue(card, card.startsWith("Exemplo") && rule.onAllNodesWithText("Exemplo 10", useUnmergedTree = true).fetchSemanticsNodes().size == 1) // its job's line
         gate.countDown()
         waitForFocus(string(R.string.sheet_close))
         rule.waitUntil(5_000) { !awake() }
         ok()
         waitForFocus(card)
+    }
+
+    // Left going on with Back alone: coming back finds it, and its end is said there once.
+    @Test
+    fun aJobLeftRunningIsThereOnComingBackAndItsEndIsSaidOnce() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        val gate = CountDownLatch(1)
+        console.refuses = { if (it.startsWith("rename")) gate.await(); false }
+        openStore()
+        removeExample10()
+        back() // the sheet
+        waitForFocus("Exemplo 10")
+        back() // the page
+        waitForFocus(string(R.string.console_store))
+        ok()
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_stage_removing)) }
+        waitForFocus(string(R.string.sheet_close))
+        back()
+        waitForFocus(string(R.string.payloads_back)) // its list comes after the job
+        back()
+        waitForFocus(string(R.string.console_store))
+        gate.countDown()
+        rule.waitUntil(10_000) { !awake() }
+        ok()
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()) }
+        waitForFocus(string(R.string.sheet_close))
+        back()
+        waitForFocus("Exemplo 0")
+        back()
+        waitForFocus(string(R.string.console_store))
+        ok()
+        waitForFocus("Exemplo 0")
+        assertFalse(shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()))
     }
 
     // Regression: the job goes on when its page is left, and the TV went to sleep under it.
