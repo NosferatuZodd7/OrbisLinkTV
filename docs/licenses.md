@@ -75,10 +75,14 @@ Versions come from chiaki-ng's `libs.versions.toml`. OrbisLink TV's do not exist
 
 | Component | Version / commit | License (SPDX) | Source (where I confirmed) | In the APK? | Obligation | Closed? | AGPL? |
 |---|---|---|---|---|---|---|---|
-| OrbisLink desktop code (for example the chiaki log filter, the credential rules) | `919685e` | `AGPL-3.0-or-later` | `LICENSE:1-2`; `README.md:553-557` | Only if ported | Keep the "the OrbisLink authors" copyright and the SPDX | **No** | Yes |
+| OrbisLink desktop code (for example the chiaki log filter, the credential rules, the themes' scenes) | `919685e` | `AGPL-3.0-or-later` | `LICENSE:1-2`; `README.md:553-557` | Only if ported | Keep the "the OrbisLink authors" copyright and the SPDX | **No** | Yes |
 | Figtree (font) | — | `OFL-1.1` | `third-party/figtree/LICENSE.txt:1-5` | Only if reused | Include the OFL text; do not sell the font on its own; rename if modified (Reserved Font Name) | Yes | Yes |
 | JetBrains Mono (font) | — | `OFL-1.1` | `third-party/jetbrains-mono/LICENSE.txt:1-5` | Same | Same as Figtree | Yes | Yes |
 | Archivo SemiCondensed ExtraBold (font) | 2.001 | `OFL-1.1` | `app/third-party-notices/Archivo-OFL.txt` (Google Fonts static instance, `res/font/archivo_semicondensed_extrabold.ttf`) | Yes | Same as Figtree | Yes | Yes |
+| Barlow Condensed (font, themes) | 1.408 | `OFL-1.1` | `app/third-party-notices/BarlowCondensed-OFL.txt` (`res/font/barlow_condensed_*.ttf`; the `_caps` ones are changed by `scripts/make-caps-fonts.py`, no Reserved Font Name) | Yes | Same as Figtree | Yes | Yes |
+| EB Garamond SemiBold (font, themes) | — | `OFL-1.1` | `app/third-party-notices/EBGaramond-OFL.txt` | Yes | Same as Figtree | Yes | Yes |
+| Share Tech Mono (font, themes) | — | `OFL-1.1` | `app/third-party-notices/ShareTechMono-OFL.txt` (unchanged: "Share" is a Reserved Font Name) | Yes | Same as Figtree | Yes | Yes |
+| Shippori Mincho B1 (font, the themes' signs only) | — | `OFL-1.1` | `app/third-party-notices/ShipporiMinchoB1-OFL.txt` | Yes | Same as Figtree | Yes | Yes |
 | Lucide (icons) | — | `ISC` + `MIT` (icons derived from Feather) | `third-party/lucide/LICENSE:1-15,17-25` | Only if reused | ISC notice and, for the icons on the Feather list, MIT notice | Yes | Yes |
 | LibOrbisPkg (C++ port) | — | `LGPL-3.0` | `third-party/liborbispkg/LICENSE:1-2`; `third-party/liborbispkg/README.md:3-6` | **No** (fpkg is not part of Remote Play) | — | — | Yes |
 | 7-Zip | — | LGPL + unRAR restriction | `README.md:575-581` | **No** | — | — | — |
