@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalTextStyle
@@ -57,6 +58,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.Doubt
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.Origin
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -67,6 +69,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import io.github.nosferatuzodd7.orbislinktv.store.atWork
 import io.github.nosferatuzodd7.orbislinktv.store.text
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
@@ -115,6 +118,8 @@ data class StoreUiState(
     /** The job on this console, with its sheet open or closed; [waits]: it has not begun. */
     val here: StoreJob.Running? = null,
     val waits: Boolean = false,
+    /** What the other devices do on this console; null: it does not say. */
+    val others: OtherDevices? = null,
     /** The console is no longer unlocked: the page closes, once a [sheet] that is still open was closed. */
     val lost: Boolean = false,
 )
@@ -177,6 +182,7 @@ fun StoreRoute(viewModel: StoreViewModel, consoleName: String, onDone: () -> Uni
     val state by viewModel.state.collectAsState()
     val closes = state.lost && state.sheet == null
     LaunchedEffect(closes) { if (closes) onDone() }
+    ReadOthers(viewModel.store, viewModel::othersRead)
     StoreScreen(consoleName, state, viewModel, onDone)
 }
 
@@ -209,7 +215,13 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.hbstore_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+            // A device at work here is said beside the title: it comes and goes, and moves nothing under the focus.
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
+                Text(stringResource(R.string.hbstore_title, consoleName), Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineMedium)
+                state.others?.atWork(LocalContext.current)?.let {
+                    Text(it, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             // An installer that does not answer matters again once something can be installed here.
             val silent = state.silent?.takeIf { !state.reading && state.elsewhere == null && state.here == null }
             val unread = contents?.unread == true && !state.reading

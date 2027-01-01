@@ -983,4 +983,26 @@
     <string name="activity_in_use">%2$s está a usar isto agora.</string>
     <string name="activity_let_finish">Deixar acabar</string>
     <string name="activity_install_anyway">Instalar na mesma</string>
+    <string name="activity_who_of_pc">do PC</string>
+    <string name="activity_who_of_tv">de outra TV</string>
+    <string name="activity_who_of_phone_pc">do telemóvel, pelo PC</string>
+    <string name="activity_who_of_phone_tv">do telemóvel, pela TV</string>
+    <string name="activity_state_waiting">À espera %1$s: continua quando o OrbisLink estiver aberto lá</string>
+    <string name="activity_state_paused">Em pausa</string>
+    <string name="activity_state_sending">A enviar</string>
+    <string name="activity_state_installing">A instalar</string>
+    <string name="activity_state_handed">Entregue à consola. Ela não diz quando acaba</string>
+    <string name="activity_state_removing">A remover</string>
+    <string name="activity_state_asking">À espera de uma resposta</string>
+    <string name="activity_state_done">Feito</string>
+    <string name="activity_state_failed">Falhou</string>
+    <string name="activity_state_cancelled">Cancelado</string>
+    <string name="activity_state_unconfirmed">A consola deixou de responder. Vê lá se ficou instalado.</string>
+    <string name="activity_state_no_news">Sem notícias %1$s. Pode estar fechado ou fora da rede.</string>
+    <string name="activity_where_it_was_started">Foi começado a partir %1$s. Só lá se pode cancelar, pôr em pausa ou repetir.</string>
+    <string name="activity_at_work">Noutro aparelho: %1$s · %2$s</string>
+    <string name="others_open">Noutro aparelho</string>
+    <string name="others_title">Noutro aparelho · %1$s</string>
+    <string name="others_reading">A ler o que os outros aparelhos estão a fazer…</string>
+    <string name="others_none">Nenhum outro aparelho está a fazer nada nesta consola.</string>
 </resources>

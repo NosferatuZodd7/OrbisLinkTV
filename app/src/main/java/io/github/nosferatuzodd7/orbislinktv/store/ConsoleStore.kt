@@ -89,9 +89,17 @@ class ConsoleStore internal constructor(
     private fun start(
         op: String, name: String, titleId: String, paths: (id: String) -> List<String>, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome,
     ): Boolean {
-        val said = if (unlock.ftpSilent) null else StoreJobs.Said(jobs.activity(console, unlock.port, installation, files)) { ActivityJob(it, op, "tv", "waiting", name, titleId, paths = paths(it)) }
+        val said = if (unlock.ftpSilent) null else StoreJobs.Said(activity) { ActivityJob(it, op, "tv", "waiting", name, titleId, paths = paths(it)) }
         return jobs.start(console, name, stage, titleId, said, work = work)
     }
+
+    private val activity get() = jobs.activity(console, unlock.port, installation, files)
+
+    /** Whether one of this app's pages is reading the console now. */
+    val isRead get() = jobs.isRead(console)
+
+    /** What the other devices do on the console; null when it does not say. Blocking, in turn with what a job here says there. */
+    fun others(): OtherDevices? = if (unlock.ftpSilent) null else activity.look()
 
     private fun staged(id: String) = "${StoreWork.STAGING}/$installation/$id"
 

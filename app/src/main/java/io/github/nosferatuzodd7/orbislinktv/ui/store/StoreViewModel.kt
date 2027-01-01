@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
@@ -36,7 +37,7 @@ import kotlinx.coroutines.withContext
  * unless that says what became of the user's app: then it closes after it.
  */
 class StoreViewModel(
-    private val store: ConsoleStore,
+    internal val store: ConsoleStore,
     private val jobs: StoreJobs,
     private val tools: OfficialTools,
     private val stillOffered: suspend () -> Unlock.Hen?,
@@ -186,6 +187,8 @@ class StoreViewModel(
         show(StoreStep.Working(job))
         return true
     }
+
+    internal fun othersRead(now: OtherDevices?) = _state.update { it.copy(others = now) }
 
     override fun openJob() { showRunning() }
 

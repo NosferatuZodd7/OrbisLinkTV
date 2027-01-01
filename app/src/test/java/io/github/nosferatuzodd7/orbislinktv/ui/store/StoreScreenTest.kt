@@ -36,9 +36,12 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevice
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
@@ -1154,6 +1157,22 @@ class StoreScreenTest {
         state = StoreUiState()
         rule.waitForIdle()
         assertEquals(string(R.string.payloads_back), focused())
+    }
+
+    // Beside the title, where it comes and goes without moving the cards; one that gave no news, or only ended, is not at work.
+    @Test
+    fun aDeviceAtWorkIsOneLineAtTheTopAndMovesNothing() {
+        show(ps5Contents())
+        val at = rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot
+        val one = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Um nome muito comprido ".repeat(5), percent = 42)
+        fun others(jobs: List<ActivityJob>, noNews: Boolean = false) = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, jobs, listOf(one.copy(state = "done"))), noNews)), unknown = false, newer = false)
+        val line = string(R.string.activity_at_work, string(R.string.activity_op_store) + ", 42%", one.title)
+        for ((others, said) in listOf(others(listOf(one)) to true, others(listOf(one), noNews = true) to false, others(emptyList()) to false, others(listOf(one.copy(state = "waiting"))) to false, null to false)) {
+            state = state.copy(others = others)
+            rule.waitForIdle()
+            assertEquals("$others", said, shown(line))
+            assertEquals(at, rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot)
+        }
     }
 
     // The other store's version is not newer than what is there: the card and the question say the newer one's, or nothing.

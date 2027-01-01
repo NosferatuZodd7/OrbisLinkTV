@@ -99,6 +99,9 @@ class StoreJobs(
     /** A page's [reading] of [console]: one that waits begins after it, as the console's FTP server does not take kindly to two at once. */
     fun reads(console: Console, reading: Job) { readings[console.id] = reading }
 
+    /** Whether a page is reading [console] now. */
+    internal fun isRead(console: Console) = readings[console.id]?.isCompleted == false
+
     /** The ends nobody was told of before another job began, by console. */
     private val untold = ConcurrentHashMap<String, StoreJob>()
 

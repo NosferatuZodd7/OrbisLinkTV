@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -23,6 +24,8 @@ import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
@@ -324,6 +327,29 @@ class StoreAppTest {
         assertFalse(shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()))
     }
 
+    // From the console's More, and back to it: the same page whatever happened meanwhile. In the Store it is one line beside the title.
+    @Test
+    fun whatAnotherDeviceDoesIsInTheConsolesMoreAndInItsStore() {
+        val one = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Jogo de Exemplo", percent = 42)
+        console.file("/data/orbislink/activity/3f9a1c07.json", ConsoleActivity.write("3f9a1c07", "c41b09e2", 1, listOf(one), emptyList()))
+        waitForFocus(string(R.string.hero_play))
+        rule.waitUntil(5_000) { shown(string(R.string.console_store)) }
+        rule.onNodeWithContentDescription(string(R.string.hero_more_for, Ps5.name)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { shown(string(R.string.others_open)) }
+        rule.onNodeWithText(string(R.string.others_open)).performSemanticsAction(SemanticsActions.OnClick)
+        waitForFocus("Jogo de Exemplo")
+        assertTrue(shown(string(R.string.others_title, Ps5.name)))
+        back()
+        waitForFocus(string(R.string.others_open))
+        back()
+        rule.waitUntil(5_000) { !shown(string(R.string.others_open)) }
+        waitForFocus("") // More has no words: it is an icon, or not, by the room there is
+        rule.onNodeWithText(string(R.string.console_store)).performSemanticsAction(SemanticsActions.OnClick)
+        waitForFocus("Exemplo 0")
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(1_000); shown(string(R.string.activity_at_work, string(R.string.activity_op_store) + ", 42%", "Jogo de Exemplo")) }
+        assertTrue(focused(), focused()!!.startsWith("Exemplo 0"))
+    }
+
     // Regression: the job goes on when its page is left, and the TV went to sleep under it.
     @Test
     fun theTvStaysAwakeWhileAJobRunsWhereverThePersonIs() {
@@ -412,5 +438,32 @@ class NoStoreAppTest {
     fun aConsoleThatIsNotUnlockedHasNeither() {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(rule.activity.getString(R.string.unlock_remote_play_only)).fetchSemanticsNodes().isNotEmpty() }
         for (page in listOf(R.string.console_store, R.string.console_trophies)) assertTrue(rule.onAllNodesWithText(rule.activity.getString(page), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+}
+
+/** An unlocked console whose FTP server was silent from the first answer. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class SilentFtpAppTest {
+    init {
+        remotePlayRepositoryFactory = {
+            FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply {
+                registered += Ps5.id
+                unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2, ftpSilent = true)
+            }
+        }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun shown(id: Int) = rule.onAllNodesWithText(rule.activity.getString(id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    // The devices say on it what they do: without it there is nothing to open.
+    @Test
+    fun whatOtherDevicesDoIsNotOffered() {
+        rule.waitUntil(5_000) { shown(R.string.console_store) }
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.hero_more_for, Ps5.name)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { shown(R.string.console_forget) }
+        assertFalse(shown(R.string.others_open))
     }
 }

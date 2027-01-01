@@ -168,7 +168,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   long OK opens a side sheet: the name in Archivo 32, a table of details (console, address, registration, PSN
   account as its name or "ID ending in 7201", never the full id; unlock), then Stream
   settings (registered; the values in use under its name, "720p · 60 fps · Auto · H.264", 15 sp in tabular figures,
-  full white: 72% on a resting row's glass is 5:1) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
+  full white: 72% on a resting row's glass is 5:1), On another device (while the console's FTP server answers) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
   wide. The first focus is Register, Wake, Stream settings or Close, never Forget. Stream settings opens a second level
   of the same sheet: Resolution, Frame rate, Bitrate and Codec as full-width rows, the name on the left and the value
   on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
@@ -728,6 +728,11 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
   question. It may be left waiting too, with the Store closed; jobs begin in the order they were asked for. The TV stays awake while one runs or
   waits, on every page. L1/R1 change no tab under a sheet.
+- **On another device** (`ui/store/OthersScreen.kt`): what the other devices say they are doing on a console, from the console's More while its FTP
+  server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
+  only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes
+  over the focused row. The console is read every 5 s, light, while the page or the Store is in front and no other page of the app reads it; not during Remote
+  Play. In the Store a device at work is one line beside the title, which moves nothing; the other device's title comes last in it and is what is cut.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 
