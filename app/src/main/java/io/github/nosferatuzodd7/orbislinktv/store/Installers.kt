@@ -128,6 +128,13 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
         }
 }
 
+/** To the letter: [JSONObject] also takes numbers in hexadecimal, words without quotes and anything after the end. */
+internal fun isJson(body: String): Boolean = try {
+    JsonReader(StringReader(body)).run { skipValue(); peek() == JsonToken.END_DOCUMENT }
+} catch (_: IOException) {
+    false
+}
+
 /** nexHEN's package server (v1.05 `0b15de9`, v1.10 `b27d091`): port 12800 on the PS4, 9090 on the PS5. */
 internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolean = true) : Installer(http, StoreFailure.NexhenSilent) {
     private var id: Long? = null
@@ -148,13 +155,6 @@ internal class NexhenInstaller(http: ConsoleHttp, override val takesPath: Boolea
             list != null && (0 until list.length()).all { i -> list.optJSONObject(i).let { it?.opt("id") is Number && it.opt("state") is String } }
         }
         if (!queue) throw StoreException(StoreFailure.InstallerChanged)
-    }
-
-    /** To the letter: [JSONObject] also takes numbers in hexadecimal, words without quotes and anything after the end. */
-    private fun isJson(body: String): Boolean = try {
-        JsonReader(StringReader(body)).run { skipValue(); peek() == JsonToken.END_DOCUMENT }
-    } catch (_: IOException) {
-        false
     }
 
     override fun install(target: String): String {

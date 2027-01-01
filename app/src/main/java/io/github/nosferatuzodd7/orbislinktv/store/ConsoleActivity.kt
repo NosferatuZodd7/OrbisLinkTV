@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import android.os.SystemClock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadTransport
+import java.io.IOException
+import java.security.SecureRandom
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val DIR = "${StoreWork.ROOT}/activity"
+private const val FORMAT = 1L
+private const val HIGHEST = (1L shl 53) - 1 // what every JSON library keeps whole
+private const val JOBS = 24
+private const val HISTORY = 20
+private const val PATHS = 2
+private const val TITLE_CHARS = 120
+private const val PATH_CHARS = 255
+private const val WRITE_BYTES = 32 shl 10
+private const val READ_BYTES = 64 shl 10
+private const val LISTING_BYTES = 64 shl 10
+private const val WRITE_MS = 10_000L
+private const val FILES = 32
+private const val FILES_A_TURN = 8
+private const val NO_NEWS_READINGS = 2
+private const val NO_NEWS_MS = 40_000L
+
+private val HEX8 = Regex("[0-9a-f]{8}")
+private val HEX16 = Regex("[0-9a-f]{16}")
+private val TARGET = Regex("([0-9a-f]{16})?")
+private val TITLE_ID = Regex("([A-Z0-9]{9})?")
+private val FILE = Regex("([0-9a-f]{8})\\.json")
+
+// The words of operation_cases.tsv: the operations it has a name for (op_<op>), and its column why.
+private val OPS = words(
+    """install_on_console install_pkg copy_to_console copy_to convert uninstall uninstall_update delete_pkg store_app store_app_remove store_pkg store_tool cheat_put
+    cheat_remove patch_on patch_off payload_run payload_boot_on payload_boot_off capture_delete nova_connect nova_update nova_remove leftover_delete aside_restore""",
+)
+private val WHYS = words(
+    """address_refused another_console app_changed boot boot_off cancel cancel_all cancel_game cheat close_first console_not_saved convert delete extra_address
+    firmware_low history in_use install installed installer_cannot_stop installer_cannot_uninstall installer_silent leftover leftover_handed list_changed list_not_read
+    may_not_read name_taken needs_pc needs_pc_or_phone needs_ps4 needs_ps5 never_by_ftp no_cheats_here no_game no_loader no_space no_update not_a_package not_a_payload
+    nova nova_remove nova_settings older open_rpi other other_no_news other_version over_older own_task patch patch_off payload payload_too_big place_unknown playing
+    previous_copy ps5_original_stays put_back_other queued remove replace restart_first task_of_nobody unconfirmed uninstall uninstall_update where_it_was_started""",
+)
+private val DEVICES = words("pc tv phone-pc phone-tv")
+private val RUNNING = words("sending installing removing")
+private val UNFINISHED = RUNNING + words("waiting paused handed asking")
+private val ENDED = words("done failed cancelled unconfirmed")
+
+private fun words(all: String) = all.split(Regex("\\s+")).toSet()
+
+// Control and direction characters, and others that nobody sees.
+private val HIDDEN = Regex("[\\x{0}-\\x{1F}\\x{7F}-\\x{9F}\\x{AD}\\x{61C}\\x{200B}-\\x{200F}\\x{2028}-\\x{202E}\\x{2060}-\\x{206F}\\x{FEFF}\\x{FFF9}-\\x{FFFB}\\x{E0000}-\\x{E007F}]")
+private val HALF_A_CHARACTER = Regex("[\\x{D800}-\\x{DFFF}]")
+
+private fun plain(text: String) = text.replace(HIDDEN, "").replace(HALF_A_CHARACTER, "\uFFFD")
+private fun chars(text: String) = text.codePointCount(0, text.length)
+private fun isPath(path: String) = path.startsWith("/") && chars(path) <= PATH_CHARS && plain(path) == path
+
+/** One job in an activity file, in the codes of the common table. [percent], [bytes]: -1 is not known. [target]: the start of the SHA-256 of what nexHEN was given. */
+data class ActivityJob(
+    val id: String,
+    val op: String,
+    val from: String,
+    val state: String,
+    val title: String,
+    val titleId: String = "",
+    val percent: Int = -1,
+    val bytes: Long = -1,
+    val paths: List<String> = emptyList(),
+    val target: String = "",
+    val why: String? = null,
+) {
+    val running: Boolean get() = state in RUNNING
+}
+
+/** What one reading of an activity file gives. */
+sealed interface ActivityReading {
+    /** A newer app's: nothing of it is read. */
+    data object Newer : ActivityReading
+
+    /** Cut, too big, another device's or not an activity file at all. */
+    data object Damaged : ActivityReading
+}
+
+/**
+ * What one installation says it has under way on one console, and what ended there ([history], the newest first): its file
+ * in /data/orbislink/activity. [count] goes up at each write, [run] is another at each start of the app. [more]: unfinished
+ * jobs that are not in [jobs], or not whole; over 0, what else it is doing is not known.
+ */
+data class ConsoleActivity(val run: String, val count: Long, val more: Long, val jobs: List<ActivityJob>, val history: List<ActivityJob>) : ActivityReading {
+    companion object {
+        /**
+         * The file of [device]. Anyone on the network can write one, so it is only data: what is not as activity_cases.tsv says
+         * is dropped (the PC app reads by the same table), and every text that comes back is plain text, to draw or to compare.
+         */
+        fun read(device: String, bytes: ByteArray): ActivityReading {
+            if (bytes.size > READ_BYTES) return ActivityReading.Damaged
+            val isText = try { isJson(bytes.decodeToString(throwOnInvalidSequence = true)) } catch (_: CharacterCodingException) { false }
+            val root = (if (isText) param(bytes) else null) ?: return ActivityReading.Damaged
+            val format = root.whole("format", FORMAT..HIGHEST) ?: return ActivityReading.Damaged
+            if (format > FORMAT) return ActivityReading.Newer
+            val run = root.text("run")
+            val jobs = root.optJSONArray("jobs")
+            val history = root.optJSONArray("history")
+            val count = root.whole("count", 0..HIGHEST)
+            val more = root.whole("more", 0..HIGHEST)
+            if (root.text("by") != device || !HEX8.matches(run) || jobs == null || history == null || count == null || more == null) return ActivityReading.Damaged
+            val ids = HashSet<String>()
+            fun taken(from: JSONArray, most: Int, states: Set<String>) =
+                (0 until minOf(from.length(), most)).mapNotNull { at -> from.optJSONObject(at)?.let { job(it, states) }?.takeIf { ids.add(it.id) } }
+            val shown = taken(jobs, JOBS, UNFINISHED)
+            return ConsoleActivity(run, count, more + jobs.length() - shown.size, shown, taken(history, HISTORY, ENDED))
+        }
+
+        private fun job(from: JSONObject, states: Set<String>): ActivityJob? {
+            fun said(key: String, valid: (String) -> Boolean) = (from.opt(key) as? String)?.takeIf(valid)
+            return ActivityJob(
+                id = said("id", HEX16::matches) ?: return null,
+                op = said("op", OPS::contains) ?: return null,
+                from = said("from", DEVICES::contains) ?: return null,
+                state = said("state", states::contains) ?: return null,
+                title = said("title") { chars(it) <= TITLE_CHARS }?.let(::plain) ?: return null,
+                titleId = said("titleId", TITLE_ID::matches) ?: return null,
+                percent = from.whole("percent", -1L..100)?.toInt() ?: return null,
+                bytes = from.whole("bytes", -1..HIGHEST) ?: return null,
+                paths = from.optJSONArray("paths")?.takeIf { it.length() <= PATHS }
+                    ?.let { all -> (0 until all.length()).map { at -> (all.opt(at) as? String)?.takeIf(::isPath) ?: return null } } ?: return null,
+                target = said("target", TARGET::matches) ?: return null,
+                why = said("why", WHYS::contains),
+            )
+        }
+
+        private fun JSONObject.whole(key: String, range: LongRange): Long? = when (val number = opt(key)) {
+            is Int -> number.toLong()
+            is Long -> number
+            else -> null
+        }?.takeIf { it in range }
+
+        /**
+         * The file of [device], within what a reader takes. What does not fit goes in this order: the oldest of [history], the
+         * last of the [jobs] that are not running, the last of those that are; the jobs left out are counted for the others to see.
+         */
+        fun write(device: String, run: String, count: Long, jobs: List<ActivityJob>, history: List<ActivityJob>): ByteArray {
+            val shown = jobs.toMutableList()
+            val ended = history.take(HISTORY).toMutableList()
+            while (true) {
+                if (shown.size <= JOBS) {
+                    val pathsLeftOut = shown.sumOf { it.paths.size - sayable(it.paths).size }
+                    val file = JSONObject().put("format", FORMAT).put("by", device).put("run", run).put("count", count).put("more", jobs.size - shown.size + pathsLeftOut)
+                        .put("jobs", JSONArray(shown.map(::json))).put("history", JSONArray(ended.map(::json))).toString().toByteArray()
+                    if (file.size <= WRITE_BYTES) return file
+                    if (ended.removeLastOrNull() != null) continue
+                }
+                shown.removeAt(shown.indexOfLast { !it.running }.takeIf { it >= 0 } ?: shown.lastIndex)
+            }
+        }
+
+        private fun sayable(paths: List<String>) = paths.filter(::isPath).take(PATHS)
+
+        private fun json(job: ActivityJob): JSONObject {
+            val title = plain(job.title)
+            return JSONObject().put("id", job.id).put("op", job.op).put("from", job.from).put("state", job.state).put("why", job.why)
+                .put("title", if (chars(title) > TITLE_CHARS) title.substring(0, title.offsetByCodePoints(0, TITLE_CHARS)) else title)
+                .put("titleId", job.titleId).put("percent", job.percent).put("bytes", job.bytes).put("paths", JSONArray(sayable(job.paths))).put("target", job.target)
+        }
+    }
+}
+
+/**
+ * Whether the file is to be written now: [now], the jobs and the history as they are, against [said], those of the last try
+ * ([written]: it went well), [sinceMs] ago. Before the first one: nothing said, and written. How far a job is, is no change.
+ */
+fun activityDue(said: List<ActivityJob>, now: List<ActivityJob>, written: Boolean, sinceMs: Long): Boolean {
+    fun changes(jobs: List<ActivityJob>) = jobs.map { it.copy(percent = 0, bytes = 0) }
+    return changes(now) != changes(said) || sinceMs >= WRITE_MS && (!written || now.any { it.running })
+}
+
+private val thisRun = hex(ByteArray(4).also(SecureRandom()::nextBytes))
+
+/**
+ * Writes what [own], this installation, is doing on one console. Only after the person's yes: a question still open, or one
+ * answered with no, leaves nothing there. [isStill] says for sure that it is that console, and is asked at each change with its connection open.
+ */
+class ActivityWriter(private val files: ConsoleFiles, private val own: String, private val isStill: () -> Boolean, private val run: String = thisRun) {
+    private var count = 0L
+    private var hasFolder = false
+
+    /** Whether it is there now. Never throws: no job stops for it. */
+    fun write(jobs: List<ActivityJob>, history: List<ActivityJob>): Boolean = try {
+        val arriving = "$DIR/$own.new"
+        val name = "$DIR/$own.json"
+        if (!hasFolder) for (folder in listOf(StoreWork.ROOT, DIR)) sure { files.makeDir(folder) }
+        hasFolder = true
+        sure { files.store(arriving, ConsoleActivity.write(own, run, ++count, jobs, history)) }
+        try {
+            sure { files.rename(arriving, name) }
+        } catch (e: FtpException) {
+            if (!e.final || e.passing) throw e
+            sure { files.delete(name) }
+            sure { files.rename(arriving, name) }
+        }
+        true
+    } catch (_: IOException) {
+        hasFolder = false
+        false
+    }
+
+    private fun sure(change: () -> Unit) = files.asking({ if (!isStill()) throw FtpException("the console did not say that it is still there") }, change)
+}
+
+/** What another installation says. [noNews]: it has jobs running and its count stood still; they may have stopped halfway. */
+data class OtherDevice(val id: String, val says: ConsoleActivity, val noNews: Boolean)
+
+/**
+ * The other installations at work on a console. [unknown]: one may be doing what is not here (the table's `no_activity`).
+ * [newer]: one has a newer app, which is a reason for it.
+ */
+data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean)
+
+/**
+ * Follows the activity files that the others keep on one console, [own] (this installation's) left out; never writes. Its
+ * owner calls [turn] in turn with the other readings, from one thread at a time, through [files] that are still that console's.
+ */
+class ActivityReader(private val files: PayloadTransport, private val own: String, private val now: () -> Long = SystemClock::elapsedRealtime) {
+    /** One file. */
+    private class Seen {
+        var says: ConsoleActivity? = null
+        var newer = false
+
+        /** Its size and date in the listing when it was read; null: to be read. Only ever compared with the next. */
+        var stamp: Pair<Long, String>? = null
+        var turn = 0
+        var bad = 0
+
+        /** When its count last went up, and the readings since. */
+        var newsAt = 0L
+        var still = 0
+
+        /** The listings in a row without it, and when the first was. */
+        var missed = 0
+        var missedAt = 0L
+
+        val running get() = says?.jobs.orEmpty().any { it.running }
+    }
+
+    private val known = LinkedHashMap<String, Seen>()
+    private var turns = 0
+    private var answered = false
+
+    /**
+     * Lists the folder and reads some of its files: at most [FILES_A_TURN], or with [everything], for right before the console is
+     * touched, all of them. Null: the console's files never answered, so nothing is known of the others, and that alone is no reason to say so.
+     */
+    fun turn(everything: Boolean = false): OtherDevices? {
+        turns++
+        val listed = try {
+            files.list(DIR, LISTING_BYTES).mapNotNull { file -> device(file.name)?.let { it to file } }.toMap() - own
+        } catch (e: FtpException) {
+            if (!e.final) return if (answered) state(everything, unknown = true) else null
+            if (e.missing) emptyMap() else null // too long, or refused: only the known names are followed
+        }
+        answered = true
+        if (listed != null) notice(listed)
+        val here = if (listed == null) known else known.filterKeys { it in listed }
+        for ((device, seen) in if (everything) here.entries.toList() else chosen(here, listed)) if (!read(device, seen, listed?.get(device))) break
+        return state(everything, unknown = listed == null || listed.keys.any { it !in known })
+    }
+
+    /** The known ones keep their places, so that thousands of false files cannot take them. */
+    private fun notice(listed: Map<String, FtpEntry>) {
+        for (seen in known.filterKeys { it !in listed }.values) if (seen.missed++ == 0) seen.missedAt = now()
+        known.values.removeAll { it.missed >= NO_NEWS_READINGS && now() - it.missedAt >= NO_NEWS_MS }
+        for (device in listed.keys) if (device in known || known.size < FILES) known.getOrPut(device, ::Seen).missed = 0
+    }
+
+    /** Those with running jobs, then the new and the changed, each in turn; one place is always the latter's. */
+    private fun chosen(here: Map<String, Seen>, listed: Map<String, FtpEntry>?): List<Map.Entry<String, Seen>> {
+        val (running, quiet) = here.entries.sortedBy { it.value.turn }.partition { it.value.running }
+        val due = quiet.filter { (device, seen) -> seen.stamp == null || listed != null && listed.getValue(device).stamp() != seen.stamp }
+        return (running.take(if (due.isEmpty()) FILES_A_TURN else FILES_A_TURN - 1) + due).take(FILES_A_TURN)
+    }
+
+    /** False when the console does not answer: each file more would be a wait of many seconds. */
+    private fun read(device: String, seen: Seen, entry: FtpEntry?): Boolean {
+        seen.turn = turns
+        var answers = true
+        val reading = try {
+            if (entry != null && entry.size > READ_BYTES) ActivityReading.Damaged else ConsoleActivity.read(device, files.fetch("$DIR/$device.json", READ_BYTES))
+        } catch (e: FtpException) {
+            if (e.missing) return true // between its delete and its rename
+            answers = e.final
+            null
+        }
+        seen.bad = if (reading == null || reading == ActivityReading.Damaged) seen.bad + 1 else 0
+        seen.stamp = if (reading == null || seen.bad == 1) null else entry?.stamp() ?: seen.stamp
+        if (seen.bad == 1) return answers
+        val before = seen.says
+        val says = reading as? ConsoleActivity
+        if (says != null && before != null && says.run == before.run && says.count <= before.count) {
+            seen.still++
+        } else {
+            seen.newsAt = now()
+            seen.still = 0
+        }
+        seen.says = says
+        seen.newer = reading == ActivityReading.Newer
+        return answers
+    }
+
+    private fun state(everything: Boolean, unknown: Boolean) = OtherDevices(
+        known.mapNotNull { (device, seen) ->
+            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && now() - seen.newsAt >= NO_NEWS_MS) }
+        },
+        unknown = unknown || known.values.any { seen -> seen.says.let { it == null || it.more > 0 } || everything && seen.bad > 0 },
+        newer = known.values.any { it.newer },
+    )
+
+    companion object {
+        /** Whose activity file [name] is; null when it is none. */
+        fun device(name: String): String? = FILE.matchEntire(name)?.groupValues?.get(1)
+
+        private fun FtpEntry.stamp() = size to modified
+    }
+}
