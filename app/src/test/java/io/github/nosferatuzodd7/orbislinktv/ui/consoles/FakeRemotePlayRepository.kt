@@ -41,7 +41,13 @@ class FakeRemotePlayRepository(
     /** The consoles whose address another one has now. */
     val moved = mutableSetOf<String>()
 
-    override suspend fun isStill(console: Console, sure: Boolean) = console.id !in moved
+    /** While set and not completed, nobody has said yet who has the address. */
+    var stillGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun isStill(console: Console, sure: Boolean): Boolean {
+        stillGate?.await()
+        return console.id !in moved
+    }
 
     /** Console ids this fake is registered on. */
     val registered = mutableSetOf<String>()

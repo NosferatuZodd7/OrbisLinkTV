@@ -42,7 +42,7 @@ import kotlin.concurrent.thread
 class MicrophoneSetting(
     private val context: Context,
     private val store: StreamSettingsStore,
-    /** Asks for [MICROPHONE_PERMISSIONS]; the callback runs once the user answered. */
+    /** Asks for [MICROPHONE_PERMISSIONS]; the callback learns whether the user answered, or left the question. */
     private val ask: ((Boolean) -> Unit) -> Unit,
 ) {
     var available by mutableStateOf(present())
@@ -84,16 +84,20 @@ class MicrophoneSetting(
         }
     }
 
-    /** Before a stream: [play] learns whether the microphone goes with it. A revoked permission is asked for first. */
-    fun beforeStream(play: (Boolean) -> Unit) {
+    /**
+     * Before a stream: [play] learns whether the microphone goes with it. A revoked permission is asked for first; one
+     * that also [wakes] its console is not begun by a question left without an answer.
+     */
+    fun beforeStream(wakes: Boolean = false, play: (Boolean) -> Unit) {
         if (on) refresh() // a microphone unplugged since Settings: nothing to ask for
-        beforeStreamChecked(play)
+        beforeStreamChecked(wakes, play)
     }
 
-    private fun beforeStreamChecked(play: (Boolean) -> Unit) = when {
+    private fun beforeStreamChecked(wakes: Boolean, play: (Boolean) -> Unit) = when {
         !on || !available -> play(false)
         granted -> play(true)
-        else -> ask {
+        else -> ask { answered ->
+            if (wakes && !answered) return@ask
             val allowed = granted
             if (!allowed) {
                 refused()
@@ -270,7 +274,7 @@ fun rememberMicrophoneSetting(store: StreamSettingsStore): MicrophoneSetting {
     val context = LocalContext.current.applicationContext
     val pending = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        pending[0]?.invoke(answers.values.all { it })
+        pending[0]?.invoke(answers.isNotEmpty())
         pending[0] = null
     }
     return remember {

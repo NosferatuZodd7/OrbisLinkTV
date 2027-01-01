@@ -282,10 +282,11 @@ class ScreenshotTest {
         gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
         /** What the first console's FTP probe answers, after [seed]'s GoldHEN. */
         unlock: Unlock? = null,
+        answers: Map<String, Console> = emptyMap(),
         ready: () -> Boolean,
         shots: () -> Unit,
     ) {
-        val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered; discoveryGate = gate }
+        val repository = FakeRemotePlayRepository(consoles, answers).apply { this.registered += registered; discoveryGate = gate }
         seed(repository)
         unlock?.let { repository.unlocks[SampleConsoles[0].id] = it }
         val previous = remotePlayRepositoryFactory
@@ -653,6 +654,66 @@ class ScreenshotTest {
         }
     }
 
+    // Play on a console that sleeps: one press, and each step's word whole in the slot, which keeps one width asleep and one awake.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun onePlayPt() = onePlay("pt-medium", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun onePlayLargeTextPt() = onePlay("pt-medium-130", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun onePlayLargePt() = onePlay("pt-large", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun onePlayLargestPt() = onePlay("pt-large-130", UiSize.Large)
+
+    @Test fun onePlayEn() = onePlay("en-medium", UiSize.Medium)
+
+    @Test @Config(fontScale = 1.3f)
+    fun onePlayLargeTextEn() = onePlay("en-medium-130", UiSize.Medium)
+
+    @Test fun onePlayLargeEn() = onePlay("en-large", UiSize.Large)
+
+    @Test @Config(fontScale = 1.3f)
+    fun onePlayLargestEn() = onePlay("en-large-130", UiSize.Large)
+
+    private fun onePlay(tag: String, size: UiSize) {
+        val asleep = SampleConsoles[0].copy(state = ConsoleState.Standby)
+        val answers = mutableMapOf<String, Console>()
+        app(Result.success(listOf(asleep, SampleConsoles[1])), setOf(asleep.id), size, answers = answers, ready = { focusedText() == string(R.string.hero_wake_and_play) }) {
+            val widths = mutableMapOf<Boolean, Int>()
+            val tiles = setOf(string(R.string.console_standby), string(R.string.console_ready), "PS4") // on a tile, or left out of the hero's line
+            fun shot(name: String, slot: Int, line: Int? = null) {
+                rule.waitUntil(10_000) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); focusedText() == string(slot) }
+                rule.mainClock.autoAdvance = false
+                rule.mainClock.advanceTimeBy(if (line == null) 500 else 6_500)
+                saveFocused("one-play-$name-$tag", string(line ?: slot))
+                rule.mainClock.autoAdvance = true
+                assertEquals(string(slot), focusedText())
+                val width = rule.onNode(isFocused()).fetchSemanticsNode().size.width
+                assertEquals("$name $tag", widths.getOrPut(answers.isEmpty()) { width }, width)
+                assertTextFits("$name $tag", tiles)
+                val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+                val top = rule.onAllNodesWithText(asleep.address, useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+                assertTrue("$name $tag: the line at $top, the bar down to $bar", top >= bar)
+            }
+            fun wait(seconds: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+            shot("rest", R.string.hero_wake_and_play)
+            press(Key.DirectionCenter)
+            shot("waking", R.string.hero_waking, R.string.session_still_waking)
+            rule.runOnUiThread { RemotePlaySession.coordinator(RuntimeEnvironment.getApplication()).stop() }
+            shot("left-turning-on", R.string.hero_play, R.string.session_left_turning_on)
+            press(Key.DirectionCenter)
+            answers[asleep.address] = asleep.copy(state = ConsoleState.Ready)
+            shot("getting-ready", R.string.hero_getting_ready, R.string.session_still_getting_ready)
+            rule.waitUntil(10_000) { wait(1); backend.sessions.isNotEmpty() }
+            shot("connecting", R.string.hero_connecting)
+            shot("connecting-long", R.string.hero_connecting, R.string.session_still_connecting)
+            rule.runOnUiThread { RemotePlaySession.coordinator(RuntimeEnvironment.getApplication()).stop() }
+            shot("left-on", R.string.hero_play, R.string.session_left_on)
+        }
+    }
+
     // No gamepad on the TV: while connecting, one muted line under the hero says the stream needs one.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardNoController1080p() {
@@ -717,6 +778,7 @@ class ScreenshotTest {
                 check(message, R.string.console_ready)
             }
             openTile(1)
+            press(Key.Menu)
             check(R.string.console_wake_sent, R.string.console_standby)
             repeat(25) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); Thread.sleep(20) }
             check(R.string.error_never_woke, R.string.console_standby, press = false)
@@ -1473,14 +1535,14 @@ class ScreenshotTest {
     }
 
     /** No text on screen is cut, save the made-up long name and description a card gives two lines (its sheet has them whole). */
-    private fun assertTextFits(name: String) {
+    private fun assertTextFits(name: String, known: Set<String> = emptySet()) {
         val cut = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any text") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             node.config[SemanticsProperties.Text].joinToString().takeIf { layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) } }
         }
         val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, TrophyExamples.wordy.detail, TrophyExamples.exampleGame.trophies[8].detail, LONG_NAME, "NOVA · $LONG_NAME", "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
-        assertEquals("$name: cut text", emptyList<String>(), cut - long)
+        assertEquals("$name: cut text", emptyList<String>(), cut - long - known)
     }
 
     /** A picture of nobody's game: a sky in the art's own tone, a sun and an island. */

@@ -127,7 +127,8 @@ enum class EndReason { UserStopped, ConsoleShutDown, AppBackgrounded, RestMode }
 sealed interface SessionState {
     data object Idle : SessionState
 
-    data class Connecting(val console: Console) : SessionState
+    /** [waiting]: for the console to wake first; nothing was opened yet. */
+    data class Connecting(val console: Console, val waiting: Boolean = false) : SessionState
 
     data class Streaming(val console: Console) : SessionState
 

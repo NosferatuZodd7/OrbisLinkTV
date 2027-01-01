@@ -180,15 +180,15 @@ class ConsolesScreenTest {
         val ready = primaryBounds()
         rule.onNodeWithText(string(R.string.hero_play)).assertExists()
         val others = mutableListOf<Rect>()
-        state = state.copy(selected = SelectedConsole(Ps4.id)) // standby: connecting does not wake it, so Wake
-        rule.onNodeWithText(string(R.string.console_wake)).assertExists()
+        state = state.copy(selected = SelectedConsole(Ps4.id)) // standby: the words say that it turns the console on
+        rule.onNodeWithText(string(R.string.hero_wake_and_play)).assertExists()
         others += primaryBounds()
         state = state.copy(selected = SelectedConsole(office.id)) // not registered
         rule.onNodeWithText(string(R.string.hero_register)).assertExists()
         others += primaryBounds()
         state = state.copy(registeredIds = state.registeredIds + office.id) // unknown, registered: Play
         others += primaryBounds()
-        // Play and Wake share one place and size; Register (another kind of action) keeps the place only.
+        // Play and Wake and play share one place and size; Register (another kind of action) keeps the place only.
         assertEquals(ready, others[0])
         assertEquals(ready, others[2])
         assertEquals(ready.topLeft, others[1].topLeft)
@@ -545,7 +545,8 @@ class ConsolesScreenTest {
         show(FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id })
         enter()
         rule.onNodeWithText(played, substring = true).assertIsDisplayed()
-        assertFocused(R.string.console_wake)
+        assertFocused(R.string.hero_wake_and_play)
+        press(Key.Menu)
         press(Key.DirectionCenter)
         rule.onNodeWithText(string(R.string.console_wake_sent)).assertIsDisplayed()
         rule.onNodeWithText(played, substring = true).assertDoesNotExist()
@@ -900,6 +901,6 @@ class ConsolesScreenTest {
     }
 
     private companion object {
-        val PrimaryOf = listOf(R.string.hero_play, R.string.console_wake, R.string.hero_register)
+        val PrimaryOf = listOf(R.string.hero_play, R.string.hero_wake_and_play, R.string.hero_register)
     }
 }

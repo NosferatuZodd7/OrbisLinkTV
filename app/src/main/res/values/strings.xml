@@ -650,6 +650,12 @@
     <string name="session_cancelling">Cancelling the connection…</string>
     <string name="session_connect_no_controller">Turn on or pair a controller to play.</string>
     <string name="session_still_connecting">Still connecting. Press Back to cancel.</string>
+    <string name="session_waking">Waking %1$s…</string>
+    <string name="session_getting_ready">%1$s is on, getting ready…</string>
+    <string name="session_still_waking">Still waking the console. Press Back to cancel.</string>
+    <string name="session_still_getting_ready">It is on, getting ready. Press Back to cancel.</string>
+    <string name="session_left_turning_on">The console was already asked to turn on.</string>
+    <string name="session_left_on">The console was turned on and stays on.</string>
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>
     <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
@@ -804,6 +810,9 @@
     <string name="pad_dpad_right">D-pad right</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Play</string>
+    <string name="hero_wake_and_play">Wake and play</string>
+    <string name="hero_waking">Waking…</string>
+    <string name="hero_getting_ready">Preparing…</string>
     <string name="hero_connecting">Connecting…</string>
     <string name="hero_cancelling">Cancelling…</string>
     <string name="hero_register">Register this TV</string>

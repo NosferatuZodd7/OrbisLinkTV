@@ -233,7 +233,7 @@ private const val HERO_SHOT_FADE_MS = 300
 /** The billboard's focus targets that other parts of the screen send the focus back to. */
 @Stable
 internal class BillboardFocus {
-    /** The hero's first action: Play, Wake, Register this TV or Add by address. Never moves, never changes size. */
+    /** The hero's first action: Play, Wake and play, Register this TV or Add by address. Never moves, never changes size. */
     val primary = FocusRequester()
     val more = FocusRequester()
     /** The sheet's first control, and the forget confirmation's Cancel. */
@@ -267,17 +267,19 @@ internal class BillboardFocus {
 /** What the primary slot does now; every label is laid out at once so the slot keeps one width. */
 private enum class Slot(val label: Int, val icon: ImageVector?) {
     Play(R.string.hero_play, OrbisIcons.Play),
-    Wake(R.string.console_wake, OrbisIcons.Power),
+    Wake(R.string.hero_wake_and_play, OrbisIcons.Power),
     Register(R.string.hero_register, OrbisIcons.Link),
     Add(R.string.consoles_add_by_address, OrbisIcons.Plus),
     Search(R.string.consoles_search_again, OrbisIcons.Refresh),
-    // While a launch is in flight: no icon, and an indeterminate bar under the word.
+    // While a launch is in flight: no icon, and an indeterminate bar under the word. The first two are of a console that was asleep.
+    Waking(R.string.hero_waking, null),
+    GettingReady(R.string.hero_getting_ready, null),
     Connecting(R.string.hero_connecting, null),
     Cancelling(R.string.hero_cancelling, null),
 }
 
-/** Laid out together, so Play, Wake and the launch's words share one width; Register (a page of its own) does not widen them. */
-private val ConsoleSlots = listOf(Slot.Play, Slot.Wake, Slot.Connecting, Slot.Cancelling)
+/** Laid out together, so Play and the launch's words share one width, with Wake and play's on a console that sleeps; Register (a page of its own) does not widen them. */
+private val ConsoleSlots = listOf(Slot.Play, Slot.Waking, Slot.GettingReady, Slot.Connecting, Slot.Cancelling, Slot.Wake)
 
 /** A secondary action of the hero; drawn by position, so a hero swap reuses the button (and keeps its focus). */
 private class Action(
@@ -577,8 +579,17 @@ private fun HeroText(
                 val selected = state.selected?.takeIf { it.consoleId == console.id }
                 // How the last session ended: the latest thing that happened, so it comes before the other messages.
                 val ended = selected?.ended?.takeIf { !busy }
-                val closed = selected?.closed?.takeIf { !busy && ended == null && selected.error == null }
-                val message = ended != null || closed != null || (!busy && (selected?.error != null || selected?.wakeSent == true))
+                // A Play left after its wake-up went out: the console is not put back to rest.
+                val leftOn = when {
+                    selected?.wokenToPlay != true -> null
+                    console.state == ConsoleState.Ready -> R.string.session_left_on
+                    selected.wakeSent -> R.string.session_left_turning_on
+                    else -> null
+                }
+                val closed = (selected?.closed ?: leftOn)?.takeIf { !busy && ended == null && selected?.error == null }
+                val large = OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f
+                val connectingLine = connectingLine(launch, console.state == ConsoleState.Ready, noController)
+                val message = ended != null || closed != null || (large && connectingLine != null) || (!busy && (selected?.error != null || selected?.wakeSent == true))
                 HeroMeta(console, state.isRegistered(console.id), state.unlocks[console.id])
                 // While it connects never at its strongest, so the light that crosses it shows. Where everything is larger, a
                 // name of two lines and a message do not fit: it steps down to one line, if it can.
@@ -587,7 +598,7 @@ private fun HeroText(
                     lamp,
                     console.state.light().coerceAtMost(if (connecting) ConsoleState.Standby.light() else 1f),
                     current = id == hero?.id,
-                    lines = if (message && OrbisTheme.uiSize.factor * LocalDensity.current.fontScale > 1f) 1 else 2,
+                    lines = if (message && large) 1 else 2,
                 )
                 // A message is newer than the running game and the last session: their lines give it room, so a long name,
                 // a game and a message still keep the hero under the top bar. Only around a line there is: an empty one
@@ -606,8 +617,8 @@ private fun HeroText(
                 HeroMessage(closed, 0) {
                     Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = type.bodyLarge)
                 }
-                ConnectingLine(launch, noController)
-                if (ended == null && !busy) when {
+                ConnectingLine(connectingLine)
+                if (ended == null && closed == null && !busy) when {
                     selected?.error != null -> ErrorText(selected.error.message(address = state.label(console)))
                     selected?.wakeSent == true -> Text(
                         stringResource(R.string.console_wake_sent),
@@ -644,28 +655,32 @@ private fun EndedMessage(ended: SessionState?) {
 
 /**
  * While connecting, one muted line in the same slot: to turn a controller on when none is connected, and after 6 s that
- * Back cancels (Left, Right and Down do nothing meanwhile). Nothing while cancelling.
+ * Back cancels (Left, Right and Down do nothing meanwhile), with the step it is at ([awake]: the console is on); the
+ * connection has its own 6 s after a wake. Nothing while cancelling.
  */
 @Composable
-private fun ConnectingLine(launch: Launching?, noController: Boolean) {
+private fun connectingLine(launch: Launching?, awake: Boolean, noController: Boolean): Int? {
     val connecting = launch != null && !launch.cancelling
-    val stalled by produceState(false, connecting) {
+    val stalled by produceState(false, connecting, launch?.waiting) {
         value = false
         if (connecting) {
             delay(STILL_CONNECTING_MS)
             value = true
         }
     }
-    val line = when {
+    return when {
         !connecting -> null
+        stalled && launch?.waiting == true -> if (awake) R.string.session_still_getting_ready else R.string.session_still_waking
         stalled -> R.string.session_still_connecting
         noController -> R.string.session_connect_no_controller
         else -> null
     }
-    HeroMessage(line, 80) { id ->
-        Crossfade(id, animationSpec = tween(150), label = "connecting line") {
-            Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
-        }
+}
+
+@Composable
+private fun ConnectingLine(line: Int?) = HeroMessage(line, 80) { id ->
+    Crossfade(id, animationSpec = tween(150), label = "connecting line") {
+        Text(stringResource(it), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
     }
 }
 
@@ -934,8 +949,8 @@ private fun lastPlayed(session: LastSession, now: Long): String {
 
 /**
  * The fixed primary slot, then Payloads, NOVA (when offered) and ⋯ More for a registered console; ⋯ alone for one this
- * TV is not registered on; Search again (and Receive from PC) while there is no console. Wake is the primary slot of a
- * console in standby (connecting does not wake it), and Play once the wake-up is sent; it never inserts itself
+ * TV is not registered on; Search again (and Receive from PC) while there is no console. Wake and play is the primary slot
+ * of a console in standby, and Play once the wake-up is sent; it never inserts itself
  * between the others.
  */
 @Composable
@@ -960,6 +975,7 @@ private fun HeroActions(
     val busy = launch != null
     val slot = when {
         launch?.cancelling == true -> Slot.Cancelling
+        launch?.waiting == true -> if (hero?.state == ConsoleState.Ready) Slot.GettingReady else Slot.Waking
         busy -> Slot.Connecting
         // A failed search: search again first, adding by address second.
         hero == null && state.searchError != null -> Slot.Search
@@ -1001,18 +1017,22 @@ private fun HeroActions(
     // A launch that failed settles back to Play with a short shake; one the user cancelled does not.
     val nudge = remember { Animatable(0f) }
     val previousSlot = remember { arrayOf(slot) }
+    // While it waits for a console there is nothing to close: a Back ends it with no "Cancelling…" in between.
+    val failed by rememberUpdatedState(state.selected?.ended != null || state.selected?.error != null || state.storeError != null)
     LaunchedEffect(slot) {
         val was = previousSlot[0]
         previousSlot[0] = slot
-        if (was == Slot.Connecting && !busy && motion) {
+        if (was in setOf(Slot.Waking, Slot.GettingReady, Slot.Connecting) && !busy && motion) {
             delay(120) // once Play has replaced "Connecting…": the action shakes, not a word in mid-fade
-            nudge.animateTo(0f, keyframes { durationMillis = 280; -8f at 50; 6f at 110; -4f at 170; 2f at 220 })
+            if (was == Slot.Connecting || failed) nudge.animateTo(0f, keyframes { durationMillis = 280; -8f at 50; 6f at 110; -4f at 170; 2f at 220 })
         }
     }
     // Spoken when it changes (a changed description on the focused button may not be).
     val progress = when {
         hero == null || !busy -> null
         launch?.cancelling == true -> stringResource(R.string.session_cancelling)
+        slot == Slot.Waking -> stringResource(R.string.session_waking, state.label(hero))
+        slot == Slot.GettingReady -> stringResource(R.string.session_getting_ready, state.label(hero))
         else -> stringResource(R.string.session_connecting, state.label(hero))
     }
     val busyT by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "busy")
@@ -1028,13 +1048,12 @@ private fun HeroActions(
         ) {
             OrbisButton(
                 onClick = when (slot) {
-                    Slot.Play -> openers.open(0) { hero?.let { events.connect(it, focus.tileRects[it.id], focus.tileArt[it.id]) } }
-                    Slot.Wake -> events::wake
+                    Slot.Play, Slot.Wake -> openers.open(0) { hero?.let { events.connect(it, focus.tileRects[it.id], focus.tileArt[it.id]) } }
                     Slot.Register -> onRegister
                     Slot.Add -> { { onOpenForm(focus.primary) } }
                     Slot.Search -> events::searchAgain
                     // Stays enabled while connecting: a disabled button would drop the focus. A press does nothing.
-                    Slot.Connecting, Slot.Cancelling -> { {} }
+                    Slot.Waking, Slot.GettingReady, Slot.Connecting, Slot.Cancelling -> { {} }
                 },
                 modifier = Modifier
                     .focusRequester(focus.primary)
@@ -1063,11 +1082,11 @@ private fun HeroActions(
                 resting = fill,
                 onLongClick = hero?.takeIf { !busy }?.let { { onOpenSheet(it.id, focus.primary) } },
             ) {
-                // Play, Wake and the launch's two words are all laid out, the others invisible, so the slot keeps one width
-                // between them; icon and label centred in it, cross-faded in 150 ms. Register, Add and Search are states of
-                // their own; none goes past 240 dp.
+                // Play and the launch's words are all laid out, the others invisible, so the slot keeps one width between them,
+                // with Wake and play's while the console sleeps (awake, a row of six has no room for it); icon and label
+                // centred in it, cross-faded in 150 ms. Register, Add and Search are states of their own; none goes past 240 dp.
                 Box(Modifier.widthIn(min = PrimaryMinWidth - 40.dp, max = 200.dp), contentAlignment = Alignment.Center) {
-                    val group = if (slot in ConsoleSlots) ConsoleSlots else listOf(slot)
+                    val group = if (slot !in ConsoleSlots) listOf(slot) else if (hero?.state == ConsoleState.Standby) ConsoleSlots else ConsoleSlots - Slot.Wake
                     group.forEach { s ->
                         val shown = s == slot
                         val alpha by animateFloatAsState(if (shown) 1f else 0f, if (motion) tween(150) else snap(), label = "slot label")
@@ -1085,7 +1104,7 @@ private fun HeroActions(
                         }
                     }
                     // Information, not decoration: only the system's "Remove animations" takes it away (the word says it all).
-                    if (group === ConsoleSlots && motion && busyT > 0f) {
+                    if (slot in ConsoleSlots && motion && busyT > 0f) {
                         val sweep = rememberInfiniteTransition(label = "connecting").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "bar")
                         Spacer(Modifier.matchParentSize().graphicsLayer { this.alpha = busyT }.progressBar(LocalContentColor.current, sweep))
                     }

@@ -5,6 +5,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.RejectReason
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.EndReason
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionError
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
@@ -720,6 +721,107 @@ class ConsolesViewModelTest {
         assertNull(viewModel.whenUp(Ps4.id))
     }
 
+    // A Play on a sleeping console: one wake-up, the session waits as after any other, and only for a console that sleeps.
+    @Test
+    fun aPlayWakesOnlyAConsoleThatSleepsAndOnlyOnce() {
+        for (console in listOf(Ps4, Ps5.copy(state = ConsoleState.Standby))) {
+            val answers = mutableMapOf<String, Console>()
+            val repository = FakeRemotePlayRepository(Result.success(listOf(console)), answers).apply { registered += console.id }
+            val viewModel = viewModel(repository).apply { openConsole(console.id) }
+            viewModel.wakeToPlay(Console("C0FFEE000099", "PS4 Example", "192.0.2.99", ConsoleState.Standby, isPs5 = false, systemVersion = "").id)
+            assertTrue(repository.wakeCalls.isEmpty()) // not the one of the card
+            viewModel.wakeToPlay(console.id)
+            viewModel.wakeToPlay(console.id)
+            assertEquals(listOf(console.id), repository.wakeCalls)
+            val play = viewModel.whenUp(console.id)!!
+            viewModel.sessionChanged(SessionState.Connecting(console, waiting = true))
+            answers[console.address] = console.copy(state = ConsoleState.Ready)
+            dispatcher.scheduler.advanceTimeBy(5_001)
+            assertTrue(play.isActive)
+            dispatcher.scheduler.advanceTimeBy(5_001)
+            assertEquals(console.copy(state = ConsoleState.Ready), runBlocking { play.await() })
+            viewModel.wakeToPlay(console.id) // it is on
+            assertEquals(1, repository.wakeCalls.size)
+        }
+    }
+
+    @Test
+    fun aWakeThatFailsGivesItsSessionNoConsoleAndItsCardKeepsWhy() {
+        val refusals = listOf(
+            null to ConsolesError.NoAnswer, // another console has its address
+            RegistrationException.NotRegistered(Ps4.id) to ConsolesError.NotRegistered,
+            CredentialsUnavailableException(java.io.IOException("made up")) to ConsolesError.StoreUnavailable,
+        )
+        for ((failure, error) in refusals) for (late in listOf(false, true)) {
+            val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id; wakeFailure = failure }
+            if (failure == null) repository.moved += Ps4.id
+            val viewModel = viewModel(repository).apply { openConsole(Ps4.id) }
+            repository.stillGate = CompletableDeferred()
+            viewModel.wakeToPlay(Ps4.id)
+            val play = viewModel.whenUp(Ps4.id)!!
+            // The wake may be over before the card hears of the session.
+            if (late) repository.stillGate!!.complete(Unit)
+            viewModel.sessionChanged(SessionState.Connecting(Ps4, waiting = true))
+            repository.stillGate!!.complete(Unit)
+            assertNull("$error", runBlocking { play.await() })
+            viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.Unreachable))
+            val state = viewModel.state.value
+            assertEquals("$error", error, state.storeError ?: state.selected!!.error)
+            assertNull("$error", state.selected!!.ended)
+            assertFalse("$error", state.selected.wokenToPlay)
+        }
+    }
+
+    @Test
+    fun aPlayLeftBeforeItsWakeWentOutSendsNone() {
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id }
+        val viewModel = viewModel(repository).apply { openConsole(Ps4.id) }
+        repository.stillGate = CompletableDeferred()
+        viewModel.wakeToPlay(Ps4.id)
+        viewModel.sessionChanged(SessionState.Connecting(Ps4, waiting = true))
+        viewModel.sessionChanged(SessionState.Disconnected(Ps4, EndReason.UserStopped))
+        repository.stillGate!!.complete(Unit)
+        assertEquals(0, repository.wakesIn(600))
+        assertEquals(SelectedConsole(Ps4.id), viewModel.state.value.selected)
+        // Woken alone it goes out all the same.
+        repository.stillGate = CompletableDeferred()
+        viewModel.wake()
+        viewModel.left()
+        repository.stillGate!!.complete(Unit)
+        assertEquals(1, repository.wakeCalls.size)
+    }
+
+    @Test
+    fun theCardKnowsThatAPlayTurnedTheConsoleOnUntilItIsPlayedOrFails() {
+        val on = Ps4.copy(state = ConsoleState.Ready)
+        fun woken(answers: Map<String, Console> = emptyMap()) = viewModel(FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { registered += Ps4.id }).apply {
+            openConsole(Ps4.id)
+            wakeToPlay(Ps4.id)
+            sessionChanged(SessionState.Connecting(Ps4, waiting = true))
+        }
+        assertFalse(woken(mapOf(Ps4.address to on)).state.value.selected!!.wokenToPlay) // it was on before
+        for ((end, said) in listOf(SessionState.Disconnected(Ps4, EndReason.UserStopped) to true, SessionState.Failed(Ps4, SessionError.InUse) to false, SessionState.Streaming(on) to false)) {
+            val viewModel = woken()
+            assertTrue(viewModel.state.value.selected!!.wokenToPlay)
+            viewModel.sessionChanged(end)
+            assertEquals("$end", said, viewModel.state.value.selected!!.wokenToPlay)
+            viewModel.clearEnded()
+            assertFalse(viewModel.state.value.selected!!.wokenToPlay)
+        }
+    }
+
+    // The session is tried all the same when the wait is over: that it stops waiting is no news of the card's.
+    @Test
+    fun aPlayWhoseConsoleNeverWokeStillSaysSoWhenItsSessionIsTried() {
+        val viewModel = viewModel(FakeRemotePlayRepository(Result.success(listOf(Ps4))).apply { registered += Ps4.id }).apply { openConsole(Ps4.id) }
+        viewModel.wakeToPlay(Ps4.id)
+        viewModel.sessionChanged(SessionState.Connecting(Ps4, waiting = true))
+        dispatcher.scheduler.advanceTimeBy(121_000)
+        viewModel.sessionChanged(SessionState.Connecting(Ps4))
+        viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.Unreachable))
+        assertEquals(ConsolesError.NeverWoke to null, viewModel.state.value.selected!!.run { error to ended })
+    }
+
     // Turned on with its own controller while the app was in front: its card still said that it was asleep.
     @Test
     fun aConsoleThatWasOnBeforeTheWakeMakesNobodyWait() {
@@ -1291,5 +1393,38 @@ class ConsolesViewModelTest {
         viewModel.searchAgain()
 
         assertEquals(listOf(Ps5, other), viewModel.state.value.consoles)
+    }
+
+    // The banner of the secure storage stays up until it is read again: what ends meanwhile still says why.
+    @Test
+    fun aFailureIsSaidAlsoWhileTheSecureStorageIsNotAvailable() {
+        val on = Ps4.copy(state = ConsoleState.Ready)
+        val repository = FakeRemotePlayRepository(Result.success(listOf(on))).apply { registered += on.id }
+        val viewModel = viewModel(repository).apply { openConsole(on.id) }
+        repository.registrationsFailure = CredentialsUnavailableException(java.io.IOException("made up"))
+        viewModel.loadRegistrations()
+        viewModel.sessionChanged(SessionState.Connecting(on))
+        val failed = SessionState.Failed(on, SessionError.Unreachable)
+        viewModel.sessionChanged(failed)
+        assertEquals(failed, viewModel.state.value.selected!!.ended)
+    }
+
+    @Test
+    fun aConsoleThatWokeIsTriedAlsoWhenTheNextSearchMissesIt() {
+        val answers = mutableMapOf<String, Console>()
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { registered += Ps4.id }
+        val viewModel = viewModel(repository).apply { openConsole(Ps4.id) }
+        viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.Unreachable))
+        viewModel.wake()
+        answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        dispatcher.scheduler.advanceTimeBy(5_001)
+        answers.clear()
+        repository.discovered = Result.success(emptyList())
+        viewModel.lookQuietly()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsoleState.Unknown, viewModel.state.value.consoles.single().state)
+        val play = viewModel.whenUp(Ps4.id)!!
+        dispatcher.scheduler.advanceTimeBy(5_001)
+        assertEquals(Ps4.id, runBlocking { play.await() }?.id)
     }
 }
