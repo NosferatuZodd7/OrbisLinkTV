@@ -98,12 +98,31 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.failed
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
 import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
+import android.database.sqlite.SQLiteDatabase
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.dp
+import io.github.nosferatuzodd7.orbislinktv.BuildConfig
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
 import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
+import io.github.nosferatuzodd7.orbislinktv.store.Leftover
+import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
@@ -111,38 +130,30 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.Told
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
+import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.trophyFtpFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.LONG_NAME
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaExamples
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.NovaUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.assertNovaPage
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.runtime.CompositionLocalProvider
-import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
-import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
-import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.FakePictures
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesState
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesViewModelTest
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyArt
-import io.github.nosferatuzodd7.orbislinktv.trophyFtpFactory
-import android.database.sqlite.SQLiteDatabase
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophyExamples
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -152,14 +163,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import io.github.nosferatuzodd7.orbislinktv.BuildConfig
-import io.github.nosferatuzodd7.orbislinktv.R
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
-import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
-import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
-import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
-import io.github.nosferatuzodd7.orbislinktv.store.Leftover
-import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageUiState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
@@ -2283,6 +2286,13 @@ class ScreenshotTest {
         shot("confirm-update", string(R.string.hbstore_confirm_replace_explain), StoreSheet(app, StoreStep.ConfirmInstall(source)))
         shot("progress", string(R.string.hbstore_stage_sending), StoreSheet(app, StoreStep.Working(running)))
         shot("confirm-stop", string(R.string.hbstore_keep_installing), StoreSheet(app, StoreStep.ConfirmStop(running)))
+        shot("progress-told", string(R.string.activity_cannot_know_others), StoreSheet(app, StoreStep.Working(running.copy(told = Told(unknown = true, newer = true, sending = "phone-tv")))))
+        val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "phone-tv", "sending", app.name, app.titleId, percent = 42)
+        val same = StoreJob.Asks(SampleConsoles[0], app.name, StoreStep.Stage.Checking, listOf(OtherJob("3f9a1c07", theirs, noNews = false)), Told(), goOn = { true })
+        shot("confirm-other", string(R.string.activity_let_finish), StoreSheet(app, StoreStep.ConfirmOther(same)))
+        shot("confirm-other-no-news", string(R.string.consoles_add_cancel), StoreSheet(app, StoreStep.ConfirmOther(same.copy(stage = StoreStep.Stage.Removing, others = same.others.map { it.copy(noNews = true) }))))
+        val wordy = theirs.copy(title = "Um nome muito comprido ".repeat(6))
+        shot("confirm-other-most", string(R.string.activity_let_finish), StoreSheet(app, StoreStep.ConfirmOther(same.copy(others = listOf(OtherJob("3f9a1c07", wordy, false), OtherJob("3f9a1c08", wordy, true)), told = Told(unknown = true, newer = true)))))
         shot("done", string(R.string.hbstore_installed), StoreSheet(app, StoreStep.Done(app.name, StoreOutcome(R.string.hbstore_installed))))
         shot("error", "MD5", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.PackageHash), canRetry = true)))
         shot("no-installer", "Remote Package Installer", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.RpiClosed), canRetry = true)))
