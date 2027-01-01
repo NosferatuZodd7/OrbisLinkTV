@@ -46,6 +46,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
+import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
@@ -574,6 +575,7 @@ class StreamNavigationTest {
         waitForTag(REST_CONFIRM_TAG)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
         rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertExists()
+        rule.onNodeWithText(string(R.string.stream_rest_ps5_14)).assertDoesNotExist()
         back()
         waitForTag(REST_CONFIRM_TAG, present = false)
         waitForTag(STREAM_MENU_TAG)
@@ -590,6 +592,25 @@ class StreamNavigationTest {
         waitForText(string(R.string.session_ended_rest))
         assertEquals(1, session.gotoBedCalls)
         assertTrue(session.closed)
+    }
+
+    @Test
+    fun onlyAPs5KnownToBeOnFirmware14OrNewerIsSaidToTurnItselfOffInRestMode() {
+        waitForText(Ps5.name)
+        repository.discovered = Result.success(listOf(Ps5.copy(name = "${Ps5.name}, on 14", systemVersion = "14000000")))
+        awayAndBack()
+        waitForText("on 14")
+        openStream()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_rest)
+        press(Key.DirectionCenter)
+        waitForTag(REST_CONFIRM_TAG)
+        rule.onNodeWithText(string(R.string.stream_rest_ps5_14)).assertExists()
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
+        for ((version, said) in mapOf("13999999" to false, "14420000" to true, "" to false, "14" to false, "unknown!" to false))
+            assertEquals(version, said, restMayTurnOff(Ps5.copy(systemVersion = version)))
+        assertFalse(restMayTurnOff(Ps5.copy(isPs5 = false, systemVersion = "14000000")))
     }
 
     @Test
@@ -703,8 +724,8 @@ class StreamNavigationTest {
 
     private fun holdOk() = rule.onNode(isFocused()).performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(700); keyUp(Key.DirectionCenter) }
 
-    private fun cross(action: Int, repeat: Int = 0) {
-        rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
+    private fun cross(action: Int, repeat: Int = 0, device: Int = PAD_ID) {
+        rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, device, 0, 0, GAMEPAD)) }
         rule.waitForIdle()
     }
 
@@ -780,6 +801,58 @@ class StreamNavigationTest {
         cross(KeyEvent.ACTION_UP)
         rule.mainClock.advanceTimeBy(1_000)
         assertEquals(listOf(ps, ControllerState.IDLE), input.changes(again))
+    }
+
+    // Regression: only a Cross held since a screen is not the game's; one held in the game comes back with its next repeat.
+    @Test
+    fun crossHeldInTheGameIsBackAfterAnotherWindow() {
+        openStream()
+        val input = backend.sessions.single().input
+        cross(KeyEvent.ACTION_DOWN)
+        rule.runOnUiThread { RemotePlaySession.controllers(rule.activity).releaseAll() } // as when the window loses the focus
+        assertTrue(input.last().isIdle)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP)
+        assertTrue(input.last().isIdle)
+    }
+
+    // Regression: the second pad's Cross let the first one's in.
+    @Test
+    fun crossHeldOnThePsButtonStaysOutWhenAnotherPadPressesIts() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        rule.mainClock.advanceTimeBy(2_000)
+        cross(KeyEvent.ACTION_DOWN, device = PAD_ID + 1)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP, device = PAD_ID + 1)
+        assertTrue(input.last().isIdle)
+    }
+
+    @Test
+    fun theAOfARemoteStaysWithTheScreenWhileHeldToo() {
+        openStream()
+        assertFalse(StreamInput.active!!.onKey(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A, 1, 0, 1, 0, 0, InputDevice.SOURCE_KEYBOARD)))
+    }
+
+    // Two before the menu is gone: the first one's end is not the second's.
+    @Test
+    fun aSecondPsPressAtOnceIsWhole() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val node = rule.onNode(isFocused()).fetchSemanticsNode().config
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { node[SemanticsActions.OnClick].action!!(); node[SemanticsActions.OnLongClick].action!!() }
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_500)
+        assertTrue(input.last().isIdle)
     }
 
     // Nor is it a press on the next screen: letting it go there does nothing.

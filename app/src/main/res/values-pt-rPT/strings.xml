@@ -81,7 +81,7 @@
     <string name="hbstore_error_several_apps">O arquivo de %1$s tem mais do que uma pasta de app, por isso não se sabe qual instalar.</string>
     <string name="hbstore_error_other_app">O arquivo tem outra app (%2$s), não %1$s. Nada foi instalado.</string>
     <string name="hbstore_error_archive">O arquivo de %1$s está danificado. Nada foi instalado.</string>
-    <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo.</string>
+    <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
     <string name="hbstore_error_read">A consola não deixou ler o que tem. Nada foi alterado.</string>
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
@@ -202,7 +202,7 @@
     <string name="hbstore_tool_put_action">Pôr na consola</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
-    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN ou o OnionHEN), na mesma rede.</string>
+    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN ou o OnionHEN), na mesma rede. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
     <string name="payloads_activator">Regras do loader: %1$s</string>
     <string name="payloads_activator_unknown">Não há pasta do nexHEN, GoldHEN, etaHEN ou OnionHEN: só são usadas as portas de loader habituais.</string>
     <string name="payloads_no_loader">Nenhum loader do ativador desta consola aceita este ficheiro.</string>
@@ -402,7 +402,7 @@
     <string name="nova_setup_not_agreed">A NOVA só é descarregada depois de aceitares a versão.</string>
     <string name="nova_setup_not_kept">Esta TV não conseguiu ler ou guardar as suas notas sobre as versões da NOVA, por isso nada foi enviado. Liberta espaço na TV e tenta outra vez.</string>
     <string name="nova_setup_no_kept_file">Esta TV não guarda nenhum ficheiro bom da NOVA para esta consola (ainda não há, ou ficou danificado), por isso nada foi enviado. Liga a NOVA outra vez para o descarregar.</string>
-    <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo.</string>
+    <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo, ou tem o FTP desligado. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
     <string name="nova_setup_config_refused">Não foi possível alterar com segurança o ficheiro de definições da NOVA na consola, por isso ficou como estava. Se a NOVA não arrancar com ele, a última cópia boa que esta app fez, se houver, está ao lado.</string>
     <string name="nova_setup_files">Não foi possível alterar os ficheiros da NOVA na consola por FTP. Tenta de novo.</string>
     <string name="nova_setup_settings_differ">As definições da NOVA na consola não são as últimas guardadas. Ainda nada foi mudado: escolhe quais ficam.</string>
@@ -691,6 +691,7 @@
     <string name="stream_rest_title">Pôr a consola em repouso?</string>
     <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>
     <string name="stream_rest_ps5">Se a consola tiver jailbreak, fecha primeiro o jogo por completo: ela pode bloquear ao acordar e perder o jailbreak.</string>
+    <string name="stream_rest_ps5_14">No firmware 14.00 ou mais recente, alguns utilizadores dizem que a PS5 se desligou sozinha no modo de repouso e depois precisou de uma reparação do armazenamento ou de uma reposição de fábrica, que apaga tudo. Desligá-la por completo é mais seguro. Guarda uma cópia dos teus saves.</string>
     <string name="stream_rest_cancel">Cancelar</string>
     <string name="stream_picture">Posição da imagem</string>
     <string name="stream_picture_hint">Usa as setas do comando da TV para mover a imagem até encaixar no ecrã. Carrega em OK ou Voltar quando terminares.</string>

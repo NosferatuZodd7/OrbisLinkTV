@@ -1329,7 +1329,7 @@ class ScreenshotTest {
                 "payload" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept), emptyList()), PayloadOutcome.Executed(message), "192.0.2.200") }
                 "plugin" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept.copy(folderId = PayloadLayout.ONIONHEN_PLUGINS, bootMechanism = AutoStart.MARKER, onBoot = true)), emptyList()), ps5 = "192.0.2.200") }
                 "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "exemplo.elf", "", "", "2026-12-01"))), toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
-                else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true) } // over the whole screen, as on the TV
+                else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true, restMayTurnOff = true) } // over the whole screen, as on the TV
             }
         } }) { case ->
             fun check(what: String, vararg texts: String) {
@@ -1360,7 +1360,7 @@ class ScreenshotTest {
             rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.stream_rest)))
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             rule.waitForIdle()
-            check("rest", string(R.string.stream_rest_ps5), string(R.string.stream_rest_title), string(R.string.stream_rest_cancel), string(R.string.stream_rest))
+            check("rest", string(R.string.stream_rest_ps5_14), string(R.string.stream_rest_ps5), string(R.string.stream_rest_body), string(R.string.stream_rest_title), string(R.string.stream_rest_cancel), string(R.string.stream_rest))
             page = "payload"
             rule.waitForIdle()
         }
