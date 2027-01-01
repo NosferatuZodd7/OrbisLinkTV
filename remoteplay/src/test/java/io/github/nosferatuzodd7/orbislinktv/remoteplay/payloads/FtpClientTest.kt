@@ -143,6 +143,20 @@ class FtpClientTest {
         assertThrows(FtpException::class.java) { c.list("/data/x") }
     }
 
+    // Anyone on the network can fill a folder: its listing is not read without end.
+    @Test
+    fun aListingLongerThanTheLimitIsRefusedAndNeverCut() {
+        for (mlsd in listOf(false, true)) {
+            val c = client(mlsd)
+            server!!.dir("/data/x", (1..5_000).map { MockFtp.Node("$it.json") })
+            assertEquals(5_000, FirstAnsweringTransport(listOf(c)).list("/data/x", 1 shl 20).size)
+            val e = assertThrows(FtpException::class.java) { FirstAnsweringTransport(listOf(c)).list("/data/x", 64 shl 10) }
+            assertTrue(e.final && !e.missing) // the console is there, and so is the folder
+            assertEquals(5_000, c.list("/data/x").size)
+            server!!.close()
+        }
+    }
+
     // "No size" is an answer; a console gone while asked is not.
     @Test
     fun aConsoleGoneWhileAskedASizeIsNotAnAnswer() {

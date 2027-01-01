@@ -42,6 +42,9 @@ interface PayloadTransport {
     /** Lists [dir]; entries whose name is unsafe (see [PayloadPaths.safeName]) or that are symlinks are dropped. */
     fun list(dir: String): List<FtpEntry>
 
+    /** As [list], failing when the listing itself is longer than [maxBytes]: for a folder that anyone may fill. */
+    fun list(dir: String, maxBytes: Int): List<FtpEntry> = list(dir)
+
     /** Reads the whole small file at [path] into memory, failing if it is larger than [maxBytes]. */
     fun fetch(path: String, maxBytes: Int): ByteArray
 
@@ -147,6 +150,8 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
 
     override fun list(dir: String) = read { it.list(dir) }
 
+    override fun list(dir: String, maxBytes: Int) = read { it.list(dir, maxBytes) }
+
     override fun fetch(path: String, maxBytes: Int) = read { it.fetch(path, maxBytes) }
 
     override fun store(path: String, bytes: ByteArray) = run { it.store(path, bytes) }
@@ -190,19 +195,21 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     )
 
     // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
-    override fun list(dir: String): List<FtpEntry> = entries(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+    override fun list(dir: String): List<FtpEntry> = list(dir, Int.MAX_VALUE)
+
+    override fun list(dir: String, maxBytes: Int): List<FtpEntry> = entries(dir, maxBytes).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
 
     override fun listAll(dir: String): List<FtpEntry> = entries(dir).onEach {
         if (!PayloadPaths.oneSegment(it.name.replace(HALF_BACKSLASH, "_"))) throw FtpException("a name that is not one path segment", final = true)
     }
 
-    private fun entries(dir: String): List<FtpEntry> = session { s ->
+    private fun entries(dir: String, maxBytes: Int = Int.MAX_VALUE): List<FtpEntry> = session { s ->
         val base = PayloadPaths.normalize(dir)
         // The PS4 servers list their current folder when asked for one that does not exist, so ask first.
         // Never which one: a path may name an account.
         if (s.command("CWD $base", expect = null).startsWith("550")) throw FtpException("no such folder", final = true, missing = true)
         val machine = s.featureMlsd()
-        val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base")
+        val raw = s.transferIn(if (machine) "MLSD $base" else "LIST $base", maxBytes)
         if (machine) parseMachineListing(raw, base) else parseListing(raw, base)
     }
 
@@ -305,11 +312,20 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             if (reply.startsWith("213")) reply.substringAfterLast(' ').trim().toLongOrNull() else null
 
         /** Runs a data command whose data connection carries text (LIST/MLSD), returning what the server sent. */
-        fun transferIn(dataCommand: String): String {
+        fun transferIn(dataCommand: String, maxBytes: Int): String {
             val data = openPassive()
             val text = try {
                 command(dataCommand, expect = 150) // 150/125: about to open the data connection
-                decoded(data.getInputStream().readBytes())
+                val input = data.getInputStream()
+                val bytes = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    bytes.write(buf, 0, n)
+                    if (bytes.size() > maxBytes) throw FtpException("the listing is too long: over $maxBytes bytes", final = true)
+                }
+                decoded(bytes.toByteArray())
             } finally {
                 runCatching { data.close() }
             }
