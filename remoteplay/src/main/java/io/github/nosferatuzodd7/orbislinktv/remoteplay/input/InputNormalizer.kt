@@ -139,7 +139,7 @@ class InputNormalizer(
     private fun trigger(id: Int, range: AxisRange, value: Float): Int {
         if (value != 0f) movedTriggers += id
         val pull = if (id in movedTriggers) (range.unit(value) * 255).roundToInt() else 0
-        if (pull > 0) readByKey[id] = false
+        if (pull > NOISE) readByKey[id] = false
         return pull
     }
 
@@ -155,6 +155,7 @@ class InputNormalizer(
     companion object {
         const val DEFAULT_STICK_DEAD_ZONE = 0.10f
         private const val HAT_THRESHOLD = 0.5f
+        private const val NOISE = 25 // of 255: an axis that says no more may be a dead one
 
         private fun toShort(value: Float) = (value * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 

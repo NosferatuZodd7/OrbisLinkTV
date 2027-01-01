@@ -84,7 +84,9 @@
     <string name="hbstore_error_several_apps">The archive of %1$s holds more than one app folder, so it is not clear which to install.</string>
     <string name="hbstore_error_other_app">The archive holds another app (%2$s), not %1$s. Nothing was installed.</string>
     <string name="hbstore_error_archive">The archive of %1$s is damaged. Nothing was installed.</string>
-    <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again.</string>
+    <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again. In etaHEN, turn FTP on in its toolbox, under Services.</string>
+    <!-- The same on the billboard: two lines at the largest text, or the console's state goes under the top bar. -->
+    <string name="console_ftp_silent">The console\'s FTP does not answer. Turn it on, then try again.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
     <string name="hbstore_error_read">The console did not let this app read what it has. Nothing was changed.</string>
     <string name="hbstore_error_delete_unsure">Stopped for safety: the console did not say for sure whether %2$s is a folder or a link. Nothing in it was touched.</string>
@@ -205,7 +207,7 @@
     <string name="hbstore_tool_put_action">Put on the console</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
-    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN or OnionHEN), on the same network.</string>
+    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN or OnionHEN), on the same network. In etaHEN, turn FTP on in its toolbox, under Services.</string>
     <string name="payloads_activator">Loader rules: %1$s</string>
     <string name="payloads_activator_unknown">No nexHEN, GoldHEN, etaHEN or OnionHEN folder found: only the common loader ports are used.</string>
     <string name="payloads_no_loader">No loader of this console\'s activator takes this file.</string>
@@ -229,6 +231,12 @@
     <string name="payloads_confirm_run">Run %1$s now? This sends the file to the console and runs code on it, at your own risk.</string>
     <string name="payloads_confirm_boot_on">Make %1$s start every time the console boots?</string>
     <string name="payloads_confirm_boot_off">Stop %1$s from starting when the console boots?</string>
+    <string name="payloads_run_anyway">Run anyway</string>
+    <string name="payloads_boot_on_anyway">Start at boot anyway</string>
+    <string name="payloads_note_activator">By its name, which is all the app goes by here, this file is an account activator. If the console\'s current user has no Account ID, it writes one, offline. Unless that account is already marked as signed in, it also writes a fake PSN sign-in: it overwrites the user\'s auth.dat and config.dat without keeping a copy, and changes settings in the console\'s registry, including the first user\'s when another is the current one. This cannot be undone from the app. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_fake_signin">By its name, which is all the app goes by here, this file writes a fake PSN sign-in. Unless the current user\'s account is already marked as signed in, it overwrites the user\'s auth.dat and config.dat without keeping a copy, and changes settings in the console\'s registry, including the first user\'s when another is the current one. This cannot be undone from the app. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_offact">By its name, which is all the app goes by here, this file is OffAct. If the console\'s current user has no Account ID, it writes one in the console\'s registry, offline. This cannot be undone from the app. Its README says that it enables neither Remote Play nor exporting or importing saves. It is not needed when the account is already activated.</string>
+    <string name="payloads_note_boot">Starting by itself, it runs again each time, for whichever user is the current one then.</string>
     <string name="payloads_sent">Sent %1$s to the console.</string>
     <string name="payloads_sent_ps5">Sent %1$s to the console. If nothing happens there, this version may not know its firmware: look for a newer one.</string>
     <string name="payloads_port_closed">%1$s was not sent: nothing answers on the console\'s port %2$d. Check that the activator\'s loader is on.</string>
@@ -399,7 +407,7 @@
     <string name="nova_setup_not_agreed">NOVA is downloaded only once you agree to its version.</string>
     <string name="nova_setup_not_kept">This TV could not read or save its own notes on NOVA\'s versions, so nothing was sent. Free some space on the TV and try again.</string>
     <string name="nova_setup_no_kept_file">This TV keeps no good NOVA file for this console (none yet, or it was damaged), so nothing was sent. Connect NOVA again to download it.</string>
-    <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again.</string>
+    <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active, or its FTP is off. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again. In etaHEN, turn FTP on in its toolbox, under Services.</string>
     <string name="nova_setup_config_refused">NOVA\'s settings file on the console could not be changed safely, so it was left as it is. If NOVA does not start with it, the last good copy this app made, if any, is beside it.</string>
     <string name="nova_setup_files">NOVA\'s files on the console could not be changed over FTP. Try again.</string>
     <string name="nova_setup_settings_differ">NOVA\'s settings on the console are not the ones last saved. Nothing was changed yet: choose which ones stay.</string>
@@ -645,11 +653,17 @@
     <string name="setting_codec">Codec</string>
     <string name="setting_codec_fallback">%1$s (H.264 on this console)</string>
     <string name="setting_codec_ps4">A PS4 streams in H.264 only.</string>
-    <string name="setting_codec_no_decoder">This TV has no HEVC decoder, so H.264 is used.</string>
+    <string name="setting_codec_no_decoder">This TV\'s chip does not decode HEVC, so H.264 is used.</string>
     <string name="session_connecting">Connecting to %1$s…</string>
     <string name="session_cancelling">Cancelling the connection…</string>
     <string name="session_connect_no_controller">Turn on or pair a controller to play.</string>
     <string name="session_still_connecting">Still connecting. Press Back to cancel.</string>
+    <string name="session_waking">Waking %1$s…</string>
+    <string name="session_getting_ready">%1$s is on, getting ready…</string>
+    <string name="session_still_waking">Still waking the console. Press Back to cancel.</string>
+    <string name="session_still_getting_ready">It is on, getting ready. Press Back to cancel.</string>
+    <string name="session_left_turning_on">The console was already asked to turn on.</string>
+    <string name="session_left_on">The console was turned on and stays on.</string>
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>
     <string name="session_content_blocked">The console cannot show this screen over Remote Play.</string>
@@ -678,6 +692,7 @@
     <string name="stream_rest_title">Put the console in rest mode?</string>
     <string name="stream_rest_body">The session ends and the console enters rest mode, like choosing it in its power menu. Anything unsaved in the game is lost. Wake it again from its card.</string>
     <string name="stream_rest_ps5">If the console has a jailbreak, close the game completely first: the console can crash when it wakes, and lose the jailbreak.</string>
+    <string name="stream_rest_ps5_14">On firmware 14.00 and newer some users report that the PS5 turned itself off in rest mode and then needed a storage repair or a factory reset, which erases everything. Turning it off completely is safer. Keep a backup of your saves.</string>
     <string name="stream_rest_cancel">Cancel</string>
     <string name="stream_picture">Picture position</string>
     <string name="stream_picture_hint">Use the arrows on the remote to move the picture until it fits the screen. Press OK or Back when done.</string>
@@ -798,12 +813,18 @@
     <string name="pad_touchpad_right">Touchpad (right)</string>
     <string name="stream_touchpad_left">Touchpad left (Select)</string>
     <string name="stream_touchpad_right">Touchpad right (Start)</string>
+    <string name="stream_ps">PS button</string>
+    <string name="stream_ps_long">Long press</string>
+    <string name="stream_ps_hint">Press OK for a short press of the PS button. Hold OK for a long press.</string>
     <string name="pad_dpad_up">D-pad up</string>
     <string name="pad_dpad_down">D-pad down</string>
     <string name="pad_dpad_left">D-pad left</string>
     <string name="pad_dpad_right">D-pad right</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Play</string>
+    <string name="hero_wake_and_play">Wake and play</string>
+    <string name="hero_waking">Waking…</string>
+    <string name="hero_getting_ready">Preparing…</string>
     <string name="hero_connecting">Connecting…</string>
     <string name="hero_cancelling">Cancelling…</string>
     <string name="hero_register">Register this TV</string>

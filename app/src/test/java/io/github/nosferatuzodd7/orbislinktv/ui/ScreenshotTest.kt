@@ -119,6 +119,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.nova.LONG_NAME
@@ -282,10 +283,11 @@ class ScreenshotTest {
         gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
         /** What the first console's FTP probe answers, after [seed]'s GoldHEN. */
         unlock: Unlock? = null,
+        answers: Map<String, Console> = emptyMap(),
         ready: () -> Boolean,
         shots: () -> Unit,
     ) {
-        val repository = FakeRemotePlayRepository(consoles).apply { this.registered += registered; discoveryGate = gate }
+        val repository = FakeRemotePlayRepository(consoles, answers).apply { this.registered += registered; discoveryGate = gate }
         seed(repository)
         unlock?.let { repository.unlocks[SampleConsoles[0].id] = it }
         val previous = remotePlayRepositoryFactory
@@ -653,6 +655,66 @@ class ScreenshotTest {
         }
     }
 
+    // Play on a console that sleeps: one press, and each step's word whole in the slot, which keeps one width asleep and one awake.
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun onePlayPt() = onePlay("pt-medium", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun onePlayLargeTextPt() = onePlay("pt-medium-130", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun onePlayLargePt() = onePlay("pt-large", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun onePlayLargestPt() = onePlay("pt-large-130", UiSize.Large)
+
+    @Test fun onePlayEn() = onePlay("en-medium", UiSize.Medium)
+
+    @Test @Config(fontScale = 1.3f)
+    fun onePlayLargeTextEn() = onePlay("en-medium-130", UiSize.Medium)
+
+    @Test fun onePlayLargeEn() = onePlay("en-large", UiSize.Large)
+
+    @Test @Config(fontScale = 1.3f)
+    fun onePlayLargestEn() = onePlay("en-large-130", UiSize.Large)
+
+    private fun onePlay(tag: String, size: UiSize) {
+        val asleep = SampleConsoles[0].copy(state = ConsoleState.Standby)
+        val answers = mutableMapOf<String, Console>()
+        app(Result.success(listOf(asleep, SampleConsoles[1])), setOf(asleep.id), size, answers = answers, ready = { focusedText() == string(R.string.hero_wake_and_play) }) {
+            val widths = mutableMapOf<Boolean, Int>()
+            val tiles = setOf(string(R.string.console_standby), string(R.string.console_ready), "PS4") // on a tile, or left out of the hero's line
+            fun shot(name: String, slot: Int, line: Int? = null) {
+                rule.waitUntil(10_000) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); focusedText() == string(slot) }
+                rule.mainClock.autoAdvance = false
+                rule.mainClock.advanceTimeBy(if (line == null) 500 else 6_500)
+                saveFocused("one-play-$name-$tag", string(line ?: slot))
+                rule.mainClock.autoAdvance = true
+                assertEquals(string(slot), focusedText())
+                val width = rule.onNode(isFocused()).fetchSemanticsNode().size.width
+                assertEquals("$name $tag", widths.getOrPut(answers.isEmpty()) { width }, width)
+                assertTextFits("$name $tag", tiles)
+                val bar = rule.onAllNodesWithText(string(R.string.nav_consoles)).fetchSemanticsNodes().first().boundsInRoot.bottom
+                val top = rule.onAllNodesWithText(asleep.address, useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+                assertTrue("$name $tag: the line at $top, the bar down to $bar", top >= bar)
+            }
+            fun wait(seconds: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+            shot("rest", R.string.hero_wake_and_play)
+            press(Key.DirectionCenter)
+            shot("waking", R.string.hero_waking, R.string.session_still_waking)
+            rule.runOnUiThread { RemotePlaySession.coordinator(RuntimeEnvironment.getApplication()).stop() }
+            shot("left-turning-on", R.string.hero_play, R.string.session_left_turning_on)
+            press(Key.DirectionCenter)
+            answers[asleep.address] = asleep.copy(state = ConsoleState.Ready)
+            shot("getting-ready", R.string.hero_getting_ready, R.string.session_still_getting_ready)
+            rule.waitUntil(10_000) { wait(1); backend.sessions.isNotEmpty() }
+            shot("connecting", R.string.hero_connecting)
+            shot("connecting-long", R.string.hero_connecting, R.string.session_still_connecting)
+            rule.runOnUiThread { RemotePlaySession.coordinator(RuntimeEnvironment.getApplication()).stop() }
+            shot("left-on", R.string.hero_play, R.string.session_left_on)
+        }
+    }
+
     // No gamepad on the TV: while connecting, one muted line under the hero says the stream needs one.
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun billboardNoController1080p() {
@@ -717,6 +779,7 @@ class ScreenshotTest {
                 check(message, R.string.console_ready)
             }
             openTile(1)
+            press(Key.Menu)
             check(R.string.console_wake_sent, R.string.console_standby)
             repeat(25) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); Thread.sleep(20) }
             check(R.string.error_never_woke, R.string.console_standby, press = false)
@@ -1216,6 +1279,39 @@ class ScreenshotTest {
         assertEquals(emptyList<String>(), problems)
     }
 
+    @Test fun streamMenuAtEverySizeEn() = streamMenuAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun streamMenuAtEverySizePt() = streamMenuAtEverySize("pt")
+
+    /** The stream menu's longest row: each button's word whole once the D-pad is on it, and what the PS button says of OK. */
+    private fun streamMenuAtEverySize(language: String) {
+        // Compose scrolls to the focus in its own way on a TV.
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val video = Brush.linearGradient(listOf(Color(0xFF1F3B57), Color(0xFF3E5E4A)))
+        val cut = mutableListOf<String>()
+        atEverySize("stream-menu-row-$language", {
+            val screen = with(LocalDensity.current) { DpSize(1920.toDp(), 1080.toDp()) } // all of it at every size, as on the TV
+            Box(Modifier.requiredSize(screen).background(video)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }) }
+        }) { case ->
+            save("$case-resume", string(R.string.stream_controller_hint))
+            val reached = mutableListOf<String>()
+            repeat(11) {
+                val word = focusedText()!!
+                reached += word
+                if (wholeLines(word) != 1) cut += "$case: $word"
+                if (word == string(R.string.stream_ps)) {
+                    saveFocused("$case-ps", string(R.string.stream_ps_hint))
+                    if (wholeLines(string(R.string.stream_ps_hint)) == null) cut += "$case: the PS button's hint"
+                }
+                press(Key.DirectionRight)
+            }
+            assertEquals("$case: $reached", 11, reached.toSet().size)
+            save("$case-end", string(R.string.stream_disconnect))
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
     @Test fun ps5WarningsAtEverySizeEn() = ps5WarningsAtEverySize("en")
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
@@ -1233,7 +1329,7 @@ class ScreenshotTest {
                 "payload" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept), emptyList()), PayloadOutcome.Executed(message), "192.0.2.200") }
                 "plugin" -> Box(Modifier.padding(top = 72.dp)) { Payloads(PayloadsState.Ready(listOf(kept.copy(folderId = PayloadLayout.ONIONHEN_PLUGINS, bootMechanism = AutoStart.MARKER, onBoot = true)), emptyList()), ps5 = "192.0.2.200") }
                 "tool" -> StoreScreen("PS5", StoreUiState(contents = ps5Contents(), sheet = StoreSheet(step = StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "exemplo.elf", "", "", "2026-12-01"))), toolFolder = "/data/ps5_autoloader"), object : StoreEvents {}, onDone = {})
-                else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true) } // over the whole screen, as on the TV
+                else -> Box(Modifier.requiredSize(960.dp, 540.dp)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true, restMayTurnOff = true) } // over the whole screen, as on the TV
             }
         } }) { case ->
             fun check(what: String, vararg texts: String) {
@@ -1264,11 +1360,47 @@ class ScreenshotTest {
             rule.onNode(androidx.compose.ui.test.hasContentDescription(string(R.string.stream_rest)))
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             rule.waitForIdle()
-            check("rest", string(R.string.stream_rest_ps5), string(R.string.stream_rest_title), string(R.string.stream_rest_cancel), string(R.string.stream_rest))
+            check("rest", string(R.string.stream_rest_ps5_14), string(R.string.stream_rest_ps5), string(R.string.stream_rest_body), string(R.string.stream_rest_title), string(R.string.stream_rest_cancel), string(R.string.stream_rest))
             page = "payload"
             rule.waitForIdle()
         }
         assertEquals(emptyList<String>(), cut)
+    }
+
+    @Test fun activatorQuestionAtEverySizeEn() = activatorQuestionAtEverySize("en")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun activatorQuestionAtEverySizePt() = activatorQuestionAtEverySize("pt")
+
+    /** What an account activator changes, in its question: both answers whole, and all the text whole or, where it scrolls, reached with Down and Up. */
+    private fun activatorQuestionAtEverySize(language: String) {
+        val notes = mapOf("AIO-Activator_v1.2 (1).elf" to R.string.payloads_note_activator, "np-fake-signin.elf" to R.string.payloads_note_fake_signin, "offact.elf" to R.string.payloads_note_offact)
+        var shown by mutableStateOf<PendingAction>(PendingAction.Execute(item(notes.keys.first(), "/data/etaHEN/payloads", 9021)))
+        val problems = mutableListOf<String>()
+        atEverySize("activator-$language", { key(shown) { Box(Modifier.padding(top = 72.dp)) {
+            PayloadsScreen("PS5 Sala", PayloadsState.Ready(listOf(shown.item), emptyList()), shown, null, {}, { _, _ -> }, {}, {}, {}, {}, ps5 = "192.0.2.200")
+        } } }) { case ->
+            for ((name, note) in notes) for (boot in listOf(false, true)) {
+                val file = item(name, "/data/etaHEN/payloads", 9021)
+                shown = if (boot) PendingAction.Boot(file, true) else PendingAction.Execute(file)
+                rule.waitForIdle()
+                val what = "$case-${PayloadLayout.payloadKey(name)}${if (boot) "-boot" else ""}"
+                save(what, name)
+                for (button in listOf(R.string.payloads_cancel, if (boot) R.string.payloads_boot_on_anyway else R.string.payloads_run_anyway)) if (wholeLines(string(button)) != 1) problems += "$what: ${string(button)}"
+                val texts = listOfNotNull(string(if (boot) R.string.payloads_confirm_boot_on else R.string.payloads_confirm_run, name), string(note), string(R.string.payloads_note_boot).takeIf { boot })
+                val range = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+                if (range.maxValue() == 0f) for (text in texts) if (wholeLines(text) == null) problems += "$what: '$text'"
+                if (range.maxValue() == 0f) continue
+                var steps = 0
+                while (range.value() < range.maxValue() && steps++ < 10) press(Key.DirectionDown)
+                save("$what-end", texts.last())
+                if (range.value() < range.maxValue()) problems += "$what: its end is not reached"
+                repeat(steps) { press(Key.DirectionUp) }
+                if (range.value() > 0f) problems += "$what: its start is not reached again"
+                if (focusedText() != string(R.string.payloads_cancel)) problems += "$what: the focus is on ${focusedText()}"
+            }
+        }
+        assertEquals(emptyList<String>(), problems)
     }
 
     @Test fun novaSettingsQuestionAtEverySizeEn() = novaSettingsQuestionAtEverySize("en")
@@ -1473,14 +1605,14 @@ class ScreenshotTest {
     }
 
     /** No text on screen is cut, save the made-up long name and description a card gives two lines (its sheet has them whole). */
-    private fun assertTextFits(name: String) {
+    private fun assertTextFits(name: String, known: Set<String> = emptySet()) {
         val cut = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any text") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             node.config[SemanticsProperties.Text].joinToString().takeIf { layouts.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) } }
         }
         val long = setOf(TrophyExamples.longest.name, TrophyExamples.longest.detail, TrophyExamples.wordy.detail, TrophyExamples.exampleGame.trophies[8].detail, LONG_NAME, "NOVA · $LONG_NAME", "Crónicas do Arquipélago de Exemplo: Edição Completa de Aniversário")
-        assertEquals("$name: cut text", emptyList<String>(), cut - long)
+        assertEquals("$name: cut text", emptyList<String>(), cut - long - known)
     }
 
     /** A picture of nobody's game: a sky in the art's own tone, a sun and an island. */

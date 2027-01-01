@@ -16,7 +16,7 @@ import org.junit.Assert.assertFalse
 import org.robolectric.Shadows
 
 /** The labels the billboard's primary slot can have: where the app puts the focus when it starts. */
-internal val PrimaryLabels = listOf(R.string.hero_play, R.string.console_wake, R.string.hero_register, R.string.consoles_add_by_address)
+internal val PrimaryLabels = listOf(R.string.hero_play, R.string.hero_wake_and_play, R.string.hero_register, R.string.consoles_add_by_address)
 
 internal fun AndroidComposeTestRule<*, out ComponentActivity>.focusedLabel() =
     onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString()

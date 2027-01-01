@@ -141,13 +141,14 @@ class SessionCoordinatorTest {
             val after = CompletableDeferred<Console?>()
             assertTrue(c.start(TestConsole, StreamSettings(), after))
             advanceTimeBy(60_000)
-            assertEquals(SessionState.Connecting(TestConsole), c.state.value)
+            assertEquals(SessionState.Connecting(TestConsole, waiting = true), c.state.value)
             assertTrue(backend.sessions.isEmpty())
             if (stopped) c.stop()
             runCurrent()
             after.complete(TestConsole)
             runCurrent()
             if (stopped) break
+            assertEquals(SessionState.Connecting(TestConsole), c.state.value)
             backend.last.events.onConnected()
             runCurrent()
             assertEquals(SessionState.Streaming(TestConsole), c.state.value)
@@ -787,6 +788,31 @@ class SessionCoordinatorTest {
             runCurrent()
             val expected = if (reason == EndReason.UserStopped) SessionState.Reconnecting(TestConsole, 1, SessionError.Unreachable) else SessionState.Failed(TestConsole, SessionError.Unreachable)
             assertEquals("$reason", expected, c.state.value)
+        }
+    }
+
+    // It may let the next one in and go silent only then: that one never streamed, and the one before is still closing.
+    @Test
+    fun aSessionLetInAndDroppedRightAfterOurOwnStreamIsRetriedToo() = runTest {
+        for ((reason, retried) in listOf(EndReason.UserStopped to true, EndReason.RestMode to false)) {
+            val backend = FakeBackend()
+            val c = streaming(backend)
+            c.stop(reason)
+            runCurrent()
+            c.start(TestConsole, StreamSettings())
+            runCurrent()
+            backend.last.events.onQuit(QuitReason.CtrlConnectFailed)
+            runCurrent()
+            assertEquals("$reason", if (retried) SessionState.Reconnecting(TestConsole, 1, SessionError.Unreachable) else SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+            if (!retried) continue
+            while (c.state.value is SessionState.Reconnecting) {
+                advanceTimeBy(1_000)
+                if (backend.last.closed) continue
+                backend.last.events.onQuit(QuitReason.CtrlConnectFailed)
+                runCurrent()
+            }
+            assertEquals(SessionState.Failed(TestConsole, SessionError.Unreachable), c.state.value)
+            assertTrue("${backend.requests.size}", backend.requests.size in 3..7)
         }
     }
 

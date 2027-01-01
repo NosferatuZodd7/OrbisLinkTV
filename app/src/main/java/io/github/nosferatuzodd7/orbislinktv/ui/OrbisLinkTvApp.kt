@@ -85,6 +85,7 @@ import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerManager
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
@@ -427,14 +428,16 @@ fun OrbisLinkTvApp(
                             session = session,
                             // A session that ended under the cover is over at once here: its message, no "Connecting…".
                             launching = launch?.takeIf { !session.isOver }?.let { l ->
-                                Launching(l.console.id, l.cancelled, (session as? SessionState.AwaitingLoginPin)?.retry?.takeIf { !l.cancelled })
+                                Launching(l.console.id, l.cancelled, (session as? SessionState.AwaitingLoginPin)?.retry?.takeIf { !l.cancelled }, waiting = (session as? SessionState.Connecting)?.waiting == true)
                             },
                             // The settings as stored: the backend resolves the codec for the console. The microphone only
                             // when it is on and still allowed (asked again first if the permission was revoked).
                             onPlay = { console, from, art ->
-                                microphone.beforeStream { mic ->
+                                val wakes = console.state == ConsoleState.Standby
+                                microphone.beforeStream(wakes) { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id))) {
+                                    val wake = if (wakes && coordinator.state.value.isOver) consoles.wakeToPlay(console.id) else null
+                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id, wake))) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }

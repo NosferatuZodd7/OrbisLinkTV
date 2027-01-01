@@ -11,7 +11,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
@@ -33,6 +36,8 @@ import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.RegistrationException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.CredentialsUnavailableException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.LayoutChoice
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.QuitReason
@@ -41,6 +46,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.PadLayouts
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
+import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.focusedLabel
@@ -133,7 +139,7 @@ class StreamNavigationTest {
     private val asleep = Result.success(listOf(Ps5.copy(state = ConsoleState.Standby)))
 
     private fun waitForWake(discoveries: Int) {
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
         assertEquals(discoveries, repository.discoverCalls)
     }
 
@@ -164,12 +170,19 @@ class StreamNavigationTest {
         waitForWake(discoveries = 2)
     }
 
-    /** Asleep since the app was last in front: its card offers Wake, and it is pressed. */
-    private fun wake() {
+    /** Asleep since the app was last in front: its card offers to wake it. */
+    private fun sleep() {
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         repository.discovered = asleep
         awayAndBack()
         waitForWake(discoveries = 2)
+    }
+
+    /** Woken alone, from More. */
+    private fun wake() {
+        sleep()
+        press(Key.Menu)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
         press(Key.DirectionCenter)
         waitForText(string(R.string.console_wake_sent))
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
@@ -190,7 +203,7 @@ class StreamNavigationTest {
     fun playRightAfterTheWakeConnectsOnceTheConsoleIsUp() {
         wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
         rule.waitUntil(5_000) { idle(5); repository.wakeCalls.size >= 3 }
         assertTrue(backend.sessions.isEmpty())
         answers[Ps5.address] = Ps5
@@ -209,14 +222,14 @@ class StreamNavigationTest {
         rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
         backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
         waitForText(string(R.string.error_never_woke))
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.console_wake) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
     }
 
     @Test
     fun backWhileItStartsCancelsThePlayAndTheWake() {
         wake()
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
         back()
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
         idle(120)
@@ -229,6 +242,94 @@ class StreamNavigationTest {
         waitForWake(discoveries)
         assertTrue(rule.onAllNodesWithText(string(R.string.error_never_woke)).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText(string(R.string.console_wake_sent)).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun shown(@StringRes id: Int) = rule.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun progress() = rule.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    @Test
+    fun onePressWakesTheConsoleWaitsForItAndPlaysSayingEachStep() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) }
+        assertEquals(rule.activity.getString(R.string.session_waking, Ps5.name), progress())
+        rule.waitUntil(5_000) { repository.wakeCalls.size == 1 }
+        rule.mainClock.advanceTimeBy(6_500)
+        waitForText(string(R.string.session_still_waking))
+        assertFalse(shown(R.string.session_still_connecting))
+        assertTrue(backend.sessions.isEmpty())
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(1); rule.focusedLabel() == string(R.string.hero_getting_ready) }
+        assertEquals(rule.activity.getString(R.string.session_getting_ready, Ps5.name), progress())
+        waitForText(string(R.string.session_still_getting_ready))
+        assertTrue(backend.sessions.isEmpty())
+        rule.waitUntil(5_000) { idle(1); backend.sessions.size == 1 }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertFalse(shown(R.string.session_still_connecting)) // it has just begun: its own 6 s
+        rule.waitUntil(5_000) { !shown(R.string.session_still_getting_ready) && !shown(R.string.session_still_waking) }
+        backend.sessions.last().events.onConnected()
+        waitForTag(STREAM_SURFACE_TAG)
+        rule.runOnUiThread { RemotePlaySession.coordinator(rule.activity).stop() }
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        assertFalse(shown(R.string.session_left_on)) // it was played: nothing to say
+    }
+
+    // Its wake-up is not taken back: the console is on, or will be.
+    @Test
+    fun backAfterTheWakeSaysThatTheConsoleTurnsOnThenThatItIsOn() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_waking) && repository.wakeCalls.size == 1 }
+        rule.waitForIdle()
+        val left = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left
+        rule.mainClock.autoAdvance = false
+        back()
+        repeat(35) {
+            Thread.sleep(2)
+            rule.mainClock.advanceTimeBy(16)
+            assertEquals(left, rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.left) // nothing failed: no shake
+        }
+        rule.mainClock.autoAdvance = true
+        waitForText(string(R.string.session_left_turning_on))
+        assertFalse(shown(R.string.console_wake_sent))
+        assertEquals(string(R.string.hero_play), rule.focusedLabel())
+        answers[Ps5.address] = Ps5
+        rule.waitUntil(5_000) { idle(5); shown(R.string.session_left_on) }
+        assertFalse(shown(R.string.session_left_turning_on))
+        assertEquals(1 to 0, repository.wakeCalls.size to backend.sessions.size)
+    }
+
+    @Test
+    fun aWakeThatFailsStartsNoSessionAndSaysWhy() {
+        sleep()
+        repository.moved += Ps5.id
+        press(Key.DirectionCenter)
+        waitForText(rule.activity.getString(R.string.consoles_no_answer, Ps5.name))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
+        repository.moved.clear()
+        repository.wakeFailure = CredentialsUnavailableException(java.io.IOException("made up"))
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.store_unavailable))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
+        repository.wakeFailure = RegistrationException.NotRegistered(Ps5.id)
+        press(Key.DirectionCenter)
+        waitForText(string(R.string.error_not_registered))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_register) }
+        idle(10)
+        assertFalse(shown(R.string.session_error_unreachable) || shown(R.string.session_left_turning_on))
+        assertTrue(backend.sessions.isEmpty())
+    }
+
+    @Test
+    fun onePressOnAConsoleThatNeverWakesSaysSo() {
+        sleep()
+        press(Key.DirectionCenter)
+        rule.waitUntil(20_000) { idle(5); backend.sessions.size == 1 }
+        backend.sessions.last().events.onQuit(QuitReason.SessionRequestConnectionRefused)
+        waitForText(string(R.string.error_never_woke))
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
     }
 
     @Test
@@ -312,7 +413,7 @@ class StreamNavigationTest {
         awayAndBack()
         rule.waitUntil(5_000) { repository.discoverCalls == 2 }
         press(Key.DirectionLeft)
-        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.console_wake)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); rule.onAllNodesWithText(string(R.string.hero_wake_and_play)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     // The console asks for its sign-in passcode: on the billboard (no stream yet), the keypad opens on "1", the digits are
@@ -474,6 +575,7 @@ class StreamNavigationTest {
         waitForTag(REST_CONFIRM_TAG)
         rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
         rule.onNodeWithText(string(R.string.stream_rest_ps5)).assertExists()
+        rule.onNodeWithText(string(R.string.stream_rest_ps5_14)).assertDoesNotExist()
         back()
         waitForTag(REST_CONFIRM_TAG, present = false)
         waitForTag(STREAM_MENU_TAG)
@@ -490,6 +592,25 @@ class StreamNavigationTest {
         waitForText(string(R.string.session_ended_rest))
         assertEquals(1, session.gotoBedCalls)
         assertTrue(session.closed)
+    }
+
+    @Test
+    fun onlyAPs5KnownToBeOnFirmware14OrNewerIsSaidToTurnItselfOffInRestMode() {
+        waitForText(Ps5.name)
+        repository.discovered = Result.success(listOf(Ps5.copy(name = "${Ps5.name}, on 14", systemVersion = "14000000")))
+        awayAndBack()
+        waitForText("on 14")
+        openStream()
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_rest)
+        press(Key.DirectionCenter)
+        waitForTag(REST_CONFIRM_TAG)
+        rule.onNodeWithText(string(R.string.stream_rest_ps5_14)).assertExists()
+        rule.onNode(isFocused()).assertTextEquals(string(R.string.stream_rest_cancel))
+        for ((version, said) in mapOf("13999999" to false, "14420000" to true, "" to false, "14" to false, "unknown!" to false))
+            assertEquals(version, said, restMayTurnOff(Ps5.copy(systemVersion = version)))
+        assertFalse(restMayTurnOff(Ps5.copy(isPs5 = false, systemVersion = "14000000")))
     }
 
     @Test
@@ -590,6 +711,239 @@ class StreamNavigationTest {
         assertTrue(session.input.last().isIdle) // Create still held, kept back
     }
 
+    private val ps = ControllerState(buttons = ControllerState.PS)
+
+    /** What the console was told since [from], each change once. */
+    private fun List<ControllerState>.changes(from: Int) = drop(from).fold(emptyList<ControllerState>()) { all, it -> if (it == all.lastOrNull()) all else all + it }
+
+    private fun openMenuOnPs() {
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_ps)
+    }
+
+    private fun holdOk() = rule.onNode(isFocused()).performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(700); keyUp(Key.DirectionCenter) }
+
+    private fun cross(action: Int, repeat: Int = 0, device: Int = PAD_ID) {
+        rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, device, 0, 0, GAMEPAD)) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun okOnThePsButtonClosesTheMenuAndPressesItForAMoment() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        rule.onNodeWithText(string(R.string.stream_ps_hint)).assertIsDisplayed()
+        press(Key.DirectionLeft)
+        rule.onNodeWithText(string(R.string.stream_controller_hint)).assertIsDisplayed()
+        press(Key.DirectionRight)
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        assertEquals(ps, input.last())
+        // The pad is the game's already: what it does neither ends the press nor is lost in it.
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        assertEquals(ControllerState(buttons = ControllerState.PS or ControllerState.R1), input.last())
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
+        assertEquals(ps, input.last())
+        // Still held when the press ends, it stays held.
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        rule.mainClock.advanceTimeBy(5_000)
+        val r1 = ControllerState(buttons = ControllerState.R1)
+        val both = ControllerState(buttons = ControllerState.PS or ControllerState.R1)
+        assertEquals(listOf(ps, both, ps, both, r1), input.changes(before))
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
+        assertEquals(ControllerState.IDLE, input.last())
+    }
+
+    @Test
+    fun okHeldOnThePsButtonHoldsItLikeALongPress() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(700)
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(before))
+    }
+
+    // Cross is still down when the menu closes and the pad is the game's again: it only repeats, and is not the game's.
+    @Test
+    fun crossHeldOnThePsButtonIsNotHeldInTheGame() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        for (repeat in 2..5) cross(KeyEvent.ACTION_DOWN, repeat)
+        cross(KeyEvent.ACTION_UP)
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(before))
+
+        cross(KeyEvent.ACTION_DOWN) // and a new one is
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP)
+        assertTrue(input.last().isIdle)
+
+        openMenuOnPs()
+        val again = input.size
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_UP)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(again))
+    }
+
+    // Regression: only a Cross held since a screen is not the game's; one held in the game comes back with its next repeat.
+    @Test
+    fun crossHeldInTheGameIsBackAfterAnotherWindow() {
+        openStream()
+        val input = backend.sessions.single().input
+        cross(KeyEvent.ACTION_DOWN)
+        rule.runOnUiThread { RemotePlaySession.controllers(rule.activity).releaseAll() } // as when the window loses the focus
+        assertTrue(input.last().isIdle)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP)
+        assertTrue(input.last().isIdle)
+    }
+
+    // Regression: the second pad's Cross let the first one's in.
+    @Test
+    fun crossHeldOnThePsButtonStaysOutWhenAnotherPadPressesIts() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        rule.mainClock.advanceTimeBy(2_000)
+        cross(KeyEvent.ACTION_DOWN, device = PAD_ID + 1)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP, device = PAD_ID + 1)
+        assertTrue(input.last().isIdle)
+    }
+
+    @Test
+    fun theAOfARemoteStaysWithTheScreenWhileHeldToo() {
+        openStream()
+        assertFalse(StreamInput.active!!.onKey(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A, 1, 0, 1, 0, 0, InputDevice.SOURCE_KEYBOARD)))
+    }
+
+    // Two before the menu is gone: the first one's end is not the second's.
+    @Test
+    fun aSecondPsPressAtOnceIsWhole() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val node = rule.onNode(isFocused()).fetchSemanticsNode().config
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { node[SemanticsActions.OnClick].action!!(); node[SemanticsActions.OnLongClick].action!!() }
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_500)
+        assertTrue(input.last().isIdle)
+    }
+
+    // Nor is it a press on the next screen: letting it go there does nothing.
+    @Test
+    fun crossHeldSinceThePsButtonPressesNothingInTheNextMenu() {
+        openStream()
+        openMenuOnPs()
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.ACTION_DOWN, GAMEPAD)
+        waitForTag(STREAM_MENU_TAG)
+        cross(KeyEvent.ACTION_UP)
+        rule.onNodeWithTag(STREAM_MENU_TAG).assertExists()
+    }
+
+    @Test
+    fun talkBackCanDoBothPsPresses() {
+        openStream()
+        val input = backend.sessions.single().input
+        for (action in listOf(SemanticsActions.OnClick, SemanticsActions.OnLongClick)) {
+            openMenuOnPs()
+            val node = rule.onNode(isFocused())
+            assertEquals(string(R.string.stream_ps_long), node.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+            val before = input.size
+            node.performSemanticsAction(action)
+            rule.waitUntil(5_000) { input.changes(before) == listOf(ps, ControllerState.IDLE) }
+            assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    // Opening the menu releases everything, the PS button too: a new press is whole, whatever was left of the old one.
+    @Test
+    fun theMenuEndsAPsPressAndAnotherIsWhole() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(200)
+        assertEquals(ps, input.last())
+        back()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(input.last().isIdle)
+        rule.mainClock.autoAdvance = true
+        moveTo(R.string.stream_ps)
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(1_200) // the first would have ended by now
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE, ps, ControllerState.IDLE), input.changes(before))
+    }
+
+    @Test
+    fun aLostSessionNeverKeepsThePsButtonHeld() {
+        openStream()
+        openMenuOnPs()
+        holdOk()
+        rule.waitUntil(5_000) { backend.sessions.single().input.last() == ps }
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        assertTrue(backend.sessions.first().input.last().isIdle)
+        backend.sessions.last().events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(backend.sessions.last().input.last().isIdle)
+    }
+
+    @Test
+    fun homeNeverKeepsThePsButtonHeld() {
+        openStream()
+        openMenuOnPs()
+        holdOk()
+        rule.waitUntil(5_000) { backend.sessions.single().input.last() == ps }
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        assertTrue(backend.sessions.single().input.last().isIdle)
+        rule.mainClock.advanceTimeBy(2_000)
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 2 }
+        backend.sessions.last().events.onConnected()
+        waitForTag(STREAM_SURFACE_TAG)
+        assertTrue(backend.sessions.last().input.none { it.isPressed(ControllerState.PS) })
+    }
+
     // The console can ask for its passcode again after a drop: the prompt is then over the stream, and the pad drives it.
     @Test
     fun thePasscodePromptWhileReconnectingTakesTheController() {
@@ -670,10 +1024,6 @@ class StreamNavigationTest {
     @Test
     fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {
         openStream()
-        fun cross(action: Int, repeat: Int = 0) {
-            rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
-            rule.waitForIdle()
-        }
         fun drop() {
             val before = backend.sessions.size
             backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)

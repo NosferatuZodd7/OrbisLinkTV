@@ -305,7 +305,9 @@ class RegistrationScreenTest {
         repository.registered += Ps4.id
         show()
         open(1)
-        // Connecting does not wake a console: the primary slot wakes it first, then plays.
+        // The primary slot wakes it and plays; to wake it alone is in More.
+        assertFocused(R.string.hero_wake_and_play)
+        press(Key.Menu)
         assertFocused(R.string.console_wake)
         press(Key.DirectionCenter)
         assertEquals(listOf(Ps4.id), repository.wakeCalls)
@@ -337,7 +339,7 @@ class RegistrationScreenTest {
         show()
         open(1)
         press(Key.DirectionRight)
-        press(Key.DirectionRight) // Wake → Payloads → ⋯
+        press(Key.DirectionRight) // Wake and play → Payloads → ⋯
         press(Key.DirectionCenter)
         upToForget()
         press(Key.DirectionCenter)

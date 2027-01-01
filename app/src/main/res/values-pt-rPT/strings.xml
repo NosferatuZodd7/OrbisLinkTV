@@ -81,7 +81,9 @@
     <string name="hbstore_error_several_apps">O arquivo de %1$s tem mais do que uma pasta de app, por isso não se sabe qual instalar.</string>
     <string name="hbstore_error_other_app">O arquivo tem outra app (%2$s), não %1$s. Nada foi instalado.</string>
     <string name="hbstore_error_archive">O arquivo de %1$s está danificado. Nada foi instalado.</string>
-    <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo.</string>
+    <string name="hbstore_error_ftp_silent">O servidor FTP da consola não responde. Liga-o no jailbreak e tenta de novo. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
+    <!-- The same on the billboard: two lines at the largest text, or the console's state goes under the top bar. -->
+    <string name="console_ftp_silent">O FTP da consola não responde. Liga-o e tenta de novo.</string>
     <string name="hbstore_error_write">A consola não aceitou o ficheiro. Pode não ter espaço.</string>
     <string name="hbstore_error_read">A consola não deixou ler o que tem. Nada foi alterado.</string>
     <string name="hbstore_error_delete_unsure">Parou por segurança: a consola não disse com certeza se %2$s é uma pasta ou um atalho. Não se tocou em nada do que lá está.</string>
@@ -202,7 +204,7 @@
     <string name="hbstore_tool_put_action">Pôr na consola</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">A ler os payloads da consola…</string>
-    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN ou o OnionHEN), na mesma rede.</string>
+    <string name="payloads_error">A consola não respondeu. Verifica se está ligada, com o servidor FTP a correr (porta 2121; 1337 com o etaHEN ou o OnionHEN), na mesma rede. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
     <string name="payloads_activator">Regras do loader: %1$s</string>
     <string name="payloads_activator_unknown">Não há pasta do nexHEN, GoldHEN, etaHEN ou OnionHEN: só são usadas as portas de loader habituais.</string>
     <string name="payloads_no_loader">Nenhum loader do ativador desta consola aceita este ficheiro.</string>
@@ -226,6 +228,12 @@
     <string name="payloads_confirm_run">Executar %1$s agora? Isto envia o ficheiro para a consola e corre código nela, por tua conta e risco.</string>
     <string name="payloads_confirm_boot_on">Fazer %1$s arrancar sempre que a consola liga?</string>
     <string name="payloads_confirm_boot_off">Deixar de arrancar %1$s quando a consola liga?</string>
+    <string name="payloads_run_anyway">Executar mesmo assim</string>
+    <string name="payloads_boot_on_anyway">Arrancar no boot mesmo assim</string>
+    <string name="payloads_note_activator">Pelo nome, que é tudo em que a app se baseia aqui, este ficheiro é um ativador de contas. Se o utilizador atual da consola não tiver Account ID, escreve um, sem ligação à rede. Se essa conta ainda não estiver marcada como tendo sessão iniciada, escreve também um início de sessão falso na PSN: substitui o auth.dat e o config.dat do utilizador sem guardar cópia, e muda definições no registo do sistema da consola, incluindo as do primeiro utilizador quando o atual é outro. Não é possível desfazer isto a partir da app. Não é preciso quando a conta já está ativada.</string>
+    <string name="payloads_note_fake_signin">Pelo nome, que é tudo em que a app se baseia aqui, este ficheiro escreve um início de sessão falso na PSN. Se a conta do utilizador atual ainda não estiver marcada como tendo sessão iniciada, substitui o auth.dat e o config.dat do utilizador sem guardar cópia, e muda definições no registo do sistema da consola, incluindo as do primeiro utilizador quando o atual é outro. Não é possível desfazer isto a partir da app. Não é preciso quando a conta já está ativada.</string>
+    <string name="payloads_note_offact">Pelo nome, que é tudo em que a app se baseia aqui, este ficheiro é o OffAct. Se o utilizador atual da consola não tiver Account ID, escreve um no registo do sistema da consola, sem ligação à rede. Não é possível desfazer isto a partir da app. O README dele diz que não ativa o Remote Play nem a exportação ou a importação de saves. Não é preciso quando a conta já está ativada.</string>
+    <string name="payloads_note_boot">A arrancar sozinho, corre outra vez de cada vez, para o utilizador que for o atual nessa altura.</string>
     <string name="payloads_sent">%1$s enviado para a consola.</string>
     <string name="payloads_sent_ps5">%1$s enviado para a consola. Se lá não acontecer nada, esta versão pode não conhecer o firmware dela: procura uma mais recente.</string>
     <string name="payloads_port_closed">%1$s não foi enviado: nada responde na porta %2$d da consola. Verifica se o loader do ativador está ligado.</string>
@@ -396,7 +404,7 @@
     <string name="nova_setup_not_agreed">A NOVA só é descarregada depois de aceitares a versão.</string>
     <string name="nova_setup_not_kept">Esta TV não conseguiu ler ou guardar as suas notas sobre as versões da NOVA, por isso nada foi enviado. Liberta espaço na TV e tenta outra vez.</string>
     <string name="nova_setup_no_kept_file">Esta TV não guarda nenhum ficheiro bom da NOVA para esta consola (ainda não há, ou ficou danificado), por isso nada foi enviado. Liga a NOVA outra vez para o descarregar.</string>
-    <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo.</string>
+    <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo, ou tem o FTP desligado. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
     <string name="nova_setup_config_refused">Não foi possível alterar com segurança o ficheiro de definições da NOVA na consola, por isso ficou como estava. Se a NOVA não arrancar com ele, a última cópia boa que esta app fez, se houver, está ao lado.</string>
     <string name="nova_setup_files">Não foi possível alterar os ficheiros da NOVA na consola por FTP. Tenta de novo.</string>
     <string name="nova_setup_settings_differ">As definições da NOVA na consola não são as últimas guardadas. Ainda nada foi mudado: escolhe quais ficam.</string>
@@ -646,11 +654,17 @@
     <string name="setting_codec">Codec</string>
     <string name="setting_codec_fallback">%1$s (H.264 nesta consola)</string>
     <string name="setting_codec_ps4">A PS4 só transmite em H.264.</string>
-    <string name="setting_codec_no_decoder">Esta TV não tem descodificador HEVC; é usado o H.264.</string>
+    <string name="setting_codec_no_decoder">O chip desta TV não descodifica HEVC; é usado o H.264.</string>
     <string name="session_connecting">A ligar à consola %1$s…</string>
     <string name="session_cancelling">A cancelar a ligação…</string>
     <string name="session_connect_no_controller">Liga ou emparelha um comando de jogos para jogar.</string>
     <string name="session_still_connecting">Ainda a ligar. Carrega em Voltar para cancelar.</string>
+    <string name="session_waking">A acordar a consola %1$s…</string>
+    <string name="session_getting_ready">A consola %1$s já está ligada, a preparar-se…</string>
+    <string name="session_still_waking">Ainda a acordar. Carrega em Voltar para cancelar.</string>
+    <string name="session_still_getting_ready">Ligada, a preparar-se. Carrega em Voltar para cancelar.</string>
+    <string name="session_left_turning_on">O pedido para a consola ligar já seguiu.</string>
+    <string name="session_left_on">A consola foi ligada e continua ligada.</string>
     <string name="session_reconnecting">Ligação perdida. A voltar a ligar (tentativa %1$d)…</string>
     <string name="session_stopping">A desligar…</string>
     <string name="session_content_blocked">A consola não pode mostrar este ecrã por Remote Play.</string>
@@ -679,6 +693,7 @@
     <string name="stream_rest_title">Pôr a consola em repouso?</string>
     <string name="stream_rest_body">A sessão termina e a consola entra em repouso, como ao escolhê-lo no menu de energia dela. O que não estiver guardado no jogo perde-se. Acorda-a de novo a partir do cartão dela.</string>
     <string name="stream_rest_ps5">Se a consola tiver jailbreak, fecha primeiro o jogo por completo: ela pode bloquear ao acordar e perder o jailbreak.</string>
+    <string name="stream_rest_ps5_14">No firmware 14.00 ou mais recente, alguns utilizadores dizem que a PS5 se desligou sozinha no modo de repouso e depois precisou de uma reparação do armazenamento ou de uma reposição de fábrica, que apaga tudo. Desligá-la por completo é mais seguro. Guarda uma cópia dos teus saves.</string>
     <string name="stream_rest_cancel">Cancelar</string>
     <string name="stream_picture">Posição da imagem</string>
     <string name="stream_picture_hint">Usa as setas do comando da TV para mover a imagem até encaixar no ecrã. Carrega em OK ou Voltar quando terminares.</string>
@@ -799,12 +814,18 @@
     <string name="pad_touchpad_right">Painel tátil (direita)</string>
     <string name="stream_touchpad_left">Touchpad esquerdo (Select)</string>
     <string name="stream_touchpad_right">Touchpad direito (Start)</string>
+    <string name="stream_ps">Botão PS</string>
+    <string name="stream_ps_long">Toque longo</string>
+    <string name="stream_ps_hint">Carrega em OK para um toque curto no botão PS. Mantém OK para um toque longo.</string>
     <string name="pad_dpad_up">Direcional cima</string>
     <string name="pad_dpad_down">Direcional baixo</string>
     <string name="pad_dpad_left">Direcional esquerda</string>
     <string name="pad_dpad_right">Direcional direita</string>
     <!-- Consoles billboard -->
     <string name="hero_play">Jogar</string>
+    <string name="hero_wake_and_play">Ligar e jogar</string>
+    <string name="hero_waking">A acordar…</string>
+    <string name="hero_getting_ready">A preparar…</string>
     <string name="hero_connecting">A ligar…</string>
     <string name="hero_cancelling">A cancelar…</string>
     <string name="hero_register">Registar esta TV</string>

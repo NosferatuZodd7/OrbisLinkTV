@@ -145,7 +145,7 @@ class SessionCoordinator(
     fun start(console: Console, settings: StreamSettings, after: Deferred<Console?>? = null): Boolean {
         if (!_state.value.isOver) return false
         // Claimed here, synchronously, so a second start() before the loop runs is refused too.
-        _state.value = SessionState.Connecting(console)
+        _state.value = SessionState.Connecting(console, waiting = after != null)
         synchronized(lock) { pad = null }
         events.trySend(Event.Start(SessionRequest(console, settings), after))
         return true
@@ -436,7 +436,11 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
-        if (letIn) ownEnd = request?.console?.id?.let { OwnEnd(it, clock(), silent = connected) }
+        if (letIn) ownEnd = request?.console?.id?.let { id ->
+            // One that never streamed leaves the console as it was: still closing the one before, maybe.
+            val closingStill = ownEnd?.let { it.silent && it.consoleId == id && clock() - it.at < timeouts.ownSessionGraceMs } == true
+            OwnEnd(id, clock(), silent = connected || closingStill)
+        }
         onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 

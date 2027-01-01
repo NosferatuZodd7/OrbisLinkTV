@@ -358,4 +358,112 @@ class PayloadsScreenTest {
         assertCardFocused(many.first())
         assertEquals(0f, scroll())
     }
+
+    private val activatorNotes = listOf(R.string.payloads_note_offact, R.string.payloads_note_activator, R.string.payloads_note_fake_signin)
+
+    /** The texts of the question that is there. */
+    private fun asked(): List<String> {
+        rule.waitForIdle()
+        return rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() }
+    }
+
+    // By the console itself: a PS5, one whose kind is not known, and never a PS4. Its own words for each, asked again after a run that failed.
+    @Test
+    fun anAccountActivatorSaysWhatItChangesInTheSameQuestionEachTime() {
+        val names = mapOf(
+            "offact_v0.1 (1).elf" to R.string.payloads_note_offact,
+            "AIO-Activator.elf" to R.string.payloads_note_activator,
+            "ps5-account-activator.prx" to R.string.payloads_note_activator,
+            "np-fake-signin.prx" to R.string.payloads_note_fake_signin,
+            "my-activator.elf" to null,
+            "game_patch.prx" to null,
+        )
+        val files = object : PayloadTransport {
+            // On a PS5 with a boot marker each; on a PS4 an ELF can be run, and a .prx started at boot.
+            override fun list(dir: String) = when (dir) {
+                "/data/etaHEN/payloads", "/data/payloads" -> names.keys.filter { it.endsWith(".elf") }
+                "/data/GoldHEN/plugins" -> names.keys.filter { it.endsWith(".prx") }
+                else -> emptyList()
+            }.map { FtpEntry(it, "$dir/$it", 5) }
+            override fun fetch(path: String, maxBytes: Int) = ByteArray(5)
+            override fun store(path: String, bytes: ByteArray) = Unit
+            override fun delete(path: String) = Unit
+            override fun rename(from: String, to: String) = Unit
+        }
+        val sent = mutableListOf<Int>()
+        val loader = object : LoaderSender { override fun send(host: String, port: Int, bytes: ByteArray) = LoaderResult(false).also { sent += port } }
+        val unknown = Ps4.copy(systemVersion = "")
+        val models = listOf(Ps5, unknown, Ps4).associateWith { PayloadsViewModel(it, { _, _ -> true }, files, loader) }
+        var console by mutableStateOf(Ps5)
+        rule.setContent { OrbisLinkTvTheme { key(console) { PayloadsRoute(models.getValue(console), "") {} } } }
+        for ((shown, model) in models) {
+            console = shown
+            fun items() = (model.state.value as? PayloadsState.Ready)?.items
+            rule.waitUntil(5_000) { rule.waitForIdle(); items() != null }
+            for (item in items()!!) {
+                val case = "${item.name} on ${shown.name} '${shown.systemVersion}'"
+                val note = names.getValue(item.name).takeIf { shown != Ps4 }
+                val notes = listOfNotNull(note?.let(::string))
+                fun check(question: Int, vararg after: String, confirm: Int) {
+                    val texts = asked()
+                    assertTrue("$case: $texts", rule.activity.getString(question, item.name) in texts)
+                    assertEquals(case, notes, activatorNotes.map(::string).filter { it in texts })
+                    assertEquals(case, after.toList(), listOf(string(R.string.payloads_note_boot)).filter { it in texts })
+                    assertTrue("$case: $texts", string(confirm) in texts)
+                    rule.onNode(isFocused()).assertTextEquals(string(R.string.payloads_cancel))
+                    // TalkBack hears the question and what it says with the focus on Cancel.
+                    val pane = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).fetchSemanticsNodes().map { it.config[SemanticsProperties.PaneTitle] }
+                    assertEquals(case, if (note == null) emptyList() else listOf((listOf(rule.activity.getString(question, item.name)) + notes + after).joinToString(" ")), pane)
+                }
+                if (item.sendable) repeat(2) { // the loader refuses it: the second time is a try again
+                    rule.runOnUiThread { model.askExecute(item) }
+                    check(R.string.payloads_confirm_run, confirm = if (note == null) R.string.payloads_confirm else R.string.payloads_run_anyway)
+                    val before = sent.size
+                    rule.runOnUiThread { model.confirm() }
+                    rule.waitUntil(5_000) { rule.waitForIdle(); model.message.value is PayloadOutcome.ExecutePortClosed }
+                    assertEquals(case, before + 1, sent.size) // one question, not two
+                }
+                if (item.bootMechanism != AutoStart.NONE) {
+                    rule.runOnUiThread { model.askBoot(item, true) }
+                    if (note == null) check(R.string.payloads_confirm_boot_on, confirm = R.string.payloads_confirm)
+                    else check(R.string.payloads_confirm_boot_on, string(R.string.payloads_note_boot), confirm = R.string.payloads_boot_on_anyway)
+                    // Turning it off is asked as for any other.
+                    rule.runOnUiThread { model.askBoot(item, false) }
+                    val off = asked()
+                    assertTrue("$case: $off", rule.activity.getString(R.string.payloads_confirm_boot_off, item.name) in off && string(R.string.payloads_confirm) in off)
+                    assertTrue("$case: $off", (activatorNotes + R.string.payloads_note_boot).none { string(it) in off })
+                }
+                rule.runOnUiThread { model.cancel() }
+            }
+        }
+        assertTrue(sent.isNotEmpty())
+    }
+
+    // Taller than the page: Down and Up move the text, all of it, and the focus stays on the answer it was on.
+    @Test
+    @Config(qualifiers = "w960dp-h120dp-land-television-xhdpi")
+    fun aLongQuestionIsReadWithUpAndDownAndTheFocusStaysOnItsAnswer() {
+        show(listOf(item("AIO-Activator.elf", "etahen-payloads", 9021, AutoStart.MARKER)), ps5 = "192.0.2.24")
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter) // Run
+        val range = { rule.waitForIdle(); rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange] }
+        val end = range().maxValue()
+        assertTrue("it scrolls", end > 0f)
+        for (answer in listOf(R.string.payloads_cancel, R.string.payloads_run_anyway)) {
+            repeat(12) { press(Key.DirectionDown); rule.onNode(isFocused()).assertTextEquals(string(answer)) }
+            assertEquals(end, range().value())
+            repeat(12) { press(Key.DirectionUp); rule.onNode(isFocused()).assertTextEquals(string(answer)) }
+            assertEquals(0f, range().value())
+            press(Key.DirectionRight)
+        }
+    }
+
+    // The table's names and the page's notes say the same, and none of the three has a page to open.
+    @Test
+    fun onlyTheAccountActivatorsHaveANote() {
+        val noted = PayloadLayout.KNOWN.flatMap { known -> known.keys.split('|').filter { accountActivatorNote("$it.elf") != null } }
+        assertEquals(setOf("offact", "aio-activator", "ps5-account-activator", "np-fake-signin"), noted.toSet())
+        for (name in noted) assertEquals(name, "", PayloadLayout.knownPayload("$name.elf")!!.source)
+        for (file in listOf("my-activator.elf", "", ".elf")) assertEquals(file, null, accountActivatorNote(file))
+    }
 }

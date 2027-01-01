@@ -14,9 +14,11 @@ import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.tv.material3.Icon
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.tv.material3.MaterialTheme
@@ -167,11 +170,31 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
         if (adjusting) endAdjust()
     }
 
+    // The menu's PS press, while it lasts, goes with whatever the pads hold.
+    val psHeld = remember { booleanArrayOf(false) }
+    val psPress = remember { arrayOfNulls<Job>(1) }
+    fun send(pads: ControllerState) = coordinator.setControllerState(if (psHeld[0]) pads or ControllerState(buttons = ControllerState.PS) else pads)
+    fun pressPs(ms: Long) {
+        menu = false // the person sees what it opens
+        psPress[0]?.cancel()
+        psPress[0] = scope.launch {
+            try {
+                psHeld[0] = true
+                send(controllers.state)
+                delay(ms)
+            } finally {
+                psHeld[0] = false
+                send(controllers.state)
+            }
+        }
+    }
+
     // Only while the menu, the picture adjustment and the passcode prompt are closed does input go to the console; opening
     // one releases everything.
     val controls = menu || adjusting || asked
     DisposableEffect(controls) {
-        val input = if (controls) null else StreamInput(controllers, coordinator::setControllerState) { menu = true }
+        if (controls) psPress[0]?.cancel()
+        val input = if (controls) null else StreamInput(controllers, ::send) { menu = true }
         StreamInput.active = input
         onDispose {
             if (StreamInput.active === input) StreamInput.active = null
@@ -300,14 +323,16 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
                 isPs5 = (state as? SessionState.Streaming)?.console?.isPs5 == true,
+                restMayTurnOff = (state as? SessionState.Streaming)?.console?.let(::restMayTurnOff) == true,
                 // A short click on one half: the menu has released the pads, so the touchpad alone goes, then nothing.
                 onTouchpad = { left ->
                     scope.launch {
-                        coordinator.setControllerState(ControllerState.touchpadClick(left))
-                        delay(TOUCHPAD_TAP_MS)
-                        coordinator.setControllerState(ControllerState.IDLE)
+                        send(ControllerState.touchpadClick(left))
+                        delay(TAP_MS)
+                        send(ControllerState.IDLE)
                     }
                 },
+                onPs = { long -> pressPs(if (long) LONG_PRESS_MS else TAP_MS) },
             )
         }
     }
@@ -369,7 +394,9 @@ internal fun StreamMenu(
     onResetPicture: (() -> Unit)?,
     onRest: (() -> Boolean)?,
     onTouchpad: (left: Boolean) -> Unit = {},
+    onPs: (long: Boolean) -> Unit = {},
     isPs5: Boolean = false,
+    restMayTurnOff: Boolean = false,
 ) {
     val resumeFocus = remember { FocusRequester() }
     val restFocus = remember { FocusRequester() }
@@ -380,6 +407,7 @@ internal fun StreamMenu(
     if (confirmRest) {
         RestConfirmation(
             isPs5,
+            restMayTurnOff,
             onCancel = { confirmRest = false },
             onConfirm = { confirmRest = false; restFailed = onRest?.invoke() != true },
         )
@@ -387,23 +415,26 @@ internal fun StreamMenu(
     }
     // Coming back from the confirmation (this runs each time the menu reappears) focus lands on Rest mode again.
     LaunchedEffect(Unit) { if (restAsked) (if (onRest != null) restFocus else resumeFocus).requestFocus() }
+    var onPsButton by remember { mutableStateOf(false) }
     var showStats by rememberSaveable { mutableStateOf(false) }
     val overscan = overscanPadding()
     // A player overlay: a bottom scrim with one row of actions over the paused picture, Resume focused; the numbers in a
     // small panel at the top right, only when asked for.
     val title = stringResource(R.string.stream_menu_title)
+    val longPress = stringResource(R.string.stream_ps_long)
     Box(Modifier.fillMaxSize().semantics { paneTitle = title }.testTag(STREAM_MENU_TAG)) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))))
         if (showStats) StreamStatsPanel(stats, pads, Modifier.align(Alignment.TopEnd).padding(overscan))
         Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.stream_controller_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
+            Text(stringResource(if (onPsButton) R.string.stream_ps_hint else R.string.stream_controller_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
                 // PS2 classics on the PS4 read the left half as Select and the right half as Start.
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_left, { onTouchpad(true) })
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_right, { onTouchpad(false) })
+                OverlayButton(OrbisIcons.PadHome, R.string.stream_ps, { onPs(false) }, Modifier.onFocusChanged { onPsButton = it.isFocused }.semantics { onLongClick(longPress, null) }, onLongClick = { onPs(true) })
                 OverlayButton(if (muted) OrbisIcons.VolumeOff else OrbisIcons.VolumeOn, if (muted) R.string.stream_unmute else R.string.stream_mute, onToggleMute)
                 OverlayButton(OrbisIcons.Move, R.string.stream_picture, onAdjustPicture)
                 OverlayButton(OrbisIcons.Scale, R.string.stream_picture_size, onResizePicture)
@@ -417,11 +448,11 @@ internal fun StreamMenu(
 }
 
 @Composable
-private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
     // Icons only, the focused one with its word too, so the whole row fits one line in every language and size.
     var focused by remember { mutableStateOf(false) }
     val text = stringResource(label)
-    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }) {
+    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, onLongClick = onLongClick) {
         Icon(icon, contentDescription = if (focused) null else text, Modifier.size(20.dp))
         if (focused) {
             Spacer(Modifier.width(10.dp))
@@ -495,21 +526,26 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
     }
 }
 
+/** What some users report of a PS5 on firmware 14.00 or newer: it turned itself off in rest mode. Not said when it is not known. */
+internal fun restMayTurnOff(console: Console) =
+    console.isPs5 && console.systemVersion.length == 8 && (console.systemVersion.toIntOrNull() ?: 0) >= 14_000_000
+
 /** Rest mode ends the game unsaved: asked first, with Cancel focused so a stray Center press does nothing. */
 @Composable
-private fun RestConfirmation(isPs5: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun RestConfirmation(isPs5: Boolean, mayTurnOff: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
+            Modifier.width(if (mayTurnOff) 720.dp else 460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
                 .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
             Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.stream_rest_body))
             if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
+            if (mayTurnOff) Text(stringResource(R.string.stream_rest_ps5_14))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))
@@ -600,7 +636,10 @@ private fun yesNo(value: Boolean) = stringResource(if (value) R.string.yes else 
 // 8 of the 12 columns, as Settings' rows.
 private const val RowWidth = 8f / 12f
 
-private const val TOUCHPAD_TAP_MS = 150L
+private const val TAP_MS = 150L
+
+// shortcut: not measured on a console. How long PS has to be held for its long press.
+private const val LONG_PRESS_MS = 1_500L
 
 const val STREAM_SURFACE_TAG = "stream_surface"
 const val STREAM_MENU_TAG = "stream_menu"

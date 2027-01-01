@@ -153,8 +153,9 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   (Ready 1, Standby 0.88, Unknown 0.74): from one state or console to the next only the dots that differ change, from
   the top, in 0.45 s, and while it connects it is no stronger than in Standby and one light crosses it once (1.9 s);
   with no animations or motion Off, at once and none; the last session as "Last played today, 1 h 12 min, 1080p 60 fps"), one fixed primary slot (Play,
-  Wake, Register this TV; Add by IP address with no console) that keeps its
-  place and size in every state (176–240 dp, Play and Wake one width, centred; it grows from its left edge; Search
+  Wake and play on a console in standby, Register this TV; Add by IP address with no console) that keeps its
+  place and size in every state (176–240 dp, one width, centred, wider for Wake and play's words only while the console
+  sleeps, as an awake one's row of six has no room for them; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
 unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
   16:9 tiles (atlas art cropped per console and graded by state; name, then a dot, the state and the address; the
@@ -193,12 +194,13 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   `register-account-medium-1080p.png`.
 - Play (the launch): there is no page before the stream. Play becomes "Connecting…" in place (no icon, the label
   3 dp higher over a 3 dp indeterminate bar inside the button: the track at 20%, a 30% segment crossing it every
-  1.2 s), one width with Play, Wake and "Cancelling…", the labels cross-faded in 150 ms; Payloads and ⋯ fade to 40%
+  1.2 s), one width with Play and "Cancelling…", the labels cross-faded in 150 ms; Payloads and ⋯ fade to 40%
   with it. The button keeps the focus: no direction leaves it, Menu opens nothing, a second OK starts nothing. TalkBack
   hears it as a busy indicator whose state is "Connecting to console <name>…", then "Cancelling the connection…". Back
-  cancels, with no message after. After 6 s still connecting, one muted line under the hero says "Still connecting.
+  cancels, with no message after, but for a console this Play woke (below). After 6 s still connecting, one muted line under the hero says "Still connecting.
   Press Back to cancel."; before that, with no gamepad connected, it says "Turn on or pair a controller to play." (in
-  after 80 ms over 200 ms, out in 150 ms; nothing about controllers at rest, where they are only in Settings). The
+  after 80 ms over 200 ms, out in 150 ms; nothing about controllers at rest, where they are only in Settings). Where
+  text is larger than Medium's own, that line takes the place of the running game's and the last session's. The
   console's sign-in passcode is asked over the billboard. On success, the console's tile grows into the window (500 ms
   on the standard curve, (0.4, 0, 0.2, 1); corners 12 → 0 dp), darkening to 50% over its second half so its
   upscaled picture reads as a dimmed backdrop; the billboard dims to 60% under it in the first 200 ms, on the house
@@ -219,6 +221,14 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   `consoles-connecting-large-1080p.png`, `consoles-connect-error-medium-1080p.png`,
   `consoles-connect-error-long-large-1080p.png`, `consoles-no-controller-medium-1080p.png` (connecting with no
   gamepad), `consoles-launch-expand-medium-1080p.png` (half-way, for review).
+- Wake and play (the launch of a console in standby): one press asks for the microphone as any Play does, sends the
+  wake-up, waits until the console answers as awake and 5 s more, and connects; a wake-up already sent is not sent anew.
+  In the button, each step as it is: "Waking…", "Preparing…" (it is on), "Connecting…"; after 6 s the line under the
+  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console was
+  already asked to turn on.", then "The console was turned on and stays on." once it answers; nothing when it was on
+  before, or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
+  wakes nothing; a refusal plays without it. A wake-up that fails opens no session: its own error shows. One that never
+  woke says so after two minutes. More has Wake alone, for the Store or the captures.
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
   error state, one full-width card sits under the row, below the fold: the PC app's mark (112 dp, the OrbisLink logo
   rendered per density by `branding/logo`) and "OrbisLink for PC" in the display face, one muted line under it, on the
@@ -391,16 +401,28 @@ contrast, the D-pad order unchanged.
 - Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
   (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
   (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
-  `docs/screenshots/stream-menu-*`. The overlay row has Touchpad after Resume (a 100 ms touchpad click, for games that
-  want it as Start), and one muted line above the row: on a controller, Create (Share) held then Options is a touchpad
-  click, which works with any driver; Options held then Create opens the menu.
+  `docs/screenshots/stream-menu-*`. The overlay row has the two halves of the touchpad after Resume (a 150 ms click, for
+  games that want it as Select or Start), and one muted line above the row: on a controller, Create (Share) held then
+  Options is a touchpad click, which works with any driver; Options held then Create opens the menu.
+  Then the PS button, for a TV that keeps the pad's for itself or a pad without one: OK (Cross) is a short press
+  (150 ms), OK held a long one (1.5 s); TalkBack has both. While it has the focus the muted line says so. Either closes
+  the menu, to show what opened, and goes with whatever the pads do meanwhile; it ends by itself, or at once when the
+  menu opens again or the stream ends. The words name the button, not what it opens: on a PS5 a short press should open
+  the control centre and a long one the home screen, on a PS4 a short one the home screen and a long one the quick menu
+  (general knowledge, **por confirmar** on a console, as is how long each has to be held). The icon is a pad's home
+  button, not Sony's mark.
 - Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
   card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
   loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in
   white; only the focus has a ring. OK opens a dialog (raised panel, 22 dp) with the full name
   and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
-  returns to the card, scrolled as it was. A confirmed boot change reloads the list: the last one stays on screen with
+  returns to the card, scrolled as it was. An account activator, known by its whole name alone (OffAct, AIO-Activator, ps5-account-activator,
+  np-fake-signin, whatever the version and a copy's number), has no page to open, and the confirmation of its Run or its
+  Start at boot (not of turning that off) also says what it changes and that it cannot be undone; its second button is
+  "Run anyway" or "Start at boot anyway". Every time, on a PS5 and on a console that never said its kind, not on a PS4.
+  Taller than the page, the confirmation's text scrolls with Up and Down over the buttons, which keep the focus, and
+  fades where it goes on; TalkBack hears it whole as the pane's title. A confirmed boot change reloads the list: the last one stays on screen with
   the focus on its card, but OK does nothing until the new one is in (it would show the old value).
   A boot list is replaced whole or left as it was (uploaded beside it, read back, renamed over it). On a server that does
   not rename over a file the old one is set aside first: cut between those two renames, there is no list until the next
@@ -525,7 +547,7 @@ console. Same pairing flow afterwards.
 List: name, PS4/PS5, live state (Ready / Standby / not found), IP when known, **last connection** (stored locally,
 non-secret metadata next to the registration), select, remove (with confirmation). Selecting offers **Connect**
 (Remote Play session: wired when the session lands; until then the button is not shown, per "no fake features"),
-Wake when in Standby. "Register another console" re-enters the stepper. Connection states: connecting, connected,
+Wake and play when in Standby (Wake alone in More). "Register another console" re-enters the stepper. Connection states: connecting, connected,
 error, offline.
 
 ## Store

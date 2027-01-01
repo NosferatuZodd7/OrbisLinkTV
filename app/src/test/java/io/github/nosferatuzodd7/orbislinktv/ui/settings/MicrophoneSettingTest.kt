@@ -24,6 +24,8 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.inputDevicesFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.session.microphoneProbe
@@ -67,7 +69,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the stored choice when the app starts.
  */
 @OptIn(ExperimentalTestApi::class)
-abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean) {
+abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean, console: Console = Ps5) {
+    protected val repository = FakeRemotePlayRepository(Result.success(listOf(console))).apply { registered += console.id }
     protected val backend = FakeBackend()
     protected val app = RuntimeEnvironment.getApplication()
     protected val store = StreamSettingsStore.create(app)
@@ -75,7 +78,7 @@ abstract class MicrophoneAppTest(microphone: Boolean, storedOn: Boolean) {
 
     init {
         RemotePlaySession.reset()
-        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        remotePlayRepositoryFactory = { repository }
         sessionBackendFactory = { backend }
         inputDevicesFactory = { NoPads }
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_MICROPHONE, microphone)
@@ -397,6 +400,44 @@ class MicrophoneOnTest : MicrophoneAppTest(microphone = true, storedOn = true) {
         assertEquals(string(R.string.microphone_refused), ShadowToast.getTextOfLatestToast())
         connect()
         assertEquals(emptyList<Boolean>(), recorded())
+    }
+}
+
+/** The console sleeps: the question comes before its wake-up. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class MicrophoneAsleepTest : MicrophoneAppTest(microphone = true, storedOn = true, Ps5.copy(state = ConsoleState.Standby)) {
+    private fun wakeAndPlay() {
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_wake_and_play) }
+        press(Key.DirectionCenter)
+        assertEquals(asked, lastRequest()!!.requestedPermissions.toList())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertTrue("the wake waits for the answer", repository.wakeCalls.isEmpty())
+    }
+
+    @Test
+    fun aQuestionLeftWithoutAnAnswerWakesNothing() {
+        wakeAndPlay()
+        // As the platform tells it: no permissions, no results.
+        @Suppress("DEPRECATION")
+        rule.runOnUiThread { rule.activity.onRequestPermissionsResult(lastRequest()!!.requestCode, emptyArray(), IntArray(0)) }
+        rule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertTrue(repository.wakeCalls.isEmpty())
+        assertTrue(coordinator.state.value.isOver)
+        assertTrue("nothing was refused", store.loadMicrophone())
+        assertEquals(string(R.string.hero_wake_and_play), rule.focusedLabel())
+    }
+
+    // An answer: it plays without the microphone, as on a console that is on.
+    @Test
+    fun aRefusalWakesAndPlaysWithoutIt() {
+        wakeAndPlay()
+        answer(granted = false)
+        rule.waitUntil(5_000) { repository.wakeCalls.size == 1 }
+        assertEquals(string(R.string.microphone_refused), ShadowToast.getTextOfLatestToast())
+        assertEquals(SessionState.Connecting(repository.discovered.getOrThrow().single(), waiting = true), coordinator.state.value)
+        assertFalse(coordinator.microphone.value)
     }
 }
 
