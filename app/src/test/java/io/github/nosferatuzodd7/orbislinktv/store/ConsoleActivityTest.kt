@@ -72,7 +72,7 @@ class ConsoleActivityTest {
 
     // Changed here, it is changed in the PC app's repository too, and this constant in both.
     @Test
-    fun theTableIsThePcsToTheByte() = assertEquals("63c029d06ef0505712420815cd834b379729399cff6f462edcf5a81da0fc18ad", hexOf("SHA-256", table))
+    fun theTableIsThePcsToTheByte() = assertEquals("4bf4d00a504a41b23253b8c1d3a9de60d6ad6657c3179564ce594d6e1b49f840", hexOf("SHA-256", table))
 
     @Test
     fun listsInListsWithoutEndNeverThrow() {

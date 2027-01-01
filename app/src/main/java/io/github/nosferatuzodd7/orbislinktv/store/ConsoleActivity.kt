@@ -55,13 +55,17 @@ private val ENDED = words("done failed cancelled unconfirmed")
 private fun words(all: String) = all.split(Regex("\\s+")).toSet()
 
 // Control and direction characters, and others that nobody sees.
-private val HIDDEN = Regex("[\\x{0}-\\x{1F}\\x{7F}-\\x{9F}\\x{AD}\\x{61C}\\x{200B}-\\x{200F}\\x{2028}-\\x{202E}\\x{2060}-\\x{206F}\\x{FEFF}\\x{FFF9}-\\x{FFFB}\\x{E0000}-\\x{E007F}]")
+private val HIDDEN = Regex(
+    "[\\x{0}-\\x{1F}\\x{7F}-\\x{9F}\\x{AD}\\x{600}-\\x{605}\\x{61C}\\x{6DD}\\x{70F}\\x{8E2}\\x{180E}\\x{200B}-\\x{200F}\\x{2028}-\\x{202E}\\x{2060}-\\x{206F}\\x{FEFF}\\x{FFF9}-\\x{FFFB}" +
+        "\\x{110BD}\\x{110CD}\\x{13430}-\\x{1343F}\\x{1BCA0}-\\x{1BCA3}\\x{1D173}-\\x{1D17A}\\x{E0000}-\\x{E007F}]",
+)
 private val HALF_A_CHARACTER = Regex("[\\x{D800}-\\x{DFFF}]")
 
 // In this order: two halves with a hidden one between them would make a character that was never looked at.
 private fun plain(text: String) = text.replace(HALF_A_CHARACTER, "\uFFFD").replace(HIDDEN, "")
 private fun chars(text: String) = text.codePointCount(0, text.length)
-private fun isPath(path: String) = path.startsWith("/") && chars(path) <= PATH_CHARS && plain(path) == path
+private val NO_NAME = setOf("", ".", "..") // between two slashes: another way to write a path, which would not compare equal
+private fun isPath(path: String) = path.startsWith("/") && path.split('/').drop(1).none(NO_NAME::contains) && chars(path) <= PATH_CHARS && plain(path) == path
 
 private val JSON_PART = Regex(
     """[ \t\r\n]+|[\{\}\[\],:]|"(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null""",
