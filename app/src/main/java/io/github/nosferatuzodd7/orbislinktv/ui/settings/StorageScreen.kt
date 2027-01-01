@@ -286,7 +286,7 @@ fun StorageScreen(
         if (asks) {
             BackHandler(onBack = onDecline)
             val cancel = remember { FocusRequester() }
-            LaunchedEffect(Unit) { cancel.requestFocus() }
+            LaunchedEffect(state.other) { cancel.requestFocus() } // one question may take another's place at once
             SideSheet {
                 if (asked == null) return@SideSheet confirmOther(state.other!!, cancel, onDecline, onAgree)
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)

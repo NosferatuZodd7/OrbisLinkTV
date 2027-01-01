@@ -250,6 +250,9 @@ class StoreScreenTest {
         assertTrue(shown("The PC is working on «Jogo de Exemplo» on this console: installing from the Store, 42%. If you go on, one can spoil the other's work."))
         press(Key.DirectionRight)
         assertEquals("Install anyway", focused())
+        step(StoreStep.ConfirmOther(asks(StoreStep.Stage.Checking, noNews = true))) // asked anew before the work was drawn
+        assertEquals("Let it finish", focused())
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals(listOf("confirm"), calls)
         for ((stage, action) in listOf(StoreStep.Stage.Removing to R.string.hbstore_remove, StoreStep.Stage.Deleting to R.string.accounts_delete)) {

@@ -535,7 +535,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
     val step = sheet.step
     val row = sheet.row
     // By the step, not its value (the progress changes with every block), and by what the buttons follow from.
-    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.repairable == null, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.canBeStopped) { first.requestFocus() }
+    LaunchedEffect(step::class, row?.titleId, row?.installedAs, row?.ready(state.replacesPackages)?.size, row?.repairable == null, row?.doubt, state.elsewhere == null, (step as? StoreStep.Working)?.job?.canBeStopped, (step as? StoreStep.ConfirmOther)?.job) { first.requestFocus() }
     SideSheet {
         when (step) {
             StoreStep.Details -> row?.let { details(it, sheet.description, state, consoleName, first, events) }.orEmpty()

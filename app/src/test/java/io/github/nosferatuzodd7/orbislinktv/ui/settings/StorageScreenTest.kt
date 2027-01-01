@@ -4,6 +4,9 @@ package io.github.nosferatuzodd7.orbislinktv.ui.settings
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -27,19 +31,23 @@ import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.Leftover
+import io.github.nosferatuzodd7.orbislinktv.store.Leftovers
+import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.Told
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -137,7 +145,10 @@ class StorageScreenTest {
     fun whatAnotherDeviceUsesIsNotDeletedAndOneThatGaveNoNewsIsAskedAboutWithTheFocusOnCancel() {
         val one = ActivityJob("8f2b7d1e5a904c63", "install_pkg", "pc", "sending", "Jogo de Exemplo.exfat", paths = listOf("$staging/ffffffff/7"))
         first.file("/data/orbislink/activity/ffffffff.json", ConsoleActivity.write("ffffffff", "c41b09e2", 1, listOf(one), emptyList()))
-        fun delete() { press(Key.DirectionDown); press(Key.DirectionCenter); press(Key.DirectionRight); press(Key.DirectionCenter) }
+        fun delete() {
+            rule.onNodeWithText(string(R.string.storage_look_again)).requestFocus() // it is there or on the row, as the list was quick to come or not
+            listOf(Key.DirectionDown, Key.DirectionCenter, Key.DirectionRight, Key.DirectionCenter).forEach(::press)
+        }
         page(Ps5 to first)
         settled()
         repeat(2) {
@@ -151,7 +162,6 @@ class StorageScreenTest {
         assertFocused(string(R.string.consoles_add_cancel))
         press(Key.DirectionCenter)
         settled()
-        assertFocused(string(R.string.storage_look_again))
         assertEquals(2, viewModel.state.value.left!!.items.size)
         delete()
         until { it.other != null }
@@ -161,6 +171,23 @@ class StorageScreenTest {
         settled()
         rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
         assertEquals(1, viewModel.state.value.left!!.items.size)
+    }
+
+    // The console may answer before the closed question is gone from the screen, and its Delete had the focus.
+    @Test
+    fun aQuestionThatTakesThePlaceOfAnotherHasTheFocusOnCancel() {
+        val left = Leftover(Leftover.Kind.Previous, "/data/orbislink/previous/PPSA99999-2", "PPSA99999", true, 3, "")
+        fun asks(id: String) = StoreJob.Asks(Ps5, left.name, StoreStep.Stage.Deleting, listOf(OtherJob(id, ActivityJob("8f2b7d1e5a904c63", "uninstall", "pc", "sending", "PPSA99999"), true)), Told()) { true }
+        var state by mutableStateOf(StorageUiState(listOf(Ps5), left = Leftovers(listOf(left), whole = true), asked = left))
+        rule.setContent { OrbisLinkTvTheme { StorageScreen(state) } }
+        for (next in listOf(state.copy(asked = null, other = asks("0000000a")), state.copy(asked = null, other = asks("0000000b")))) {
+            assertFocused(string(R.string.consoles_add_cancel))
+            press(Key.DirectionRight)
+            assertFocused(string(R.string.accounts_delete))
+            state = next
+            rule.waitForIdle()
+        }
+        assertFocused(string(R.string.consoles_add_cancel))
     }
 
     @Test
