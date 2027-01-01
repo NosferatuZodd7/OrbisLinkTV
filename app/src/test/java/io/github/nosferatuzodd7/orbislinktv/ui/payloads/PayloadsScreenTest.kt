@@ -380,7 +380,7 @@ class PayloadsScreenTest {
         )
         val files = object : PayloadTransport {
             // On a PS5 with a boot marker each; on a PS4 an ELF can be run, and a .prx started at boot.
-            override fun list(dir: String) = when (dir) {
+            override fun list(dir: String, maxBytes: Int) = when (dir) {
                 "/data/etaHEN/payloads", "/data/payloads" -> names.keys.filter { it.endsWith(".elf") }
                 "/data/GoldHEN/plugins" -> names.keys.filter { it.endsWith(".prx") }
                 else -> emptyList()
