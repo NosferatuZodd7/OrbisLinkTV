@@ -65,6 +65,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.MarginBringIntoView
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.bleed
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import io.github.nosferatuzodd7.orbislinktv.ui.store.confirmOther
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
@@ -95,6 +97,8 @@ data class StorageUiState(
     val waits: Boolean = false,
     val left: Leftovers? = null,
     val asked: Leftover? = null,
+    /** Another device is on the same as the last job asked for: the list waits for the answer. */
+    val other: StoreJob.Asks? = null,
     val note: StoreJob? = null,
     val error: StoreException? = null,
 )
@@ -138,6 +142,7 @@ class StorageViewModel(
             jobs.state.first { it !is StoreJob.Running }
             // How a job of the Store's ended may say where files of the user's are. Another console's is left to be said there.
             val end = jobs.taken(chosen)
+            if (end is StoreJob.Asks) return@launch _state.update { it.copy(waits = false, other = end) }
             _state.update { it.copy(waits = false, note = end ?: it.note) }
             if (again) {
                 // One no longer unlocked stays: its reading says what is wrong. Each keeps its place, the new ones after them.
@@ -156,15 +161,19 @@ class StorageViewModel(
 
     fun ask(one: Leftover) = _state.update { if (it.busy) it else it.copy(asked = one) }
 
-    fun decline() = _state.update { it.copy(asked = null) }
+    fun decline() {
+        val waited = _state.value.other != null
+        _state.update { it.copy(asked = null, other = null) }
+        if (waited) look()
+    }
 
     fun agree() {
         val s = _state.value
-        val one = s.asked ?: return
-        _state.update { it.copy(asked = null, note = null) }
-        if (!stores.getValue(s.chosen!!).removeLeftover(one)) {
+        val name = s.other?.name ?: s.asked?.name ?: return
+        _state.update { it.copy(asked = null, other = null, note = null) }
+        if (!(s.other?.goOn?.invoke() ?: stores.getValue(s.chosen!!).removeLeftover(s.asked!!))) {
             // A job began meanwhile: the list says so, and comes after it.
-            _state.update { it.copy(note = StoreJob.Done(s.chosen, one.name, StoreOutcome(R.string.hbstore_nothing_deleted))) }
+            if (s.other == null || s.other.stage == Stage.Deleting) _state.update { it.copy(note = StoreJob.Done(s.chosen!!, name, StoreOutcome(R.string.hbstore_nothing_deleted))) }
             return look()
         }
         _state.update { it.copy(busy = true) }
@@ -197,8 +206,9 @@ fun StorageScreen(
     val rows = remember { HashMap<String, FocusRequester>() }
     val from = remember { arrayOf<String?>(null) } // the row whose question is or was open
     val asked = state.asked
-    LaunchedEffect(asked == null) {
-        if (asked != null) return@LaunchedEffect
+    val asks = asked != null || state.other != null
+    LaunchedEffect(asks) {
+        if (asks) return@LaunchedEffect
         val row = from[0]?.takeIf { path -> state.left?.items.orEmpty().any { it.path == path } }
         // The one deleted is gone from the list, or is about to be: its place is the button over it.
         if (row == null || state.busy || !rows.getValue(row).requestFocus()) again.requestFocus()
@@ -210,7 +220,7 @@ fun StorageScreen(
     LaunchedEffect(chips) { if (hadFocus != null && chips.none { it.id == hadFocus }) again.requestFocus() }
     Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().focusProperties { onEnter = { if (asked != null) cancelFocusChange() } }.focusGroup(),
+            Modifier.fillMaxSize().focusProperties { onEnter = { if (asks) cancelFocusChange() } }.focusGroup(),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
             Text(stringResource(R.string.settings_storage), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
@@ -273,11 +283,12 @@ fun StorageScreen(
                 }
             }
         }
-        if (asked != null) {
+        if (asks) {
             BackHandler(onBack = onDecline)
             val cancel = remember { FocusRequester() }
             LaunchedEffect(Unit) { cancel.requestFocus() }
             SideSheet {
+                if (asked == null) return@SideSheet confirmOther(state.other!!, cancel, onDecline, onAgree)
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                 Column {
                     DetailLine(R.string.storage_name, asked.name)

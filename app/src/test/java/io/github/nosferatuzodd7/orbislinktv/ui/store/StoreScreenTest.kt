@@ -34,10 +34,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -47,16 +49,18 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.Told
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+import io.github.nosferatuzodd7.orbislinktv.store.text
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import kotlinx.coroutines.CoroutineScope
@@ -231,6 +235,56 @@ class StoreScreenTest {
         assertEquals(string(R.string.hbstore_repair), focused())
         state = state.copy(sheet = StoreSheet(row("01.000.002"), description = ""))
         assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    private fun asks(stage: StoreStep.Stage, title: String = "Jogo de Exemplo", noNews: Boolean = false) = StoreJob.Asks(
+        Ps4, "Jogo de Exemplo", stage, listOf(OtherJob("3f9a1c07", ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", title, percent = 42), noNews)), Told(), goOn = { true },
+    )
+
+    // The PC app's sentences, word for word, and the focus on what spoils nothing.
+    @Test
+    fun theQuestionAboutAnotherDeviceHasTheSafeAnswerFocused() {
+        show(ps4Contents())
+        step(StoreStep.ConfirmOther(asks(StoreStep.Stage.Checking)))
+        assertEquals("Let it finish", focused())
+        assertTrue(shown("The PC is working on «Jogo de Exemplo» on this console: installing from the Store, 42%. If you go on, one can spoil the other's work."))
+        press(Key.DirectionRight)
+        assertEquals("Install anyway", focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("confirm"), calls)
+        for ((stage, action) in listOf(StoreStep.Stage.Removing to R.string.hbstore_remove, StoreStep.Stage.Deleting to R.string.accounts_delete)) {
+            step(StoreStep.Details)
+            rule.waitForIdle()
+            step(StoreStep.ConfirmOther(asks(stage, noNews = true)))
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            assertTrue(shown("The PC was working on «Jogo de Exemplo» here and has given no news. It may have stopped halfway."))
+            press(Key.DirectionRight)
+            assertEquals(string(action), focused())
+        }
+    }
+
+    @Test
+    fun theQuestionSaysEachDeviceOnceAndCutsATitleThatWouldHideTheWarning() {
+        val context = RuntimeEnvironment.getApplication()
+        val hostile = "%1\$s \uD83C\uDFAE" + "\uD83C\uDFAE".repeat(115)
+        val one = asks(StoreStep.Stage.Checking, hostile).others.single()
+        val text = asks(StoreStep.Stage.Checking).copy(
+            others = listOf(one.copy(device = "0000000a", noNews = true), one, one.copy(job = one.job.copy(id = "1", title = "DLC")), one.copy(device = "0000000b", job = one.job.copy(from = "phone-tv", percent = -1))),
+            told = Told(unknown = true, newer = true, sending = "tv"),
+        ).text(context).lines()
+        assertEquals(5, text.size)
+        assertTrue(text[0], text[0].startsWith("The PC is working on «%1\$s \uD83C\uDFAE") && "\uD83C\uDFAE…» on this console: installing from the Store, 42%." in text[0] && text[0].length < 200)
+        assertTrue(text[1], text[1].startsWith("The phone, through the TV, is working on «") && "installing from the Store. If" in text[1])
+        assertEquals(listOf("Another device has a newer version. What it is doing here cannot be shown.", "It is not possible to know whether another device is using this.", "Another TV is also sending to this console. It may be slower."), text.drop(2))
+    }
+
+    @Test
+    fun whatIsToldOfTheOthersIsInTheSheetOfTheWork() {
+        show(ps5Contents())
+        step(StoreStep.Working(StoreJob.Running(Ps5, "Jogo de Exemplo", told = Told(unknown = true, sending = "pc"))))
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertTrue(shown(string(R.string.activity_cannot_know_others)))
+        assertTrue(shown("The PC is also sending to this console. It may be slower."))
     }
 
     // It may be a while before that one ends, and nothing is being checked meanwhile.

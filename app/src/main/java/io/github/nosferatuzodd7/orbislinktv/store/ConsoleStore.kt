@@ -90,7 +90,7 @@ class ConsoleStore internal constructor(
         op: String, name: String, titleId: String, paths: (id: String) -> List<String>, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome,
     ): Boolean {
         val said = if (unlock.ftpSilent) null else StoreJobs.Said(jobs.activity(console, unlock.port, installation, files)) { ActivityJob(it, op, "tv", "waiting", name, titleId, paths = paths(it)) }
-        return jobs.start(console, name, stage, titleId, said, work)
+        return jobs.start(console, name, stage, titleId, said, work = work)
     }
 
     private fun staged(id: String) = "${StoreWork.STAGING}/$installation/$id"

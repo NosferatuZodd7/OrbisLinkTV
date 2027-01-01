@@ -73,8 +73,8 @@ class TvActivityTest {
     }
 
     /** A job said as an app's install. */
-    private fun start(name: String = "Jogo de Exemplo", work: (JobControl) -> StoreOutcome) = assertTrue(
-        jobs.start(Ps5, name, said = StoreJobs.Said(jobs.activity(Ps5, 1337, own) { console }) { ActivityJob(it, "store_app", "tv", "waiting", name, "PPSA99999") }, work = work),
+    private fun start(name: String = "Jogo de Exemplo", titleId: String = "PPSA99999", paths: List<String> = emptyList(), work: (JobControl) -> StoreOutcome) = assertTrue(
+        jobs.start(Ps5, name, said = StoreJobs.Said(jobs.activity(Ps5, 1337, own) { console }) { ActivityJob(it, "store_app", "tv", "waiting", name, titleId, paths = paths) }, work = work),
     )
 
     private val done = StoreOutcome(R.string.hbstore_installed)
@@ -141,7 +141,6 @@ class TvActivityTest {
         assertEquals(listOf("store_app", "Outro Jogo", "PPSA99999", staging, "/data/homebrew/PPSA99999"), said { store.repair(app) })
         val row = store.refresh().rows.single()
         assertEquals(listOf("store_app_remove", "Jogo de Exemplo", "LAPY00000", "/data/homebrew/LAPY00000"), said { store.remove(row) })
-        val left = Leftover(Leftover.Kind.Previous, "/data/orbislink/previous/PPSA99999-2", "PPSA99999", true, 3, "")
         assertEquals(listOf("leftover_delete", "PPSA99999", "PPSA99999", left.path), said { store.removeLeftover(left) })
         assertEquals("", left.copy(name = "Jogo de Exemplo.exfat").titleId)
         assertEquals("LAPY00000", left.copy(name = "LAPY00000.pkg").titleId)
@@ -242,7 +241,6 @@ class TvActivityTest {
         store.refresh()
         store.leftovers { true }
         assertEquals(emptyList<String>(), console.log)
-        val left = Leftover(Leftover.Kind.Previous, "/data/orbislink/previous/PPSA99999-2", "PPSA99999", true, 3, "")
         for (who in listOf<(Boolean) -> Boolean>({ false }, { sure -> !sure })) { // another console, or one that does not say who it is
             still = who
             store.removeLeftover(left)
@@ -255,5 +253,159 @@ class TvActivityTest {
         ended()
         Thread.sleep(700)
         assertEquals(emptyList<String>(), console.log.filter { "/activity" in it })
+    }
+
+    // ---- The others, before the work ----
+
+    private val pc = "/data/orbislink/activity/3f9a1c07.json"
+    private var count = 0L
+    private val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Outro nome", "PPSA99999", percent = 42)
+    private fun others(vararg doing: ActivityJob) { console.file(pc, ConsoleActivity.write("3f9a1c07", "c41b09e2", ++count, doing.toList(), emptyList())); console.dates[pc] = "$count" }
+    private fun asked(): StoreJob.Asks = ended().let { it as? StoreJob.Asks ?: throw AssertionError("$it") }
+    private val never: (JobControl) -> StoreOutcome = { throw IllegalStateException() } // it began: [StoreFailure.Unexpected]
+    private val left = Leftover(Leftover.Kind.Previous, "/data/orbislink/previous/PPSA99999-2", "PPSA99999", true, 3, "")
+
+    @Test
+    fun theSameTitleOnAnotherDeviceIsAskedAboutOnceWithNothingWrittenBeforeTheYes() {
+        others(theirs)
+        start(work = never)
+        val question = asked()
+        assertEquals(listOf(OtherJob("3f9a1c07", theirs, noNews = false)), question.others)
+        Thread.sleep(700)
+        assertEquals(emptyList<String>(), console.log)
+
+        start { if (states() == listOf("waiting")) done else never(it) }
+        val again = asked()
+        others(theirs.copy(percent = 61, state = "installing")) // further on is nothing new
+        assertTrue(again.goOn())
+        assertTrue(ended() is StoreJob.Done)
+    }
+
+    @Test
+    fun aPathThatIsOneOfOursOrInsideOrAboveIsTheSameThingAndOneBesideItIsNot() {
+        val mine = listOf("/data/homebrew/PPSA99999")
+        for (path in listOf("/data/homebrew/PPSA99999", "/data/homebrew/PPSA99999/eboot.bin", "/data/homebrew")) {
+            others(theirs.copy(titleId = "", paths = listOf("/data/x", path)))
+            start(paths = mine, work = never)
+            assertEquals(path, 1, asked().others.size)
+        }
+        for (one in listOf(theirs.copy(titleId = "", paths = listOf("/data/homebrew/PPSA999990", "/data/homebrew/PPSA9999")), theirs.copy(titleId = "PPSA00001"))) {
+            others(one)
+            start(paths = mine) { done }
+            assertTrue(ended() is StoreJob.Done)
+        }
+        others(theirs.copy(titleId = ""))
+        start(titleId = "") { done } // two that have none have not the same
+        assertTrue(ended() is StoreJob.Done)
+        console.file(pc, ConsoleActivity.write("3f9a1c07", "c41b09e2", ++count, emptyList(), listOf(theirs.copy(state = "done")))) // it ended
+        start { done }
+        assertTrue(ended() is StoreJob.Done)
+    }
+
+    // Both pressed in the same second: what the other wrote meanwhile is seen once this TV's own is there, and that goes back.
+    @Test
+    fun whatBeganMeanwhileTakesTheFileBackAndIsAskedAndOnlyThatIsNew() {
+        var second = false
+        loses = { if (it.startsWith("rename") && !second) { second = true; others(theirs) }; false }
+        start(work = never)
+        val question = asked()
+        assertEquals(listOf("waiting"), written.take(1).map { it.jobs.single().state })
+        assertEquals(2, written.size)
+        assertEquals(emptyList<ActivityJob>(), written.last().jobs + written.last().history)
+        start(work = never)
+        val before = asked()
+        loses = { if (it.startsWith("rename")) others(theirs, theirs.copy(id = "11c0aa52e87b9d04")); false }
+        assertTrue(before.goOn())
+        assertEquals(2, asked().others.size)
+        loses = { false }
+        others(theirs)
+        assertTrue(question.goOn())
+        assertEquals(StoreFailure.Unexpected, (ended() as StoreJob.Failed).error.failure) // the yes was enough: [never] began
+    }
+
+    @Test
+    fun oneWithoutNewsIsAskedAboutAsSuchAndAgainOnlyWhenItIsAtWorkAfterAll() {
+        others(theirs)
+        start(work = never)
+        val early = asked()
+        clock += 20_000
+        start(work = never)
+        asked()
+        clock += 25_000
+        start(work = never)
+        val question = asked()
+        assertEquals(listOf(true), question.others.map { it.noNews })
+        others(theirs.copy(percent = 43))
+        assertTrue(question.goOn())
+        assertEquals(listOf(false), asked().others.map { it.noNews })
+        clock += 20_000
+        start(work = never)
+        asked()
+        clock += 25_000
+        start { done }
+        assertEquals(listOf(true), asked().others.map { it.noNews })
+        // Its silence is no news to who agreed while it was at work.
+        assertTrue(early.goOn())
+        assertEquals(StoreFailure.Unexpected, (ended() as StoreJob.Failed).error.failure) // [never] began
+    }
+
+    private fun told(): Told {
+        lateinit var told: Told
+        start { told = (jobs.state.value as StoreJob.Running).told; done }
+        assertTrue(ended() is StoreJob.Done)
+        return told
+    }
+
+    @Test
+    fun whatCannotBeKnownOrIsAnotherTitleIsToldAndStopsNothing() {
+        assertEquals(Told(), told())
+        console.file(pc, "{")
+        assertEquals(Told(unknown = true), told())
+        console.file(pc, """{"format":2}""")
+        assertEquals(Told(unknown = true, newer = true), told())
+        others(theirs.copy(titleId = "PPSA00001", from = "phone-pc"))
+        assertEquals(Told(sending = "phone-pc"), told())
+        others(theirs.copy(titleId = "PPSA00001", state = "waiting"))
+        assertEquals(Told(), told())
+        loses = { it == "list /data/orbislink/activity" } // it answered before
+        assertEquals(Told(unknown = true), told())
+    }
+
+    @Test
+    fun filesThatDoNotAnswerAskNothingAndHoldTheJobUpOnce() {
+        val asked = CopyOnWriteArrayList<String>()
+        loses = { asked += it; "/activity" in it }
+        start { assertEquals(listOf("list /data/orbislink/activity"), asked.toList()); done }
+        assertTrue(ended() is StoreJob.Done)
+    }
+
+    // Nothing in the table deletes what somebody uses, whatever is answered.
+    @Test
+    fun aLeftoverInUseIsNotDeletedAndOneOfADeviceWithoutNewsIsAskedAbout() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        others(theirs.copy(titleId = "", paths = listOf("${left.path}/a.bin")))
+        fun removed() = ended().let { end -> if (end is StoreJob.Failed) end.error.failure to end.error.detail else end }
+        store.removeLeftover(left)
+        assertEquals(StoreFailure.InUse to "pc", removed())
+        clock += 20_000
+        store.removeLeftover(left)
+        removed()
+        clock += 25_000
+        store.removeLeftover(left.copy(kind = Leftover.Kind.Only))
+        val question = asked()
+        assertEquals(Stage.Deleting, question.stage)
+        assertEquals(setOf("a.bin"), console.under(left.path))
+        assertTrue(question.goOn())
+        assertEquals(R.string.storage_deleted, (ended() as StoreJob.Done).outcome.message)
+    }
+
+    @Test
+    fun aStopWhileTheOthersAreReadAsksNothing() {
+        others(theirs)
+        loses = { if (it.startsWith("fetch")) jobs.cancel(); false }
+        start(work = never)
+        assertTrue(ended() is StoreJob.Cancelled)
+        Thread.sleep(700)
+        assertEquals(emptyList<String>(), console.log)
     }
 }

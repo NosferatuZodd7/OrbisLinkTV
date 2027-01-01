@@ -5,6 +5,8 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.Catalogue
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleHttp
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.Doubt
@@ -21,6 +23,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
+import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.Unfinished
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.sfo
@@ -313,6 +316,40 @@ class StoreViewModelTest {
             viewModel.readAgain()
         }
         assertEquals(emptyList<String>(), console.log.filterNot { "/activity/" in it } + installerCalls)
+    }
+
+    /** A PC is sending the package to this console too. */
+    private fun aPcIsAtIt() = console.file("/data/orbislink/activity/3f9a1c07.json", ConsoleActivity.write("3f9a1c07", "c41b09e2", 1, listOf(ActivityJob("8f2b7d1e5a904c63", "store_pkg", "pc", "sending", "Jogo de Exemplo", "LAPY00000", percent = 42)), emptyList()))
+
+    @Test
+    fun whatAnotherDeviceIsDoingWithItIsAskedOnceAfterTheYesAndTheSafeAnswerBeginsNothing() {
+        updatable()
+        aPcIsAtIt()
+        installFromItsSheet()
+        until { it.sheet?.step is StoreStep.ConfirmOther }
+        assertNull(jobs.state.value)
+        viewModel.back() // Let it finish
+        assertEquals(StoreStep.Details, step())
+        assertEquals(emptyList<String>(), console.log + installerCalls)
+        viewModel.askInstall(viewModel.state.value.sheet!!.row!!.sources.single())
+        viewModel.confirm()
+        until { it.sheet?.step is StoreStep.ConfirmOther }
+        viewModel.confirm()
+        until { it.sheet?.step is StoreStep.Done }
+        assertEquals(listOf("uninstall LAPY00000", "install"), installerCalls)
+    }
+
+    // The person had left the page: the question waits for them there, and its yes still knows what it was for.
+    @Test
+    fun aQuestionNobodySawIsAskedWhenThePageOpens() {
+        console.file("/data/homebrew/LAPY00000/eboot.bin", "x")
+        aPcIsAtIt()
+        ConsoleStore(Ps5, running, jobs, temp.root, "0a1b2c3d", { console }, web.downloader, web.downloader)
+            .remove(StoreRow("LAPY00000", "Jogo de Exemplo", "game", "", "", "", "", emptyList(), InstalledAs.Folder, ""))
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Asks } } }
+        assertEquals(Stage.Removing, (until { it.sheet?.step is StoreStep.ConfirmOther }.sheet!!.step as StoreStep.ConfirmOther).job.stage)
+        viewModel.confirm()
+        assertEquals("/data/orbislink/removed/LAPY00000", (until { it.sheet?.step is StoreStep.Done }.sheet!!.step as StoreStep.Done).outcome.detail)
     }
 
     @Test

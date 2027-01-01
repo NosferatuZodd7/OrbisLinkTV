@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.nosferatuzodd7.orbislinktv.store
+
+import android.content.Context
+import io.github.nosferatuzodd7.orbislinktv.R
+
+// What is said of the other devices at work on a console: the sentences of operation_cases.tsv, for the PC app and this one.
+
+private const val TITLE_SHOWN = 60
+
+/** Who works from [from], one of the activity file's words, as a sentence on this TV begins. */
+internal fun who(context: Context, from: String): String = context.getString(
+    when (from) {
+        "pc" -> R.string.activity_who_pc
+        "tv" -> R.string.activity_who_tv
+        "phone-pc" -> R.string.activity_who_phone_pc
+        else -> R.string.activity_who_phone_tv
+    },
+).replaceFirstChar { it.titlecase(context.resources.configuration.locales[0]) }
+
+/** What [op], one of the activity file's words, is doing. */
+internal fun doing(context: Context, op: String): String = context.getString(
+    when (op) {
+        "install_on_console", "install_pkg", "convert" -> R.string.activity_op_install
+        "copy_to_console", "copy_to" -> R.string.activity_op_copy
+        "uninstall" -> R.string.activity_op_uninstall
+        "uninstall_update" -> R.string.activity_op_uninstall_update
+        "delete_pkg" -> R.string.activity_op_delete_pkg
+        "store_app", "store_pkg" -> R.string.activity_op_store
+        "store_app_remove" -> R.string.activity_op_store_remove
+        "store_tool" -> R.string.activity_op_store_tool
+        "cheat_put" -> R.string.activity_op_cheat_put
+        "cheat_remove" -> R.string.activity_op_cheat_remove
+        "patch_on" -> R.string.activity_op_patch_on
+        "patch_off" -> R.string.activity_op_patch_off
+        "payload_run" -> R.string.activity_op_payload_run
+        "payload_boot_on" -> R.string.activity_op_payload_boot_on
+        "payload_boot_off" -> R.string.activity_op_payload_boot_off
+        "capture_delete" -> R.string.activity_op_capture_delete
+        "nova_connect" -> R.string.activity_op_nova_connect
+        "nova_update" -> R.string.activity_op_nova_update
+        "nova_remove" -> R.string.activity_op_nova_remove
+        "leftover_delete" -> R.string.activity_op_leftover_delete
+        else -> R.string.activity_op_aside_restore
+    },
+)
+
+/** What it is doing with the same thing. Anyone may have written the title: one that is long is cut, and what the sentence warns of stays in sight. */
+private fun OtherJob.text(context: Context): String {
+    val title = if (job.title.length > TITLE_SHOWN) job.title.take(TITLE_SHOWN).dropLastWhile(Char::isHighSurrogate).trimEnd() + "…" else job.title
+    if (noNews) return context.getString(R.string.activity_other_no_news, who(context, job.from), title)
+    return context.getString(R.string.activity_other, who(context, job.from), title, doing(context, job.op) + if (job.percent < 0) "" else ", ${job.percent}%")
+}
+
+/** The question's words: a sentence a device, those at work first. */
+internal fun StoreJob.Asks.text(context: Context): String =
+    (others.sortedBy { it.noNews }.distinctBy { it.device }.take(2).map { it.text(context) } + told.text(context)).joinToString("\n")
+
+internal fun Told.text(context: Context): List<String> = listOfNotNull(
+    if (newer) context.getString(R.string.activity_newer) else null,
+    if (unknown) context.getString(R.string.activity_cannot_know_others) else null,
+    sending?.let { context.getString(R.string.activity_other_same_console, who(context, it)) },
+)

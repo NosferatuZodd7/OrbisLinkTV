@@ -36,6 +36,8 @@ sealed interface StoreJob {
         val repairs: Boolean = stage == Stage.Looking,
         /** The installed version was removed for the new one. */
         val replaced: Boolean = false,
+        /** Of the other devices, as it began. */
+        val told: Told = Told(),
     ) : StoreJob {
         /** Asked to stop, it only has to let go. */
         val canBeStopped get() = stoppable && !cancelling
@@ -45,6 +47,9 @@ sealed interface StoreJob {
     /** [titleId]: of what the job was about; "" for a tool, or when it is not known. */
     data class Failed(override val console: Console, override val name: String, val error: StoreException, val titleId: String = "") : StoreJob
     data class Cancelled(override val console: Console, override val name: String) : StoreJob
+
+    /** Not begun, and nothing of it is on the console: [others] are on the same thing, and the person is asked first. [goOn]: with the yes, as [StoreJobs.start]. */
+    data class Asks(override val console: Console, override val name: String, val stage: Stage, val others: List<OtherJob>, val told: Told, val goOn: () -> Boolean) : StoreJob
 }
 
 /** As [running] is now, in the activity file's words. */
@@ -108,8 +113,10 @@ class StoreJobs(
     /** Where a job is said, and what it is there by its name ([JobControl.id]). */
     internal class Said(val activity: TvActivity, val job: (id: String) -> ActivityJob)
 
-    /** False, and nothing done, while another job runs. [said]: null, nothing is said on the console. */
-    internal fun start(console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", said: Said? = null, work: (JobControl) -> StoreOutcome): Boolean {
+    /** False, and nothing done, while another job runs. [said]: null, nothing is said on the console. [known]: what the others do with the same thing, and the person agreed to. */
+    internal fun start(
+        console: Console, name: String, stage: Stage = Stage.Checking, titleId: String = "", said: Said? = null, known: List<OtherJob> = emptyList(), work: (JobControl) -> StoreOutcome,
+    ): Boolean {
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
@@ -121,13 +128,22 @@ class StoreJobs(
         scope.launch(io) {
             val id = randomHex(8)
             val now = { job: ActivityJob -> (_state.value as? StoreJob.Running)?.let(job::at) ?: job }
+            val control = Control(console, id) { isActive }
             val end = try {
                 if (!isStill(console, false)) throw StoreException(StoreFailure.ConsoleLost)
-                said?.run {
-                    activity.begin(job(id))
+                val asks = said?.run {
+                    val one = job(id)
+                    val others = activity.begin(one, known)
                     scope.launch(io) { activity.follow(id, now) }
+                    val same = others?.onTheSame(one).orEmpty()
+                    val told = others?.told(one) ?: Told()
+                    updateRunning { it.copy(told = told) }
+                    control.check() // the reading may have taken long
+                    // What a device at work is using is never deleted, whatever is answered.
+                    if (stage == Stage.Deleting) same.firstOrNull { !it.noNews }?.let { throw StoreException(StoreFailure.InUse, it.job.from) }
+                    if (same.any { it.isNewTo(known) }) StoreJob.Asks(console, name, stage, same, told) { start(console, name, stage, titleId, said, same, work) } else null
                 }
-                StoreJob.Done(console, name, foreseen { work(Control(console, id) { isActive }) })
+                asks ?: StoreJob.Done(console, name, foreseen { work(control) })
             } catch (_: StoreCancelled) {
                 StoreJob.Cancelled(console, name)
             } catch (e: StoreException) {

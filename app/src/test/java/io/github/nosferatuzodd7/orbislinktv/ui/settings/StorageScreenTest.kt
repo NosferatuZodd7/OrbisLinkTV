@@ -21,6 +21,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
@@ -58,7 +60,8 @@ class StorageScreenTest {
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val jobs = StoreJobs(scope, { _, _ -> true })
+    @Volatile private var clock = 0L
+    private val jobs = StoreJobs(scope, { _, _ -> true }, now = { clock })
     private val staging = "/data/orbislink/staging"
     private val first = FakeConsole().file("$staging/ffffffff/7/Jogo de Exemplo.exfat.orbislink-part", "1234").file("/data/orbislink/previous/PPSA99999-2/eboot.bin", "123")
     private val second = FakeConsole()
@@ -128,6 +131,36 @@ class StorageScreenTest {
         settled()
         assertEquals(2, first.left().size)
         rule.onNodeWithText(string(R.string.storage_changed), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun whatAnotherDeviceUsesIsNotDeletedAndOneThatGaveNoNewsIsAskedAboutWithTheFocusOnCancel() {
+        val one = ActivityJob("8f2b7d1e5a904c63", "install_pkg", "pc", "sending", "Jogo de Exemplo.exfat", paths = listOf("$staging/ffffffff/7"))
+        first.file("/data/orbislink/activity/ffffffff.json", ConsoleActivity.write("ffffffff", "c41b09e2", 1, listOf(one), emptyList()))
+        fun delete() { press(Key.DirectionDown); press(Key.DirectionCenter); press(Key.DirectionRight); press(Key.DirectionCenter) }
+        page(Ps5 to first)
+        settled()
+        repeat(2) {
+            delete()
+            settled()
+            rule.onNodeWithText("The PC is using this now.").assertIsDisplayed()
+            clock += 25_000
+        }
+        delete()
+        until { it.other != null }
+        assertFocused(string(R.string.consoles_add_cancel))
+        press(Key.DirectionCenter)
+        settled()
+        assertFocused(string(R.string.storage_look_again))
+        assertEquals(2, viewModel.state.value.left!!.items.size)
+        delete()
+        until { it.other != null }
+        press(Key.DirectionRight)
+        assertFocused(string(R.string.accounts_delete))
+        press(Key.DirectionCenter)
+        settled()
+        rule.onNodeWithText(string(R.string.storage_deleted, "Jogo de Exemplo.exfat")).assertIsDisplayed()
+        assertEquals(1, viewModel.state.value.left!!.items.size)
     }
 
     @Test

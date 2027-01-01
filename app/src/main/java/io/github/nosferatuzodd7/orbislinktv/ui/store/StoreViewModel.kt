@@ -148,6 +148,7 @@ class StoreViewModel(
                 show(StoreStep.Failed(job.name, said(job.error), canRetry = again != null && !lost && job.error.failure != StoreFailure.AppNotWhole)) // that one is installed by now
                 if (!lost && (job.error.oldRemoved || job.error.failure in LIST_IS_OLD)) read()
             }
+            is StoreJob.Asks -> show(StoreStep.ConfirmOther(job))
             else -> {
                 read()
                 stopped()
@@ -229,6 +230,7 @@ class StoreViewModel(
                 withContext(io) { foreseen { tools.agree(step.offer) } }
                 start(step.offer.tool.label) { store.putTool(tools, step.offer) }
             }
+            is StoreStep.ConfirmOther -> start(step.job.name, step.job.stage, step.job.goOn)
             is StoreStep.ConfirmStop -> if (running() != null) {
                 jobs.cancel()
             } else {
@@ -266,6 +268,7 @@ class StoreViewModel(
     override fun back() {
         when (val step = _state.value.sheet?.step) {
             is StoreStep.ConfirmInstall, StoreStep.ConfirmRemove -> show(StoreStep.Details)
+            is StoreStep.ConfirmOther -> stopped()
             is StoreStep.ConfirmStop -> show(StoreStep.Working(step.job))
             is StoreStep.Working -> if (step.job.canBeStopped) show(StoreStep.ConfirmStop(step.job)) else {
                 hidden = _state.value.sheet

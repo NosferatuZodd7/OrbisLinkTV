@@ -948,4 +948,39 @@
     <string name="storage_size">Tamanho</string>
     <string name="storage_date">Data</string>
     <string name="storage_deleted">%1$s foi eliminado do que o OrbisLink deixou na consola.</string>
+
+    <!-- What the other devices do on a console: the sentences are the PC app's too, word for word. -->
+    <string name="activity_who_pc">o PC</string>
+    <string name="activity_who_tv">outra TV</string>
+    <string name="activity_who_phone_pc">o telemóvel, pelo PC,</string>
+    <string name="activity_who_phone_tv">o telemóvel, pela TV,</string>
+    <string name="activity_op_install">a instalar</string>
+    <string name="activity_op_copy">a copiar</string>
+    <string name="activity_op_uninstall">a desinstalar</string>
+    <string name="activity_op_uninstall_update">a desinstalar a atualização</string>
+    <string name="activity_op_delete_pkg">a apagar</string>
+    <string name="activity_op_store">a instalar da Loja</string>
+    <string name="activity_op_store_remove">a remover</string>
+    <string name="activity_op_store_tool">a instalar uma ferramenta</string>
+    <string name="activity_op_cheat_put">a pôr cheats</string>
+    <string name="activity_op_cheat_remove">a retirar cheats</string>
+    <string name="activity_op_patch_on">a ligar um patch</string>
+    <string name="activity_op_patch_off">a desligar um patch</string>
+    <string name="activity_op_payload_run">a correr um payload</string>
+    <string name="activity_op_payload_boot_on">a pôr um payload a arrancar com a consola</string>
+    <string name="activity_op_payload_boot_off">a retirar um payload do arranque</string>
+    <string name="activity_op_capture_delete">a apagar uma captura</string>
+    <string name="activity_op_nova_connect">a ligar a NOVA</string>
+    <string name="activity_op_nova_update">a atualizar a NOVA</string>
+    <string name="activity_op_nova_remove">a remover a NOVA</string>
+    <string name="activity_op_leftover_delete">a limpar restos</string>
+    <string name="activity_op_aside_restore">a repor um ficheiro</string>
+    <string name="activity_other">%1$s está a mexer em «%2$s» nesta consola: %3$s. Se continuares, um pode estragar o trabalho do outro.</string>
+    <string name="activity_other_no_news">%1$s estava a mexer em «%2$s» aqui e não deu mais notícias. Pode ter ficado a meio.</string>
+    <string name="activity_other_same_console">%1$s também está a enviar para esta consola. Pode ser mais lento.</string>
+    <string name="activity_cannot_know_others">Não dá para saber se outro aparelho está a usar isto.</string>
+    <string name="activity_newer">Outro aparelho tem uma versão mais recente. Não dá para mostrar o que está a fazer aqui.</string>
+    <string name="activity_in_use">%2$s está a usar isto agora.</string>
+    <string name="activity_let_finish">Deixar acabar</string>
+    <string name="activity_install_anyway">Instalar na mesma</string>
 </resources>

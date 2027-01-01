@@ -946,4 +946,39 @@
     <string name="storage_size">Size</string>
     <string name="storage_date">Date</string>
     <string name="storage_deleted">%1$s was deleted from what OrbisLink left on the console.</string>
+
+    <!-- What the other devices do on a console: the sentences are the PC app's too, word for word. -->
+    <string name="activity_who_pc">the PC</string>
+    <string name="activity_who_tv">another TV</string>
+    <string name="activity_who_phone_pc">the phone, through the PC,</string>
+    <string name="activity_who_phone_tv">the phone, through the TV,</string>
+    <string name="activity_op_install">installing</string>
+    <string name="activity_op_copy">copying</string>
+    <string name="activity_op_uninstall">uninstalling</string>
+    <string name="activity_op_uninstall_update">uninstalling the update</string>
+    <string name="activity_op_delete_pkg">deleting</string>
+    <string name="activity_op_store">installing from the Store</string>
+    <string name="activity_op_store_remove">removing</string>
+    <string name="activity_op_store_tool">installing a tool</string>
+    <string name="activity_op_cheat_put">putting cheats</string>
+    <string name="activity_op_cheat_remove">removing cheats</string>
+    <string name="activity_op_patch_on">turning a patch on</string>
+    <string name="activity_op_patch_off">turning a patch off</string>
+    <string name="activity_op_payload_run">running a payload</string>
+    <string name="activity_op_payload_boot_on">setting a payload to start at boot</string>
+    <string name="activity_op_payload_boot_off">stopping a payload from starting at boot</string>
+    <string name="activity_op_capture_delete">deleting a capture</string>
+    <string name="activity_op_nova_connect">connecting NOVA</string>
+    <string name="activity_op_nova_update">updating NOVA</string>
+    <string name="activity_op_nova_remove">removing NOVA</string>
+    <string name="activity_op_leftover_delete">clearing leftovers</string>
+    <string name="activity_op_aside_restore">putting a file back</string>
+    <string name="activity_other">%1$s is working on «%2$s» on this console: %3$s. If you go on, one can spoil the other\'s work.</string>
+    <string name="activity_other_no_news">%1$s was working on «%2$s» here and has given no news. It may have stopped halfway.</string>
+    <string name="activity_other_same_console">%1$s is also sending to this console. It may be slower.</string>
+    <string name="activity_cannot_know_others">It is not possible to know whether another device is using this.</string>
+    <string name="activity_newer">Another device has a newer version. What it is doing here cannot be shown.</string>
+    <string name="activity_in_use">%2$s is using this now.</string>
+    <string name="activity_let_finish">Let it finish</string>
+    <string name="activity_install_anyway">Install anyway</string>
 </resources>

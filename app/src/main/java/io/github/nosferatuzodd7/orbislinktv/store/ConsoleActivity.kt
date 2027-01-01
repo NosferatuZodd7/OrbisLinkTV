@@ -248,6 +248,24 @@ data class OtherDevice(val id: String, val says: ConsoleActivity, val noNews: Bo
  */
 data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean)
 
+/** A job that [device] did not end, on the same thing as one of ours. */
+data class OtherJob(val device: String, val job: ActivityJob, val noNews: Boolean) {
+    /** Whether [known], what a question said, is not all there is to know of it: it is another one, or it is at work after all. */
+    fun isNewTo(known: List<OtherJob>) = known.none { it.device == device && it.job.id == job.id && (noNews || !it.noNews) }
+}
+
+/** What is told of the others and asks nothing. [sending]: from where one is sending something else there. */
+data class Told(val unknown: Boolean = false, val newer: Boolean = false, val sending: String? = null)
+
+/** Their jobs on the same title as [one]'s, or with a path that is one of its, is inside it or has it inside. */
+internal fun OtherDevices.onTheSame(one: ActivityJob): List<OtherJob> = devices.flatMap { other -> other.says.jobs.filter { it.meets(one) }.map { OtherJob(other.id, it, other.noNews) } }
+
+internal fun OtherDevices.told(one: ActivityJob) =
+    Told(unknown, newer, devices.filterNot { it.noNews }.flatMap { it.says.jobs }.firstOrNull { it.state == "sending" && !it.meets(one) }?.from)
+
+private fun ActivityJob.meets(one: ActivityJob) =
+    titleId.isNotEmpty() && titleId == one.titleId || paths.any { mine -> one.paths.any { mine == it || mine.startsWith("$it/") || it.startsWith("$mine/") } }
+
 /**
  * Follows the activity files that the others keep on one console, [own] (this installation's) left out; never writes. Its
  * owner calls [turn] in turn with the other readings, from one thread at a time, through [files] that are still that console's.
@@ -364,7 +382,8 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
 }
 
 /**
- * What this TV says of its own jobs on one console. One for the app's whole run ([StoreJobs.activity]), as its file's count must go on.
+ * What this TV says of its own jobs on one console, and what the others do there with the same things. One for the app's whole run
+ * ([StoreJobs.activity]): its file's count must go on, and a device's silence is of many readings.
  * What ended is only in that file, read before a job is added to it: nothing of it is kept on the TV.
  */
 internal class TvActivity(
@@ -375,6 +394,7 @@ internal class TvActivity(
     private val now: () -> Long,
 ) {
     private val writer = ActivityWriter(files, own, { isStill(true) }, run = randomHex(4))
+    private val reader = ActivityReader(files, own, now)
 
     /** This run's jobs that the file may not have as they are, the newest first: changed without waiting for a write under way. */
     private val jobs = MutableStateFlow(emptyList<ActivityJob>())
@@ -390,16 +410,32 @@ internal class TvActivity(
 
     @Synchronized private fun isSaid() = written && !activityDue(said, all(), written = true, sinceMs = 0)
 
-    /** After the person's yes and before the work's first step: [one] is said to be about to begin. */
-    @Synchronized fun begin(one: ActivityJob) {
+    /**
+     * After the person's yes and before the work's first step: what the others are doing, null when nothing says. With none on the same thing that
+     * is new to what the person [known], [one] is said to be about to begin, and they are read once more: of two that begin at once, one sees the
+     * other. Something new then takes it back.
+     */
+    @Synchronized fun begin(one: ActivityJob, known: List<OtherJob>): OtherDevices? {
+        fun OtherDevices.stop() = onTheSame(one).any { it.isNewTo(known) }
         if (isSaid()) {
             jobs.value = emptyList()
             past = null
             said = emptyList()
         }
+        val before = others()
+        if (before?.stop() == true) return before
         jobs.update { listOf(one) + it }
+        if (before == null) return null // each try more is a wait of many seconds: [follow] says it, if it can be said
         write()
+        val after = others() ?: return before
+        if (after.stop()) {
+            jobs.update { all -> all.filter { it.id != one.id } }
+            write()
+        }
+        return after
     }
+
+    private fun others() = if (isStill(false)) reader.turn(everything = true) else null
 
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }

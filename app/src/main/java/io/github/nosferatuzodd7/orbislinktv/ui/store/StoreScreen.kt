@@ -67,6 +67,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.StoreWork
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
+import io.github.nosferatuzodd7.orbislinktv.store.text
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.DetailLine
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
@@ -131,6 +132,8 @@ sealed interface StoreStep {
     data class Working(val job: StoreJob.Running) : StoreStep
     /** The job goes on while this asks. */
     data class ConfirmStop(val job: StoreJob.Running) : StoreStep
+    /** Another device is on the same thing: nothing has begun. */
+    data class ConfirmOther(val job: StoreJob.Asks) : StoreStep
     data class Done(val name: String, val outcome: StoreOutcome) : StoreStep
     data class Failed(val name: String, val error: StoreException, val canRetry: Boolean) : StoreStep
 
@@ -612,6 +615,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                         color = muted,
                     )
                 }
+                job.told.text(context).forEach { Text(it, style = type.bodyMedium, color = muted) }
                 listOf(SheetAction(stringResource(if (job.canBeStopped) R.string.consoles_add_cancel else R.string.sheet_close), first, onClick = events::back))
             }
             is StoreStep.ConfirmStop -> sheetConfirm(
@@ -627,6 +631,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 events::confirm,
                 cancel = stringResource(if (step.job.repairs) R.string.hbstore_keep_repairing else R.string.hbstore_keep_installing),
             )
+            is StoreStep.ConfirmOther -> confirmOther(step.job, first, events::back, events::confirm)
             is StoreStep.Done -> {
                 Title(step.name)
                 Text(step.outcome.text(context, step.name), style = type.bodyLarge)
@@ -642,6 +647,20 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
             }
         }
     }
+}
+
+/** What another device does with the same thing, before this TV begins; the focus is on the answer that leaves it to end. */
+@Composable
+internal fun confirmOther(job: StoreJob.Asks, first: FocusRequester, onCancel: () -> Unit, onConfirm: () -> Unit): List<SheetAction> {
+    val action = when (job.stage) {
+        StoreStep.Stage.Removing -> R.string.hbstore_remove
+        StoreStep.Stage.Deleting -> R.string.accounts_delete
+        else -> null
+    }
+    return sheetConfirm(
+        job.name, job.text(LocalContext.current), stringResource(action ?: R.string.activity_install_anyway), first, onCancel, onConfirm,
+        danger = action != null, cancel = stringResource(if (action == null) R.string.activity_let_finish else R.string.consoles_add_cancel),
+    )
 }
 
 @Composable
