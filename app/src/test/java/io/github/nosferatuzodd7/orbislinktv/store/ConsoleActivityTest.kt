@@ -67,7 +67,7 @@ class ConsoleActivityTest {
                 listOf(kind) + listOf(read?.run, read?.count, read?.more).map { it?.toString() ?: "-" } + ids(read?.jobs.orEmpty()) + ids(read?.history.orEmpty()) + first,
             )
         }
-        assertEquals(163, lines.size)
+        assertEquals(171, lines.size)
     }
 
     // Changed here, it is changed in the PC app's repository too, and this constant in both.
