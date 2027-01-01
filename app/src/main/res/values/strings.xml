@@ -653,7 +653,7 @@
     <string name="session_getting_ready">%1$s is on, getting ready…</string>
     <string name="session_still_waking">Still waking the console. Press Back to cancel.</string>
     <string name="session_still_getting_ready">It is on, getting ready. Press Back to cancel.</string>
-    <string name="session_left_turning_on">The console is still turning on.</string>
+    <string name="session_left_turning_on">The console was already asked to turn on.</string>
     <string name="session_left_on">The console was turned on and stays on.</string>
     <string name="session_reconnecting">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="session_stopping">Disconnecting…</string>

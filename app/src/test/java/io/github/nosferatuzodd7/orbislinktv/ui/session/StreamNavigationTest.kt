@@ -255,6 +255,8 @@ class StreamNavigationTest {
         assertTrue(backend.sessions.isEmpty())
         rule.waitUntil(5_000) { idle(1); backend.sessions.size == 1 }
         rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_connecting) }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertFalse(shown(R.string.session_still_connecting)) // it has just begun: its own 6 s
         rule.waitUntil(5_000) { !shown(R.string.session_still_getting_ready) && !shown(R.string.session_still_waking) }
         backend.sessions.last().events.onConnected()
         waitForTag(STREAM_SURFACE_TAG)

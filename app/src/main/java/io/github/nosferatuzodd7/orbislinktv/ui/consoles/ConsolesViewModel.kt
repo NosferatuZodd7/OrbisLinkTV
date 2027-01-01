@@ -341,7 +341,7 @@ class ConsolesViewModel(
         if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId }, pause = 0)
         return viewModelScope.async {
             sending[consoleId]?.join()
-            if (consoleId !in waking && _state.value.consoles.first { it.id == consoleId }.state != ConsoleState.Ready) return@async null
+            if (consoleId !in waking && justUp[consoleId]?.isActive != true && _state.value.consoles.first { it.id == consoleId }.state != ConsoleState.Ready) return@async null
             waking[consoleId]?.join()
             justUp[consoleId]?.join()
             _state.value.run {
@@ -430,7 +430,7 @@ class ConsolesViewModel(
                 selected = s.selected?.let { selected ->
                     when {
                         // The card says more of why nobody answered: its wake-up failed, or it never woke.
-                        (selected.error != null || s.storeError != null) && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
+                        (selected.error != null || waited && s.storeError != null) && session is SessionState.Failed && session.error in MAY_BE_OFF -> selected
                         // Its wake-up cleared the card when it began: what it says since is of this very session.
                         session is SessionState.Connecting && (session.waiting || waited) -> selected.copy(ended = null)
                         ended != null && selected.consoleId.equals(consoleId, ignoreCase = true) -> selected.copy(ended = ended)

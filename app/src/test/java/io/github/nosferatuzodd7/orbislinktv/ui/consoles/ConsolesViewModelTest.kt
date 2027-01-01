@@ -1375,4 +1375,37 @@ class ConsolesViewModelTest {
 
         assertEquals(listOf(Ps5, other), viewModel.state.value.consoles)
     }
+
+    // The banner of the secure storage stays up until it is read again: what ends meanwhile still says why.
+    @Test
+    fun aFailureIsSaidAlsoWhileTheSecureStorageIsNotAvailable() {
+        val on = Ps4.copy(state = ConsoleState.Ready)
+        val repository = FakeRemotePlayRepository(Result.success(listOf(on))).apply { registered += on.id }
+        val viewModel = viewModel(repository).apply { openConsole(on.id) }
+        repository.registrationsFailure = CredentialsUnavailableException(java.io.IOException("made up"))
+        viewModel.loadRegistrations()
+        viewModel.sessionChanged(SessionState.Connecting(on))
+        val failed = SessionState.Failed(on, SessionError.Unreachable)
+        viewModel.sessionChanged(failed)
+        assertEquals(failed, viewModel.state.value.selected!!.ended)
+    }
+
+    @Test
+    fun aConsoleThatWokeIsTriedAlsoWhenTheNextSearchMissesIt() {
+        val answers = mutableMapOf<String, Console>()
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps4)), answers).apply { registered += Ps4.id }
+        val viewModel = viewModel(repository).apply { openConsole(Ps4.id) }
+        viewModel.sessionChanged(SessionState.Failed(Ps4, SessionError.Unreachable))
+        viewModel.wake()
+        answers[Ps4.address] = Ps4.copy(state = ConsoleState.Ready)
+        dispatcher.scheduler.advanceTimeBy(5_001)
+        answers.clear()
+        repository.discovered = Result.success(emptyList())
+        viewModel.lookQuietly()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(ConsoleState.Unknown, viewModel.state.value.consoles.single().state)
+        val play = viewModel.whenUp(Ps4.id)!!
+        dispatcher.scheduler.advanceTimeBy(5_001)
+        assertEquals(Ps4.id, runBlocking { play.await() }?.id)
+    }
 }
