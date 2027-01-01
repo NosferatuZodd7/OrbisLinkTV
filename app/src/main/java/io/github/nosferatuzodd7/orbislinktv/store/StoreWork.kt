@@ -365,7 +365,7 @@ internal class StoreWork(
             return files.asking({ requireStill(sure = path != own && !path.endsWith(arriving)) }, request)
         }
 
-        override fun list(dir: String) = at(dir) { files.list(dir) }
+        override fun list(dir: String, maxBytes: Int) = at(dir) { files.list(dir, maxBytes) }
         override fun listAll(dir: String) = at(dir) { files.listAll(dir) }
         override fun fetch(path: String, maxBytes: Int) = at(path) { files.fetch(path, maxBytes) }
         override fun size(path: String) = at(path) { files.size(path) }

@@ -39,11 +39,8 @@ class FtpException(
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
 interface PayloadTransport {
-    /** Lists [dir]; entries whose name is unsafe (see [PayloadPaths.safeName]) or that are symlinks are dropped. */
-    fun list(dir: String): List<FtpEntry>
-
-    /** As [list], failing when the listing itself is longer than [maxBytes]: for a folder that anyone may fill. */
-    fun list(dir: String, maxBytes: Int): List<FtpEntry> = list(dir)
+    /** Lists [dir]; entries whose name is unsafe (see [PayloadPaths.safeName]) or that are symlinks are dropped. A listing longer than [maxBytes] fails: for a folder that anyone may fill. */
+    fun list(dir: String, maxBytes: Int = Int.MAX_VALUE): List<FtpEntry>
 
     /** Reads the whole small file at [path] into memory, failing if it is larger than [maxBytes]. */
     fun fetch(path: String, maxBytes: Int): ByteArray
@@ -148,8 +145,6 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
         }
     }
 
-    override fun list(dir: String) = read { it.list(dir) }
-
     override fun list(dir: String, maxBytes: Int) = read { it.list(dir, maxBytes) }
 
     override fun fetch(path: String, maxBytes: Int) = read { it.fetch(path, maxBytes) }
@@ -195,8 +190,6 @@ class FtpClient(private val config: Config) : ConsoleFiles {
     )
 
     // §FTP safety: a server-returned name must be a safe single segment, and symlinks are never followed.
-    override fun list(dir: String): List<FtpEntry> = list(dir, Int.MAX_VALUE)
-
     override fun list(dir: String, maxBytes: Int): List<FtpEntry> = entries(dir, maxBytes).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
 
     override fun listAll(dir: String): List<FtpEntry> = entries(dir).onEach {

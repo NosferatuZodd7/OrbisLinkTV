@@ -24,7 +24,7 @@ class PayloadsViewModelTest {
 
     /** A PS4 with GoldHEN's and nexHEN's folders, and one ELF. */
     private val both = object : PayloadTransport {
-        override fun list(dir: String) = if (dir == "/data/payloads") listOf(FtpEntry("x.elf", "$dir/x.elf", 5)) else emptyList()
+        override fun list(dir: String, maxBytes: Int) = if (dir == "/data/payloads") listOf(FtpEntry("x.elf", "$dir/x.elf", 5)) else emptyList()
         override fun fetch(path: String, maxBytes: Int) = ByteArray(0)
         override fun store(path: String, bytes: ByteArray) = Unit
         override fun delete(path: String) = Unit

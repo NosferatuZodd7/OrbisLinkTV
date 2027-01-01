@@ -119,7 +119,7 @@ class OtherConsoleTest {
     /** Each request opens a connection of its own to the address, as FtpClient does. */
     private inner class Wire(private val address: String) : ConsoleFiles {
         private val disk get() = lan[address]?.disk ?: throw FtpException("no answer")
-        override fun list(dir: String) = disk.list(dir)
+        override fun list(dir: String, maxBytes: Int) = disk.list(dir, maxBytes)
         override fun listAll(dir: String): List<FtpEntry> = disk.listAll(dir)
         override fun fetch(path: String, maxBytes: Int) = disk.fetch(path, maxBytes)
         override fun size(path: String) = disk.size(path)
@@ -516,7 +516,7 @@ class OtherConsoleTest {
         /** Told of each change but those in the job's own folder and to what is only on its way. */
         var changing: (String) -> Unit = {}
         private fun change(call: String, path: String) = disk().also { if (path != MINE && !path.startsWith("$MINE/") && !path.endsWith("-new")) changing("$call $path") }
-        override fun list(dir: String) = disk().list(dir)
+        override fun list(dir: String, maxBytes: Int) = disk().list(dir, maxBytes)
         override fun listAll(dir: String): List<FtpEntry> = disk().listAll(dir)
         override fun fetch(path: String, maxBytes: Int) = disk().fetch(path, maxBytes)
         override fun size(path: String) = disk().size(path)

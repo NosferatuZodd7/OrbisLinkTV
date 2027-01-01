@@ -10,7 +10,7 @@ import java.io.IOException
 class GameIconTest {
     private class FakeTransport(private val files: Map<String, ByteArray>) : PayloadTransport {
         val asked = mutableListOf<String>()
-        override fun list(dir: String) = emptyList<FtpEntry>()
+        override fun list(dir: String, maxBytes: Int) = emptyList<FtpEntry>()
         override fun fetch(path: String, maxBytes: Int): ByteArray {
             asked += path
             return files[path] ?: throw IOException("550 $path")
