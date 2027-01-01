@@ -131,7 +131,7 @@ internal class RpiInstaller(http: ConsoleHttp) : Installer(http, StoreFailure.Rp
 /** To the letter: [JSONObject] also takes numbers in hexadecimal, words without quotes and anything after the end. */
 internal fun isJson(body: String): Boolean = try {
     JsonReader(StringReader(body)).run { skipValue(); peek() == JsonToken.END_DOCUMENT }
-} catch (_: IOException) {
+} catch (_: Exception) { // JsonReader also throws others: "/" and a \u that is no code
     false
 }
 

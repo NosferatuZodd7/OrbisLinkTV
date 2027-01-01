@@ -221,8 +221,10 @@ class InstallersTest {
             replies = mapOf("GET /state" to (200 to reply))
             assertNull(reply.take(60), answering(ps4).first)
         }
-        replies = mapOf("GET /state" to (200 to """{"items":""" + "[".repeat(400_000) + "]".repeat(400_000) + "}"))
-        assertEquals(StoreFailure.InstallerChanged, failureOf { NexhenInstaller(http()).check() }) // not a crash of the job that asks
+        for (reply in listOf("""{"items":""" + "[".repeat(400_000) + "]".repeat(400_000) + "}", "/", """{"items":["\uZZZZ"]}""")) {
+            replies = mapOf("GET /state" to (200 to reply))
+            assertEquals(StoreFailure.InstallerChanged, failureOf { NexhenInstaller(http()).check() }) // not a crash of the job that asks
+        }
         replies = mapOf("GET /state" to (404 to queue))
         assertNull(answering(ps4).first)
         for (reply in listOf(page, "", """{ "status": "ok" }""", """{ "status": "success" }""", """{ "status": "success", "exists": "true"""", exists.dropLast(1) + padding + "}")) {
