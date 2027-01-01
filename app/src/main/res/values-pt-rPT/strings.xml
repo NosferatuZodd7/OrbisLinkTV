@@ -805,6 +805,9 @@
     <string name="pad_touchpad_right">Painel tátil (direita)</string>
     <string name="stream_touchpad_left">Touchpad esquerdo (Select)</string>
     <string name="stream_touchpad_right">Touchpad direito (Start)</string>
+    <string name="stream_ps">Botão PS</string>
+    <string name="stream_ps_long">Toque longo</string>
+    <string name="stream_ps_hint">Carrega em OK para um toque curto no botão PS. Mantém OK para um toque longo.</string>
     <string name="pad_dpad_up">Direcional cima</string>
     <string name="pad_dpad_down">Direcional baixo</string>
     <string name="pad_dpad_left">Direcional esquerda</string>

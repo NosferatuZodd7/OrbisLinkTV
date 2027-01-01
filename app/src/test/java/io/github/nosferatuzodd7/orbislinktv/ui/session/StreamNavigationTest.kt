@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import io.github.nosferatuzodd7.orbislinktv.MainActivity
@@ -688,6 +690,187 @@ class StreamNavigationTest {
         assertTrue(session.input.last().isIdle) // Create still held, kept back
     }
 
+    private val ps = ControllerState(buttons = ControllerState.PS)
+
+    /** What the console was told since [from], each change once. */
+    private fun List<ControllerState>.changes(from: Int) = drop(from).fold(emptyList<ControllerState>()) { all, it -> if (it == all.lastOrNull()) all else all + it }
+
+    private fun openMenuOnPs() {
+        back()
+        waitForTag(STREAM_MENU_TAG)
+        moveTo(R.string.stream_ps)
+    }
+
+    private fun holdOk() = rule.onNode(isFocused()).performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(700); keyUp(Key.DirectionCenter) }
+
+    private fun cross(action: Int, repeat: Int = 0) {
+        rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun okOnThePsButtonClosesTheMenuAndPressesItForAMoment() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        rule.onNodeWithText(string(R.string.stream_ps_hint)).assertIsDisplayed()
+        press(Key.DirectionLeft)
+        rule.onNodeWithText(string(R.string.stream_controller_hint)).assertIsDisplayed()
+        press(Key.DirectionRight)
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        assertEquals(ps, input.last())
+        // The pad is the game's already: what it does neither ends the press nor is lost in it.
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        assertEquals(ControllerState(buttons = ControllerState.PS or ControllerState.R1), input.last())
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
+        assertEquals(ps, input.last())
+        // Still held when the press ends, it stays held.
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, GAMEPAD)
+        rule.mainClock.advanceTimeBy(5_000)
+        val r1 = ControllerState(buttons = ControllerState.R1)
+        val both = ControllerState(buttons = ControllerState.PS or ControllerState.R1)
+        assertEquals(listOf(ps, both, ps, both, r1), input.changes(before))
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP, GAMEPAD)
+        assertEquals(ControllerState.IDLE, input.last())
+    }
+
+    @Test
+    fun okHeldOnThePsButtonHoldsItLikeALongPress() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(700)
+        assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(before))
+    }
+
+    // Cross is still down when the menu closes and the pad is the game's again: it only repeats, and is not the game's.
+    @Test
+    fun crossHeldOnThePsButtonIsNotHeldInTheGame() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        for (repeat in 2..5) cross(KeyEvent.ACTION_DOWN, repeat)
+        cross(KeyEvent.ACTION_UP)
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(before))
+
+        cross(KeyEvent.ACTION_DOWN) // and a new one is
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        assertEquals(ControllerState(buttons = ControllerState.CROSS), input.last())
+        cross(KeyEvent.ACTION_UP)
+        assertTrue(input.last().isIdle)
+
+        openMenuOnPs()
+        val again = input.size
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_UP)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE), input.changes(again))
+    }
+
+    // Nor is it a press on the next screen: letting it go there does nothing.
+    @Test
+    fun crossHeldSinceThePsButtonPressesNothingInTheNextMenu() {
+        openStream()
+        openMenuOnPs()
+        cross(KeyEvent.ACTION_DOWN)
+        cross(KeyEvent.ACTION_DOWN, repeat = 1)
+        waitForTag(STREAM_MENU_TAG, present = false)
+        cross(KeyEvent.ACTION_DOWN, repeat = 2)
+        key(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.ACTION_DOWN, GAMEPAD)
+        key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.ACTION_DOWN, GAMEPAD)
+        waitForTag(STREAM_MENU_TAG)
+        cross(KeyEvent.ACTION_UP)
+        rule.onNodeWithTag(STREAM_MENU_TAG).assertExists()
+    }
+
+    @Test
+    fun talkBackCanDoBothPsPresses() {
+        openStream()
+        val input = backend.sessions.single().input
+        for (action in listOf(SemanticsActions.OnClick, SemanticsActions.OnLongClick)) {
+            openMenuOnPs()
+            val node = rule.onNode(isFocused())
+            assertEquals(string(R.string.stream_ps_long), node.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+            val before = input.size
+            node.performSemanticsAction(action)
+            rule.waitUntil(5_000) { input.changes(before) == listOf(ps, ControllerState.IDLE) }
+            assertTrue(rule.onAllNodesWithTag(STREAM_MENU_TAG).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    // Opening the menu releases everything, the PS button too: a new press is whole, whatever was left of the old one.
+    @Test
+    fun theMenuEndsAPsPressAndAnotherIsWhole() {
+        openStream()
+        val input = backend.sessions.single().input
+        openMenuOnPs()
+        val before = input.size
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(200)
+        assertEquals(ps, input.last())
+        back()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(input.last().isIdle)
+        rule.mainClock.autoAdvance = true
+        moveTo(R.string.stream_ps)
+        rule.mainClock.autoAdvance = false
+        holdOk()
+        rule.mainClock.advanceTimeBy(1_200) // the first would have ended by now
+        assertEquals(ps, input.last())
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf(ps, ControllerState.IDLE, ps, ControllerState.IDLE), input.changes(before))
+    }
+
+    @Test
+    fun aLostSessionNeverKeepsThePsButtonHeld() {
+        openStream()
+        openMenuOnPs()
+        holdOk()
+        rule.waitUntil(5_000) { backend.sessions.single().input.last() == ps }
+        backend.sessions.single().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)
+        rule.waitUntil(10_000) { backend.sessions.size == 2 }
+        assertTrue(backend.sessions.first().input.last().isIdle)
+        backend.sessions.last().events.onConnected()
+        rule.waitUntil(5_000) { coordinatorState() is SessionState.Streaming }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(backend.sessions.last().input.last().isIdle)
+    }
+
+    @Test
+    fun homeNeverKeepsThePsButtonHeld() {
+        openStream()
+        openMenuOnPs()
+        holdOk()
+        rule.waitUntil(5_000) { backend.sessions.single().input.last() == ps }
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(5_000) { rule.focusedLabel() == string(R.string.hero_play) }
+        assertTrue(backend.sessions.single().input.last().isIdle)
+        rule.mainClock.advanceTimeBy(2_000)
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { backend.sessions.size == 2 }
+        backend.sessions.last().events.onConnected()
+        waitForTag(STREAM_SURFACE_TAG)
+        assertTrue(backend.sessions.last().input.none { it.isPressed(ControllerState.PS) })
+    }
+
     // The console can ask for its passcode again after a drop: the prompt is then over the stream, and the pad drives it.
     @Test
     fun thePasscodePromptWhileReconnectingTakesTheController() {
@@ -768,10 +951,6 @@ class StreamNavigationTest {
     @Test
     fun aCrossHeldSinceTheGameTypesNothingInThePasscodePrompt() {
         openStream()
-        fun cross(action: Int, repeat: Int = 0) {
-            rule.runOnUiThread { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, PAD_ID, 0, 0, GAMEPAD)) }
-            rule.waitForIdle()
-        }
         fun drop() {
             val before = backend.sessions.size
             backend.sessions.last().events.onQuit(QuitReason.StreamConnectionRemoteDisconnected)

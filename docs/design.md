@@ -401,9 +401,16 @@ contrast, the D-pad order unchanged.
 - Stream menu (Back during Remote Play): a 360 dp raised panel at the top right; the numbers one small line each
   (resolution, frame rate, bitrate, packet loss, round trip, controller), then compact buttons in three rows: Resume
   (primary) / Disconnect, Mute / Rest mode, Picture position / Reset picture. Focus opens on Resume. Screenshots:
-  `docs/screenshots/stream-menu-*`. The overlay row has Touchpad after Resume (a 100 ms touchpad click, for games that
-  want it as Start), and one muted line above the row: on a controller, Create (Share) held then Options is a touchpad
-  click, which works with any driver; Options held then Create opens the menu.
+  `docs/screenshots/stream-menu-*`. The overlay row has the two halves of the touchpad after Resume (a 150 ms click, for
+  games that want it as Select or Start), and one muted line above the row: on a controller, Create (Share) held then
+  Options is a touchpad click, which works with any driver; Options held then Create opens the menu.
+  Then the PS button, for a TV that keeps the pad's for itself or a pad without one: OK (Cross) is a short press
+  (150 ms), OK held a long one (1.5 s); TalkBack has both. While it has the focus the muted line says so. Either closes
+  the menu, to show what opened, and goes with whatever the pads do meanwhile; it ends by itself, or at once when the
+  menu opens again or the stream ends. The words name the button, not what it opens: on a PS5 a short press should open
+  the control centre and a long one the home screen, on a PS4 a short one the home screen and a long one the quick menu
+  (general knowledge, **por confirmar** on a console, as is how long each has to be held). The icon is a pad's home
+  button, not Sony's mark.
 - Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
   card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
   loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in
