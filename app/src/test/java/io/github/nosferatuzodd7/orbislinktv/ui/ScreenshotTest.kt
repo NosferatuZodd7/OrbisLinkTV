@@ -2300,7 +2300,7 @@ class ScreenshotTest {
         shot("error-old-removed", string(R.string.hbstore_old_removed), StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.NoSpace, oldRemoved = true), canRetry = true)))
         // A PS5: both stores, an app folder that can be removed, and the official tools of a test build.
         name = SampleConsoles[1].name
-        state = StoreUiState(isPs5 = true, toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries)
+        state = StoreUiState(isPs5 = true, toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries, toolPictures = listOf(OfficialTool.TitanCore, OfficialTool.NexHen).associateWith { drawnTrophyPicture(TrophyArt(it.label, 1))!! })
         shot("ps5-list", "Loja de Exemplo", contents = ps5Contents())
         val kept = ps5Contents(
             StoreList(ps5Contents().packages.apps, offline = true, error = silent, keptAt = 1_765_000_000_000),

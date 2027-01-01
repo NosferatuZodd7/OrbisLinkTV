@@ -687,6 +687,13 @@ class StoreViewModelTest {
     }
 
     @Test
+    fun aToolsPictureThatComesIsShownAndOneThatDoesNotStopsNothing() {
+        web.breaks = "TITAN-CORE"
+        web.body("https://raw.githubusercontent.com/ItsJokerZz/nexHEN/HEAD/source/bootstrapper/assets/images/icons/logo.png", java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="))
+        assertEquals(setOf(OfficialTool.NexHen), until { it.toolPictures.isNotEmpty() && it.contents != null }.toolPictures.keys)
+    }
+
+    @Test
     fun aToolThatBreaksInAnUnforeseenWayIsAnError() {
         until { it.contents != null }
         fun failure() = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure

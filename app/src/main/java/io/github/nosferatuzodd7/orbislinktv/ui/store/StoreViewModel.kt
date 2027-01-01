@@ -15,6 +15,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.foreseen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.decodePicture
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -65,6 +66,13 @@ class StoreViewModel(
             jobs.state.collect { job ->
                 _state.update { it.copy(elsewhere = job?.takeUnless { isHere(job) } as? StoreJob.Running) }
                 if (job != null && isHere(job)) jobChanged(job)
+            }
+        }
+        // One by one: nobody waits for them, and a picture that does not come changes nothing.
+        viewModelScope.launch {
+            for (tool in store.offered(tools)) {
+                val picture = withContext(io) { tools.picture(tool)?.let(::decodePicture) } ?: continue
+                _state.update { it.copy(toolPictures = it.toolPictures + (tool to picture)) }
             }
         }
         read()

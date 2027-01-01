@@ -82,6 +82,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
 
     // Official tools (test builds).
     ToolSilent(R.string.hbstore_error_tool_silent),
+    ToolNoFile(R.string.hbstore_error_tool_no_file),
     ToolNoHash(R.string.hbstore_error_tool_no_hash),
     ToolHash(R.string.hbstore_error_tool_hash),
     ToolChanged(R.string.hbstore_error_tool_changed),

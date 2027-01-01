@@ -339,12 +339,17 @@ object PayloadLayout {
         ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
         KnownPayload(
-            "kstuff-ng|kstuff_ng",
-            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its author lists firmware 1.00 to 13.60. " +
-                "Never run two kstuffs at the same time.",
+            "kstuff-ng|kstuff_ng|kstuff-14xx",
+            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its authors list firmware 1.00 to 14.42; " +
+                "version 1.06 has a separate file for 14.x (kstuff-14xx). Never run two kstuffs at the same time.",
             "",
         ),
-        KnownPayload("nexhen|nexhen-ps4|nexhen-ps5", "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload(
+            "kstuff-ng-p2k",
+            "Pharaoh2k's build of kstuff-ng: one file for firmware 1.00 to 14.42. Never run two kstuffs at the same time.",
+            "",
+        ),
+        KnownPayload("nexhen|nexhen-ps4|nexhen-ps5|nexhen_ps5", "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins).", ""),
         KnownPayload(
             "pldmgr|payload-manager|payload_manager|payloadmanager",
             "Payload Manager: keeps payloads on the PS5 and starts them, from its own page on port 8084 of the console.",

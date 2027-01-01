@@ -18,17 +18,40 @@ import org.json.JSONTokener
 
 /**
  * A PS5 tool fetched only from its author's own GitHub releases. [licence] "" when the project gives none. [firmware]: the
- * sentence on which firmware one with a kstuff in it is for; null: it has none, or that is not known.
+ * sentence on which firmware one with a kstuff in it is for; null: it has none, or that is not known. [file]: how its
+ * file's name begins, in a release with several. [renamed]: put on the console as "<label>_<tag>", as the PC app does,
+ * because "kstuff.elf" is what several different ones are called. [picture]: its PNG in that repository, "" for none
+ * (the kstuff-ngs have an SVG, which Android does not read).
  */
-enum class OfficialTool(val label: String, val repository: String, val licence: String, internal val endings: List<String>, @param:StringRes val firmware: Int? = null) {
-    TitanCore("TITAN-CORE", "devchmod/TITAN-CORE", "GPL-3.0", listOf(".elf"), R.string.hbstore_tool_titan_firmware),
-    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", listOf(".elf"), R.string.hbstore_tool_kstuff_firmware),
+enum class OfficialTool(
+    val label: String,
+    val repository: String,
+    val licence: String,
+    @param:StringRes val firmware: Int? = null,
+    internal val file: String = "",
+    internal val endings: List<String> = listOf(".elf"),
+    internal val renamed: Boolean = false,
+    internal val picture: String = "",
+) {
+    TitanCore("TITAN-CORE", "devchmod/TITAN-CORE", "GPL-3.0", R.string.hbstore_tool_titan_firmware, picture = "ps5/icon0.png"),
+    KstuffLite("kstuff-lite", "EchoStretch/kstuff-lite", "", R.string.hbstore_tool_kstuff_firmware, renamed = true),
+
+    // One release, with a file for each range of firmware.
+    KstuffNg("kstuff-ng", "EchoStretch/kstuff-ng", "GPL-3.0", R.string.hbstore_tool_ng_firmware, file = "kstuff.elf", renamed = true),
+    Kstuff14("kstuff-14xx", "EchoStretch/kstuff-ng", "GPL-3.0", R.string.hbstore_tool_14xx_firmware, file = "kstuff-14xx.elf", renamed = true),
+    KstuffNgP2k("kstuff-ng-p2k", "Pharaoh2k/kstuff-ng-p2k", "GPL-3.0", R.string.hbstore_tool_p2k_firmware, file = "kstuff-ng-p2k-"),
+
+    // The release has the PS4's file too.
+    NexHen(
+        "nexHEN", "ItsJokerZz/nexHEN", "GPL-3.0-or-later", R.string.hbstore_tool_nexhen_firmware, file = "nexHEN-PS5.elf", renamed = true,
+        picture = "source/bootstrapper/assets/images/icons/logo.png",
+    ),
 
     // Its releases may carry a .bin instead: not seen from here, to be confirmed on a real release.
-    EtaHen("etaHEN", "etaHEN/etaHEN", "GPL-3.0", listOf(".elf", ".bin")),
+    EtaHen("etaHEN", "etaHEN/etaHEN", "GPL-3.0", endings = listOf(".elf", ".bin")),
 }
 
-/** One release of a tool, with the SHA-256 its file must have: what the user is asked about, by its [tag]. */
+/** One release of a tool, with the SHA-256 its file must have: what the user is asked about, by its [tag]. [fileName]: its name on the console. */
 data class ToolOffer(val tool: OfficialTool, val tag: String, val fileName: String, val url: String, val sha256: String, val published: String) {
     val page get() = "https://github.com/${tool.repository}/releases/tag/$tag"
 }
@@ -43,11 +66,13 @@ class OfficialTools internal constructor(
     dir: File,
     private val web: Downloader = Downloader(),
     private val enabled: Boolean = BuildConfig.STORE_OFFICIAL_TOOLS,
+    private val pictures: Downloader = web,
 ) {
-    constructor(dir: File) : this(dir, Downloader())
+    constructor(dir: File) : this(dir, Downloader(), pictures = Downloader(allowedHosts = setOf("raw.githubusercontent.com")))
 
     // {"TITAN-CORE": {"pins": {"v1.0": "<sha256>"}, "agreed": ["v1.0"]}}: nothing secret.
     private val memory = File(dir, "official-tools.json")
+    private val pictureFolder = File(dir, "tool-pictures")
 
     /** None in a stable build, and none for a PS4: they are PS5 tools. */
     fun offered(console: Console): List<OfficialTool> = if (enabled && console.isPs5) OfficialTool.entries else emptyList()
@@ -87,6 +112,21 @@ class OfficialTools internal constructor(
         return bytes
     }
 
+    /**
+     * The PNG of [tool] in its author's repository, kept on this TV; null when it has none or it did not come: it is only a picture.
+     * shortcut: one kept is never asked for again, so an author's new one shows only after the app's data is cleared.
+     */
+    fun picture(tool: OfficialTool): ByteArray? {
+        if (!enabled || tool.picture.isEmpty()) return null
+        val kept = File(pictureFolder, "${tool.label}.png")
+        return runCatching {
+            if (kept.exists()) return kept.readBytes()
+            pictures.bytes("https://raw.githubusercontent.com/${tool.repository}/HEAD/${tool.picture}", MAX_PICTURE)
+                .takeIf { it.size > PNG.size && it.copyOf(PNG.size).contentEquals(PNG) }
+                ?.also { runCatching { pictureFolder.mkdirs(); kept.replaceWith(it) } }
+        }.getOrNull()
+    }
+
     private fun refuseChanged(offer: ToolOffer) {
         val pins = pins(offer.tool)
         if (pins.keys().asSequence().any { version(it) == version(offer.tag) && pins.text(it) != offer.sha256 }) throw StoreException(StoreFailure.ToolChanged)
@@ -118,6 +158,8 @@ class OfficialTools internal constructor(
 
     companion object {
         private const val MAX_TOOL = 16 shl 20
+        private const val MAX_PICTURE = 512 shl 10
+        private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
         /**
          * The payload folder Payloads reads: etaHEN's own only when etaHEN answered and nothing points to OnionHEN
@@ -160,8 +202,9 @@ class OfficialTools internal constructor(
         }
 
         internal fun offerIn(tool: OfficialTool, release: JSONObject, sums: String?): ToolOffer {
-            val file = tool.endings.firstNotNullOfOrNull { end -> assets(release).firstOrNull { it.text("name").endsWith(end, ignoreCase = true) } }
-                ?: throw StoreException(StoreFailure.ToolNoHash)
+            val files = assets(release).filter { it.text("name").startsWith(tool.file, ignoreCase = true) && !it.text("name").contains("debug", ignoreCase = true) }
+            val file = tool.endings.firstNotNullOfOrNull { end -> files.firstOrNull { it.text("name").endsWith(end, ignoreCase = true) } }
+                ?: throw StoreException(StoreFailure.ToolNoFile)
             val url = address(tool, release, file)
             val name = file.text("name")
             // A release with a checksums file is checked against it, never against GitHub's digest instead.
@@ -171,7 +214,8 @@ class OfficialTools internal constructor(
                 file.text("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
             }?.lowercase()
             if (sha256 == null || !Regex("[0-9a-f]{64}").matches(sha256)) throw StoreException(StoreFailure.ToolNoHash)
-            return ToolOffer(tool, release.text("tag_name"), name, url, sha256, release.text("published_at").take(10))
+            val tag = release.text("tag_name")
+            return ToolOffer(tool, tag, if (tool.renamed) "${tool.label}_$tag.${name.substringAfterLast('.')}" else name, url, sha256, release.text("published_at").take(10))
         }
 
         /** "v1.0", "V1.0" and "1.0" are one version. */

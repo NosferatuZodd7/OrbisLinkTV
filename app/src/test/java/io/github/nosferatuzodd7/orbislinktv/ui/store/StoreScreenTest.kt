@@ -198,7 +198,7 @@ class StoreScreenTest {
     @Test
     fun aToolSaysWhichFirmwareItIsForBeforeItIsPutThere() {
         show(ps5Contents())
-        for ((tool, firmware) in listOf(OfficialTool.TitanCore to "up to 13.60", OfficialTool.KstuffLite to "not for firmware 14.10 or newer", OfficialTool.EtaHen to null)) {
+        for ((tool, firmware) in listOf(OfficialTool.TitanCore to "up to 13.60", OfficialTool.KstuffLite to "not for firmware 14.10 or newer", OfficialTool.KstuffNg to "take kstuff-14xx", OfficialTool.Kstuff14 to "Only for firmware 14.00", OfficialTool.KstuffNgP2k to "1.00 to 14.42", OfficialTool.NexHen to "up to 14.42", OfficialTool.EtaHen to null)) {
             step(StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "example.elf", "", "", "2026-12-01")))
             rule.waitForIdle()
             assertTrue(shown(string(R.string.hbstore_tool_confirm, tool.label, "v1.0")))

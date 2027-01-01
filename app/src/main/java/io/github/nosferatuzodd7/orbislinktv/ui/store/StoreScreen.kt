@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,11 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -107,6 +112,8 @@ data class StoreUiState(
     /** The console's package installer does not answer: which, and how to turn it on. */
     val silent: StoreFailure? = null,
     val tools: List<OfficialTool> = emptyList(),
+    /** Those of the tools that have one and that came; the others have a sign. */
+    val toolPictures: Map<OfficialTool, ImageBitmap> = emptyMap(),
     /** Where a tool goes on this console. */
     val toolFolder: String = "",
     /** The job under way on another console: until it ends nothing begins here. */
@@ -466,7 +473,7 @@ private fun StoreList(
             }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
-                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label))
+                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label)) { ToolPicture(state.toolPictures[tool]) }
                 }
             }
         }
@@ -517,6 +524,12 @@ private fun StoreCard(row: StoreRow, onClick: () -> Unit, modifier: Modifier) {
 
 /** What the console has, in the numbers its store shows; an app folder's own (01.000.000) are not the catalogue's (1.3). */
 private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Folder) "" else installedVersion
+
+@Composable
+private fun ToolPicture(picture: ImageBitmap?) = Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+    if (picture != null) Image(picture, contentDescription = null, Modifier.fillMaxSize())
+    else Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(24.dp), tint = OrbisTheme.colors.textMuted)
+}
 
 /** Why none of its stores can put it on this console, in a word or two; null when one can. */
 private fun StoreRow.briefNote(): Int? = sources.mapNotNull { it.note }.takeIf { it.size == sources.size }?.first()?.brief

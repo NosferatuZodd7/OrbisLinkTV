@@ -172,7 +172,7 @@ class PayloadLayoutTest {
         says("ps5debug-NG_v1.3.4.elf", "3.00 to 14.42")
         says("OnionHEN.elf", "4.03 to 13.60")
         assertFalse("9020" in PayloadLayout.knownPayload("OnionHEN.elf")!!.text) // it answers only the console itself
-        says("kstuff-ng_v1.05.elf", "1.00 to 13.60")
+        for (file in listOf("kstuff-ng_v1.06.elf", "kstuff-14xx_v1.06.elf", "kstuff-ng-p2k-1.06.5.elf")) says(file, "1.00 to 14.42")
         says("nexHEN_v1.50.elf", "PS4 and PS5")
         says("pldmgr.elf", "Payload Manager")
         says("kraken-mount.elf", "Kraken Mount")
