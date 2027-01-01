@@ -446,17 +446,20 @@ class ConsoleActivityTest {
         assertEquals(none, noNews())
     }
 
+    // It would be at work for ever, over a console that was switched off. A file that is not there for a moment is another thing.
     @Test
-    fun aReadingThatFailsIsNoReadingWithoutNews() {
+    fun aReadingWithoutAnAnswerIsOneWithoutNewsAndTheNextNewsEndIt() {
         put("3f9a1c07", file("3f9a1c07", 5, job(1)))
-        repeat(3) { turn() } // the same twice, as it is between two writes
-        for (outage in listOf<() -> Unit>({ console.gone = true }, { fetched = { throw FtpException("no answer") } }, { console.files.clear() })) {
+        turn()
+        for (outage in listOf<() -> Unit>({ console.gone = true }, { fetched = { throw FtpException("no answer") } })) {
             outage()
-            repeat(7) { assertFalse(known().devices.single().noNews) }
+            assertEquals(List(9) { it >= 7 }, List(9) { known().also { assertTrue(it.unknown) }.devices.single().noNews })
             console.gone = false
             fetched = { null }
             put("3f9a1c07", file("3f9a1c07", 6L + written, job(1)))
-            repeat(3) { assertFalse(known().devices.single().noNews) }
+            assertFalse(known().devices.single().noNews)
         }
+        console.files.clear()
+        assertFalse(known().devices.single().noNews)
     }
 }

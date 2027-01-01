@@ -212,7 +212,7 @@ private val thisRun = hex(ByteArray(4).also(SecureRandom()::nextBytes))
  * Writes what [own], this installation, is doing on one console. Only after the person's yes: a question still open, or one
  * answered with no, leaves nothing there. [isStill] says for sure that it is that console, and is asked at each change with its connection open.
  */
-class ActivityWriter(private val files: ConsoleFiles, private val own: String, private val isStill: () -> Boolean, private val run: String = thisRun) {
+class ActivityWriter(@Volatile var files: ConsoleFiles, private val own: String, private val isStill: () -> Boolean, private val run: String = thisRun) {
     private var count = 0L
     private var hasFolder = false
 
@@ -270,7 +270,7 @@ private fun ActivityJob.meets(one: ActivityJob) =
  * Follows the activity files that the others keep on one console, [own] (this installation's) left out; never writes. Its
  * owner calls [turn] in turn with the other readings, from one thread at a time, through [files] that are still that console's.
  */
-class ActivityReader(private val files: PayloadTransport, private val own: String, private val now: () -> Long = SystemClock::elapsedRealtime) {
+class ActivityReader(@Volatile var files: PayloadTransport, private val own: String, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** One file. */
     private class Seen {
         var says: ConsoleActivity? = null
@@ -312,14 +312,25 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         val listed = try {
             files.list(DIR, LISTING_BYTES).mapNotNull { file -> device(file.name)?.let { it to file } }.toMap() - own
         } catch (e: FtpException) {
-            if (!e.final) return if (answered) state(everything, unknown = true) else null
+            if (!e.final) return unanswered(everything)
             if (e.missing) emptyMap() else null // too long, or refused: only the known names are followed
         }
         answered = true
         if (listed != null) notice(listed)
         val here = if (listed == null) known else known.filterKeys { it in listed }
-        for ((device, seen) in if (everything) here.entries.toList() else chosen(here, listed)) if (!read(device, seen, listed?.get(device))) break
+        for ((device, seen) in if (everything) here.entries.toList() else chosen(here, listed)) if (!read(device, seen, listed?.get(device))) return unanswered(everything)
         return state(everything, unknown = listed == null || listed.keys.any { it !in known })
+    }
+
+    /** A reading that got no answer is one without news too: a device would be at work for ever on a console that is off. */
+    fun unanswered(everything: Boolean = false): OtherDevices? {
+        for (seen in known.values) seen.isStill()
+        return if (answered) state(everything, unknown = true) else null
+    }
+
+    private fun Seen.isStill() {
+        still++
+        stillAt = now()
     }
 
     /** The known ones keep their places, so that thousands of false files cannot take them. */
@@ -354,8 +365,7 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         val before = seen.says
         val says = reading as? ConsoleActivity
         if (says != null && before != null && says.run == before.run && says.count <= before.count) {
-            seen.still++
-            seen.stillAt = now()
+            seen.isStill()
         } else {
             seen.newsAt = now()
             seen.still = 0
@@ -382,14 +392,14 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
 }
 
 /**
- * What this TV says of its own jobs on one console, and what the others do there with the same things. One for the app's whole run
- * ([StoreJobs.activity]): its file's count must go on, and a device's silence is of many readings.
+ * What this TV says of its own jobs on one console, and what the others do there with the same things. One a console for the app's whole run
+ * ([StoreJobs.activity]), wherever it answers ([at]): its file's count and history must go on, and a device's silence is of many readings.
  * What ended is only in that file, read before a job is added to it: nothing of it is kept on the TV.
  */
 internal class TvActivity(
-    private val files: ConsoleFiles,
+    files: ConsoleFiles,
     private val own: String,
-    private val isStill: (sure: Boolean) -> Boolean,
+    @Volatile private var isStill: (sure: Boolean) -> Boolean,
     private val isOnItsWay: (titleId: String) -> Boolean,
     private val now: () -> Long,
 ) {
@@ -404,6 +414,13 @@ internal class TvActivity(
     private var said = emptyList<ActivityJob>()
     private var written = true
     private var triedAt = 0L
+
+    /** The console may have another address by now, or another jailbreak's port. Never waits for what is under way. */
+    fun at(files: ConsoleFiles, isStill: (sure: Boolean) -> Boolean) = apply {
+        writer.files = files
+        reader.files = files
+        this.isStill = isStill
+    }
 
     private val ActivityJob.goesOn get() = running || state == "waiting"
     private fun all() = jobs.value + past.orEmpty()
@@ -422,7 +439,8 @@ internal class TvActivity(
             past = null
             said = emptyList()
         }
-        val before = others()
+        // The last reading may be of long ago: a second one now tells whether those on the same thing still give news.
+        val before = others()?.let { if (it.stop()) others() ?: it else it }
         if (before?.stop() == true) return before
         jobs.update { listOf(one) + it }
         if (before == null) return null // each try more is a wait of many seconds: [follow] says it, if it can be said
@@ -464,9 +482,10 @@ internal class TvActivity(
 
     /** What the file says now. What an earlier run did not see the end of may have gone either way. Null: no answer, and its history would be lost. */
     private fun before(): List<ActivityJob>? {
+        fun read(name: String) = writer.files.run { asking({ if (!isStill(true)) throw FtpException("the console did not say that it is still there") }) { fetch("$DIR/$own.$name", READ_BYTES) } }
         val mine = try {
-            val name = "$DIR/$own.json"
-            ConsoleActivity.read(own, files.asking({ if (!isStill(true)) throw FtpException("the console did not say that it is still there") }) { files.fetch(name, READ_BYTES) }) as? ConsoleActivity
+            val bytes = try { read("json") } catch (e: FtpException) { if (e.missing) read("new") else throw e } // closed between the delete and the rename
+            ConsoleActivity.read(own, bytes) as? ConsoleActivity
         } catch (e: FtpException) {
             if (!e.final || e.passing) return null
             null

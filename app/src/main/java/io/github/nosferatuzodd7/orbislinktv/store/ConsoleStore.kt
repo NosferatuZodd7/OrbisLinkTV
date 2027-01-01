@@ -51,6 +51,7 @@ class ConsoleStore internal constructor(
     private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
     private val installer: (PackageInstaller) -> Installer = { Installer.of(it, ConsoleHttp(console.address, it.port)) },
     private val installed: () -> Unit = {},
+    private val activityFiles: (port: Int) -> ConsoleFiles = files,
 ) {
     /** [installation]: [InstallationId]'s. [installed]: told of each install that finished on the console. */
     constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File, installation: String, installed: () -> Unit = {}) : this(
@@ -59,6 +60,8 @@ class ConsoleStore internal constructor(
         folderWeb = catalogueWeb(BuildConfig.VERSION_NAME),
         packageWeb = packagesWeb(),
         installed = installed,
+        // A job waits for none of it long, and where there is room for one connection alone the job's goes first.
+        activityFiles = { FtpClient(FtpClient.Config(host = console.address, port = it, connectTimeoutMs = 3_000, readTimeoutMs = 5_000, writeTimeoutMs = 5_000, busyMs = 500)) },
     )
 
     /** What the console's last probe found; whoever probes it again while the Store is open says so here. */
@@ -93,7 +96,7 @@ class ConsoleStore internal constructor(
         return jobs.start(console, name, stage, titleId, said, work = work)
     }
 
-    private val activity get() = jobs.activity(console, unlock.port, installation, files)
+    private val activity get() = jobs.activity(console, unlock.port, installation, activityFiles)
 
     /** Whether one of this app's pages is reading the console now. */
     val isRead get() = jobs.isRead(console)

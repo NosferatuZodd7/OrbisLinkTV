@@ -119,11 +119,13 @@ class StoreJobs(
      */
     internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
 
-    private val activities = ConcurrentHashMap<List<Any>, TvActivity>()
+    private val activities = ConcurrentHashMap<String, TvActivity>()
 
     /** What [own], this installation, says on [console], through its FTP server at [port]. */
-    internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles) = activities.getOrPut(listOf(console.id, console.address, port)) {
-        TvActivity(files(port), own, { sure -> runBlocking { isStill(console, sure) } }, { isOnItsWay(console, it) }, now)
+    internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles): TvActivity {
+        val at = files(port)
+        val still = { sure: Boolean -> runBlocking { isStill(console, sure) } }
+        return activities.getOrPut(console.id) { TvActivity(at, own, still, { isOnItsWay(console, it) }, now) }.at(at, still)
     }
 
     /** Where a job is said, and what it is there by its name ([JobControl.id]). */
@@ -155,8 +157,8 @@ class StoreJobs(
                     val told = others?.told(one) ?: Told()
                     updateRunning { it.copy(told = told) }
                     control.check() // the reading may have taken long
-                    // What a device at work is using is never deleted, whatever is answered.
-                    if (stage == Stage.Deleting) same.firstOrNull { !it.noNews }?.let { throw StoreException(StoreFailure.InUse, it.job.from) }
+                    // What a device at work is using is never deleted, whatever is answered. One that only waits may be closed for good: nobody promised news of it.
+                    if (stage == Stage.Deleting) same.firstOrNull { it.job.running && !it.noNews }?.let { throw StoreException(StoreFailure.InUse, it.job.from) }
                     if (same.any { it.isNewTo(known) }) StoreJob.Asks(console, name, stage, same, told) { start(console, name, stage, titleId, said, same, work) } else null
                 }
                 asks ?: StoreJob.Done(console, name, foreseen { work(control) })
