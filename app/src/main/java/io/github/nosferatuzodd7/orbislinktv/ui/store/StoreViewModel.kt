@@ -24,7 +24,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,20 +62,23 @@ class StoreViewModel(
 
     init {
         viewModelScope.launch {
-            merge(jobs.state, jobs.waiting).collect {
+            merge(jobs.state, jobs.waiting, _state.map { it.sheet?.step }.distinctUntilChanged().filter { it == null || it is StoreStep.Details }).collect {
                 // A failure is looked into before it is taken, and the job is shown as it was until then: a page closed meanwhile leaves it to be said, and no other job is asked for here.
-                val lost = jobs.waiting.value.none(::isHere) && jobs.ended(store.console) is StoreJob.Failed && lost()
+                val lost = !_state.value.sheet?.step.holds() && jobs.waiting.value.none(::isHere) && jobs.ended(store.console) is StoreJob.Failed && lost()
                 // As they are now, not as they came: one given up meanwhile must not come back. In this order, as one that begins is for a moment in both.
                 val waiting = jobs.waiting.value.firstOrNull(::isHere)
                 val running = jobs.state.value as? StoreJob.Running
                 val here = running?.takeIf(::isHere) ?: waiting
                 _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting) }
                 // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
-                if (here != null) jobChanged(here) else jobs.taken(store.console)?.let { jobEnded(it, lost) }
+                if (here != null) jobChanged(here) else if (!_state.value.sheet?.step.holds()) jobs.taken(store.console)?.let { jobEnded(it, lost) }
             }
         }
         read()
     }
+
+    /** One that the person has yet to answer or close: the next end waits for it. */
+    private fun StoreStep?.holds() = this is StoreStep.ConfirmOther || this is StoreStep.Done || this is StoreStep.Failed
 
     private fun isHere(job: StoreJob) = job.console.id == store.console.id
 
@@ -264,6 +270,7 @@ class StoreViewModel(
     }
 
     override fun back() {
+        if (_state.value.here == null) again = null // what is said next may be another job's end
         when (val step = _state.value.sheet?.step) {
             is StoreStep.ConfirmInstall, StoreStep.ConfirmRemove -> show(StoreStep.Details)
             is StoreStep.ConfirmOther -> stopped()

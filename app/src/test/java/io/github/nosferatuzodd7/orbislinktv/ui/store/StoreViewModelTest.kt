@@ -51,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -778,6 +779,37 @@ class StoreViewModelTest {
         assertEquals(StoreFailure.NoSpace, (second.wait { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
         assertNull(jobs.taken(Ps5))
         runBlocking { second.viewModelScope.coroutineContext.job.cancelAndJoin() }
+    }
+
+    // The console is still being asked about the older one when the newer is asked for: each is seen until the person closes it.
+    @Test
+    fun anOlderFailureTakesThePlaceOfNoQuestionNorOfAnotherEnd() {
+        updatable()
+        aPcIsAtIt()
+        jobs.start(Ps5, "Antigo") { throw StoreException(StoreFailure.NoSpace) }
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Failed } } }
+        web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val page = StoreViewModel(store(packages), jobs, tools, { withContext(Dispatchers.IO) { gate.await() }; running })
+        fun wait(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { page.state.first(what) } }
+        page.open(wait { it.contents != null && !it.reading }.contents!!.rows.single())
+        page.askInstall(page.state.value.sheet!!.row!!.sources.single())
+        page.confirm()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Asks } } }
+        gate.countDown()
+        wait { it.sheet?.step is StoreStep.ConfirmOther }
+        Thread.sleep(500)
+        assertTrue("${page.state.value.sheet?.step}", page.state.value.sheet?.step is StoreStep.ConfirmOther)
+        page.confirm()
+        wait { it.sheet?.step is StoreStep.Done }
+        Thread.sleep(500)
+        assertTrue("${page.state.value.sheet?.step}", page.state.value.sheet?.step is StoreStep.Done)
+        page.back()
+        val failed = wait { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+        assertEquals("Antigo" to false, failed.name to failed.canRetry) // Try again would repeat the other one
+        page.back()
+        assertNull(jobs.taken(Ps5))
+        runBlocking { page.viewModelScope.coroutineContext.job.cancelAndJoin() }
     }
 
     @Test
