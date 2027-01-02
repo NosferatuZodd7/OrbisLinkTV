@@ -48,6 +48,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -340,7 +342,10 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
     var qrShown by remember(item) { mutableStateOf<Boolean?>(null) }
     BackHandler(enabled = qrShown == true) { qrShown = false }
     LaunchedEffect(qrShown) { if (qrShown == false) qrButton.requestFocus() }
-    Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+    val veil = colors.background.copy(alpha = 0.72f)
+    // Past the page's margins in a theme: on its lit backdrop the veil's edges would show.
+    val dark = if (colors.own) Modifier.background(veil) else Modifier.drawBehind { drawRect(veil, Offset(-size.width, -size.height), size * 3f) }
+    Box(Modifier.fillMaxSize().then(dark), contentAlignment = Alignment.Center) {
         if (qr != null && qrShown == true) {
             PayloadQrPanel(item, qr, onClose = { qrShown = false })
             return@Box
