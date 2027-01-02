@@ -68,7 +68,7 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
         /** The console's own words, cut to something a sentence can hold. */
         internal fun refusal(words: String): StoreException =
             StoreFailure.codeIn(words)?.let(StoreFailure::ofCode)
-                ?: StoreException(StoreFailure.Refused, words.filter { it.code >= 0x20 }.trim().take(120))
+                ?: StoreException(StoreFailure.Refused, words.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(120))
     }
 }
 
@@ -239,43 +239,53 @@ internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
  * Prospero Manager (1.1 to 1.2.1, `231363b`), a payload on a PS5: one install at a time, followed only until the console has
  * queued it. Its later word is not asked for, as it may be of another's install.
  */
-internal class ProsperoInstaller(http: ConsoleHttp, private val sleep: (Long) -> Unit = Thread::sleep) : Installer(http, StoreFailure.ProsperoSilent) {
+internal class ProsperoInstaller(
+    http: ConsoleHttp,
+    private val sleep: (Long) -> Unit = Thread::sleep,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+) : Installer(http, StoreFailure.ProsperoSilent) {
     override val takesPath = true
     override val stops = false
 
     override fun check() {
         val reply = ask { get("/api/pkg/status") }
-        if (reply.status != 200 || phaseIn(reply.body) == null) throw StoreException(StoreFailure.InstallerChanged)
+        if (reply.status != 200 || phaseIn(parse(reply.body)) == null) throw StoreException(StoreFailure.InstallerChanged)
     }
 
     override fun install(target: String): String {
-        val body = JSONObject().put("path", target).toString().replace("\\/", "/") // as nexHEN's: the same as the PC's
-        var reply = ask { postJson("/api/pkg/install", body) }
-        for (again in 1..POLLS) { // another's is being handed over
-            if (reply.status != 409) break
-            sleep(POLL_MS)
-            reply = ask { postJson("/api/pkg/install", body) }
-        }
+        // The body as nexHEN's: the same as the PC's.
+        val reply = ask { postJson("/api/pkg/install", JSONObject().put("path", target).toString().replace("\\/", "/")) }
         val json = parse(reply.body)
+        if (reply.status == 409) throw StoreException(StoreFailure.InstallerBusy)
         if (reply.status != 200) throw json?.text("error")?.ifEmpty { null }?.let(::refusal) ?: StoreException(StoreFailure.InstallerChanged)
         if (json?.optBoolean("ok") != true) throw StoreException(StoreFailure.InstallerChanged)
 
-        for (poll in 1..POLLS) {
+        // From here on the console may be reading the file: only its own refusal of this package, or a payload that was closed, ends it.
+        val until = now() + HAND_OVER_MS
+        var title = ""
+        var silences = 0
+        while (now() < until) {
             sleep(POLL_MS)
             val said = try {
-                ask { get("/api/pkg/status") }.body
+                parse(ask { get("/api/pkg/status") }.body).also { silences = 0 }
             } catch (e: StoreException) {
-                if (e.failure == silent) break else throw e // it took the request: the console may go on without it
+                if (e.failure != silent) break // who is at the address could not be told
+                if (++silences == SILENCES) throw e
+                continue
             }
+            // Another device's install came after it. shortcut: one without a title, or that comes before the first look, is not told apart; when the payload gives an install a name.
+            val named = said?.text("title").orEmpty()
+            if (title.isNotEmpty() && named.isNotEmpty() && named != title) break
+            title = title.ifEmpty { named }
             when (phaseIn(said)) {
-                "error" -> throw refusal(parse(said)!!.text("error"))
+                "error" -> throw refusal(said!!.text("error").ifEmpty { "Prospero Manager" })
                 "queued", null -> break
             }
         }
         return target
     }
 
-    private fun phaseIn(body: String): String? = parse(body)?.opt("phase") as? String
+    private fun phaseIn(json: JSONObject?): String? = json?.opt("phase") as? String
 
     private fun parse(body: String): JSONObject? = if (!isJson(body)) null else try {
         JSONObject(body)
@@ -286,8 +296,9 @@ internal class ProsperoInstaller(http: ConsoleHttp, private val sleep: (Long) ->
     }
 
     private companion object {
-        /** Two minutes, as the PC waits. */
-        const val POLLS = 300
+        /** As long as the PC waits. */
+        const val HAND_OVER_MS = 120_000L
         const val POLL_MS = 400L
+        const val SILENCES = 3
     }
 }

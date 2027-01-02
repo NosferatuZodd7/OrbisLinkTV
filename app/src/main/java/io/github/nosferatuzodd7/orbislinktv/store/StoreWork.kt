@@ -240,20 +240,7 @@ internal class StoreWork(
      * However else it ends, the installer is told to stop.
      */
     private fun follow(installer: Installer, target: String, titleId: String, size: Long, server: StagedFileServer?): Boolean {
-        control.at(Stage.Installing, 0, size, stoppable = installer.stops)
-        val task = talking(installer, sure = true) {
-            inUse = takesPath
-            try {
-                install(target)
-            } catch (e: StoreException) {
-                // A refusal is certain. No answer, or one that is not a refusal, is not: it may have begun, and nexHEN
-                // can be asked by the target.
-                val unsure = e.failure == silent || e.failure == StoreFailure.InstallerChanged
-                val left = unsure && (takesPath || this is NexhenInstaller) && !stopped(installer, target)
-                inUse = inUse && left
-                throw e
-            }
-        }
+        val task = handOver(installer, target, size)
         try {
             return watch(installer, task, titleId, size, server).also { finished -> if (finished) inUse = false }
         } catch (e: Exception) {
@@ -263,6 +250,34 @@ internal class StoreWork(
             // It could not be told, and has the file: it goes on by itself, unless the whole console went away.
             stillThere()
             return false
+        }
+    }
+
+    /** Asks [installer] for the install, again while it is busy with another's: until then nothing of this one has begun, so that wait can be stopped. */
+    private fun handOver(installer: Installer, target: String, size: Long): String {
+        val begun = now()
+        while (true) {
+            control.at(Stage.Installing, 0, size, stoppable = installer.stops)
+            if (now() > begun) control.check()
+            try {
+                return talking(installer, sure = true) {
+                    inUse = takesPath
+                    try {
+                        install(target)
+                    } catch (e: StoreException) {
+                        // A refusal is certain. No answer, or one that is not a refusal, is not: it may have begun, and nexHEN
+                        // can be asked by the target.
+                        val unsure = e.failure == silent || e.failure == StoreFailure.InstallerChanged
+                        val left = unsure && (takesPath || this is NexhenInstaller) && !stopped(installer, target)
+                        inUse = inUse && left
+                        throw e
+                    }
+                }
+            } catch (e: StoreException) {
+                if (e.failure != StoreFailure.InstallerBusy || now() - begun > BUSY_MS) throw e
+            }
+            control.at(Stage.Installing, 0, size)
+            sleep(POLL_MS)
         }
     }
 
@@ -923,6 +938,7 @@ internal class StoreWork(
         private const val BLOCK = 64 * 1024
         private const val POLL_MS = 1_000L
         private const val NO_START_MS = 60_000L
+        private const val BUSY_MS = 120_000L
         private const val STALLED_MS = 180_000L
         private const val LOG_END = 64L * 1024
         private const val STOP_TRIES = 3

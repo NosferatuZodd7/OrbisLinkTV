@@ -127,34 +127,51 @@ class InstallersTest {
     private fun phase(name: String, error: String = "") =
         200 to """{"phase":"$name","loaded":0,"total":0,"speed_bps":0,"content_id":"","title":"","error":"$error","has_staged_file":false}"""
 
-    @Test
-    fun prosperoTakesAPathOnceFreeAndIsFollowedUntilTheConsoleHasIt() {
-        val said = ArrayDeque<Pair<Int, String>>()
-        fun ends(vararg answers: Pair<Int, String>): Result<String> {
-            said.clear(); said += answers
-            port.asked.clear()
-            return FakeInstallerPort { call, body -> port.asked += call to body; said.removeFirstOrNull() ?: (500 to "asked once too often") }.use {
-                runCatching { ProsperoInstaller(ConsoleHttp("127.0.0.1", it.port), sleep = {}).install("/data/x.pkg") }
-            }
+    /** What an install ends in when the payload gives [answers], the last one for ever; [lost]: these requests, counted from 0, get none. */
+    private fun prospero(vararg answers: Pair<Int, String>, lost: (Int) -> Boolean = { false }, before: (Int) -> Unit = {}): Result<String> {
+        var clock = 0L
+        port.asked.clear()
+        return FakeInstallerPort { call, body -> port.asked += call to body; answers[minOf(port.asked.lastIndex, answers.lastIndex)] }.use {
+            it.missing = { if (lost(port.asked.lastIndex)) 5 else 0 }
+            var asks = 0
+            val http = ConsoleHttp("127.0.0.1", it.port).apply { opened = { before(asks++) } }
+            runCatching { ProsperoInstaller(http, sleep = { ms -> clock += ms }, now = { clock }).install("/data/x.pkg") }
         }
-        fun failed(vararg answers: Pair<Int, String>) = ends(*answers).exceptionOrNull() as StoreException
-        val busy = 409 to """{"error":"a PKG install is already in progress"}"""
-        val taken = 200 to """{"ok":true,"started":true}"""
+    }
+    private fun Result<String>.failed() = exceptionOrNull() as StoreException
+    private val taken = 200 to """{"ok":true,"started":true}"""
 
-        assertEquals("/data/x.pkg", ends(busy, taken, phase("idle"), phase("installing"), phase("queued")).getOrThrow())
-        assertEquals(
-            listOf("POST /api/pkg/install", "POST /api/pkg/install", "GET /api/pkg/status", "GET /api/pkg/status", "GET /api/pkg/status"), port.asked.map { it.first },
-        )
+    @Test
+    fun prosperoTakesAPathAndIsFollowedUntilTheConsoleHasIt() {
+        assertEquals("/data/x.pkg", prospero(taken, phase("idle"), phase("installing"), phase("queued")).getOrThrow())
+        assertEquals(listOf("POST /api/pkg/install", "GET /api/pkg/status", "GET /api/pkg/status", "GET /api/pkg/status"), port.asked.map { it.first })
         assertEquals("""{"path":"/data/x.pkg"}""", port.asked.first().second)
-        assertEquals(StoreFailure.TaskLeft, failed(taken, phase("error", "the PKG service could not queue the install (error:install:0x80990015)")).failure)
-        assertEquals("example words", failed(400 to """{"error":"example words"}""").detail)
-        assertEquals(StoreFailure.InstallerChanged, failed(200 to "OK").failure)
-        assertEquals(StoreFailure.InstallerChanged, failed(500 to "").failure)
-        // Taken, and then nothing that can be read: the console has the request, so it is no failure.
-        assertEquals("/data/x.pkg", ends(taken, 200 to "<html></html>").getOrThrow())
-        // Another's install that does not end is a refusal, not a wait for ever.
-        assertEquals("a PKG install is already in progress", failed(*Array(500) { busy }).detail)
-        assertEquals("/data/x.pkg", ends(taken, *Array(500) { phase("installing") }).getOrThrow())
+        assertEquals(StoreFailure.TaskLeft, prospero(taken, phase("error", "the PKG service could not queue the install (error:install:0x80990015)")).failed().failure)
+        assertEquals("Prospero Manager", prospero(taken, phase("error")).failed().detail) // refused, and without a word
+        assertEquals("example words", prospero(400 to """{"error":"example\u202E words"}""").failed().detail)
+        assertEquals(StoreFailure.InstallerBusy, prospero(409 to """{"error":"a PKG install is already in progress"}""").failed().failure)
+        assertEquals(1, port.asked.size) // who waits is the job, which can be stopped
+        for (other in listOf(200 to "OK", 200 to """{"ok":false}""", 500 to "", 500 to "[".repeat(300_000))) assertEquals(StoreFailure.InstallerChanged, prospero(other).failed().failure)
+        // Two minutes at most, and then it is followed by its size on the console.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing")).getOrThrow())
+        assertEquals(301, port.asked.size)
+    }
+
+    // It took the request, so the console may be reading the file: none of these is a refusal, which would delete it.
+    @Test
+    fun onceProsperoTookAPackageOnlyItsOwnRefusalOfItIsOne() {
+        assertEquals("/data/x.pkg", prospero(taken, 200 to "<html></html>").getOrThrow())
+        // One lost answer says nothing; several are a payload that was closed, and nothing else gives the console the package.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing"), phase("installing"), phase("queued"), lost = { it in 1..2 }).getOrThrow())
+        assertEquals(StoreFailure.ProsperoSilent, prospero(taken, phase("installing"), lost = { it > 0 }).failed().failure)
+        // Whoever it was that could not tell who is at the address, the file was already handed over.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing"), before = { if (it > 0) throw StoreException(StoreFailure.ConsoleLost) }).getOrThrow())
+        assertEquals(StoreFailure.ConsoleLost, prospero(taken, before = { throw StoreException(StoreFailure.ConsoleLost) }).failed().failure)
+        // Another device's install came after it, and was refused.
+        val own = 200 to phase("installing").second.replace(""""title":""""", """"title":"Jogo de Exemplo"""")
+        val others = 200 to phase("error", "0x80990015").second.replace(""""title":""""", """"title":"Another"""")
+        assertEquals("/data/x.pkg", prospero(taken, phase("idle"), own, others).getOrThrow())
+        assertEquals(StoreFailure.TaskLeft, prospero(taken, own, phase("error", "0x80990015")).failed().failure)
     }
 
     @Test

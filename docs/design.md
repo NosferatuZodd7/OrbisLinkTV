@@ -666,7 +666,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
   confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications.
 - **Prospero Manager** (`POST /api/pkg/install` with the path) takes one install at a time: while it is busy with another's the TV asks again, for up to two
-  minutes. Then it is asked until it says that the console queued the package, or refused it; from there on the size is followed as with DPI v2. None of it was seen on a console.
+  minutes, and can be told to stop. Then it is asked until it says that the console queued the package, or refused it; from there on the size is followed as with DPI v2. Once it took the request the file stays, unless it refuses this very package. None of it was seen on a console.
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
   still be reading it: DPI v2 and Prospero Manager cannot be stopped, and nexHEN counts as stopped only once the item has left its list
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the

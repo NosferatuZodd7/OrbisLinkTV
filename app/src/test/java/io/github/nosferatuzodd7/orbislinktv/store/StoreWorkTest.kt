@@ -590,21 +590,51 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
-    // Its refusal comes after it took the request, and is as certain; one it says nothing more of may go on there.
+    /** A package installed with Prospero Manager, which says [answer] to each call. */
+    private fun withProspero(answer: (String) -> Pair<Int, String>): Result<Int> = FakeInstallerPort { call, _ -> answer(call) }.use { port ->
+        runCatching { install(installer = ProsperoInstaller(ConsoleHttp("127.0.0.1", port.port), sleep = { clock += it }, now = { clock })).message }
+    }
+
+    // Its refusal comes after it took the request, and is as certain; what it says nothing more of may go on there.
     @Test
     fun whatProsperoManagerRefusesLeavesNothingBehindAndWhatItTookStays() {
         web.body(url, pkg)
-        for ((phase, left) in listOf("error" to false, "queued" to true)) {
-            FakeInstallerPort { call, _ ->
-                200 to if (call == "POST /api/pkg/install") """{"ok":true,"started":true}""" else """{"phase":"$phase","error":"error:install:0x80990015"}"""
-            }.use { port ->
-                val end = runCatching { install(installer = ProsperoInstaller(ConsoleHttp("127.0.0.1", port.port), sleep = {})).message }
-                if (left) assertEquals(R.string.hbstore_install_followed, end.getOrThrow())
-                else assertEquals(StoreFailure.TaskLeft, (end.exceptionOrNull() as StoreException).failure)
-            }
-            assertEquals(if (left) listOf("LAPY00000.pkg") else emptyList(), staged())
-            console.files.clear()
-        }
+        val taken = 200 to """{"ok":true,"started":true}"""
+        fun said(phase: String) = withProspero { if (it == "POST /api/pkg/install") taken else 200 to """{"phase":"$phase","error":"error:install:0x80990015"}""" }
+        assertEquals(StoreFailure.TaskLeft, (said("error").exceptionOrNull() as StoreException).failure)
+        assertEquals(emptyList<String>(), staged())
+        assertEquals(R.string.hbstore_install_followed, said("queued").getOrThrow())
+        assertEquals(listOf("LAPY00000.pkg"), staged())
+
+        // Nobody could tell who was at the address, once, just after it took it.
+        console.files.clear()
+        var took = false
+        control.still = { !took.also { took = false } }
+        assertEquals(R.string.hbstore_install_followed, withProspero { if (it == "POST /api/pkg/install") taken.also { took = true } else 200 to """{"phase":"queued"}""" }.getOrThrow())
+        assertEquals(listOf("LAPY00000.pkg"), staged())
+        assertTrue(unfinished.isHanded("$OWN/$jobs")) // so the next install does not delete it either
+    }
+
+    // Another's install is being handed over: nothing of this one has begun, so it waits its turn and can be stopped.
+    @Test
+    fun aBusyProsperoManagerIsWaitedForAndTheWaitCanBeStopped() {
+        web.body(url, pkg)
+        var asked = 0
+        val busy = { free: Int -> { call: String -> if (call != "POST /api/pkg/install") 200 to """{"phase":"queued"}""" else if (++asked < free) 409 to "{}" else 200 to """{"ok":true}""" } }
+        assertEquals(R.string.hbstore_install_followed, withProspero(busy(4)).getOrThrow())
+        assertEquals(4, asked)
+
+        console.files.clear()
+        asked = 0
+        assertEquals(StoreFailure.InstallerBusy, (withProspero(busy(Int.MAX_VALUE)).exceptionOrNull() as StoreException).failure)
+        assertTrue("$asked", asked in 100..130) // two minutes
+        assertEquals(emptyList<String>(), staged())
+
+        asked = 0
+        onSleep = { if (asked == 3) control.cancel() }
+        assertTrue(withProspero(busy(Int.MAX_VALUE)).exceptionOrNull() is StoreCancelled)
+        assertEquals(3, asked)
+        assertEquals(emptyList<String>(), staged())
     }
 
     // Cut short, "FAILED" says as little as nothing at all; nor does an answer that is neither yes nor no.
