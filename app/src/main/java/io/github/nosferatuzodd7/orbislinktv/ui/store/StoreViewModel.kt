@@ -371,7 +371,8 @@ class StoreViewModel(
             val job = all.lastOrNull { it.console.id == one.console.id }
             val there = if (one.console.id == store.console.id) one.copy(app = sheet.row, replaces = replacesPackages, silent = silent != null) else one
             there.copy(job = job, waits = job?.row()?.waits == true)
-        }
+        }.filter { sheet.row != null || it.job != null } // with no list there is no app to look for: what was told goes, and the page with the last one
+        if (rows.isEmpty()) return copy(sheet = null)
         val now = step.copy(rows = rows, chosen = step.chosen.filterTo(HashSet()) { id -> rows.any { it.console.id == id && it.source != null } })
         // A question about what is no longer so goes.
         val over = now.over.takeUnless { it is StoreStep.Several.Stop && rows.none { one -> one.console.id == it.console.id && one.job is StoreJob.Running } || it == StoreStep.Several.Install && now.chosen.isEmpty() }

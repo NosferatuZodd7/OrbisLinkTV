@@ -152,10 +152,9 @@ class StoreJobs(
         while (true) {
             val current = _state.value
             if (current is StoreJob.Running) return false
-            if (_state.compareAndSet(current, StoreJob.Running(console, name, stage, titleId = titleId, several = several))) {
-                if (current != null) _untold.update { it + current }
-                break
-            }
+            if (current != null) _untold.update { it + current } // before it is out of the state, never in neither
+            if (_state.compareAndSet(current, StoreJob.Running(console, name, stage, titleId = titleId, several = several))) break
+            _untold.update { all -> all.filter { it !== current } }
         }
         scope.launch(io) {
             val id = randomHex(8)

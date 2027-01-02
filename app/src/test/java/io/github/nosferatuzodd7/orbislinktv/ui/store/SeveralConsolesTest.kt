@@ -270,6 +270,33 @@ class SeveralConsolesTest {
         page.until { s -> s.several.size == 1 }
     }
 
+    /** The Store opened again while its console works has no list yet: the page has those asked for, and ends with the last one told. */
+    @Test
+    fun aStoreWithoutItsListShowsWhatWasAskedForBefore() {
+        val gate = CountDownLatch(1)
+        quarto.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
+        sotao.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
+        cave.disk.loses = { if (it.startsWith("upload ") && "/activity/" !in it) gate.await(10, TimeUnit.SECONDS); false }
+        val page = page()
+        page.open()
+        page.install(quarto, sotao, cave)
+        page.several { it.of(cave).job is StoreJob.Running && !it.of(cave).waits }
+        val other = page(cave)
+        other.until { it.several.size == 3 }
+        other.openJob()
+        assertEquals(listOf(quarto, sotao, cave).map { it.console.id }.toSet(), other.several().rows.map { it.console.id }.toSet())
+        for ((left, one) in listOf(2 to quarto, 1 to sotao)) {
+            other.choose(one.console)
+            other.back()
+            assertEquals(left, other.state.value.open!!.rows.size)
+        }
+        other.choose(cave.console)
+        other.confirm()
+        gate.countDown()
+        other.until { it.sheet == null }
+        assertNull(cave.version)
+    }
+
     @Test
     fun anotherConsoleAtTheAddressOfAChosenOneIsLeftAsItIs() {
         quarto.has(1)

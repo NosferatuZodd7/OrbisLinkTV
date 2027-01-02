@@ -158,8 +158,9 @@ internal fun SeveralSheet(step: StoreStep.Several, events: StoreEvents) {
 private fun consoles(step: StoreStep.Several, at: Array<String?>, focused: BooleanArray, events: StoreEvents): List<SheetAction> {
     val type = MaterialTheme.typography
     val muted = OrbisTheme.colors.textMuted
-    val rows = remember { HashMap<String, FocusRequester>() }
-    val views = remember { HashMap<String, BringIntoViewRequester>() }
+    val ids = step.rows.map { it.console.id }
+    val rows = remember(ids) { ids.associateWith { FocusRequester() } }
+    val views = remember(ids) { ids.associateWith { BringIntoViewRequester() } }
     val fade = with(LocalDensity.current) { 52.dp.toPx() }
     val below = remember(fade) { Below(fade) }
     Title(stringResource(R.string.hbstore_several_title))
@@ -175,15 +176,15 @@ private fun consoles(step: StoreStep.Several, at: Array<String?>, focused: Boole
         key(id) {
             ConsoleRow(
                 one, id in step.chosen, says[i], { events.choose(one.console) },
-                Modifier.bringIntoViewResponder(below).bringIntoViewRequester(views.getOrPut(id) { BringIntoViewRequester() }).focusRequester(rows.getOrPut(id) { FocusRequester() }).onFocusChanged { if (it.isFocused) at[0] = id },
+                Modifier.bringIntoViewResponder(below).bringIntoViewRequester(views.getValue(id)).focusRequester(rows.getValue(id)).onFocusChanged { if (it.isFocused) at[0] = id },
             )
         }
     }
     val can = step.rows.any { it.source != null }
     val count = step.picked.size
     val asks = can || step.rows.any { it.unseen }
-    // The install button's label is its key: changed or gone, it takes the focus with it.
-    LaunchedEffect(count, asks) {
+    // The install button's label is its key: changed or gone, it takes the focus with it, as a row does.
+    LaunchedEffect(count, asks, ids) {
         withFrameNanos {}
         if (focused[0]) return@LaunchedEffect
         // Back to where it was; at first on one that can be chosen, or may yet.
