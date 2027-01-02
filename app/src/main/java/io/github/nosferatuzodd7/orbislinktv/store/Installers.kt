@@ -61,6 +61,7 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
             // A PS5 refused the package by its path on the console (0x80B2150F, seen by the PC app) and took it from an address.
             PackageInstaller.NexhenPs5 -> NexhenInstaller(http, takesPath = false)
             PackageInstaller.EtahenDpi2 -> EtahenInstaller(http)
+            PackageInstaller.OnionhenPage -> throw StoreException(StoreFailure.OnionhenSilent)
         }
 
         /** The console's own words, cut to something a sentence can hold. */
@@ -218,7 +219,7 @@ internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
 
     override fun check() {
         val reply = ask { get("/") }
-        // OnionHEN's plugin has a page on the same port, for files sent from a browser: it takes no address and no path.
+        if (reply.status == 200 && "<title>OnionHEN Package Installer</title>" in reply.body) throw StoreException(StoreFailure.OnionhenSilent)
         if (reply.status != 200 || "DPIv2" !in reply.body || "OnionHEN" in reply.body) throw StoreException(StoreFailure.InstallerChanged)
     }
 

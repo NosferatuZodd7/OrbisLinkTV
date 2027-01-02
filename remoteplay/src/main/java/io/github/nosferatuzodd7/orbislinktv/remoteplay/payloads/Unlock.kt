@@ -41,6 +41,9 @@ enum class PackageInstaller(val port: Int) {
 
     /** etaHEN's Direct Package Installer v2, off until the user turns it on (`DPI_v2=1`). */
     EtahenDpi2(12800),
+
+    /** OnionHEN's plugin on the same port: its page names who runs, but it takes only files sent from a browser, so it is never [Unlock.Hen.installer]. */
+    OnionhenPage(12800),
 }
 
 /**
@@ -94,6 +97,7 @@ object UnlockDetect {
         val name = when (installer) {
             PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> "nexHEN"
             PackageInstaller.EtahenDpi2 -> "etaHEN"
+            PackageInstaller.OnionhenPage -> "OnionHEN"
             // An app other enablers can run too.
             PackageInstaller.Rpi -> greeted.takeIf { it == "GoldHEN" }
             null -> greeted ?: "etaHEN".takeIf { port == 1337 && "OnionHEN" !in folders }
@@ -102,7 +106,7 @@ object UnlockDetect {
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
         val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
         val onionhenAlone = "OnionHEN" in folders && "etaHEN" !in folders && (maybeOnionhen || name == null && port == 1337)
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer.takeIf { it != PackageInstaller.OnionhenPage }, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone)
     }
 }
 
@@ -127,7 +131,7 @@ class UnlockProbe(private val answering: (Console) -> PackageInstaller? = { null
             return UnlockDetect.detect(greeting, data, port, installer(), console.isPs5)
         }
         val alone = installer() ?: return Unlock.RemotePlayOnly
-        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
+        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2 || alone == PackageInstaller.OnionhenPage) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
     }
 
     companion object {

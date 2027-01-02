@@ -141,6 +141,7 @@ class UnlockTest {
         assertEquals(Unlock.Hen("nexHEN", null, 2121, PackageInstaller.NexhenPs4, ftpSilent = true), alone(PackageInstaller.NexhenPs4, ps4))
         assertEquals(Unlock.Hen("HEN", null, 2121, PackageInstaller.Rpi, ftpSilent = true), alone(PackageInstaller.Rpi, ps4))
         assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, ftpSilent = true, maybeOnionhen = true), alone(PackageInstaller.EtahenDpi2, ps5))
+        assertEquals(Unlock.Hen("OnionHEN", null, 1337, ftpSilent = true), alone(PackageInstaller.OnionhenPage, ps5))
     }
 
     @Test

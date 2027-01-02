@@ -28,7 +28,9 @@ internal fun answeringInstaller(
     // Two ports, asked at the same time.
     val dpi = FutureTask { failure(PackageInstaller.EtahenDpi2) }
     thread(isDaemon = true, name = "dpi-probe") { dpi.run() }
-    return if (failure(PackageInstaller.NexhenPs5) == null) PackageInstaller.NexhenPs5 else PackageInstaller.EtahenDpi2.takeIf { dpi.get() == null }
+    if (failure(PackageInstaller.NexhenPs5) == null) return PackageInstaller.NexhenPs5
+    val page = dpi.get() ?: return PackageInstaller.EtahenDpi2
+    return PackageInstaller.OnionhenPage.takeIf { (page as? StoreException)?.failure == StoreFailure.OnionhenSilent }
 }
 
 /** That no package installer answered the last probe, and how to turn on [unlock]'s; when it is not known which runs, each one's. */

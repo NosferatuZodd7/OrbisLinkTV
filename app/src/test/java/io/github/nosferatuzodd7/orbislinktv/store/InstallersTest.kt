@@ -203,7 +203,10 @@ class InstallersTest {
         replies = mapOf("GET /" to (500 to "etaHEN DPIv2"))
         assertNull(answering(ps5).first)
         replies = mapOf("GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head><body>DPIv2</body></html>"))
-        assertNull(answering(ps5).first) // its plugin takes files from a browser, no address and no path
+        assertEquals(PackageInstaller.OnionhenPage, answering(ps5).first) // who runs, not an installer: it takes files from a browser, no address and no path
+        assertEquals(StoreFailure.OnionhenSilent, assertThrows(StoreException::class.java) { Installer.of(PackageInstaller.OnionhenPage, ConsoleHttp("127.0.0.1", port.port)) }.failure)
+        replies = mapOf("GET /" to (200 to "<html><head><title>Another page</title></head><body>DPIv2 for OnionHEN</body></html>"))
+        assertNull(answering(ps5).first)
         replies = mapOf("POST /api/is_exists" to (200 to exists))
         port.asked.clear()
         assertNull(answering(ps5).first)
