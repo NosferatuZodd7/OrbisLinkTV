@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
@@ -266,7 +265,7 @@ private fun TextStyle.like(level: TextStyle) =
     if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing, color = level.color, lineHeightStyle = level.lineHeightStyle)
 
 /** For what a person wrote, or a file's own name: its capitals are never more than those of the text, nor spaced as they are. */
-internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow, letterSpacing = TextUnit.Unspecified) else this
+internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow, letterSpacing = 0.sp) else this
 
 /** For the words of a button set in a caption's size. */
 internal fun TextStyle.asButton() = if (tactical) copy(fontFamily = BarlowCapitals, letterSpacing = 0.8.sp) else this

@@ -14,6 +14,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.tv.material3.Text
 import androidx.compose.ui.unit.sp
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetLook
@@ -343,11 +347,14 @@ class ThemesTest {
         assertEquals(null, typography(UiSize.Medium).headlineMedium.lineHeightStyle)
     }
 
-    /** Capitals are spaced, what is written is not. */
+    /** Capitals are spaced, what is written is not: also in a button that is a row, whose own style is the capitals'. */
     @Test
     fun whatIsAsWrittenHasNoCapitalsSpacing() {
         val type = typography(UiSize.Medium, Theme.Tactical)
-        assertEquals(type.titleSmall.letterSpacing, type.labelLarge.asWritten().letterSpacing)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Tactical)) { OrbisButton({}, row = true) { Text("Sala") } } }
+        val drawn = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("Sala", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(drawn) }
+        assertEquals(0.sp, drawn.single().layoutInput.style.letterSpacing)
         assertEquals(listOf(0.sp), type.headlineMedium.naming("Store · Sala", "Sala").spanStyles.map { it.item.letterSpacing })
     }
 
