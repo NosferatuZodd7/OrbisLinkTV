@@ -111,9 +111,9 @@ class NovaSetupTest {
     /** What a job teaches the console's button, with no page open: that a NOVA runs there. */
     @Volatile private var known = false
 
-    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, sendingMs: Long = 20_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
+    private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, sendingMs: Long = 20_000, bridgeWaitMs: Long = 1_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
         NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { _, sure -> isStill(sure) }, files = { listOf(console) }, listens = listens,
-        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, sendingMs = sendingMs, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {}, seen = { _, runs -> known = runs },
+        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, sendingMs = sendingMs, bridgeWaitMs = bridgeWaitMs, codeWaitMs = codeWaitMs, settle = {}, seen = { _, runs -> known = runs },
     )
 
     private fun NovaSetup.ended(start: NovaSetup.() -> Boolean): NovaJob.Ended = runBlocking {
@@ -418,6 +418,21 @@ class NovaSetupTest {
             disk.gone = true
             assertEquals(LanUnsure, setup(port = ps4.port).reconnects(console = ps5.copy(isPs5 = false)).failure!!.failure)
         }
+    }
+
+    // It runs for the console alone, and the one just sent ends by itself: said at once, and nobody waits for it to start.
+    @Test
+    fun oneThatFindsAnotherRunningSaysSoAtOnce() {
+        val line = "NOVA: runtime failed: NOVA is already running with this data directory; end it first"
+        runs = { print(line) }
+        assertEquals(RunsUnseen, setup(bridgeWaitMs = 60_000).connects().failure!!.failure)
+        assertEquals(1, loader.received.size)
+        pairedBefore(Scope.READ_SYSTEM)
+        disk.gone = true // nor is that its access from the network may be off
+        assertEquals(RunsUnseen, setup(bridgeWaitMs = 60_000).reconnects().failure!!.failure)
+        // Another app's, sent in the same second and not up yet: it is used.
+        runs = { print(line); Thread.sleep(500); bridge.down = null }
+        assertNull(setup(bridgeWaitMs = 60_000).reconnects().failure)
     }
 
     // "It did not start" is not known of a file that did not get there.

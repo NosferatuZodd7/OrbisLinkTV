@@ -28,6 +28,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -219,8 +220,9 @@ class NovaSetup internal constructor(
             if (!isStill(console, true)) fail(NovaSetupFailure.ConsoleSilent)
             at(NovaStage.Sending)
             val codes = Channel<String>(Channel.CONFLATED)
-            LoaderSession(console.address, loaderPort, nova.bytes) { line -> pairingCode(line)?.let(codes::trySend) }.use { loader ->
-                awaitBridge(console, client, loader, nova)
+            val another = AtomicBoolean()
+            LoaderSession(console.address, loaderPort, nova.bytes) { line -> if (ANOTHER_RUNS in line) another.set(true) else pairingCode(line)?.let(codes::trySend) }.use { loader ->
+                awaitBridge(console, client, loader, nova, another::get)
                 if (!paired || notices) pair(console, if (notices) NOTICE_SCOPES else emptyList(), codes)
             }
             return NovaJob.Ended(wrote = wrote, kept = nova.tag.takeIf { nova.kept })
@@ -254,7 +256,7 @@ class NovaSetup internal constructor(
         }
     }
 
-    private suspend fun awaitBridge(console: Console, client: NovaClient, loader: LoaderSession, nova: NovaElf) {
+    private suspend fun awaitBridge(console: Console, client: NovaClient, loader: LoaderSession, nova: NovaElf, another: () -> Boolean) {
         // A slow network takes its time: only what does not move at all is given up.
         withTimeoutOrNull(sendingMs) { while (!loader.sent && loader.error == null) delay(50) }
         at(NovaStage.Starting)
@@ -262,14 +264,24 @@ class NovaSetup internal constructor(
         withTimeoutOrNull(bridgeWaitMs) {
             while (hello == null) {
                 if (loader.error != null) fail(NovaSetupFailure.PortClosed)
+                val ended = another()
+                if (ended) delay(1_000) // another app's, sent in the same second, may still be starting
                 try {
                     hello = client.connect()
                 } catch (_: NovaException) {
+                    if (ended) return@withTimeoutOrNull
                     delay(300)
                 }
             }
         }
-        val answered = hello?.also { seen(console, true) } ?: fail(if (!loader.sent) NovaSetupFailure.PortClosed else if (console.isPs5) NovaSetupFailure.NotStartedPs5 else NovaSetupFailure.WrongLoader)
+        val answered = hello?.also { seen(console, true) } ?: fail(
+            when {
+                another() -> NovaSetupFailure.RunsUnseen
+                !loader.sent -> NovaSetupFailure.PortClosed
+                console.isPs5 -> NovaSetupFailure.NotStartedPs5
+                else -> NovaSetupFailure.WrongLoader
+            },
+        )
         val sent = NovaReleases.version(nova.tag)?.copy(dev = null)
         val running = NovaVersion.parse(answered.bridgeVersion)?.copy(dev = null)
         if (sent != null && running != null && running < sent) fail(NovaSetupFailure.OldElf)
@@ -315,6 +327,9 @@ class NovaSetup internal constructor(
         private val CANCELLED = NovaJob.Ended(NovaSetupException(NovaSetupFailure.Cancelled))
         internal val NOTICE_SCOPES = Scope.TV_DEFAULTS + Scope.NOTIFY_CONSOLE
         private val CODE_LINE = Regex("NOVA pairing code for '${Regex.escape(NOVA_CLIENT_NAME)}': ([0-9]{6})\\s*$")
+
+        /** What a second NOVA prints before it ends (NOVA-HEN's `runtime.cpp`). */
+        private const val ANOTHER_RUNS = "NOVA is already running with this data directory"
 
         private fun fail(failure: NovaSetupFailure): Nothing = throw NovaSetupException(failure)
 

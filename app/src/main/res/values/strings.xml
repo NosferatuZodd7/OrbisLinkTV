@@ -418,6 +418,7 @@
     <string name="nova_setup_wrong_loader">The console took the file but NOVA did not start. What listens on port 9021 may not be an ELF loader: turn on your jailbreak\'s.</string>
     <string name="nova_setup_not_started_ps5">NOVA did not start. This version may not know the console\'s firmware: try a newer one when there is one. Or what listens on port 9021 is not an ELF loader: turn on your jailbreak\'s.</string>
     <string name="nova_setup_lan_unsure">The console took the file, but this TV does not see NOVA. The console does not answer over FTP, so NOVA\'s LAN access could not be turned on: restart it, run the jailbreak with FTP on, and reconnect.</string>
+    <string name="nova_setup_runs_unseen">A NOVA already runs on the console, but it does not answer this TV. Restart the console, run the jailbreak again, then try again.</string>
     <string name="nova_setup_started_elsewhere">NOVA is already running on the console, so nothing was sent. Pair with it: the code appears on the console\'s screen.</string>
     <string name="nova_setup_still_running">NOVA is running on the console, so nothing was sent. Pair again to give it the permission: the code appears on the console\'s screen. The pairing this TV has goes on working.</string>
     <string name="nova_setup_occupied">Something already answers on NOVA\'s port and did not let this TV in, so nothing was sent. Close another app that uses NOVA, or restart the console, and try again.</string>

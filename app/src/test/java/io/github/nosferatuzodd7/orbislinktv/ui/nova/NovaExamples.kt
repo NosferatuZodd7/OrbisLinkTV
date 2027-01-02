@@ -92,6 +92,7 @@ internal object NovaExamples {
     val refused = connected.copy(step = NovaStep.Unpaired, note = NovaNote(R.string.nova_error_unpaired), facts = session.copy(session = false, failed = true, refused = true), space = null, notices = null, disks = emptyList())
     val failed = silent.copy(note = NovaNote(NovaSetupFailure.PortClosed.message), facts = paired.copy(failed = true))
     val notStarted = failed.copy(note = NovaNote(NovaSetupFailure.NotStartedPs5.message))
+    val runsUnseen = failed.copy(note = NovaNote(NovaSetupFailure.RunsUnseen.message))
     val full = silent.copy(note = NovaNote(R.string.nova_error_full, 60L), facts = silent.facts.copy(full = true), disks = emptyList())
     val fullUnpaired = notConnected.copy(note = full.note, facts = notConnected.facts.copy(full = true))
     val asking = connected.copy(acting = true)
@@ -151,6 +152,7 @@ internal object NovaExamples {
             Triple("cancelled", cancelled, listOf(reconnect, details)),
             Triple("failed", failed, listOf(reconnect, details)),
             Triple("notStarted", notStarted, listOf(reconnect, details)),
+            Triple("runsUnseen", runsUnseen, listOf(reconnect, details)),
             Triple("full", full, listOf(again, details)),
             Triple("fullUnpaired", fullUnpaired, listOf(again, details)),
             Triple("notConnected", notConnected, listOf(R.string.nova_connect, details)),

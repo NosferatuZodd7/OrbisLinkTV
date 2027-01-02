@@ -144,12 +144,15 @@ class NovaViewModelTest {
     @Volatile private var known = false
     private var jailbreak = true
 
+    /** What the payload prints as it runs. */
+    private var output: String? = null
+
     private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { if (jailbreak) listOf(disk) else emptyList() }, { false }, io = clock, settle = {}, seen = { _, runs -> known = runs })
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
     private fun liveSetup(codeWaitMs: Long = 10_000, starts: Boolean = true): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
-        loader = FakeLoaderPort(PS5_ELF.size) { print = it; if (starts) bridge.down = null }
+        loader = FakeLoaderPort(PS5_ELF.size) { print = it; output?.let(it); if (starts) bridge.down = null }
         return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = if (starts) 5_000 else 500, codeWaitMs = codeWaitMs, seen = { _, runs -> known = runs })
     }
 
@@ -314,9 +317,12 @@ class NovaViewModelTest {
         }
         leftBefore(NovaSetupFailure.NotStartedPs5, live(setup, send = true), files = 1)
         leftBefore(NovaSetupFailure.WrongLoader, live(setup, Ps5.copy(isPs5 = false), send = true), files = 2)
+        output = "NOVA: runtime failed: NOVA is already running with this data directory; end it first"
+        leftBefore(NovaSetupFailure.RunsUnseen, live(setup, send = true), files = 3)
+        output = null
         store.credential = pairing
         disk.gone = true
-        leftBefore(NovaSetupFailure.LanUnsure, live(setup).apply { idle(); reconnect() }, files = 3)
+        leftBefore(NovaSetupFailure.LanUnsure, live(setup).apply { idle(); reconnect() }, files = 4)
     }
 
     // It said hello and was gone before the login: one is there, and the question would be about a second.

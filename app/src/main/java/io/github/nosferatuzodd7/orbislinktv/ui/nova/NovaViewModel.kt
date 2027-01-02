@@ -668,8 +668,8 @@ class NovaViewModel(
         /** In these a NOVA runs, and what they say to do holds after a login with the pairing there was. */
         val HOLDS_AFTER_LOGIN = setOf(NovaSetupFailure.StillRunning, NovaSetupFailure.OldElf, NovaSetupFailure.NoCode, NovaSetupFailure.Pairing)
 
-        /** The console took the file, and this TV does not see the NOVA: a second one could go beside it. */
-        val MAY_RUN = setOf(NovaSetupFailure.LanUnsure, NovaSetupFailure.WrongLoader, NovaSetupFailure.NotStartedPs5)
+        /** The console took the file, and this TV does not see the NOVA, or another was there: a second one could go beside it. */
+        val MAY_RUN = setOf(NovaSetupFailure.LanUnsure, NovaSetupFailure.WrongLoader, NovaSetupFailure.NotStartedPs5, NovaSetupFailure.RunsUnseen)
 
         /** One is there and has no connection left for this TV. */
         val NovaException.full get() = code == NovaErrorCode.TRANSPORT_ERROR && retryAfterMs != null
