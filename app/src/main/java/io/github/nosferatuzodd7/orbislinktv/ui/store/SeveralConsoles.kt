@@ -283,7 +283,7 @@ private fun SeveralRow.questions(name: String): List<String> {
 /** Of an app on its way to several consoles, as [rows] have it: on all of them, or as a line [only] on that one; null, that one is past stopping. */
 @Composable
 internal fun stopSeveral(name: String, only: String?, rows: List<SeveralRow>, first: FocusRequester, events: StoreEvents): List<SheetAction> {
-    val gone = rows.filter { (it.job as? StoreJob.Running)?.replaced == true }.map { "${it.console.name}: ${stringResource(R.string.hbstore_confirm_stop_removed)}" }
+    val gone = rows.filter { (it.job as? StoreJob.Running)?.run { replaced && stoppable } == true }.map { "${it.console.name}: ${stringResource(R.string.hbstore_confirm_stop_removed)}" }
     val actions = sheetConfirm(
         stringResource(R.string.hbstore_confirm_stop, name), (listOf(stringResource(R.string.hbstore_several_cancel)) + gone).joinToString("\n"), stringResource(R.string.hbstore_several_cancel_all),
         first, events::back, events::confirm, cancel = stringResource(R.string.hbstore_keep_installing),

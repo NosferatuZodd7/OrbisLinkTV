@@ -394,6 +394,10 @@ class StoreScreenTest {
         several { it.copy(over = StoreStep.Several.Stop(rows[1].console)) }
         rule.waitForIdle()
         assertTrue(shown(gone))
+        // Past stopping, it gets the new one.
+        several { it.copy(rows = listOf(rows[0].goes(replaced = true, stoppable = false), two[1])) }
+        rule.waitForIdle()
+        assertFalse(shown(gone))
         // From its own sheet, over the line that has them all.
         state = StoreUiState(ps5Contents(), several = two, sheet = StoreSheet(step = StoreStep.ConfirmStop(two[0].job as StoreJob.Running, elsewhere = true)))
         rule.waitForIdle()
