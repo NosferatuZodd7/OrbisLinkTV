@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
@@ -14,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /** What the Store shows for a console, and whether it shows at all. */
 @RunWith(RobolectricTestRunner::class) // org.json, for param.json
@@ -262,4 +264,12 @@ class StoreRowsTest {
         assertEquals(StoreFailure.NoInstallerPs5, silentInstaller(Ps5, Unlock.Hen("HEN", null)))
         assertEquals(9090, PackageInstaller.NexhenPs5.port)
     }
+
+    // Its page on 12800 answered: the package goes there, from a browser.
+    @Test
+    fun onionhensPageIsNamedWhenItIsWhatAnswers() {
+        val silent = silentInstaller(Ps5, Unlock.Hen("OnionHEN", null, port = 1337))!!
+        assertTrue("$silent", ":12800" in RuntimeEnvironment.getApplication().getString(silent.message))
+    }
+
 }

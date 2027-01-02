@@ -99,6 +99,7 @@
     <string name="hbstore_error_dpi_off">O instalador de pacotes do etaHEN não responde. Liga o DPI v2 no etaHEN (DPI_v2=1 no config.ini) e tenta de novo.</string>
     <string name="hbstore_error_nexhen_silent">O servidor de pacotes do nexHEN não responde (porta 12800 na PS4, 9090 na PS5). Vem ligado de origem: volta a ligá-lo no nexHEN e tenta de novo.</string>
     <string name="hbstore_error_onionhen_silent">O OnionHEN não tem um instalador de pacotes que esta app possa usar. Põe o .pkg em /data/pkg por FTP e instala-o na consola, na Toolbox do OnionHEN.</string>
+    <string name="hbstore_error_onionhen_page">O instalador de pacotes do OnionHEN está ligado, mas só recebe pacotes por um navegador. Num PC ou telemóvel, abre o endereço IP da consola com :12800 no fim e larga lá o .pkg.</string>
     <string name="hbstore_error_no_installer_ps4">O instalador de pacotes da consola não responde. Com o GoldHEN, abre o Remote Package Installer e deixa-o no ecrã. Com o nexHEN, liga o servidor de pacotes (porta 12800). Depois tenta de novo.</string>
     <string name="hbstore_error_no_installer_ps5">O instalador de pacotes da consola não responde. Com o etaHEN, liga o DPI v2 (DPI_v2=1 no config.ini). Com o nexHEN, liga o servidor de pacotes (porta 9090). Depois tenta de novo. O OnionHEN não tem nenhum que esta app possa usar.</string>
     <string name="hbstore_silent_brief">O instalador de pacotes não responde. Abre uma app da PKG-Zone para veres o que fazer.</string>

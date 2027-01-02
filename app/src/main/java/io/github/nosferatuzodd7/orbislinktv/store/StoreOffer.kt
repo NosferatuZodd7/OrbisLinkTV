@@ -27,14 +27,14 @@ internal fun answeringInstaller(
     }
     val page = failure(PackageInstaller.EtahenDpi2) ?: return PackageInstaller.EtahenDpi2
     if (mayBeNexhen() && failure(PackageInstaller.NexhenPs5) == null) return PackageInstaller.NexhenPs5
-    return PackageInstaller.OnionhenPage.takeIf { (page as? StoreException)?.failure == StoreFailure.OnionhenSilent }
+    return PackageInstaller.OnionhenPage.takeIf { (page as? StoreException)?.failure == StoreFailure.OnionhenPage }
 }
 
 /** That no package installer answered the last probe, and how to turn on [unlock]'s; when it is not known which runs, each one's. */
 fun silentInstaller(console: Console, unlock: Unlock.Hen): StoreFailure? = when {
     unlock.installer != null -> null
     unlock.name == "nexHEN" -> StoreFailure.NexhenSilent
-    unlock.name == "OnionHEN" -> StoreFailure.OnionhenSilent
+    unlock.name == "OnionHEN" -> if (unlock.folderOnly) StoreFailure.OnionhenSilent else StoreFailure.OnionhenPage // only its page names it
     console.isPs5 -> if (unlock.name == "etaHEN" && !unlock.maybeOnionhen) StoreFailure.DpiOff else StoreFailure.NoInstallerPs5
     else -> if (unlock.name == "GoldHEN") StoreFailure.RpiClosed else StoreFailure.NoInstallerPs4
 }

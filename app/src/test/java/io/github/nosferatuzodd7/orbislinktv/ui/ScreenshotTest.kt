@@ -2413,7 +2413,7 @@ class ScreenshotTest {
         shot("not-read-again", string(R.string.hbstore_not_read_again))
         state = state.copy(error = null)
         val tight = size == UiSize.Large
-        for (silent in listOf(StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5, StoreFailure.NexhenSilent, StoreFailure.OnionhenSilent, StoreFailure.RpiClosed)) {
+        for (silent in listOf(StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5, StoreFailure.NexhenSilent, StoreFailure.OnionhenSilent, StoreFailure.OnionhenPage, StoreFailure.RpiClosed)) {
             state = state.copy(silent = silent)
             shot("silent-${silent.name.lowercase()}", if (tight) string(R.string.hbstore_silent_brief) else string(silent.message), contents = ps4Contents())
         }

@@ -102,6 +102,7 @@
     <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
     <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). It is on by default: turn it on again in nexHEN, then try again.</string>
     <string name="hbstore_error_onionhen_silent">OnionHEN has no package installer that this app can use. Put the .pkg in /data/pkg over FTP, and install it on the console from OnionHEN\'s Toolbox.</string>
+    <string name="hbstore_error_onionhen_page">OnionHEN\'s package installer is on, but it takes packages from a browser only. On a PC or phone, open the console\'s IP address with :12800 at the end, and drop the .pkg there.</string>
     <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer and leave it on the screen. With nexHEN, turn on its package server (port 12800). Then try again.</string>
     <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 (DPI_v2=1 in its config.ini). With nexHEN, turn on its package server (port 9090). Then try again. OnionHEN has none that this app can use.</string>
     <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see what to do.</string>
