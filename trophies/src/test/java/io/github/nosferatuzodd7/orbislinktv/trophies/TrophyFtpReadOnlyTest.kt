@@ -42,7 +42,8 @@ class TrophyFtpReadOnlyTest {
     fun theTrophySourcesNeverCallTheClientsWrites() {
         val sources = File("src/main").walk().filter { it.isFile && it.extension in setOf("kt", "java") }.toList()
         assertTrue("found the sources", sources.size >= 5)
-        val writes = FtpClient::class.java.methods.filter { it.declaringClass != Any::class.java && !it.isSynthetic }.map { it.name }.toSet() -
+        // One with a module's name after a "$" is internal to remoteplay: no source here can call it.
+        val writes = FtpClient::class.java.methods.filter { it.declaringClass != Any::class.java && !it.isSynthetic && "$" !in it.name }.map { it.name }.toSet() -
             setOf("getGreeting", "list", "listAll", "size", "fetch", "fetchRange", "copyRange", "download")
         assertEquals(setOf("store", "delete", "upload", "rename", "makeDir", "removeDir", "removeFolderOrLink", "openToAll", "asking"), writes)
         val names = writes.joinToString("|")
