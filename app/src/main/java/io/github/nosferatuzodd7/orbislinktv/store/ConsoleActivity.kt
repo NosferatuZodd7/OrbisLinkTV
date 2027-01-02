@@ -102,6 +102,22 @@ data class ActivityJob(
     val why: String? = null,
 ) {
     val running: Boolean get() = state in RUNNING
+
+    /** Without what has the number of an account or of one of the console's users in it, as the PC app writes it: every device can read the file. */
+    fun nameless() = copy(title = if (namesSomebody(title)) "" else title, paths = paths.filterNot(::namesSomebody))
+}
+
+private val SOMEBODY = Regex("(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{16})(?=[. ]|$)") // SAVEDATA/<account>/…, /user/home/<user>/…, "0011223344556677 (1).tar.gz"
+private val DATE = Regex("(?:19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])")
+
+private fun namesSomebody(path: String): Boolean {
+    val names = path.split('/')
+    return names.withIndex().any { (i, name) ->
+        val who = SOMEBODY.matchAt(name, 0)?.value ?: return@any false
+        // In the folder for what is on its way, the names of the installation and of the job.
+        val ours = (1..2).any { names.getOrNull(i - it) == "staging" && names.getOrNull(i - it - 1) == "orbislink" }
+        !ours && (!DATE.matches(who) || names.getOrNull(i - 1) in setOf("home", "SAVEDATA"))
+    }
 }
 
 /** What one reading of an activity file gives. */
@@ -481,7 +497,7 @@ internal class TvActivity(
         if (!activityDue(said, all(), written, now() - triedAt)) return
         if (past == null) past = before()
         said = all()
-        written = past != null && said.partition { it.state in ENDED }.let { (ended, unfinished) -> writer.write(unfinished, ended) }
+        written = past != null && said.map(ActivityJob::nameless).partition { it.state in ENDED }.let { (ended, unfinished) -> writer.write(unfinished, ended) }
         triedAt = now()
     }
 

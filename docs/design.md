@@ -252,7 +252,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
   (`UnlockDetect.detect`), the same rule as the PC app, in this order; an answer that is wrong, cut, over 1 MiB or slow is none:
   1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs.
-  2. PS5: etaHEN's DPI v2 page on 12800: etaHEN, and DPI v2 installs.
+  2. PS5: the page on 12800. etaHEN's DPI v2: etaHEN, and DPI v2 installs. The one titled "OnionHEN Package Installer": OnionHEN,
+     and no installer answers: its plugin takes files sent from a browser, not addresses or paths.
   3. PS4: `POST /api/is_exists` (a reading) in Remote Package Installer's form on 12800: it installs. The name is GoldHEN
      with GoldHEN's greeting, or with its folder and no other jailbreak's, else "HEN": other jailbreaks can run that app.
   4. The FTP greeting that names GoldHEN or etaHEN, or a PS5's FTP on 1337 with no OnionHEN folder in `/data` (etaHEN's;

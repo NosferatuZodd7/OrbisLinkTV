@@ -333,6 +333,24 @@ class TvActivityTest {
     private var count = 0L
     private val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Outro nome", "PPSA99999", percent = 42)
     private fun others(vararg doing: ActivityJob) { console.file(pc, ConsoleActivity.write("3f9a1c07", "c41b09e2", ++count, doing.toList(), emptyList())); console.dates[pc] = "$count" }
+    /** The PC app's own cases (its test nobody_is_named). */
+    @Test
+    fun whatEveryDeviceCanReadNamesNobody() {
+        fun kept(title: String, path: String) = ActivityJob("0".repeat(16), "leftover_delete", "tv", "removing", title, paths = listOf(path, "/data/homebrew/PPSA00000-app")).nameless().let { (it.title == title) to (it.paths.size == 2) }
+        val game = "Jogo de Exemplo"
+        for (path in listOf(
+            "/data/SAVEDATA/0123456789abcdef/CUSA00000", "/data/SAVEDATA/0123456789abcdef", "/user/home/1000ab0c/game.pkg", "/user/home/20240101/game.pkg", "/mnt/usb0/PS4/SAVEDATA/0011223344556677.zip",
+            "/data/orbislink/staging/3f9a1c07/0123456789abcdef/8899aabbccddeeff", "/data/orbislink/staging/3f9a1c07/0123456789abcdef/a/1000ab0c",
+        )) assertEquals(path, true to false, kept(game, path))
+        for (title in listOf("1000ab0c", "0011223344556677", "0011223344556677.zip", "1000ab0c.pkg", "0011223344556677.tar.gz", "0011223344556677 (1).zip")) assertEquals(title, false to true, kept(title, "/data/pkg/a.pkg"))
+        for (path in listOf("/mnt/usb0/20240101/Jogo de Exemplo", "/data/orbislink/staging/3f9a1c07/0123456789abcdef/PPSA00000-app", "/data/orbislink/staging/3f9a1c07/0123456789abcdef")) assertEquals(path, true to true, kept(game, path))
+        assertEquals(true to true, kept("20240101", "/data/pkg/a.pkg"))
+        start("0011223344556677.zip", "", listOf("/data/SAVEDATA/0011223344556677")) { done }
+        ended()
+        until { states().contains("done") }
+        assertTrue(console.files.getValue(file).decodeToString().let { "0011223344556677" !in it })
+    }
+
     private fun asked(): StoreJob.Asks = ended().let { it as? StoreJob.Asks ?: throw AssertionError("$it") }
     private val never: (JobControl) -> StoreOutcome = { throw IllegalStateException() } // it began: [StoreFailure.Unexpected]
     private val left = Leftover(Leftover.Kind.Previous, "/data/orbislink/previous/PPSA99999-2", "PPSA99999", true, 3, "")
