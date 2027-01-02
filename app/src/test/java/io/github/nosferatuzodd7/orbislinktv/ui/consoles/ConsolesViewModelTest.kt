@@ -71,6 +71,8 @@ class ConsolesViewModelTest {
         val viewModel = ConsolesViewModel(repository, dispatcher, novaRuns = runs)
         fun learned() { runs.value = setOf(Ps5.id); assertEquals(setOf(Ps5.id), viewModel.state.value.novaRuns) }
         learned() // the card's own news may be older: the jailbreak was run since
+        viewModel.lookAgain(Ps5.id) // nor does one whose enabler was never seen say that it restarted
+        assertEquals(setOf(Ps5.id), viewModel.state.value.novaRuns)
         repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", "1.9")
         viewModel.searchAgain()
         assertEquals(setOf(Ps5.id), viewModel.state.value.novaRuns)
@@ -82,6 +84,9 @@ class ConsolesViewModelTest {
             learned()
             repository.discovered = Result.success(listOf(Ps5.copy(state = state), Ps4))
             viewModel.searchAgain()
+            learned() // on a card that was already so
+            viewModel.searchAgain()
+            assertEquals("$state", emptySet<String>(), runs.value)
             repository.discovered = Result.success(listOf(Ps5, Ps4))
             repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", "1.9")
             viewModel.searchAgain()

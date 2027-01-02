@@ -372,7 +372,7 @@ class ConsolesViewModel(
     }
 
     private fun found(console: Console) {
-        if (console.state != ConsoleState.Ready) return
+        if (console.state != ConsoleState.Ready) return novaRuns.update { it - console.id } // also on a card that was already so
         untold.remove(console.id, ConsolesError.NeverWoke)
         _state.update { s -> s.onCard(console.id) { if (it.error == ConsolesError.NeverWoke) it.copy(error = null) else it } }
         if (console.id in waking) {
@@ -650,7 +650,7 @@ class ConsolesViewModel(
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
                 if (consoleId in enablerDue && ftpNotSeen(consoleId) && found !is Unlock.Hen) return
-                if (found !is Unlock.Hen) novaRuns.update { it - consoleId } // it restarted
+                if (found !is Unlock.Hen && _state.value.unlocks[consoleId] is Unlock.Hen) novaRuns.update { it - consoleId } // it restarted
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
