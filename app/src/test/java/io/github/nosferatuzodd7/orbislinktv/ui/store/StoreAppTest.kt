@@ -6,7 +6,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -141,6 +143,24 @@ class StoreAppTest {
         waitForFocus(string(R.string.console_payloads))
         openStorage()
         assertTrue(shown(name) && shown("${Ps5.name} (192.0.2.24)")) // both unlocked: a choice of two
+    }
+
+    /** Each by its name as the app tells them apart, and both looked at, with nothing ticked or written. */
+    @Test
+    fun anAppIsOfferedOnEveryConsoleTheAppHas() {
+        findTwin()
+        openStore()
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        ok()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_several_title)) && !shown(string(R.string.hbstore_several_looking)) }
+        assertTrue(shown("${Ps5.name} (192.0.2.20) · PS5") && shown("${Ps5.name} (192.0.2.24) · PS5"))
+        assertEquals(2, rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off)).fetchSemanticsNodes().size)
+        assertEquals(emptyList<String>(), console.log.toList())
+        back()
+        waitForFocus(string(R.string.hbstore_install))
     }
 
     /** A second console of the same name, unlocked too. */

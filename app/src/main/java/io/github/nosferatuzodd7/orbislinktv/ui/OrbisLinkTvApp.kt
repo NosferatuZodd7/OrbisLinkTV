@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.tv.material3.Glow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusGroup
@@ -523,9 +524,15 @@ fun OrbisLinkTvApp(
                         } else {
                             StoreRoute(
                                 viewModel {
-                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(context), OfficialTools(storeDir(context)), {
-                                        if (consoles.storeStillOffered(console)) consoles.state.value.unlocks[console.id] as? Unlock.Hen else null
-                                    })
+                                    val stillOffered: suspend (Console) -> Unlock.Hen? = { if (consoles.storeStillOffered(it)) consoles.state.value.unlocks[it.id] as? Unlock.Hen else null }
+                                    StoreViewModel(
+                                        consoleStore(context, console, unlock), RemotePlaySession.storeJobs(context), OfficialTools(storeDir(context)), { stillOffered(console) },
+                                        saved = { consoles.state.value.run { this.consoles.map { it.copy(name = label(it)) } } },
+                                        storeOf = { other ->
+                                            RemotePlaySession.coordinator(context).state.first { it.isOver }
+                                            stillOffered(other)?.let { consoleStore(context, other, it) }
+                                        },
+                                    )
                                 },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },

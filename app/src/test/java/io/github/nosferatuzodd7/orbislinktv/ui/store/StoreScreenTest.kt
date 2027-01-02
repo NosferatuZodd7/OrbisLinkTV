@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -42,6 +43,8 @@ import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
 import io.github.nosferatuzodd7.orbislinktv.store.OtherDevice
 import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
+import androidx.compose.ui.state.ToggleableState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
@@ -109,7 +112,13 @@ class StoreScreenTest {
         override fun confirm() { calls += "confirm" }
         override fun openJob() { calls += "job"; state = state.copy(sheet = StoreSheet(step = StoreStep.Working(state.here!!))) }
         override fun stop() { calls += "stop" }
+        override fun openSeveral() { calls += "several" }
+        override fun choose(console: Console) { several { it.copy(chosen = it.chosen + console.id) } }
+        override fun askSeveral() { several { it.copy(over = StoreStep.Several.Install) } }
+        override fun stopHere() { calls += "here" }
     }
+
+    private fun several(change: (StoreStep.Several) -> StoreStep.Several) = step(change(state.sheet!!.step as StoreStep.Several))
 
     private fun step(step: StoreStep) { state = state.copy(sheet = (state.sheet ?: StoreSheet()).copy(step = step)) }
 
@@ -238,6 +247,122 @@ class StoreScreenTest {
         assertEquals(string(R.string.hbstore_repair), focused())
         state = state.copy(sheet = StoreSheet(row("01.000.002"), description = ""))
         assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    private fun severalOn(rows: List<SeveralRow>) {
+        show(ps5Contents())
+        step(StoreStep.Several("Loja de Exemplo", "PPSA99999", rows))
+    }
+
+    @Test
+    fun severalConsolesAreOfferedWhenThereAreSome() {
+        show(ps5Contents())
+        press(Key.DirectionCenter)
+        assertFalse(shown(string(R.string.hbstore_several)))
+        state = state.copy(severalOffered = true)
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("several"), calls)
+    }
+
+    @Test
+    fun aConsoleIsTickedOnlyByThePersonAndEachRowSaysWhyItCannot() {
+        severalOn(severalRows())
+        focusedOn("Quarto · PS5") // the first that can be chosen
+        fun ticks() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNodes().map { it.config[SemanticsProperties.ToggleableState] }
+        assertEquals(List(3) { ToggleableState.Off }, ticks())
+        val says = listOf(
+            "Sala" to string(R.string.hbstore_several_there), "Quarto" to string(R.string.hbstore_not_installed), "Sótão" to string(R.string.hbstore_several_older), "Cave" to string(R.string.hbstore_several_needs_ps5),
+            "Garagem" to string(R.string.hbstore_several_off), "Escritório" to string(R.string.hbstore_several_unread), "Cozinha" to string(R.string.hbstore_several_looking),
+        )
+        press(Key.DirectionUp)
+        for ((name, why) in says) {
+            focusedOn(name)
+            assertTrue(focused(), focused().endsWith(why))
+            press(Key.DirectionDown)
+        }
+        assertEquals(string(R.string.hbstore_several_none), focused())
+        press(Key.DirectionCenter)
+        assertTrue("nothing to ask yet", (state.sheet!!.step as StoreStep.Several).over == null)
+        press(Key.DirectionUp)
+        focusedOn("Cozinha")
+        // What it has arrives under the focus, which stays.
+        several { s -> s.copy(rows = s.rows.map { if (it.unseen) it.copy(app = severalRows()[1].app) else it }) }
+        focusedOn("Cozinha")
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(ToggleableState.Off, ToggleableState.Off, ToggleableState.On, ToggleableState.On), ticks())
+        repeat(2) { press(Key.DirectionDown) }
+        assertEquals("Install on 2 consoles", focused())
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertTrue(shown("Escritório, Cozinha: 9.4\u00A0MB from "))
+        assertTrue(shown("Escritório: " + string(R.string.hbstore_several_unread)))
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("confirm"), calls)
+        several { it.copy(over = null) }
+        focusedOn("Cozinha") // where it was
+    }
+
+    @Test
+    fun whenNoConsoleCanTakeItThePageSaysSo() {
+        severalOn(severalRows().filter { it.source == null && !it.unseen })
+        focusedOn("Sala")
+        assertTrue(shown(string(R.string.hbstore_several_nowhere)))
+        assertFalse(shown(string(R.string.hbstore_several_none)))
+        repeat(3) { press(Key.DirectionDown) }
+        assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    /** Each row of one line becomes of two over the focus; then none can be chosen, and the button goes with the focus on it. */
+    @Test
+    fun whatArrivesNeitherHidesNorLosesTheFocus() {
+        val all = severalRows()
+        severalOn(all.map { SeveralRow(it.console) })
+        repeat(6) { press(Key.DirectionDown) }
+        focusedOn("Cozinha")
+        fun bottom() = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.bottom
+        several { s -> s.copy(rows = all.map { if (it.unseen) it else it.copy(app = all[0].app, why = null) }) }
+        focusedOn("Cozinha")
+        val foot = rule.onNode(hasText(string(R.string.hbstore_several_none))).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("${bottom()} over $foot", bottom() > 0 && bottom() < foot)
+        press(Key.DirectionDown)
+        assertEquals(string(R.string.hbstore_several_none), focused())
+        several { s -> s.copy(rows = s.rows.map { it.copy(app = all[0].app) }) }
+        focusedOn("Cozinha")
+    }
+
+    @Test
+    fun whatGoesOnInSeveralConsolesIsStoppedInOneOrInAll() {
+        val rows = severalRows().take(3)
+        severalOn(rows.mapIndexed { i, one -> one.copy(job = StoreJob.Running(one.console, "Loja de Exemplo", StoreStep.Stage.Sending, 42, 100, titleId = "PPSA99999", several = true), waits = i > 0) })
+        focusedOn("Sala")
+        assertTrue(focused(), focused().endsWith(string(StoreStep.Stage.Sending.label) + " · 42%"))
+        assertTrue(shown(string(R.string.hbstore_job_waits)))
+        several { it.copy(over = StoreStep.Several.Stop(rows[1].console)) }
+        assertEquals(string(R.string.hbstore_keep_installing), focused())
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.hbstore_several_cancel_all), focused())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several_cancel_one, "Quarto"), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("here"), calls)
+    }
+
+    /** With the page closed the Store's line says it, what needs the person first, and OK opens it again. */
+    @Test
+    fun theStoresLineSaysHowItGoesOnEachConsole() {
+        val rows = severalRows()
+        show(ps5Contents())
+        state = state.copy(several = listOf(rows[1].copy(job = asks(StoreStep.Stage.Checking)), rows[2].copy(job = StoreJob.Done(rows[2].console, "Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app)))))
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        repeat(3) { if (!focused().startsWith("Jogo de Exemplo · ")) press(Key.DirectionUp) }
+        assertEquals("Jogo de Exemplo · Quarto: " + string(R.string.activity_state_asking) + " · Sótão: " + string(R.string.activity_state_done), focused())
     }
 
     private fun asks(stage: StoreStep.Stage, title: String = "Jogo de Exemplo", noNews: Boolean = false) = StoreJob.Asks(

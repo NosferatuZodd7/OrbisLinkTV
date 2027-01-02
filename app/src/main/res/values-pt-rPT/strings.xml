@@ -192,6 +192,37 @@
     <string name="hbstore_part_deleted">Uma parte de %1$s já tinha sido apagada do que o OrbisLink deixou na consola.</string>
     <string name="hbstore_nothing_deleted">Não se apagou nada de %1$s.</string>
     <string name="hbstore_note_ps4_brief">Para a PS4</string>
+    <!-- Uma app em várias consolas de uma vez. Quase todas as frases são as da app do PC (operation_cases.tsv). -->
+    <string name="hbstore_several">Instalar em várias consolas</string>
+    <string name="hbstore_several_title">Instalar em que consolas?</string>
+    <string name="hbstore_several_order">Uma de cada vez, pela ordem da lista.</string>
+    <string name="hbstore_several_stop">OK numa delas para a parar.</string>
+    <plurals name="hbstore_several_install">
+        <item quantity="one">Instalar em %d consola</item>
+        <item quantity="many">Instalar em %d consolas</item>
+        <item quantity="other">Instalar em %d consolas</item>
+    </plurals>
+    <string name="hbstore_several_none">Escolhe uma consola</string>
+    <string name="hbstore_several_nowhere">Agora não pode ir para nenhuma.</string>
+    <string name="hbstore_several_looking">A ver o que tem…</string>
+    <string name="hbstore_several_off">Desligada, ou sem resposta. Liga-a para a poderes escolher.</string>
+    <string name="hbstore_several_locked">Não está desbloqueada.</string>
+    <string name="hbstore_several_there">Já está instalado. Para o instalares outra vez, desinstala-o primeiro.</string>
+    <string name="hbstore_several_newer">Esta consola tem uma mais recente.</string>
+    <string name="hbstore_several_queued">Já está na fila.</string>
+    <string name="hbstore_several_unread">Ainda não sei o que esta consola tem.</string>
+    <string name="hbstore_several_silent">Nada na consola responde para instalar pacotes. Liga o instalador.</string>
+    <string name="hbstore_several_needs_ps5">Isto é para PS5.</string>
+    <string name="hbstore_several_needs_ps4">Isto é para PS4.</string>
+    <string name="hbstore_several_installed">Instalada: %1$s</string>
+    <string name="hbstore_several_older">Está instalada uma versão mais antiga.</string>
+    <string name="hbstore_several_goes">%1$s: %2$s de %3$s.</string>
+    <string name="hbstore_several_goes_no_size">%1$s: de %2$s.</string>
+    <string name="hbstore_several_keep">Deixa a TV ligada, nesta app, até acabar.</string>
+    <string name="hbstore_several_more">%1$s. OK para ver mais.</string>
+    <string name="hbstore_several_cancel">Cancelar isto em todas as consolas? O que já ficou instalado mantém-se.</string>
+    <string name="hbstore_several_cancel_all">Cancelar em todas</string>
+    <string name="hbstore_several_cancel_one">Cancelar só em %1$s</string>
     <string name="hbstore_tools">Ferramentas oficiais (versão de teste)</string>
     <string name="hbstore_tool_card">Do próprio autor, no GitHub.</string>
     <string name="hbstore_tool_finding">A procurar o lançamento mais recente…</string>

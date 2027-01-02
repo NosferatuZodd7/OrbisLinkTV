@@ -3,6 +3,9 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
@@ -22,6 +25,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +50,10 @@ class StoreViewModel(
     private val tools: OfficialTools,
     private val stillOffered: suspend () -> Unlock.Hen?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** The consoles the app has, this one too, as they are known now. */
+    private val saved: () -> List<Console> = { emptyList() },
+    /** The Store of one of them, which is asked first; null: it is off, silent or not unlocked. */
+    private val storeOf: suspend (Console) -> ConsoleStore? = { null },
 ) : ViewModel(), StoreEvents {
     private val _state = MutableStateFlow(StoreUiState(isPs5 = store.isPs5, tools = store.offered(tools)).asProbed())
     val state: StateFlow<StoreUiState> = _state.asStateFlow()
@@ -60,17 +68,23 @@ class StoreViewModel(
     // The title whose installed version the open sheet says is gone: noted on this TV until the user has answered it, as the page may not be in view.
     private var telling: String? = null
     private val told = HashSet<String>()
+    // Of the page of several consoles: the other ones' Stores, once looked at, and who looks at them.
+    private val stores = HashMap<String, ConsoleStore>()
+    private var looking: Job? = null
 
     init {
         viewModelScope.launch {
-            merge(jobs.state, jobs.waiting, _state.map { it.sheet?.step }.distinctUntilChanged().filter { it == null || it is StoreStep.Details }).collect {
+            merge(jobs.state, jobs.waiting, jobs.untold, _state.map { it.sheet?.step }.distinctUntilChanged().filter { it == null || it is StoreStep.Details }).collect {
                 // A failure is looked into before it is taken, and the job is shown as it was until then: a page closed meanwhile leaves it to be said, and no other job is asked for here.
                 val lost = !_state.value.sheet?.step.holds() && jobs.waiting.value.none(::isHere) && jobs.ended(store.console) is StoreJob.Failed && lost()
                 // As they are now, not as they came: one given up meanwhile must not come back. In this order, as one that begins is for a moment in both.
                 val waiting = jobs.waiting.value.firstOrNull(::isHere)
                 val running = jobs.state.value as? StoreJob.Running
                 val here = running?.takeIf(::isHere) ?: waiting
-                _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting) }
+                _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting, several = line(here)).followed() }
+                // As the person asked: there is nothing to say of it, and it can be chosen again.
+                several()?.rows?.mapNotNull { it.job as? StoreJob.Cancelled }?.forEach(::tell)
+                look()
                 // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
                 if (here != null) jobChanged(here) else if (!_state.value.sheet?.step.holds()) jobs.taken(store.console)?.let { jobEnded(it, lost) }
             }
@@ -86,7 +100,7 @@ class StoreViewModel(
     }
 
     /** One that the person has yet to answer or close: the next end waits for it. */
-    private fun StoreStep?.holds() = this is StoreStep.ConfirmOther || this is StoreStep.Done || this is StoreStep.Failed
+    private fun StoreStep?.holds() = this is StoreStep.Several || this is StoreStep.ConfirmOther || this is StoreStep.Done || this is StoreStep.Failed
 
     private fun isHere(job: StoreJob) = job.console.id == store.console.id
 
@@ -110,7 +124,7 @@ class StoreViewModel(
             try {
                 val contents = withContext(io) { store.refresh() }
                 _state.update { s ->
-                    s.copy(contents = contents, reading = false, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) })
+                    s.copy(contents = contents, reading = false, sheet = s.sheet?.let { sheet -> sheet.copy(row = contents.rows.firstOrNull { it.titleId == sheet.row?.titleId } ?: sheet.row) }).followed()
                 }
                 // One told while this was being read is still among them.
                 contents.cut.firstOrNull { it !in told }?.takeIf { _state.value.sheet == null }?.let { cut ->
@@ -127,8 +141,8 @@ class StoreViewModel(
     private suspend fun lost(): Boolean {
         val now = stillOffered()
         now?.let { store.unlock = it }
-        // How a job ended may be said nowhere else: it stays until the user closes it.
-        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = it.sheet?.takeIf { s -> s.step is StoreStep.Done || s.step is StoreStep.Failed }) }
+        // How a job ended may be said nowhere else: it stays until the user closes it. Other consoles' page is not about this one.
+        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = it.sheet?.takeIf { s -> s.step is StoreStep.Done || s.step is StoreStep.Failed || s.step is StoreStep.Several }) }
         return now == null
     }
 
@@ -145,9 +159,9 @@ class StoreViewModel(
     private fun show(step: StoreStep) = _state.update { it.copy(sheet = (it.sheet ?: StoreSheet()).copy(step = step)) }
 
     private fun jobChanged(job: StoreJob.Running) {
-        if (hidden != null) return
-        val asked = _state.value.sheet?.step is StoreStep.ConfirmStop && job.canBeStopped
-        show(if (asked) StoreStep.ConfirmStop(job) else StoreStep.Working(job))
+        if (hidden != null || several() != null) return
+        val asked = (_state.value.sheet?.step as? StoreStep.ConfirmStop)?.takeIf { job.canBeStopped }
+        show(asked?.copy(job = job) ?: StoreStep.Working(job))
     }
 
     /** [lost]: of a failure, whether the console is no longer unlocked. */
@@ -185,7 +199,7 @@ class StoreViewModel(
         if (showRunning()) return
         again = null
         val folder = row.sources.firstNotNullOfOrNull { it.folder }.takeIf { row.description.isBlank() }
-        _state.update { it.copy(sheet = StoreSheet(row, description = row.description.takeIf { folder == null })) }
+        _state.update { it.copy(sheet = StoreSheet(row, description = row.description.takeIf { folder == null }), severalOffered = saved().size > 1) }
         // The catalogue's list has no descriptions: each is in the app's own file.
         if (folder == null) return
         asking = viewModelScope.launch {
@@ -207,7 +221,10 @@ class StoreViewModel(
 
     internal fun othersRead(now: OtherDevices?) = _state.update { it.copy(others = now) }
 
-    override fun openJob() { showRunning() }
+    override fun openJob() {
+        val one = _state.value.several.firstOrNull()?.job
+        if (one == null) showRunning() else openSeveral(one.titleId, one.name, _state.value.contents?.rows?.firstOrNull { it.titleId == one.titleId })
+    }
 
     override fun openTool(tool: OfficialTool) {
         if (showRunning()) return
@@ -234,7 +251,7 @@ class StoreViewModel(
     override fun askInstall(source: StoreSource) = show(StoreStep.ConfirmInstall(source))
 
     override fun repair() {
-        _state.value.sheet?.row?.repairable?.let { app -> start(app.name, Stage.Looking) { store.repair(app) } }
+        _state.value.sheet?.row?.repairable?.let { app -> start(app.name, app.titleId, Stage.Looking) { store.repair(app) } }
     }
 
     override fun askRemove() = show(StoreStep.ConfirmRemove)
@@ -243,25 +260,28 @@ class StoreViewModel(
         val sheet = _state.value.sheet ?: return
         when (val step = sheet.step) {
             is StoreStep.ConfirmInstall -> {
-                // What the question said.
-                val agreed = if (step.source.pkg != null) step.source.newer else sheet.row?.mayReplaceAnother(step.source) == true
-                start(step.source.folder?.name ?: step.source.pkg!!.name) { store.install(step.source, agreed) }
+                val agreed = sheet.row?.agreed(step.source) == true
+                start(step.source.folder?.name ?: step.source.pkg!!.name, step.source.folder?.titleId ?: step.source.pkg!!.titleId) { store.install(step.source, agreed) }
             }
-            StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, Stage.Removing) { store.remove(row) } }
+            StoreStep.ConfirmRemove -> sheet.row?.let { row -> start(row.name, row.titleId, Stage.Removing) { store.remove(row) } }
             is StoreStep.ConfirmTool -> toolStep(step.offer.tool) {
                 withContext(io) { foreseen { tools.agree(step.offer) } }
                 start(step.offer.tool.label) { store.putTool(tools, step.offer) }
             }
-            is StoreStep.ConfirmOther -> start(step.job.name, step.job.stage, step.job.goOn)
-            is StoreStep.ConfirmStop -> jobs.cancel(store.console)
+            is StoreStep.ConfirmOther -> start(step.job.name, step.job.titleId, step.job.stage, step.job.several, step.job.goOn)
+            is StoreStep.ConfirmStop -> if (step.elsewhere) stopSame(step.job.titleId) else jobs.cancel(store.console)
+            is StoreStep.Several -> agreeSeveral(step)
             else -> Unit
         }
     }
 
-    private fun start(name: String, stage: Stage = Stage.Checking, job: () -> Boolean) {
+    /** What the question of [source] said: that the installed version goes, or that another app may. */
+    private fun StoreRow.agreed(source: StoreSource) = if (source.pkg != null) source.newer else mayReplaceAnother(source)
+
+    private fun start(name: String, titleId: String = "", stage: Stage = Stage.Checking, several: Boolean = false, job: () -> Boolean) {
         if (_state.value.sheet?.step is StoreStep.Working) return // a second press, before the first one was drawn
-        again = { start(name, stage, job) }
-        val begins = StoreJob.Running(store.console, name, stage)
+        again = { start(name, titleId, stage, several, job) }
+        val begins = StoreJob.Running(store.console, name, stage, titleId = titleId, several = several)
         _state.update { it.copy(here = begins, waits = true) }
         show(StoreStep.Working(begins))
         jobs.queue(begins, job)
@@ -269,8 +289,28 @@ class StoreViewModel(
 
     override fun stop() {
         val job = (_state.value.sheet?.step as? StoreStep.Working)?.job ?: return
-        if (jobs.giveUp(job)) stopped() else if (job.canBeStopped) show(StoreStep.ConfirmStop(job))
+        if (job.canBeStopped && job.withOthers) show(StoreStep.ConfirmStop(job, elsewhere = true))
+        else if (jobs.giveUp(job)) stopped() else if (job.canBeStopped) show(StoreStep.ConfirmStop(job))
     }
+
+    override fun stopHere() {
+        when (val step = _state.value.sheet?.step) {
+            is StoreStep.ConfirmStop -> stopSame(step.job.titleId, store.console)
+            is StoreStep.Several -> (step.over as? StoreStep.Several.Stop)?.let { over ->
+                several { it.copy(over = null) }
+                jobs.stop(step.titleId, over.console)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun stopSame(titleId: String, console: Console? = null) {
+        jobs.stop(titleId, console)
+        if (jobs.all().none { it is StoreJob.Running && isHere(it) }) stopped() // it had not begun
+    }
+
+    /** Others asked for together with it go on or wait. */
+    private val StoreJob.Running.withOthers get() = several && jobs.all().count { it is StoreJob.Running && it.several && it.titleId == titleId } > 1
 
     override fun retry() {
         answered()
@@ -283,6 +323,7 @@ class StoreViewModel(
             is StoreStep.ConfirmInstall, StoreStep.ConfirmRemove -> show(StoreStep.Details)
             is StoreStep.ConfirmOther -> stopped()
             is StoreStep.ConfirmStop -> show(StoreStep.Working(step.job))
+            is StoreStep.Several -> backSeveral(step)
             is StoreStep.Working -> {
                 hidden = _state.value.sheet
                 close()
@@ -304,6 +345,136 @@ class StoreViewModel(
         telling = null
         told += titleId
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable + io) { store.told(titleId) } } // the page may close with its sheet
+    }
+
+    // --- An app on several consoles ---
+
+    private fun several() = _state.value.sheet?.step as? StoreStep.Several
+    private fun several(change: (StoreStep.Several) -> StoreStep.Several) =
+        _state.update { s -> (s.sheet?.step as? StoreStep.Several)?.let { s.copy(sheet = s.sheet.copy(step = change(it))) } ?: s }
+
+    /** What the page's line says of an app asked for on several consoles, when one of them is not this one: that of this console's job ([here]), which has the line first, or the one that asks. */
+    private fun line(here: StoreJob.Running?): List<SeveralRow> {
+        val apps = jobs.all().filter { it.several && it !is StoreJob.Cancelled }.groupBy { it.titleId }.values.filter { app -> app.any { !isHere(it) } }
+        val first = if (here != null) apps.firstOrNull { here.several && it[0].titleId == here.titleId } else apps.firstOrNull { app -> app.any { it is StoreJob.Asks } } ?: apps.firstOrNull()
+        return first.orEmpty().map { it.row() }
+            .sortedBy { one -> when (one.job) { is StoreJob.Asks -> 0; is StoreJob.Failed -> 1; is StoreJob.Running -> if (one.waits) 3 else 2; else -> 4 } }
+    }
+
+    private fun StoreJob.row() = SeveralRow(console, job = this, waits = jobs.waiting.value.any { it === this })
+
+    /** The page of several consoles with the jobs, and this console's list, as they are now. */
+    private fun StoreUiState.followed(): StoreUiState {
+        val step = sheet?.step as? StoreStep.Several ?: return this
+        val all = jobs.all().filter { it.titleId == step.titleId }
+        val rows = step.rows.map { one ->
+            val job = all.lastOrNull { it.console.id == one.console.id }
+            val there = if (one.console.id == store.console.id) one.copy(app = sheet.row, replaces = replacesPackages, silent = silent != null) else one
+            there.copy(job = job, waits = job?.row()?.waits == true)
+        }
+        val now = step.copy(rows = rows, chosen = step.chosen.filterTo(HashSet()) { id -> rows.any { it.console.id == id && it.source != null } })
+        // A question about what is no longer so goes.
+        val over = now.over.takeUnless { it is StoreStep.Several.Stop && rows.none { one -> one.console.id == it.console.id && one.job is StoreJob.Running } || it == StoreStep.Several.Install && now.chosen.isEmpty() }
+        return copy(sheet = sheet.copy(step = now.copy(over = over)))
+    }
+
+    override fun openSeveral() { _state.value.sheet?.row?.let { openSeveral(it.titleId, it.name, it) } }
+
+    /** [row] null: this console's list is not there, and only what was asked for before is shown. */
+    private fun openSeveral(titleId: String, name: String, row: StoreRow?) {
+        val asked = jobs.all().filter { it.titleId == titleId }.map { it.console }
+        val rows = (if (row == null) asked else saved() + asked).distinctBy { it.id }.map { SeveralRow(it) }
+        _state.update { it.copy(sheet = StoreSheet(row, StoreStep.Several(name, titleId, rows), it.sheet?.description)).followed() }
+        look()
+    }
+
+    /** The consoles not looked at yet, one after another and each once, until the page closes. */
+    private fun look() {
+        val row = _state.value.sheet?.row
+        if (looking?.isActive == true || several() == null || row == null) return
+        val before = looking
+        looking = viewModelScope.launch {
+            before?.join() // closed and opened again, one may still be read
+            while (true) {
+                val left = several()?.rows.orEmpty().filter { it.unseen }
+                val busy = (jobs.state.value as? StoreJob.Running)?.console?.id // that one waits for its job to end
+                val one = left.firstOrNull { it.console.id != busy } ?: left.firstOrNull() ?: return@launch
+                val seen = async { seen(one.console, row) }
+                jobs.reads(one.console, seen)
+                seen.await().let { now -> several { step -> step.copy(rows = step.rows.map { if (it.console.id == now.console.id) now else it }) } }
+                _state.update { it.followed() }
+            }
+        }
+    }
+
+    private suspend fun seen(one: Console, row: StoreRow): SeveralRow {
+        jobs.state.first { it !is StoreJob.Running || it.console.id != one.id }
+        fun known() = saved().firstOrNull { it.id == one.id } ?: one
+        val there = storeOf(known()) ?: return SeveralRow(one, why = if (known().state == ConsoleState.Ready) R.string.hbstore_several_locked else R.string.hbstore_several_off)
+        if (there.unlock.ftpSilent) return SeveralRow(one, why = R.string.console_ftp_silent)
+        stores[one.id] = there
+        return try {
+            SeveralRow(one, withContext(io) { there.look(row) }, replaces = there.replacesPackages, silent = there.silent != null)
+        } catch (e: StoreException) {
+            SeveralRow(one, why = if (e.failure == StoreFailure.ConsoleLost) R.string.hbstore_several_off else e.failure.message)
+        }
+    }
+
+    override fun choose(console: Console) {
+        val step = several()?.takeIf { it.over == null } ?: return
+        val one = step.rows.firstOrNull { it.console.id == console.id } ?: return
+        when (val job = one.job) {
+            null -> if (one.source != null) several { it.copy(chosen = if (console.id in it.chosen) it.chosen - console.id else it.chosen + console.id) }
+            is StoreJob.Running -> if (one.waits && !job.withOthers) jobs.stop(step.titleId, console) else if (job.withOthers || job.canBeStopped) several { it.copy(over = StoreStep.Several.Stop(console)) }
+            else -> several { it.copy(over = StoreStep.Several.End(job)) }
+        }
+    }
+
+    override fun askSeveral() = several { if (it.chosen.isEmpty()) it else it.copy(over = StoreStep.Several.Install) }
+
+    private fun agreeSeveral(step: StoreStep.Several) {
+        several { it.copy(chosen = if (step.over == StoreStep.Several.Install) emptySet() else it.chosen, over = null) }
+        when (val over = step.over) {
+            StoreStep.Several.Install -> step.picked.forEach { one ->
+                val there = if (one.console.id == store.console.id) store else stores.getValue(one.console.id)
+                val source = one.source!!
+                val agreed = one.app!!.agreed(source)
+                jobs.queue(StoreJob.Running(there.console, step.name, titleId = step.titleId, several = true)) { there.install(source, agreed, lists = store, several = true) }
+            }
+            is StoreStep.Several.Stop -> jobs.stop(step.titleId)
+            is StoreStep.Several.End -> (over.job as? StoreJob.Asks)?.takeIf(jobs::took)?.let { jobs.queue(StoreJob.Running(it.console, it.name, it.stage, titleId = it.titleId, several = it.several), it.goOn) }
+            null -> Unit
+        }
+    }
+
+    private fun backSeveral(step: StoreStep.Several) {
+        if (step.over != null) {
+            several { it.copy(over = null) }
+            (step.over as? StoreStep.Several.End)?.let { tell(it.job) }
+            return
+        }
+        looking?.cancel()
+        // The app's own sheet, unless something of it goes on or ended: that is the list's to show.
+        val from = _state.value.run { sheet?.takeIf { it.row != null && here == null && !lost && step.rows.all { one -> one.job == null } } }
+        if (_state.value.here != null && hidden == null) hidden = _state.value.sheet?.copy(step = StoreStep.Details)
+        _state.update { it.copy(sheet = from?.copy(step = StoreStep.Details)) }
+        step.rows.mapNotNull { it.job }.filter { it is StoreJob.Done && !it.hasMore }.forEach(::tell) // their rows said it all
+    }
+
+    /** The person knows how [end] went: it is said nowhere else, and that console is looked at again. */
+    private fun tell(end: StoreJob) {
+        if (!jobs.took(end)) return
+        val gone = (end as? StoreJob.Failed)?.takeIf { it.error.oldRemoved }?.titleId
+        if (isHere(end)) {
+            telling = gone ?: telling
+            answered()
+            read(asks = true)
+        } else if (gone != null) {
+            stores[end.console.id]?.let { there -> viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable + io) { there.told(gone) } } }
+        }
+        several { step -> step.copy(rows = step.rows.map { if (it.console.id == end.console.id) SeveralRow(it.console) else it }) }
+        _state.update { it.followed() }
+        look()
     }
 
     private companion object {
