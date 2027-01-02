@@ -380,7 +380,7 @@ class NovaViewModel(
     /** Looks for a NOVA on the console, and logs in when this TV is paired with it. [note] and [failed] are what came before. */
     private fun open(note: NovaNote? = null, failed: Boolean = false) = run(NovaStep.Connecting) {
         again = false
-        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false)) }
+        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false, unsure = false)) }
         talk()
     }
 
@@ -626,7 +626,9 @@ class NovaViewModel(
             e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
             else -> NovaNote(R.string.nova_error_other)
         }
-        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = e.full))
+        val answers = it.facts.answers && !silent
+        val unsure = !answers && (!silent || note.text == NovaSetupFailure.Occupied.message)
+        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = answers, unsure = unsure, session = false, failed = it.facts.failed || !silent, full = e.full))
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.

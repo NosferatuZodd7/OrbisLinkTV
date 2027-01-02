@@ -144,10 +144,13 @@ class NovaViewModelTest {
     @Volatile private var known = false
     private var jailbreak = true
 
+    /** Something takes the connections to NOVA's port, whoever it is. */
+    private var taken = false
+
     /** What the payload prints as it runs. */
     private var output: String? = null
 
-    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { if (jailbreak) listOf(disk) else emptyList() }, { false }, io = clock, settle = {}, seen = { _, runs -> known = runs })
+    private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { if (jailbreak) listOf(disk) else emptyList() }, { taken }, io = clock, settle = {}, seen = { _, runs -> known = runs })
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
     private fun liveSetup(codeWaitMs: Long = 10_000, starts: Boolean = true): NovaSetup {
@@ -260,7 +263,32 @@ class NovaViewModelTest {
         bridge.down = NovaException(NovaErrorCode.TRANSPORT_ERROR, "full", retryAfterMs = 8_200)
         press(NovaPanelState.NotConnected, NovaPanelAction.CheckAgain, R.string.nova_error_full)
         bridge.down = NovaException(NovaErrorCode.UNSUPPORTED_VERSION, "2.0")
-        press(NovaPanelState.Failed, NovaPanelAction.Connect, R.string.nova_error_version, runs = false)
+        press(NovaPanelState.Failed, NovaPanelAction.CheckAgain, R.string.nova_error_version, runs = false)
+    }
+
+    // Regression: the page said that something is there and that nothing was sent, with the button that sends under it, which did it all again.
+    @Test
+    fun whatDoesNotSayWhetherItIsANovaIsCheckedAgain() {
+        accepted()
+        bridge.down = silence
+        taken = true
+        val setup = setup()
+        setup.releases.newest(NovaConsole.Ps5)
+        val asked = hen.elvesAsked
+        for ((credential, then) in listOf(null to NovaPanelAction.Connect, pairing to NovaPanelAction.Reconnect)) {
+            store.credential = credential
+            taken = true
+            val page = page(setup, send = true)
+            pass(1)
+            page.shows(NovaPanelState.Failed, NovaPanelAction.CheckAgain, NovaSetupFailure.Occupied.message)
+            assertFalse(page.state.value.panel.orReconnect)
+            // Gone: what sends one is offered again.
+            taken = false
+            page.start(); pass(1)
+            assertEquals(then, page.state.value.panel.action)
+            page.viewModelScope.cancel()
+        }
+        assertEquals(asked, hen.elvesAsked)
     }
 
     // The jailbreak is off: said, with nothing sent. The page shown again or made anew does not try again; another press does.

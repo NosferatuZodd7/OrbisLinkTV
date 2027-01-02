@@ -95,11 +95,10 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
   falls back on it when GitHub does not answer, and says so.
 - **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;
   one that does is used, never joined by a second. Only a port that takes no connection counts as no NOVA: whatever else
-  is there (full, slow, or not understood) gets nothing sent beside it. A file that
-  went and finds a NOVA this TV does not see ends by itself (it prints so on the loader's connection): the page says at
-  once to restart the console. Pairing with it is by the code on the console's
-  screen. An older NOVA that cannot show one says to restart the console. Updating one that runs starts with that restart
-  too.
+  is there (full, slow, or not understood) gets nothing sent beside it, and the page's button is "Check again". A file
+  that went and finds a NOVA this TV does not see ends by itself (it prints so on the loader's connection): the page
+  says at once to restart the console. Pairing with it is by the code on the console's screen. An older NOVA that cannot
+  show one says to restart the console. Updating one that runs starts with that restart too.
 - **When none runs**, the file goes to the loader (9021) and the code comes back on that same connection. The code goes
   to the pairing and nowhere else; the pairing goes to the store under the Keystore key.
 - **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
