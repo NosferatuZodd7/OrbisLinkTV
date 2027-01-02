@@ -15,12 +15,16 @@ import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.store.InstallStep
+import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.Installer
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTools
 import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
+import io.github.nosferatuzodd7.orbislinktv.store.StoreNote
+import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.sfo
 import java.io.ByteArrayOutputStream
@@ -90,6 +94,7 @@ class SeveralConsolesTest {
     /** An installer that does as it is told, and what it was told; null: none answers. */
     private val told = CopyOnWriteArrayList<String>()
     private var installs = false
+    private var step = { InstallStep(true) }
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -120,6 +125,11 @@ class SeveralConsolesTest {
     private fun version(n: Int) = """{"titleId":"PPSA99999","contentVersion":"01.000.00$n"}"""
     private fun Box.has(n: Int) = disk.file("$APP/eboot.bin", "old").file("$APP/sce_sys/param.json", version(n))
     private val Box.version get() = disk.files["$APP/sce_sys/param.json"]?.decodeToString()
+
+    /** The app's files wait for [gate]; the latch it gives opens when the first one is there. */
+    private fun Box.holdsUploads(gate: CountDownLatch) = CountDownLatch(1).also { there ->
+        disk.loses = { if (it.startsWith("upload ") && "/activity/" !in it) { there.countDown(); gate.await(10, TimeUnit.SECONDS) }; false }
+    }
     private val Box.written get() = disk.log.filterNot { "/activity/" in it }
 
     /** A PC is sending the app to this console too. */
@@ -139,7 +149,7 @@ class SeveralConsolesTest {
         override fun check() = Unit
         override fun uninstall(titleId: String) { http.opened(); told += "${box.console.name} uninstall"; box.disk.folders -= "/user/app/$titleId" }
         override fun install(target: String) = "7".also { http.opened(); told += "${box.console.name} install" }
-        override fun progress(task: String) = InstallStep(true)
+        override fun progress(task: String) = step()
     }
 
     private fun page(of: Box = sala) = StoreViewModel(
@@ -153,12 +163,14 @@ class SeveralConsolesTest {
     private fun StoreStep.Several.of(box: Box) = rows.single { it.console.id == box.console.id }
 
     /** The page with every console looked at. */
-    private fun StoreViewModel.open(titleId: String = "PPSA99999") = run {
-        open(until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == titleId })
+    private fun StoreViewModel.open(titleId: String = "PPSA99999", except: Box? = null) = run {
+        details(titleId)
         assertTrue(state.value.severalOffered)
         openSeveral()
-        several { s -> s.rows.none { it.unseen } }
+        several { s -> s.rows.none { it.unseen && it.console.id != except?.console?.id } }
     }
+
+    private fun StoreViewModel.details(titleId: String = "PPSA99999") = open(until { it.contents != null && !it.reading }.contents!!.rows.single { it.titleId == titleId })
 
     private fun StoreViewModel.install(vararg on: Box) {
         on.forEach { choose(it.console) }
@@ -211,7 +223,7 @@ class SeveralConsolesTest {
         page.choose(sotao.console)
         assertTrue(page.state.value.open!!.over is StoreStep.Several.End)
         page.confirm()
-        page.several { it.of(sotao).job is StoreJob.Done }
+        assertTrue("still one of those asked for together", page.several { it.of(sotao).job is StoreJob.Done }.of(sotao).job!!.several)
         assertEquals(version(2), sotao.version)
         // The failure is told in full, and then the console can be chosen again.
         page.choose(quarto.console)
@@ -241,7 +253,7 @@ class SeveralConsolesTest {
     @Test
     fun theyGoOnWithThePageClosedAndNoEndIsLost() {
         val gate = CountDownLatch(1)
-        sala.disk.loses = { if (it.startsWith("upload ") && "/activity/" !in it) gate.await(10, TimeUnit.SECONDS); false }
+        sala.holdsUploads(gate)
         quarto.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
         sotao.aPcIsAtIt()
         val page = page()
@@ -276,7 +288,7 @@ class SeveralConsolesTest {
         val gate = CountDownLatch(1)
         quarto.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
         sotao.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
-        cave.disk.loses = { if (it.startsWith("upload ") && "/activity/" !in it) gate.await(10, TimeUnit.SECONDS); false }
+        cave.holdsUploads(gate)
         val page = page()
         page.open()
         page.install(quarto, sotao, cave)
@@ -316,10 +328,11 @@ class SeveralConsolesTest {
     @Test
     fun oneIsStoppedOnItsConsoleOrOnAll() {
         val gate = CountDownLatch(1)
-        sala.disk.loses = { if (it.startsWith("upload ") && "/activity/" !in it) gate.await(10, TimeUnit.SECONDS); false }
+        val sending = sala.holdsUploads(gate)
         val page = page()
         page.open()
         page.install(sala, quarto, sotao, cave)
+        assertTrue(sending.await(10, TimeUnit.SECONDS))
         page.several { it.of(sala).job is StoreJob.Running && !it.of(sala).waits && it.of(cave).waits }
         page.choose(quarto.console)
         assertEquals(StoreStep.Several.Stop(quarto.console), page.state.value.open!!.over)
@@ -349,6 +362,65 @@ class SeveralConsolesTest {
         page.several { s -> s.rows.count { it.job is StoreJob.Done } == 2 }
         assertEquals(listOf("Quarto uninstall", "Quarto install", "Sótão install"), told)
         assertFalse("Cave" in told.joinToString())
+    }
+
+    /** Its row is on the page all the same: the question is about it, and on all is on it too. */
+    @Test
+    fun oneBegunAloneInItsOwnStoreIsStoppedFromThePage() {
+        val gate = CountDownLatch(1)
+        val sending = quarto.holdsUploads(gate)
+        val own = page(quarto)
+        own.details()
+        own.askInstall(own.state.value.sheet!!.row!!.ready(false).first())
+        own.confirm()
+        assertTrue(sending.await(10, TimeUnit.SECONDS))
+        own.back()
+        val page = page()
+        page.open()
+        page.install(sotao, cave)
+        page.several { it.of(quarto).job is StoreJob.Running && !it.of(quarto).waits && it.of(cave).waits }
+        page.choose(quarto.console)
+        assertEquals(StoreStep.Several.Stop(quarto.console), page.state.value.open!!.over)
+        page.confirm()
+        page.several { it.of(sotao).job == null && it.of(cave).job == null && (it.of(quarto).job as StoreJob.Running).cancelling }
+        gate.countDown()
+        page.several { s -> s.rows.all { it.job == null && it.source != null } }
+        assertEquals(listOf(null, null, null, null), boxes.map { it.version })
+    }
+
+    /** Past the point of stopping its yes would do nothing. */
+    @Test
+    fun theQuestionToStopGoesWithWhatCanBeStopped() {
+        val page = page()
+        page.open()
+        val past = CountDownLatch(1); val end = CountDownLatch(1)
+        assertTrue(jobs.start(quarto.console, "Loja de Exemplo", titleId = "PPSA99999", several = true) { control ->
+            past.await(10, TimeUnit.SECONDS); control.at(StoreStep.Stage.HomeScreen, stoppable = false); end.await(10, TimeUnit.SECONDS)
+            StoreOutcome(R.string.hbstore_installed_app)
+        })
+        page.several { it.of(quarto).job is StoreJob.Running }
+        page.choose(quarto.console)
+        assertEquals(StoreStep.Several.Stop(quarto.console), page.state.value.open!!.over)
+        past.countDown()
+        page.several { it.over == null && !(it.of(quarto).job as StoreJob.Running).stoppable }
+        end.countDown()
+    }
+
+    /** Two apps wait for one console: the first one's end brings the second, and the yes is not about that. */
+    @Test
+    fun theQuestionToStopOneAppNeverBecomesAnothers() {
+        val first = CountDownLatch(1); val second = CountDownLatch(1)
+        for ((titleId, gate) in listOf("PPSA99999" to first, "LAPY00000" to second)) {
+            jobs.queue(StoreJob.Running(sala.console, titleId, titleId = titleId)) { jobs.start(sala.console, titleId, titleId = titleId) { gate.await(10, TimeUnit.SECONDS); StoreOutcome(R.string.hbstore_installed) } }
+        }
+        val page = page()
+        page.until { it.here?.titleId == "PPSA99999" && !it.waits && it.sheet?.step is StoreStep.Working }
+        page.stop()
+        assertTrue(page.state.value.sheet!!.step is StoreStep.ConfirmStop)
+        first.countDown()
+        val step = page.until { s -> s.here?.titleId == "LAPY00000" && (s.sheet?.step as? StoreStep.ConfirmStop)?.job?.titleId != "PPSA99999" }.sheet!!.step
+        assertTrue("$step", step is StoreStep.Working)
+        second.countDown()
     }
 
     private companion object {

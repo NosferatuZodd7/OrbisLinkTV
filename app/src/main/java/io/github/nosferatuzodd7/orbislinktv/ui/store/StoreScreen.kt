@@ -722,7 +722,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     },
                 )
             }
-            is StoreStep.ConfirmStop -> if (step.elsewhere) stopSeveral(step.job.name, consoleName, first, events) else sheetConfirm(
+            is StoreStep.ConfirmStop -> if (step.elsewhere) stopSeveral(step.job.name, consoleName, state.several, first, events) else sheetConfirm(
                 stringResource(if (step.job.repairs) R.string.hbstore_confirm_stop_repair else R.string.hbstore_confirm_stop, step.job.name),
                 when {
                     step.job.stage == StoreStep.Stage.Checking || step.job.stage == StoreStep.Stage.Looking -> "" // nothing downloaded yet

@@ -339,7 +339,7 @@ class StoreScreenTest {
     @Test
     fun whatGoesOnInSeveralConsolesIsStoppedInOneOrInAll() {
         val rows = severalRows().take(3)
-        severalOn(rows.mapIndexed { i, one -> one.copy(job = StoreJob.Running(one.console, "Loja de Exemplo", StoreStep.Stage.Sending, 42, 100, titleId = "PPSA99999", several = true), waits = i > 0) })
+        severalOn(rows.mapIndexed { i, one -> one.goes(waits = i > 0) })
         focusedOn("Sala")
         assertTrue(focused(), focused().endsWith(string(StoreStep.Stage.Sending.label) + " · 42%"))
         assertTrue(shown(string(R.string.hbstore_job_waits)))
@@ -351,6 +351,28 @@ class StoreScreenTest {
         assertEquals(string(R.string.hbstore_several_cancel_one, "Quarto"), focused())
         press(Key.DirectionCenter)
         assertEquals(listOf("here"), calls)
+    }
+
+    private fun SeveralRow.goes(waits: Boolean = false, replaced: Boolean = false, stoppable: Boolean = true) =
+        copy(job = StoreJob.Running(console, "Loja de Exemplo", StoreStep.Stage.Sending, 42, 100, stoppable = stoppable, replaced = replaced, titleId = "PPSA99999", several = true), waits = waits)
+
+    /** As with one console: stopped, the app is gone from there. */
+    @Test
+    fun theQuestionToStopSaysWhereTheInstalledVersionIsAlreadyGone() {
+        val rows = severalRows()
+        val two = listOf(rows[0].goes(replaced = true), rows[1].goes(waits = true))
+        val gone = "Sala: " + string(R.string.hbstore_confirm_stop_removed)
+        severalOn(two)
+        several { it.copy(over = StoreStep.Several.Stop(rows[1].console)) }
+        rule.waitForIdle()
+        assertTrue(shown(gone))
+        // From its own sheet, over the line that has them all.
+        state = StoreUiState(ps5Contents(), several = two, sheet = StoreSheet(step = StoreStep.ConfirmStop(two[0].job as StoreJob.Running, elsewhere = true)))
+        rule.waitForIdle()
+        assertTrue(shown(gone))
+        state = state.copy(several = listOf(rows[0].goes(), two[1]))
+        rule.waitForIdle()
+        assertFalse(shown(gone))
     }
 
     /** With the page closed the Store's line says it, what needs the person first, and OK opens it again. */

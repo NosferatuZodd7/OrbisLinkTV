@@ -160,7 +160,7 @@ class StoreViewModel(
 
     private fun jobChanged(job: StoreJob.Running) {
         if (hidden != null || several() != null) return
-        val asked = (_state.value.sheet?.step as? StoreStep.ConfirmStop)?.takeIf { job.canBeStopped }
+        val asked = (_state.value.sheet?.step as? StoreStep.ConfirmStop)?.takeIf { it.job.titleId == job.titleId && job.canBeStopped }
         show(asked?.copy(job = job) ?: StoreStep.Working(job))
     }
 
@@ -374,8 +374,9 @@ class StoreViewModel(
         }.filter { sheet.row != null || it.job != null } // with no list there is no app to look for: what was told goes, and the page with the last one
         if (rows.isEmpty()) return copy(sheet = null)
         val now = step.copy(rows = rows, chosen = step.chosen.filterTo(HashSet()) { id -> rows.any { it.console.id == id && it.source != null } })
-        // A question about what is no longer so goes.
-        val over = now.over.takeUnless { it is StoreStep.Several.Stop && rows.none { one -> one.console.id == it.console.id && one.job is StoreJob.Running } || it == StoreStep.Several.Install && now.chosen.isEmpty() }
+        // A question about what is no longer so goes. That to stop one that is past it stays while there are others to stop.
+        val going = rows.filter { it.job is StoreJob.Running }
+        val over = now.over.takeUnless { it is StoreStep.Several.Stop && going.none { one -> one.console.id == it.console.id && (going.size > 1 || (one.job as StoreJob.Running).canBeStopped) } || it == StoreStep.Several.Install && now.chosen.isEmpty() }
         return copy(sheet = sheet.copy(step = now.copy(over = over)))
     }
 
@@ -442,7 +443,10 @@ class StoreViewModel(
                 val agreed = one.app!!.agreed(source)
                 jobs.queue(StoreJob.Running(there.console, step.name, titleId = step.titleId, several = true)) { there.install(source, agreed, lists = store, several = true) }
             }
-            is StoreStep.Several.Stop -> jobs.stop(step.titleId)
+            is StoreStep.Several.Stop -> {
+                jobs.stop(step.titleId)
+                step.rows.forEach { if (it.job is StoreJob.Running) jobs.stop(step.titleId, it.console) } // one begun alone is on the page too
+            }
             is StoreStep.Several.End -> (over.job as? StoreJob.Asks)?.takeIf(jobs::took)?.let { jobs.queue(StoreJob.Running(it.console, it.name, it.stage, titleId = it.titleId, several = it.several), it.goOn) }
             null -> Unit
         }

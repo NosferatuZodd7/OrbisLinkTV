@@ -139,7 +139,7 @@ internal fun SeveralSheet(step: StoreStep.Several, events: StoreEvents) {
                 null -> consoles(step, at, focused, events)
                 StoreStep.Several.Install -> confirmSeveral(step, first, events)
                 is StoreStep.Several.Stop -> step.rows.first { it.console.id == over.console.id }.job.let { job ->
-                    if (step.rows.count { it.job is StoreJob.Running } > 1) stopSeveral(step.name, over.console.name.takeIf { job !is StoreJob.Running || job.canBeStopped }, first, events)
+                    if (step.rows.count { it.job is StoreJob.Running } > 1) stopSeveral(step.name, over.console.name.takeIf { job !is StoreJob.Running || job.canBeStopped }, step.rows, first, events)
                     else sheetConfirm(
                         stringResource(R.string.hbstore_confirm_stop, step.name),
                         stringResource(if ((job as? StoreJob.Running)?.replaced == true) R.string.hbstore_confirm_stop_removed else R.string.hbstore_confirm_stop_explain),
@@ -275,11 +275,12 @@ private fun SeveralRow.questions(name: String): List<String> {
     )
 }
 
-/** Of an app on its way to several consoles: on all of them, or as a line [only] on that one; null, that one is past stopping. */
+/** Of an app on its way to several consoles, as [rows] have it: on all of them, or as a line [only] on that one; null, that one is past stopping. */
 @Composable
-internal fun stopSeveral(name: String, only: String?, first: FocusRequester, events: StoreEvents): List<SheetAction> {
+internal fun stopSeveral(name: String, only: String?, rows: List<SeveralRow>, first: FocusRequester, events: StoreEvents): List<SheetAction> {
+    val gone = rows.filter { (it.job as? StoreJob.Running)?.replaced == true }.map { "${it.console.name}: ${stringResource(R.string.hbstore_confirm_stop_removed)}" }
     val actions = sheetConfirm(
-        stringResource(R.string.hbstore_confirm_stop, name), stringResource(R.string.hbstore_several_cancel), stringResource(R.string.hbstore_several_cancel_all),
+        stringResource(R.string.hbstore_confirm_stop, name), (listOf(stringResource(R.string.hbstore_several_cancel)) + gone).joinToString("\n"), stringResource(R.string.hbstore_several_cancel_all),
         first, events::back, events::confirm, cancel = stringResource(R.string.hbstore_keep_installing),
     )
     val line = remember { FocusRequester() }
