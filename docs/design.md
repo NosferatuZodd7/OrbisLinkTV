@@ -737,7 +737,8 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   says why, and takes the focus to be read. The focus opens on the first that can be chosen, and what arrives never moves it. The button says how many, and one
   confirmation has what each installs and every question, by console.
   - The others are looked at one after another while the page is open, each with the probe that opens a Store and one light reading of that app alone,
-    never during Remote Play nor while a job runs there; nothing is written on one that was not chosen.
+    never during Remote Play nor while a job runs there, which holds up no other; nothing is written on one that was not chosen. One the app is not
+    for (PS4, PS5) is not asked at all.
   - Each chosen one gets a job of its own in the same queue, in the list's order, with all that a job has alone: who answers at the address, what another
     device is using. One that fails, stops or asks stops no other. Its row says how it goes; OK opens its question or its error in full.
   - With the page closed, a line under the Store's title says it of each, what asks and what failed first, and OK opens the page again. A failure or a question

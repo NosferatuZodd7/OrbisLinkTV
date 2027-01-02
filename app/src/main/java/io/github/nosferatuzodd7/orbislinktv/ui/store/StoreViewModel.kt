@@ -18,6 +18,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
 import io.github.nosferatuzodd7.orbislinktv.store.foreseen
+import io.github.nosferatuzodd7.orbislinktv.store.storeRows
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.decodePicture
 import kotlinx.coroutines.CoroutineDispatcher
@@ -82,8 +83,7 @@ class StoreViewModel(
                 val running = jobs.state.value as? StoreJob.Running
                 val here = running?.takeIf(::isHere) ?: waiting
                 _state.update { it.copy(elsewhere = running?.takeUnless(::isHere), here = here, waits = here != null && here === waiting, several = line(here)).followed() }
-                // As the person asked: there is nothing to say of it, and it can be chosen again.
-                several()?.rows?.mapNotNull { it.job as? StoreJob.Cancelled }?.forEach(::tell)
+                forgetStopped()
                 look()
                 // One may end while it is still among those that wait: its end is said once it is not. Another console's may have begun by then.
                 if (here != null) jobChanged(here) else if (!_state.value.sheet?.step.holds()) jobs.taken(store.console)?.let { jobEnded(it, lost) }
@@ -119,7 +119,7 @@ class StoreViewModel(
         reading = viewModelScope.launch {
             before?.join()
             jobs.state.first { it !is StoreJob.Running || !isHere(it) }
-            _state.update { s -> s.copy(error = null, reading = true, contents = s.contents?.takeIf { it.rows.isNotEmpty() }) }
+            _state.update { s -> s.copy(error = null, reading = true, contents = s.contents?.takeIf { it.rows.isNotEmpty() }).followed() }
             if (asks && store.silent != null && lost()) return@launch
             try {
                 val contents = withContext(io) { store.refresh() }
@@ -133,7 +133,7 @@ class StoreViewModel(
                 }
                 if (counting?.isActive != true) counting = viewModelScope.launch { store.count(contents) }
             } catch (e: StoreException) {
-                if (!lost()) _state.update { it.copy(error = said(e), reading = false) }
+                if (!lost()) _state.update { it.copy(error = said(e), reading = false).followed() }
             }
         }.also { jobs.reads(store.console, it) }
     }
@@ -369,7 +369,7 @@ class StoreViewModel(
         val all = jobs.all().filter { it.titleId == step.titleId }
         val rows = step.rows.map { one ->
             val job = all.lastOrNull { it.console.id == one.console.id }
-            val there = if (one.console.id == store.console.id) one.copy(app = sheet.row, replaces = replacesPackages, silent = silent != null) else one
+            val there = if (one.console.id == store.console.id) one.copy(app = sheet.row.takeIf { !reading || lost }, replaces = replacesPackages, silent = silent != null) else one
             there.copy(job = job, waits = job?.row()?.waits == true)
         }.filter { sheet.row != null || it.job != null } // with no list there is no app to look for: what was told goes, and the page with the last one
         if (rows.isEmpty()) return copy(sheet = null)
@@ -387,10 +387,14 @@ class StoreViewModel(
         val asked = jobs.all().filter { it.titleId == titleId }.map { it.console }
         val rows = (if (row == null) asked else saved() + asked).distinctBy { it.id }.map { SeveralRow(it) }
         _state.update { it.copy(sheet = StoreSheet(row, StoreStep.Several(name, titleId, rows), it.sheet?.description)).followed() }
+        forgetStopped()
         look()
     }
 
-    /** The consoles not looked at yet, one after another and each once, until the page closes. */
+    /** As the person asked: there is nothing to say of it, and it can be chosen again. */
+    private fun forgetStopped() { several()?.rows?.mapNotNull { it.job as? StoreJob.Cancelled }?.forEach(::tell) }
+
+    /** The consoles not looked at yet, one after another and each once, until the page closes. This one's own list says it of it; one at work is looked at when its job ends, which comes here again. */
     private fun look() {
         val row = _state.value.sheet?.row
         if (looking?.isActive == true || several() == null || row == null) return
@@ -398,9 +402,7 @@ class StoreViewModel(
         looking = viewModelScope.launch {
             before?.join() // closed and opened again, one may still be read
             while (true) {
-                val left = several()?.rows.orEmpty().filter { it.unseen }
-                val busy = (jobs.state.value as? StoreJob.Running)?.console?.id // that one waits for its job to end
-                val one = left.firstOrNull { it.console.id != busy } ?: left.firstOrNull() ?: return@launch
+                val one = several()?.rows.orEmpty().firstOrNull { it.unseen && it.console.id != store.console.id && it.console.id != (jobs.state.value as? StoreJob.Running)?.console?.id } ?: return@launch
                 val seen = async { seen(one.console, row) }
                 jobs.reads(one.console, seen)
                 seen.await().let { now -> several { step -> step.copy(rows = step.rows.map { if (it.console.id == now.console.id) now else it }) } }
@@ -410,6 +412,8 @@ class StoreViewModel(
     }
 
     private suspend fun seen(one: Console, row: StoreRow): SeveralRow {
+        val listed = storeRows(row.sources.mapNotNull { it.folder }, row.sources.mapNotNull { it.pkg }, null, one.isPs5).single()
+        if (listed.sources.none { it.installable }) return SeveralRow(one, listed) // whatever it has: it is not asked
         jobs.state.first { it !is StoreJob.Running || it.console.id != one.id }
         fun known() = saved().firstOrNull { it.id == one.id } ?: one
         val there = storeOf(known()) ?: return SeveralRow(one, why = if (known().state == ConsoleState.Ready) R.string.hbstore_several_locked else R.string.hbstore_several_off)

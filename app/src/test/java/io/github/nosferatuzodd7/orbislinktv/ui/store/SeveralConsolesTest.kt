@@ -423,6 +423,83 @@ class SeveralConsolesTest {
         second.countDown()
     }
 
+    /** What the list alone says is not asked of a console, each time the page opens. */
+    @Test
+    fun aPs4IsNotAskedAboutAnAppThatIsOnlyForPs5() {
+        val ps4 = box(7, "Arrecadação", isPs5 = false).also { boxes += it; lan[it.console.address] = it }
+        val sent = CopyOnWriteArrayList<String>()
+        ps4.disk.refuses = { sent += it; false }
+        val one = page().open().of(ps4)
+        assertEquals(StoreNote.Ps5Folder, one.app!!.sources.single().note)
+        assertNull(one.source)
+        assertFalse(ps4.console.name in asked)
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    /** It lets go once the page is closed: nobody has to be told of it. */
+    @Test
+    fun oneStoppedWithThePageClosedCanBeChosenAgain() {
+        val gate = CountDownLatch(1)
+        val sending = quarto.holdsUploads(gate)
+        val page = page()
+        page.open()
+        page.install(quarto)
+        assertTrue(sending.await(10, TimeUnit.SECONDS))
+        page.choose(quarto.console)
+        page.confirm()
+        page.back()
+        gate.countDown()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Cancelled } } }
+        page.details()
+        page.openSeveral()
+        page.several { it.of(quarto).source != null }
+    }
+
+    /** [quarto] is at work for long: the others are looked at, also one whose error was closed meanwhile, and it only once it ends. */
+    @Test
+    fun aConsoleAtWorkIsNotLookedAtAndHoldsUpNoOther() {
+        sotao.disk.refuses = { it.startsWith("upload ") && "/activity/" !in it }
+        val first = page()
+        first.open()
+        first.install(sotao)
+        first.several { it.of(sotao).job is StoreJob.Failed }
+        first.back()
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start(quarto.console, "Outra", titleId = "LAPY00000") { gate.await(20, TimeUnit.SECONDS); StoreOutcome(R.string.hbstore_installed) })
+        asked.clear()
+        val page = page()
+        page.open(except = quarto)
+        page.choose(sotao.console)
+        page.back()
+        page.several { it.of(sotao).source != null }
+        assertTrue(page.state.value.open!!.of(quarto).unseen)
+        assertEquals(setOf("Cave", "Sótão"), asked.toSet())
+        gate.countDown()
+        page.several { it.of(quarto).source != null }
+    }
+
+    /** As of any other: what it has is read before it can be chosen again. */
+    @Test
+    fun whatWasJustInstalledHereIsNotOfferedBeforeTheListIsRead() {
+        val page = page()
+        page.open()
+        page.install(sala)
+        page.several { it.of(sala).job is StoreJob.Done }
+        val gate = CountDownLatch(1)
+        sala.disk.loses = { gate.await(10, TimeUnit.SECONDS); false }
+        page.choose(sala.console)
+        page.back()
+        assertNull(page.state.value.open!!.of(sala).source)
+        gate.countDown()
+        assertEquals(InstalledAs.Folder, page.several { !it.of(sala).unseen }.of(sala).app!!.installedAs)
+        // One that cannot be read is not left to be looked at for ever.
+        sala.disk.loses = { false }
+        sala.disk.gone = true
+        page.readAgain()
+        page.until { it.error != null }
+        assertFalse(page.state.value.open!!.of(sala).unseen)
+    }
+
     private companion object {
         const val APP = "/data/homebrew/PPSA99999"
     }
