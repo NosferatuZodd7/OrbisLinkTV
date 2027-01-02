@@ -30,7 +30,7 @@ class JailbreakCasesTest {
             assertEquals(line[0], names.size, line.size)
             check(names.zip(line).toMap())
         }
-        assertEquals(37, lines.size)
+        assertEquals(42, lines.size)
     }
 
     private fun check(case: Map<String, String>) {
@@ -44,6 +44,7 @@ class JailbreakCasesTest {
         FakeInstallerPort { call, _ ->
             when (calls[call]?.first) {
                 "yes" -> 200 to calls.getValue(call).second
+                "onion" -> 200 to "<html><head><title>OnionHEN Package Installer</title></head></html>"
                 "bad" -> 200 to "<html>${calls.getValue(call).second.replace("DPIv2", "")}"
                 else -> 404 to "not found"
             }
@@ -59,7 +60,7 @@ class JailbreakCasesTest {
             val by = when {
                 found.name == "HEN" -> "unknown"
                 found.folderOnly -> if (found.installer == null) "folder" else "rpi+folder"
-                found.installer != null && found.installer != PackageInstaller.Rpi -> "api"
+                found.installer != null && found.installer != PackageInstaller.Rpi || found.name == "OnionHEN" -> "api" // only its page names OnionHEN
                 else -> if (greeted == found.name) "greeting" else "port"
             }
             assertEquals(at, case["by"], by)

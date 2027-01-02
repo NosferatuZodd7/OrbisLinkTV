@@ -253,7 +253,7 @@ class PayloadsScreenTest {
     @Test
     fun onlyAPs5IsToldWhatNothingMayMean() {
         val files = object : PayloadTransport {
-            override fun list(dir: String) = if (dir == "/data/payloads" || dir == "/data/ps5_autoloader") listOf(FtpEntry("x.elf", "$dir/x.elf", 5)) else emptyList()
+            override fun list(dir: String, maxBytes: Int) = if (dir == "/data/payloads" || dir == "/data/ps5_autoloader") listOf(FtpEntry("x.elf", "$dir/x.elf", 5)) else emptyList()
             override fun fetch(path: String, maxBytes: Int) = ByteArray(5)
             override fun store(path: String, bytes: ByteArray) = Unit
             override fun delete(path: String) = Unit
@@ -276,7 +276,7 @@ class PayloadsScreenTest {
     @Test
     fun aPluginOfOnionhenIsNotSaidToStayOffAtBoot() {
         val files = object : PayloadTransport {
-            override fun list(dir: String) = when (dir) {
+            override fun list(dir: String, maxBytes: Int) = when (dir) {
                 "/data/OnionHEN/plugins" -> listOf("DPIV00002.elf", "DPIV00002.elf.auto_start")
                 "/data/OnionHEN/payloads", "/data/etaHEN/plugins" -> listOf("x.elf", "x.elf.auto_start")
                 else -> emptyList()
@@ -380,7 +380,7 @@ class PayloadsScreenTest {
         )
         val files = object : PayloadTransport {
             // On a PS5 with a boot marker each; on a PS4 an ELF can be run, and a .prx started at boot.
-            override fun list(dir: String) = when (dir) {
+            override fun list(dir: String, maxBytes: Int) = when (dir) {
                 "/data/etaHEN/payloads", "/data/payloads" -> names.keys.filter { it.endsWith(".elf") }
                 "/data/GoldHEN/plugins" -> names.keys.filter { it.endsWith(".prx") }
                 else -> emptyList()

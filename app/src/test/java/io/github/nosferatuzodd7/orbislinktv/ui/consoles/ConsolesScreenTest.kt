@@ -74,6 +74,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -751,6 +752,22 @@ class ConsolesScreenTest {
             rule.mainClock.advanceTimeBy(500)
             rule.onNodeWithText(string(R.string.console_store), useUnmergedTree = true).assertDoesNotExist()
             rule.onNodeWithText(string(R.string.console_trophies), useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    // It was being sent when its page was left: the button turns into the other under the focus, which stays on it.
+    @Test
+    fun theButtonThatSendsNovaKeepsTheFocusWhenItIsThere() {
+        val runs = MutableStateFlow(emptySet<String>())
+        val viewModel = ConsolesViewModel(registeredThree, Dispatchers.Unconfined, novaRuns = runs)
+        rule.setContent { OrbisLinkTvTheme { ConsolesRoute(viewModel, onOpenNova = {}) } }
+        rule.onNodeWithText(string(R.string.nova_connect)).performSemanticsAction(SemanticsActions.RequestFocus) // from outside it lands on Play
+        repeat(2) { press(Key.DirectionRight) }
+        assertFocused(R.string.nova_connect)
+        for ((known, name) in listOf(setOf(Ps5.id) to R.string.console_nova, setOf(Ps4.id) to R.string.nova_connect)) {
+            runs.value = known
+            rule.waitForIdle()
+            assertFocused(name)
         }
     }
 

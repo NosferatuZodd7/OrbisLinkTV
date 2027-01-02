@@ -52,6 +52,13 @@ class NovaPanelTest {
         paired.copy(needsPermission = true).show(NotConnected, CheckAgain)
     }
 
+    // Nobody knows whether one runs: what sends one is not offered.
+    @Test
+    fun whatDoesNotSayIsOnlyCheckedAgain() {
+        NovaPanelFacts(unsure = true, failed = true).show(Failed, CheckAgain)
+        NovaPanelFacts(unsure = true, failed = true, paired = true, kept = "v0.1.0-dev.3", newest = "v0.1.0-dev.4").show(Failed, CheckAgain)
+    }
+
     @Test
     fun oneThatDoesNotSayItsVersionIsNotCalledOlder() {
         val on = NovaPanelFacts(answers = true, paired = true, session = true, runningBase = "0.1.0")

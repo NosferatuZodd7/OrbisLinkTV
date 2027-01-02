@@ -77,6 +77,7 @@ import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -123,7 +124,7 @@ interface ConsolesEvents {
 }
 
 /** The sheet's action that opened the level now closing: where Back from it lands. */
-private enum class SheetOpener { Forget, Stream }
+private enum class SheetOpener { Forget, Stream, Others }
 
 /** A Remote Play launch from the billboard, from Play until it streams or ends. */
 data class Launching(
@@ -154,6 +155,7 @@ fun ConsolesRoute(
     onRemoveTip: (() -> Unit)? = null,
     onOpenStore: ((Console) -> Unit)? = null,
     onOpenTrophies: ((Console) -> Unit)? = null,
+    onOpenOthers: ((Console) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val events = remember(viewModel, onPlay, onCancelPlay, onSubmitLoginPin) {
@@ -192,6 +194,7 @@ fun ConsolesRoute(
         noController = !controllerConnected,
         onOpenStore = onOpenStore?.let { open -> { console -> viewModel.openStore(console, open) } },
         onOpenTrophies = onOpenTrophies?.let { open -> { console -> viewModel.openTrophies(console, open) } },
+        onOpenOthers = onOpenOthers,
     )
 }
 
@@ -224,6 +227,8 @@ fun ConsolesScreen(
     onOpenStore: ((Console) -> Unit)? = null,
     /** The trophies of a console; null, as in the app until they have their page: not offered. */
     onOpenTrophies: ((Console) -> Unit)? = null,
+    /** What other devices do on a console; null: never offered. */
+    onOpenOthers: ((Console) -> Unit)? = null,
 ) {
     val focus = remember { BillboardFocus() }
     val fieldFocus = remember { FocusRequester() }
@@ -235,6 +240,8 @@ fun ConsolesScreen(
     val form = state.addForm
     val selected = state.selected
     val hero = selected?.let { s -> state.consoles.firstOrNull { it.id == s.consoleId } }
+    // Its FTP server is where they say it.
+    val offersOthers = onOpenOthers != null && hero?.state == ConsoleState.Ready && (state.unlocks[hero.id] as? Unlock.Hen)?.ftpSilent == false
     var registering by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var tipSheet by rememberSaveable { mutableStateOf(false) }
@@ -307,6 +314,7 @@ fun ConsolesScreen(
         sheet -> when (sheetOpener) {
             SheetOpener.Forget -> focus.sheetForget
             SheetOpener.Stream -> focus.sheetStream
+            SheetOpener.Others -> if (offersOthers) focus.sheetOthers else focus.sheet
             null -> focus.sheet
         }
         showRegistration -> if (onReceiveFromPc != null) receiveFocus else formFocus
@@ -416,6 +424,7 @@ fun ConsolesScreen(
                 onOpenStream = { sheetOpener = SheetOpener.Stream; streamLevel = true },
                 onCloseStream = { streamLevel = false },
                 onSettingsChange = onStreamSettingsChange,
+                onOpenOthers = if (offersOthers) ({ sheetOpener = SheetOpener.Others; onOpenOthers!!(hero) }) else null,
             )
         }
         // The console's sign-in passcode while connecting from the billboard, over it like a sheet; the focus kept inside.

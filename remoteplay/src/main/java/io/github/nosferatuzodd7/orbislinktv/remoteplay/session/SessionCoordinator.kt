@@ -436,7 +436,11 @@ class SessionCoordinator(
         closing.setControllerState(ControllerState.IDLE) // nothing stays pressed on the console
         val job = scope.async(blocking) { closing.close() }
         withTimeoutOrNull(timeouts.stopMs) { job.await() }
-        if (letIn) ownEnd = request?.console?.id?.let { OwnEnd(it, clock(), silent = connected) }
+        if (letIn) ownEnd = request?.console?.id?.let { id ->
+            // One that never streamed leaves the console as it was: still closing the one before, maybe.
+            val closingStill = ownEnd?.let { it.silent && it.consoleId == id && clock() - it.at < timeouts.ownSessionGraceMs } == true
+            OwnEnd(id, clock(), silent = connected || closingStill)
+        }
         onRumble?.invoke(0, 0) // the console's own stop can no longer come
     }
 

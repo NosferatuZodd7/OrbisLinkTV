@@ -164,6 +164,38 @@ class StoreRowsTest {
         assertNull(row().doubt)
     }
 
+    // A failed install leaves the folder behind, with nothing in it and no app on the home screen to delete.
+    @Test
+    fun anEmptyFolderThatTheSystemDoesNotKnowIsNoApp() {
+        val meta = "/system_data/priv/appmeta"
+        val console = FakeConsole().folder("/user/app/LAPY00000").folder("$meta/LAPY00001")
+        fun row() = storeRows(emptyList(), listOf(pkg("LAPY00000")), readInstalled(console, isPs5 = false, offered = setOf("LAPY00000"))!!, isPs5 = false).single()
+        assertNull(row().doubt)
+        assertEquals(1, row().ready(true).size)
+
+        // What was not read does not say so.
+        for (refused in listOf("list /user/app/LAPY00000", "list $meta", "list $meta/external")) {
+            console.refuses = { it == refused }
+            assertEquals(refused, Doubt.NoVersion, row().doubt)
+        }
+        console.refuses = { false }
+        console.folders -= "$meta/LAPY00001" // nothing at all there: a server that shows an empty folder for one it cannot open
+        assertEquals(Doubt.NoVersion, row().doubt)
+        console.folder("$meta/LAPY00001")
+        for (known in listOf("$meta/LAPY00000", "$meta/external/LAPY00000", "/user/app/LAPY00000/part")) {
+            console.folder(known)
+            assertEquals(known, Doubt.NoVersion, row().doubt)
+            console.folders -= known
+        }
+        assertNull(row().doubt)
+    }
+
+    @Test
+    fun anAppOnTheExtendedStorageHasItsVersionThere() {
+        val console = FakeConsole().folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/external/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+        assertEquals(mapOf("LAPY00000" to "01.00"), readInstalled(console, isPs5 = false, offered = setOf("LAPY00000"))!!.packages)
+    }
+
     // ── installed on the console ────────────────────────────────────────────────
 
     @Test

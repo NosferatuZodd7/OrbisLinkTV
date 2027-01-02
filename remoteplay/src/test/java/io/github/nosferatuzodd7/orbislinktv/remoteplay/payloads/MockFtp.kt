@@ -84,6 +84,10 @@ class MockFtp(
 
     /** Of the commands with no data connection, those that are done and never answered: the connection ends instead. */
     @Volatile var mutes: (String) -> Boolean = { false }
+
+    /** The next so many connections get no greeting: [full], or nothing at all, and are closed. */
+    val turnsAway = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile var full: String? = "421 Too many connections"
     val folders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val port: Int get() = listener.localPort
@@ -114,6 +118,7 @@ class MockFtp(
         val out = conn.getOutputStream()
         var muted = false
         fun send(line: String) { if (!muted) out.write((line + "\r\n").toByteArray(charset)); out.flush() }
+        if (turnsAway.getAndUpdate { maxOf(0, it - 1) } > 0) { full?.let(::send); return conn.close() }
         send("220 Mock FTP Server")
         if (stall) { while (running) Thread.sleep(50); return } // accept, greet, then never answer: a read timeout
         var dataListener: ServerSocket? = null

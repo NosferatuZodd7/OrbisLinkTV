@@ -12,6 +12,9 @@ import org.json.JSONObject
 internal const val HOMEBREW = "/data/homebrew"
 internal const val APPS = "/user/app"
 
+/** What the system knows of each package installed; `external` in it, of those on the extended storage. */
+private const val APPMETA = "/system_data/priv/appmeta"
+
 /** Runs FTP work; a console that stopped answering is [StoreFailure.ConsoleLost], one that said no [refused]. */
 internal fun <T> onConsole(refused: StoreFailure = StoreFailure.ConsoleWouldNotWrite, block: () -> T): T = try {
     block()
@@ -45,7 +48,8 @@ fun readInstalled(files: ConsoleFiles, isPs5: Boolean, offered: Set<String>): In
     fun titles(entries: List<FtpEntry>?) = entries.orEmpty().filter { it.isDirectory }.map { it.name }
     Installed(
         folders = if (!isPs5) emptyMap() else titles(files.listOrNull(HOMEBREW)).filter(::plainTitleId).associateWith(files::folderVersion),
-        packages = titles(files.list(APPS)).map { it.uppercase() }.associateWith { id -> if (id in offered) files.packageVersion(id) else "" },
+        packages = titles(files.list(APPS)).map { it.uppercase() }.associateWith { id -> if (id in offered) files.packageVersion(id) else "" }
+            .filterNot { (id, version) -> id in offered && version.isEmpty() && files.leftover(id) },
         cutUpdates = if (isPs5) files.cutUpdates() else emptySet(),
     )
 } }
@@ -57,7 +61,17 @@ internal fun ConsoleFiles.cutUpdates(): Set<String> = given { listAll(StoreWork.
 
 /** The version the console says of an app folder, or of a package; "" when it does not. */
 internal fun ConsoleFiles.folderVersion(id: String) = small("$HOMEBREW/$id/sce_sys/param.json")?.let { param(it)?.text("contentVersion") }.orEmpty()
-internal fun ConsoleFiles.packageVersion(id: String) = small("/system_data/priv/appmeta/$id/param.sfo")?.let(::sfoVersion).orEmpty()
+internal fun ConsoleFiles.packageVersion(id: String) = (small("$APPMETA/$id/param.sfo") ?: small("$APPMETA/external/$id/param.sfo"))?.let(::sfoVersion).orEmpty()
+
+/**
+ * Whether the folder of [id] in [APPS] is what a failed install left: empty, of a title the system does not know. Only
+ * lists that were read say so, and a system that knows no title at all was not read: a server may show as empty what it cannot open.
+ */
+internal fun ConsoleFiles.leftover(id: String): Boolean {
+    if (given { listAll("$APPS/$id") }?.isEmpty() != true) return false
+    val known = given { listAll(APPMETA) + ifThere { listAll("$APPMETA/external") }.orEmpty() }.orEmpty().map { it.name } - "external"
+    return known.isNotEmpty() && known.none { it.equals(id, ignoreCase = true) }
+}
 
 // A file it lacks is a version not known.
 private fun ConsoleFiles.small(path: String): ByteArray? = given { fetch(path, maxBytes = 1 shl 20) }

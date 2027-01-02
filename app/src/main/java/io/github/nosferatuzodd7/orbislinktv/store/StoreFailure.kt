@@ -46,6 +46,8 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     RemovalCut(R.string.hbstore_error_removal_cut),
     ReplaceCut(R.string.hbstore_error_replace_cut),
     LeftoverChanged(R.string.storage_changed),
+    /** With who, in the activity file's word. */
+    InUse(R.string.activity_in_use),
     RpiClosed(R.string.hbstore_error_rpi_closed),
     DpiOff(R.string.hbstore_error_dpi_off),
     NexhenSilent(R.string.hbstore_error_nexhen_silent),
@@ -80,6 +82,7 @@ enum class StoreFailure(@param:StringRes val message: Int) {
 
     // Official tools (test builds).
     ToolSilent(R.string.hbstore_error_tool_silent),
+    ToolNoFile(R.string.hbstore_error_tool_no_file),
     ToolNoHash(R.string.hbstore_error_tool_no_hash),
     ToolHash(R.string.hbstore_error_tool_hash),
     ToolChanged(R.string.hbstore_error_tool_changed),
@@ -126,7 +129,14 @@ class StoreException(val failure: StoreFailure, val detail: String = "", val old
     fun text(context: Context, app: String): String = listOfNotNull(
         deleted?.let { context.getString(if (it) R.string.hbstore_part_deleted else R.string.hbstore_nothing_deleted, app) },
         // What stopped a deletion is named from the app's own folder there: the whole path does not help on a TV.
-        context.getString(failure.message, app, if (failure == StoreFailure.DeleteUnsure || failure == StoreFailure.DeleteRefused) detail.removePrefix("${StoreWork.ROOT}/") else detail),
+        context.getString(
+            failure.message, app,
+            when (failure) {
+                StoreFailure.DeleteUnsure, StoreFailure.DeleteRefused -> detail.removePrefix("${StoreWork.ROOT}/")
+                StoreFailure.InUse -> who(context, detail)
+                else -> detail
+            },
+        ),
         if (oldRemoved) context.getString(R.string.hbstore_old_removed) else null,
     ).joinToString(" ")
 }

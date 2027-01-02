@@ -23,7 +23,7 @@ gets no features outside this list:
     nothing and shows what the stores list. A source decision taken for the PC applies here too.
   - The console installs (etaHEN's package installer/DPI or equivalent), from a copy already whole and verified on it;
     the TV keeps no large packages and builds nothing. No fPKG building, no keys, no converters. How: "Store" below.
-  - The official tools (etaHEN, kstuff-lite, Titan Core) follow the PC's rules: the project's official release only,
+  - The official tools (the list is in "Store" below) follow the PC's rules: the project's official release only,
     SHA-256 checked, the hash kept per version, confirmation the first time; and, like the PC, only in test builds.
   - Confirmation before installing and before removing, progress shown, errors in plain words, remote focus on
     everything.
@@ -81,15 +81,24 @@ parts in `ui/consoles/Billboard.kt` draws it; a new screen uses them and draws n
 The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaChoices`), `NovaConfig` and `LoaderSession`
 (`:remoteplay`) and `NovaViewModel`. The rules are the PC app's (its `docs/NOVA_INTEGRATION.md`).
 - **What is sent**: only the file of NOVA-HEN's newest official release for that console, over HTTPS, with its manifest,
-  size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The user accepts
-  each version once, before its first download; the same version with another hash is refused from that yes on.
+  size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The same
+  version with another hash is refused from its first download on.
+- **One press sends it**: "Send NOVA-HEN" on the console's page opens NOVA's page and, once that has looked for a NOVA
+  and found none, sends the newest, or the kept file without internet. Only that press does: not the page shown again or
+  made anew, nor a connection that comes back. When the last file went to the console and no NOVA was seen after it, and
+  nobody read that yet, the press says it and sends nothing: that NOVA may run unseen. The first time on each console
+  one question is asked (the origin, the licence, the connection that is not encrypted); after its yes the press is
+  enough, also for a newer version. The button says "NOVA", and sends nothing, while this TV knows that one runs there:
+  NOVA's page or a job had its answer in this run of the app, and the console was not seen asleep or gone, nor to lose
+  its jailbreak, since. No console is asked anything for it.
 - **Reconnect** sends the last good file kept on the TV, with its hash checked again, and needs no internet. Connect
   falls back on it when GitHub does not answer, and says so.
 - **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;
   one that does is used, never joined by a second. Only a port that takes no connection counts as no NOVA: whatever else
-  is there (full, slow, or not understood) gets nothing sent beside it. Pairing with it is by the code on the console's
-  screen. An older NOVA that cannot show one says to restart the console. Updating one that runs starts with that restart
-  too.
+  is there (full, slow, or not understood) gets nothing sent beside it, and the page's button is "Check again". A file
+  that went and finds a NOVA this TV does not see ends by itself (it prints so on the loader's connection): the page
+  says at once to restart the console. Pairing with it is by the code on the console's screen. An older NOVA that cannot
+  show one says to restart the console. Updating one that runs starts with that restart too.
 - **When none runs**, the file goes to the loader (9021) and the code comes back on that same connection. The code goes
   to the pairing and nowhere else; the pairing goes to the store under the Keystore key.
 - **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
@@ -108,8 +117,7 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
 - **Requests**: one login each time a NOVA answers, none after a refused one. Only the free space is on a timer: every
   5 s while the page is shown, 5, 10, 20, 40, 60 s while nobody answers, 60 s after a refusal; no number older than 15 s.
 - **The page** reads one state object (`NovaUiState.panel`): five states (Connected, Not connected, No answer, Working,
-  Failed), one main action and "or reconnect". Two are questions: the first use of a version (`offer`) and the access
-  from the network, which is not encrypted.
+  Failed), one main action and "or reconnect". One is a question, that of the first time (`confirms`).
 
 Different from the PC: the second look before sending; its own names for the temporary file and the backup (it reads the
 PC's backup if it has none); a job goes on when its page is left; no NOVA log and no automatic update.
@@ -157,7 +165,7 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   place and size in every state (176–240 dp, one width, centred, wider for Wake and play's words only while the console
   sleeps, as an awake one's row of six has no room for them; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
-unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
+unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps the focus when its name changes), and ⋯ (More); under it "Your consoles", a row of
   16:9 tiles (atlas art cropped per console and graded by state; name, then a dot, the state and the address; the
   kind in a pill top right and, when unlocked, a padlock pill with the HEN's name top left) and the row's own tiles
   (Add by IP, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
@@ -168,7 +176,7 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
   long OK opens a side sheet: the name in Archivo 32, a table of details (console, address, registration, PSN
   account as its name or "ID ending in 7201", never the full id; unlock), then Stream
   settings (registered; the values in use under its name, "720p · 60 fps · Auto · H.264", 15 sp in tabular figures,
-  full white: 72% on a resting row's glass is 5:1) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
+  full white: 72% on a resting row's glass is 5:1), On another device (while the console's FTP server answers) and Forget, a line in red text; at the foot Register or Wake when offered, and Close. The sheet is 432 dp
   wide. The first focus is Register, Wake, Stream settings or Close, never Forget. Stream settings opens a second level
   of the same sheet: Resolution, Frame rate, Bitrate and Codec as full-width rows, the name on the left and the value
   on the right between ‹ › chevrons (20 dp, 72%) in tabular figures ("Bitrate ‹ Auto (10 Mbit/s) ›"). Right and OK
@@ -224,9 +232,9 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 - Wake and play (the launch of a console in standby): one press asks for the microphone as any Play does, sends the
   wake-up, waits until the console answers as awake and 5 s more, and connects; a wake-up already sent is not sent anew.
   In the button, each step as it is: "Waking…", "Preparing…" (it is on), "Connecting…"; after 6 s the line under the
-  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console was already asked to
-  turn on.", then "The console was turned on and stays on." once it answers; nothing when it was on before,
-  or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
+  hero says the same step and that Back cancels. The console stays on after a Back, and the hero says so: "The console was
+  already asked to turn on.", then "The console was turned on and stays on." once it answers; nothing when it was on
+  before, or when Back came before the wake-up went out, which then does not go. A microphone question left without an answer
   wakes nothing; a refusal plays without it. A wake-up that fails opens no session: its own error shows. One that never
   woke says so after two minutes. More has Wake alone, for the Store or the captures.
 - Tip about OrbisLink for PC (`ui/consoles/PromoCard.kt`): with at least one console, never while loading or in an
@@ -252,7 +260,8 @@ unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a 
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
   (`UnlockDetect.detect`), the same rule as the PC app, in this order; an answer that is wrong, cut, over 1 MiB or slow is none:
   1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs.
-  2. PS5: etaHEN's DPI v2 page on 12800: etaHEN, and DPI v2 installs.
+  2. PS5: the page on 12800. etaHEN's DPI v2: etaHEN, and DPI v2 installs. The one titled "OnionHEN Package Installer": OnionHEN,
+     and no installer answers: its plugin takes files sent from a browser, not addresses or paths.
   3. PS4: `POST /api/is_exists` (a reading) in Remote Package Installer's form on 12800: it installs. The name is GoldHEN
      with GoldHEN's greeting, or with its folder and no other jailbreak's, else "HEN": other jailbreaks can run that app.
   4. The FTP greeting that names GoldHEN or etaHEN, or a PS5's FTP on 1337 with no OnionHEN folder in `/data` (etaHEN's;
@@ -486,7 +495,7 @@ contrast, the D-pad order unchanged.
     under it what it means, in one or two lines. What went wrong takes the place of the state's sentence, and one short line
     says what the three steps are for; good news goes after the state.
   - One row of buttons, all as wide as the widest label asks (at least 184 dp), 16 dp apart; a fourth is its icon alone,
-    named for TalkBack. The first is always there, whatever its label, and has the first focus: what to do (Connect NOVA,
+    named for TalkBack. The first is always there, whatever its label, and has the first focus: what to do (Send NOVA-HEN,
     Reconnect, Pair, Update, Check again), or Details when nothing is to be done. While the page asks the console something
     the row stays as it was and does nothing; while NOVA is being put on the console the first is Cancel, then Back once the
     console was touched, and the text says that it goes on, also when the page is left. Cancelled, it says that it is
@@ -521,12 +530,13 @@ contrast, the D-pad order unchanged.
     the left and the glow is under some of it: with less, white falls under 7:1 over the brightest frames at High.
   - Details (a side sheet): whether this TV is paired, the permissions by name, the Bridge's facts and the latest events,
     what the app can do through NOVA in plain words and, last, Forget on this TV. Close has the focus; Up reaches Forget.
-  - Questions are side sheets with the focus on the safe answer: the version (version, size, source, licence), the
-    unencrypted network, Forget (it goes back to Details). Closed, they give the focus back to what opened them.
+  - Questions are side sheets with the focus on the safe answer: sending NOVA the first time (source, licence, unencrypted
+    network; its Cancel ignores OK for half a second, as it may open after the press that sends), Forget (it goes back to
+    Details). Closed, they give the focus back to what opened them.
   - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Nothing else opens
     a connection while it is there. An unfinished code is kept and not sent; one sent says that it is being checked. Back
     cancels the pairing at once, answered or not, and stays in the page. A connection refused or closed while pairing means
-    that no NOVA is there any more: the page then offers Connect or Reconnect, not Pair.
+    that no NOVA is there any more: the page then offers Send NOVA-HEN or Reconnect, not Pair.
   Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
@@ -629,6 +639,14 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   addresses only, and to a PS5's nexHEN (the PC app saw a PS5 refuse the path, `0x80B2150F`, and take an address), from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
+- **Said to the others.** Each job of the Store's and of Storage's is in this TV's own file on that console, `/data/orbislink/activity/<installation>.json`, from
+  just before its first step to its end, so that the other devices can tell. Nothing is written by looking, and a console without FTP has no such file.
+  It gives way to the job: it has an FTP client of its own that gives up in seconds, while a job that finds no room for one more connection asks again for up to 8 s.
+- **Asked before the same thing.** Between the yes and the work the others' files are read. When another device has an unfinished job with the same title ID, or with a path
+  that is, holds or is inside one of this job's, the sheet says who, what and how far, or that it gave no news: "Let it finish" focused and "Install anyway" for what installs,
+  Cancel focused and the action in red for what removes. What a device at work is using is not deleted from Storage at all; one that only waits, is paused or gave no news is asked about; that its file could not be read is not "no news" here. With the answer kept, the files are read again once this TV's
+  own says it is waiting; only what the question did not have takes that back and asks anew. That the others cannot be known, or that one is sending something else
+  to the same console, is told in the sheet of the work and stops nothing. A question nobody saw waits for the page to open. The sentences are the PC app's.
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
   on the console. Only Remote Package Installer can uninstall; with the others the user deletes it on the console first.
   Cancel is taken up to that moment, not while the old one is removed. Whatever ends the install after it, a stop too,
@@ -721,14 +739,19 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **Removing** a catalogue app moves it to `/data/orbislink/removed/<ID>` and says so, also when the answer is lost and
   the app is not seen back in place. It is deleted in Settings › Storage. ShadowMountPlus is not told: whether the icon then goes by itself is
   **por confirmar**.
-- **Official tools**: debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
+- **Official tools** (TITAN-CORE, kstuff-lite, kstuff-ng, its kstuff-14xx, kstuff-ng-p2k, nexHEN, etaHEN): debug builds, or a `vX.Y.Z-dev.N` pre-release built with `-PofficialToolsInPrerelease=true` (the
   build refuses it with a stable tag; the Release workflow passes it for a `-dev.N` tag only). PS5 only. The project's own latest
-  release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. The file goes
+  release, SHA-256 from its checksums file or GitHub's digest, one hash per version, asked per version. Each takes its
+  own file of the release, never one with "debug" in its name or nexHEN's for the PS4; the kstuffs and nexHEN are put as
+  `<name>_<tag>.elf`, because several authors call theirs `kstuff.elf`, and none takes the place of another: an earlier one of the same tool stays, and the sheet says so at the end. TITAN-CORE's and nexHEN's
+  pictures come from their own repositories (PNG, 512 KB at most, kept on the TV); the others have a sign. The file goes
   to the payload folder (etaHEN's only when etaHEN answers, asked when the tool is opened, and not when OnionHEN's folder is in `/data`, or `/data` was not read, and no greeting names etaHEN; none, and the sheet says so, when nothing answers and etaHEN's folder is there; else `/data/ps5_autoloader`, which belongs to no jailbreak and Payloads lists under each), where an earlier one is set aside as `<name>.old` (`<name>.old-2` when the user has a file of that name, which stays) until the new one has its name; nothing is run or set to start at boot. The kind of file etaHEN's release carries is **por
   confirmar** (`.elf`, then `.bin`, is taken).
 
 - **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
-  Large the system's larger text counts up to 1.05, so that More keeps its width. A row of
+  Large the system's larger text counts up to 1.05, so that More keeps its width. While the button is
+  Send NOVA-HEN, a row without room for it (with the Store or Trophies at Large, with both at Medium with larger text) has More as
+  an icon alone, 14 dp of side in place of 20 and no padlock on Payloads, and the six at Large keep Large's own text. A row of
   more than three beside Play reaches past the scrim, so its buttons rest on the sheet's panel colour. A console that lost its
   unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:
@@ -749,7 +772,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
-  is there only for an app folder, a red line under the table, as are another store's Install and, in plain text, Repair. An update the console's installer cannot do has no button: a line says
+  is there only for an app folder, a red line under the table, as are another store's Install and, in plain text, Repair and "Install on several consoles". An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one is offered whatever version is there, and asks more before it is
   installed over an installed folder, or when what is there could not be read: the console keeps only one of the two, and both use the same saved data. A long text
   opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is
@@ -763,10 +786,33 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   of light goes down the figures and pushes the rows' end; no amount: only a light along the rows. Orbit: the figure in a slanted belt with
   a light at its head; no amount: three lights winding round. Cover: a tile that lights up dot by dot, with the figure beside
   it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
-  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Cancel and Back ask first ("Keep installing" focused, "Stop" red) while the job goes on. One that cannot be
-  stopped (a removal, from its first moment) can be closed: its sheet comes back when it ends or can be stopped. One that is
-  stopping can be closed too, and its sheet comes back only if it did not stop, or something went wrong. The TV stays awake while a
-  job runs, on every page, or waits in the open Store for a reading to end. L1/R1 change no tab under a sheet.
+  stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Close (focused) and Back only close the sheet: the job goes on. "Stop" is beside Close while
+  the job can be stopped, and asks first ("Keep installing" focused, "Stop" red).
+- **A job left running** is a line under the page's title, with its name, what it is doing and how far; OK there, or on any card, opens its sheet again, and closing it goes back to where it was opened.
+  It goes on when the Store is left. Its end opens the sheet by itself, once: in the open Store, or the next time that console's Store opens
+  (or Storage). One that was stopped as asked says nothing more.
+- **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
+  question. It may be left waiting too, with the Store closed; jobs begin in the order they were asked for. The TV stays awake while one runs or
+  waits, on every page. L1/R1 change no tab under a sheet.
+- **On several consoles** (`ui/store/SeveralConsoles.kt`): "Install on several consoles", a line in an app's sheet when the app knows two or more, opens a page of
+  the same sheet with all of them, a row each, none ticked: there is no button for all, and no choice is remembered. OK ticks a row; one that cannot be chosen
+  says why, and takes the focus to be read. The focus opens on the first that can be chosen, and what arrives never moves it. The button says how many, and one
+  confirmation has what each installs and every question, by console.
+  - The others are looked at one after another while the page is open, each with the probe that opens a Store and one light reading of that app alone,
+    never during Remote Play nor while a job runs there, which holds up no other; nothing is written on one that was not chosen. One the app is not
+    for (PS4, PS5) is not asked at all.
+  - Each chosen one gets a job of its own in the same queue, in the list's order, with all that a job has alone: who answers at the address, what another
+    device is using. One that fails, stops or asks stops no other. Its row says how it goes; OK opens its question or its error in full.
+  - With the page closed, a line under the Store's title says it of each, what asks and what failed first, and OK opens the page again. A failure or a question
+    stays until it is told, there or in that console's own Store or Storage; one that went well goes with the page that showed it.
+  - Stopping one asks "only on" it or "on all" while more than one goes on or waits, also one asked for alone, but never a removal; it says on which of those that can still be stopped the installed version is already gone. What ended stays. The app's file is downloaded again for each console.
+- **On another device** (`ui/store/OthersScreen.kt`): what the other devices say they are doing on a console, from the console's More while its FTP
+  server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
+  only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes
+  over the focused row. The console is read every 5 s, light, while the page or the Store is in front and no other page of the app reads it; not during Remote
+  Play. A reading without an answer is one without news: on a console that is off, nobody is at work for ever. What is wrong with the reading stays in sight under the list.
+  In the Store a device at work is one line beside the title, which moves nothing: what it is doing and how far come first and always have room, a long console name
+  being cut in its middle, and the other device's title comes last and is what is cut.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 

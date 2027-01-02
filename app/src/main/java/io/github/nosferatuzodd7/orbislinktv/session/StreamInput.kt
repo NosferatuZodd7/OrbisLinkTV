@@ -24,11 +24,17 @@ class StreamInput(
         send(controllers.state)
     }
 
+    /** The pads whose Cross was pressed here. */
+    private val crosses = mutableSetOf<Int>()
+
     fun onKey(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
         // A Cross held since a screen (the stream menu's PS button) only repeats: it is the game's when it is pressed again.
-        if (event.repeatCount > 0 && InputNormalizer.isGamepadSource(event.source) && controllers.buttonOf(event) == PadButton.Cross &&
-            !controllers.state.isPressed(ControllerState.CROSS)) return true
+        if (InputNormalizer.isGamepadSource(event.source) && controllers.buttonOf(event) == PadButton.Cross) when {
+            event.action == KeyEvent.ACTION_UP -> crosses -= event.deviceId
+            event.repeatCount == 0 -> crosses += event.deviceId
+            event.deviceId !in crosses -> return true
+        }
         if (!controllers.onKeyEvent(event)) return false
         if (controllers.state.buttons and MENU_CHORD == MENU_CHORD) {
             controllers.releaseAll() // the chord itself never reaches a game as a held Options + Share

@@ -20,7 +20,7 @@ class FakeTransport : PayloadTransport {
     fun dir(path: String, vararg entries: FtpEntry) { dirs[path] = entries.toList() }
     fun text(path: String, body: String) { files[path] = body.toByteArray(StandardCharsets.UTF_8) }
 
-    override fun list(dir: String): List<FtpEntry> {
+    override fun list(dir: String, maxBytes: Int): List<FtpEntry> {
         if (gone || dir in unreachable) throw FtpException("not answering", final = false)
         return dirs[dir] ?: throw FtpException("no such folder", final = true, missing = true)
     }

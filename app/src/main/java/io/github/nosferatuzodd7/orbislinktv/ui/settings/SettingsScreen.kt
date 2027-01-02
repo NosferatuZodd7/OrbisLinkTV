@@ -1,6 +1,7 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChosenBar
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
@@ -9,7 +10,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeTopEdge
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -259,7 +259,7 @@ private fun CategoryRow(
         chosen = open,
     ) {
         // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab. In a theme always: the focus is outside it.
-        if (open && !(focused && OrbisTheme.colors.own)) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
+        if (open && !(focused && OrbisTheme.colors.own)) ChosenBar()
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleSmall)

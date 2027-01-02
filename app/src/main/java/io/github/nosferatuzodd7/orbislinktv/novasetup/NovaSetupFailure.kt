@@ -23,7 +23,6 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     NovaTooOld(R.string.nova_setup_nova_too_old),
     HashMismatch(R.string.nova_setup_hash),
     ReleaseChanged(R.string.nova_setup_release_changed),
-    NotAgreed(R.string.nova_setup_not_agreed),
     NotKept(R.string.nova_setup_not_kept),
     NoKeptFile(R.string.nova_setup_no_kept_file),
 
@@ -41,6 +40,9 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     /** A payload carries the firmwares it knows; on a PS5's other one it ends before its first line, and says nothing. */
     NotStartedPs5(R.string.nova_setup_not_started_ps5),
     LanUnsure(R.string.nova_setup_lan_unsure),
+
+    /** The one just sent found it there, and ended. */
+    RunsUnseen(R.string.nova_setup_runs_unseen),
     StartedElsewhere(R.string.nova_setup_started_elsewhere),
     StillRunning(R.string.nova_setup_still_running),
     Occupied(R.string.nova_setup_occupied),
@@ -50,5 +52,5 @@ enum class NovaSetupFailure(@param:StringRes val message: Int) {
     NotStored(R.string.nova_setup_not_stored),
 }
 
-/** Never carries the pairing code, a secret or what a server said. [offer]: what to ask the user about, for [NovaSetupFailure.NotAgreed]. */
-class NovaSetupException(val failure: NovaSetupFailure, val offer: NovaOffer? = null) : Exception(failure.name)
+/** Never carries the pairing code, a secret or what a server said. */
+class NovaSetupException(val failure: NovaSetupFailure) : Exception(failure.name)

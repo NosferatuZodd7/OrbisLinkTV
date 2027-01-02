@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -22,6 +24,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevice
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
+import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
+import io.github.nosferatuzodd7.orbislinktv.store.Told
+import io.github.nosferatuzodd7.orbislinktv.ui.store.OthersScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.OthersUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.SeveralRow
+import io.github.nosferatuzodd7.orbislinktv.ui.store.read
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.credentials.PsnAccount
@@ -86,6 +98,15 @@ class TacticalTest {
     private val account = PsnAccount("AQIDBAUGBwg=", "PlayerOne")
     private val app = ps4Contents().rows[0]
     private val job = StoreJob.Running(ps4, app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+    private val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", app.name, app.titleId, percent = 42)
+    private val asks = StoreJob.Asks(ps4, app.name, StoreStep.Stage.Checking, listOf(OtherJob("3f9a1c07", theirs, noNews = false)), Told()) { true }
+    private val others = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, listOf(theirs), emptyList()), noNews = false)), unknown = false, newer = false)
+    /** One of two of the same name, told apart by its address. */
+    private val named = ps4.copy(name = "${ps4.name} (${ps4.address})")
+    private val several = StoreStep.Several(
+        app.name, app.titleId,
+        listOf(SeveralRow(named, job = job.copy(console = named)), SeveralRow(ps5, job = job.copy(console = ps5), waits = true), SeveralRow(resting, app, replaces = true)), setOf(resting.id),
+    )
     private val left = Leftover(Leftover.Kind.Other, "/data/pkg/example.pkg", "example.pkg", false, 1_000, "")
     private val storage = StorageUiState(listOf(ps4, ps5), left = Leftovers(listOf(left), true))
 
@@ -112,6 +133,15 @@ class TacticalTest {
         Shown("store tool", asks = true, content = store(StoreStep.ConfirmTool(ToolOffer(OfficialTool.EtaHen, "v1.0", "etaHEN.elf", "", "", "2026-12-01")))),
         Shown("store transfer", content = store(StoreStep.Working(job))),
         Shown("store stop", asks = true, content = store(StoreStep.ConfirmStop(job))),
+        Shown("store, a job's line") { StoreScreen(ps4.name, StoreUiState(ps4Contents(), here = job, others = others), object : StoreEvents {}, onDone = {}) },
+        Shown("store, several consoles' line") { StoreScreen(ps4.name, StoreUiState(ps4Contents(), several = several.rows.take(2)), object : StoreEvents {}, onDone = {}) },
+        Shown("store, another device", asks = true, content = store(StoreStep.ConfirmOther(asks))),
+        Shown("several consoles") { StoreScreen(ps4.name, StoreUiState(ps4Contents(), sheet = StoreSheet(app, several, "")), object : StoreEvents {}, onDone = {}) },
+        Shown("several consoles, install", asks = true, content = store(several.copy(over = StoreStep.Several.Install))),
+        Shown("several consoles, stop", asks = true, content = store(several.copy(over = StoreStep.Several.Stop(named)))),
+        Shown("others") { OthersScreen(ps4.name, OthersUiState().read(others), onDone = {}) },
+        Shown("one of the others", open = theirs.title) { OthersScreen(ps4.name, OthersUiState().read(others), onDone = {}) },
+        Shown("storage, another device", asks = true) { StorageScreen(storage.copy(other = asks)) },
         Shown("payloads", content = payloads()),
         Shown("payload", open = "ftpsrv.elf", content = payloads()),
         Shown("payload that warns", asks = true, open = "loader.bin", content = payloads()),
@@ -123,7 +153,7 @@ class TacticalTest {
         Shown("about") { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) },
         Shown("nova") { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
         Shown("nova details", open = string(R.string.nova_details)) { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
-        Shown("nova offer", asks = true) { NovaScreen(ps4, NovaExamples.offer, object : NovaEvents {}, onDone = {}) },
+        Shown("nova to send", asks = true) { NovaScreen(ps4, NovaExamples.confirms, object : NovaEvents {}, onDone = {}) },
         Shown("nova settings question", asks = true) { NovaScreen(ps4, NovaExamples.settingsDiffer, object : NovaEvents {}, onDone = {}) },
         Shown("transfer code") { ReceiveTransferScreen(ReceiveState.EnterCode("123 456", "Office-PC", 3, lastWrong = false), {}, {}, {}, {}) },
     )
@@ -182,7 +212,7 @@ class TacticalTest {
                 if (Regex("""192\.0\.2\.\d+""").findAll(text).any { at in it.range }) { seen += on.name; if (face != mono) failures += "${on.name}: \"$text\"" }
             }
         }
-        assertTrue("$seen", seen.containsAll(listOf("consoles", "a console's details")))
+        assertTrue("$seen", seen.containsAll(listOf("consoles", "a console's details", "several consoles", "several consoles, stop", "store, several consoles' line")))
         assertEquals(emptySet<String>(), failures)
     }
 
@@ -207,6 +237,20 @@ class TacticalTest {
     fun theCautionBandIsOnlyOverAWarningOrAQuestionThatChangesSomething() {
         val wrong = mutableListOf<String>()
         each { on -> if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(Cautioned), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() != on.asks) wrong += on.name }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A page or a question has one filled button, and one that only asks first is not filled. */
+    @Test
+    fun noPageHasTwoFilledButtons() {
+        val c = Theme.Tactical.colors!!
+        val wrong = mutableListOf<String>()
+        each { on ->
+            val filled = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.config.getOrNull(Underlay)?.single() in listOf(c.main, c.delete) && !it.config.contains(SemanticsProperties.Selected) }
+            // Under a question, at the right, the page keeps its own.
+            val asking = filled.filter { !on.asks || it.boundsInRoot.left > 600 }
+            if (asking.size > 1) wrong += "${on.name}: ${asking.map { it.config.getOrNull(SemanticsProperties.Text) }}"
+        }
         assertEquals(emptyList<String>(), wrong)
     }
 

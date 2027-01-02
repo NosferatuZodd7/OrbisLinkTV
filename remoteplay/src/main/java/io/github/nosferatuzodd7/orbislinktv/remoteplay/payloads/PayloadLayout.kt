@@ -113,17 +113,29 @@ object PayloadLayout {
         return fileName.substring(dot).lowercase()
     }
 
-    private val PAYLOAD_EXTENSIONS = listOf(".elf", ".bin", ".self", ".prx", ".sprx", ".lua", ".jar", ".js", ".so")
+    private val PAYLOAD_EXTENSIONS = listOf(".elf", ".bin", ".self", ".prx", ".sprx", ".plugin", ".lua", ".jar", ".js", ".so")
     // A version at the end after "-", "_", " " or ".": "-2.5b", "_v1.10", " 1.0" — a "v" or a dot in it, so "_30_fps" stays.
-    private val VERSION = Regex("""^(.+?)[-_ .](v\d+(\.\d+)*[a-z]*\d*(\.\d+)*|\d+(\.\d+)+[a-z]*\d*(\.\d+)*)$""")
+    // No \d and \s in these two, nor lowercase() below: on Android they take the digits, spaces and letters of every alphabet.
+    private val VERSION = Regex("""^(.*?[^ ])[-_ .](v[0-9]+(\.[0-9]+)*[a-z]*[0-9]*(\.[0-9]+)*|[0-9]+(\.[0-9]+)+[a-z]*[0-9]*(\.[0-9]+)*)$""")
 
-    // The number a second copy gets, from a browser or from the PC app: "x (2)".
-    private val COPY = Regex("""^(.+?)(\s*\(\d+\))+$""")
+    private val TAG = Regex("^[-_]v?[0-9]+\\.[0-9]")
 
-    /** A payload's name whatever its version, type and the number of a copy: "kstuff-lite_v1.10.elf" -> "kstuff-lite", "GoldHEN_v2.4b18 (1).bin" -> "goldhen". */
+    // What a copy gets, from a browser or from the PC app ("x (2)"), from Windows ("x - Copy") or from Linux ("x (copy)"); macOS writes an accent apart.
+    private const val COPY_WORD = "(copy|copia|c(\u00F3|\u00D3|o\u0301)pia)"
+    private val COPY = Regex("^(.*[^ ])( *\\(([0-9]+|$COPY_WORD)\\)| - $COPY_WORD)$")
+
+    /**
+     * A payload's name whatever its version, its type and the mark of a copy, in any order: "kstuff-lite_v1.10.elf" -> "kstuff-lite",
+     * "GoldHEN_v2.4b18 (1).bin" -> "goldhen". The PC app has the same rule: payload_names.tsv says it in words.
+     */
     fun payloadKey(fileName: String): String {
-        val key = stripExtensions(fileName.lowercase()).let { COPY.matchEntire(it)?.groupValues?.get(1) ?: it }
-        return VERSION.matchEntire(key)?.groupValues?.get(1) ?: key
+        var key = fileName.map { if (it in 'A'..'Z') it + 32 else it }.joinToString("")
+        do {
+            val before = key
+            key = stripExtensions(key)
+            key = (COPY.matchEntire(key) ?: VERSION.matchEntire(key))?.groupValues?.get(1) ?: key
+        } while (key != before)
+        return key
     }
 
     /** The version read off a file name, or "" when it has none: "GoldHEN_v2.4b18.bin" -> "v2.4b18", "ps4debug.bin" -> "". */
@@ -152,7 +164,10 @@ object PayloadLayout {
     fun knownPayload(fileName: String): KnownPayload? {
         val key = payloadKey(fileName)
         if (key.isEmpty()) return null
-        return KNOWN.firstOrNull { entry -> entry.keys.split('|').any { it == key } }
+        // A tag with words after its number ("kstuff-ng_v1.06-beta") is no version to payloadKey: the longest name before one.
+        return KNOWN.flatMap { entry -> entry.keys.split('|').map { it to entry } }
+            .filter { (name, _) -> key == name || key.startsWith(name) && TAG.containsMatchIn(key.substring(name.length)) }
+            .maxByOrNull { (name, _) -> name.length }?.second
     }
 
     // ── autoload.txt (PS5 autoloader) ───────────────────────────────────────────
@@ -291,7 +306,7 @@ object PayloadLayout {
     }
 
     // GoldHEN's own plugins, then the payloads people keep on a PS4 and a PS5. English, from the projects' pages; a
-    // source is the project's page, never a download address. Ported from payload_layout.cpp (Dec 2026).
+    // source is the project's page, never a download address. Ported from payload_layout.cpp (Jan 2027).
     // Public for the app's PayloadQrTest and scripts/make-payload-qrs.py: each source has a QR made at build time.
     val KNOWN = listOf(
         KnownPayload("afr", "Redirects a game's files to /data/, for mods (Application File Redirector).", ""),
@@ -323,18 +338,33 @@ object PayloadLayout {
         KnownPayload("exit-idu|exit_idu", "Takes the console out of its demo (kiosk) mode.", ""),
         KnownPayload(
             "etahen",
-            "etaHEN: a PS5 homebrew enabler (FTP, the package installer, cheats, plugins), with no public release since " +
-                "December 2025.",
+            "etaHEN: a PS5 homebrew enabler (FTP, the package installer, cheats, plugins). 3.0 Beta is for firmware 14.00 to 14.42: " +
+                "on 13.60 and older, its author says to stay on 2.5B.",
             "https://github.com/etaHEN/etaHEN",
         ),
         KnownPayload("kstuff|kstuff-lite", "Kernel patches that let fake packages (fPKG) run, and turn on the debug settings.", ""),
         KnownPayload(
             "kstuff-ng|kstuff_ng",
-            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its author lists firmware 1.00 to 13.60. " +
-                "Never run two kstuffs at the same time.",
+            "kstuff-ng: kernel patches that let fake packages (fPKG) run on a PS5. Its version 1.06 is for firmware up to 13.60, " +
+                "with a separate file for 14.x (kstuff-14xx). Never run two kstuffs at the same time.",
             "",
         ),
-        KnownPayload("nexhen|nexhen-ps4|nexhen-ps5", "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins).", ""),
+        KnownPayload(
+            "kstuff-14xx",
+            "kstuff-ng's file only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there; never run it with another kstuff.",
+            "",
+        ),
+        KnownPayload(
+            "kstuff-ng-p2k",
+            "Pharaoh2k's build of kstuff-ng: one file for firmware 1.00 to 14.42. Never run two kstuffs at the same time.",
+            "",
+        ),
+        KnownPayload(
+            "nexhen|nexhen-ps4|nexhen-ps5|nexhen_ps5",
+            "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins), with a kstuff inside. " +
+                "In version 1.50 that one stops at firmware 13.60: from 14.00 on, load kstuff-14xx with it.",
+            "",
+        ),
         KnownPayload(
             "pldmgr|payload-manager|payload_manager|payloadmanager",
             "Payload Manager: keeps payloads on the PS5 and starts them, from its own page on port 8084 of the console.",
@@ -342,7 +372,7 @@ object PayloadLayout {
         ),
         KnownPayload(
             "kraken-mount|kraken_mount|krakenmount",
-            "Kraken Mount: mounts game images on a PS5. Not to be loaded together with TITAN-CORE.",
+            "Kraken Mount: mounts game images on a PS5. Not to be loaded together with TITAN-CORE or ShadowMountPlus.",
             "",
         ),
         KnownPayload("elfldr|elf-loader|elfloader", "The ELF loader: it takes payloads on port 9021.", ""),
@@ -380,7 +410,7 @@ object PayloadLayout {
         KnownPayload(
             "onionhen",
             "OnionHEN: a PS5 homebrew enabler with a Toolbox in the settings (payloads, plugins, cheats). Load your own " +
-                "kstuff first. Its author lists firmware 4.03 to 13.60.",
+                "kstuff first. Its author lists firmware 4.03 to 14.42.",
             "https://github.com/aydencharles/onionHEN",
         ),
         // Carries the hypervisor jailbreak and fakelibs: named only, never linked or explained (project rule).

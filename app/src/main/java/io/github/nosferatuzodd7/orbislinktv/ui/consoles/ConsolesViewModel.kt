@@ -32,6 +32,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +102,8 @@ data class ConsolesUiState(
     val unlocks: Map<String, Unlock> = emptyMap(),
     /** The consoles whose trophies this build reads, as the last probe of each found; see [trophiesOffered]. */
     val trophies: Set<String> = emptySet(),
+    /** The consoles where NOVA is known to run; on another the hero sends it. */
+    val novaRuns: Set<String> = emptySet(),
     /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
     val loading: Boolean = false,
     /** Only the stored registrations: the hero's text placeholders end then, while the row may still wait for discovery. */
@@ -143,6 +147,8 @@ class ConsolesViewModel(
     private val previews: PreviewStore? = null,
     // Whether an unlocked console has trophies to read; null when that cannot be told now. Blocking.
     private val trophiesReadable: (Console) -> Boolean? = { false },
+    // The consoles where NOVA is known to run, for the whole app.
+    private val novaRuns: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet()),
 ) : ViewModel(), ConsolesEvents {
     private val _state = MutableStateFlow(ConsolesUiState(loading = true, heroLoading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
@@ -187,6 +193,11 @@ class ConsolesViewModel(
         search()
         loadRegistrations()
         loadAccounts()
+        viewModelScope.launch { novaRuns.collect { runs -> _state.update { it.copy(novaRuns = runs) } } }
+        // Only as one goes: a card may be older than what its NOVA page has just seen.
+        viewModelScope.launch {
+            _state.map { s -> s.consoles.filter { it.state != ConsoleState.Ready }.map { it.id }.toSet() }.distinctUntilChanged().collect { gone -> novaRuns.update { it - gone } }
+        }
     }
 
     /** Reads the saved accounts; a store failure leaves the list empty, so a fresh account can still be entered. */
@@ -263,19 +274,19 @@ class ConsolesViewModel(
         selectedConsole()?.let { wake(it, toPlay = false) }
     }
 
-    /** What a Play of [consoleId], the open console, does first when it sleeps and was not woken yet; its session then waits ([whenUp]). */
-    fun wakeToPlay(consoleId: String) {
-        val console = selectedConsole()?.takeIf { it.id == consoleId && it.state == ConsoleState.Standby && it.id !in waking } ?: return
-        wake(console, toPlay = true)
+    /** What a Play of [consoleId], the open console, does first when it sleeps and was not woken yet; its session then waits ([whenUp]). Null: no wake-up was needed. */
+    fun wakeToPlay(consoleId: String): Job? {
+        val console = selectedConsole()?.takeIf { it.id == consoleId && it.state == ConsoleState.Standby && it.id !in waking } ?: return null
+        return wake(console, toPlay = true)
     }
 
-    private fun wake(console: Console, toPlay: Boolean) {
+    private fun wake(console: Console, toPlay: Boolean): Job {
         wanted += console.id // before the call: the person may leave while it lasts
         // A Play left before its wake-up went out sends none: null.
         val send = suspend { if (toPlay && console.id !in wanted) Result.success(null) else repository.wakeConsole(console) }
-        sending[console.id] = runOnSelected(console, call = { onlyOn(console, send) }, onSuccessIo = { waitForTheWake(console) }) { s, sent ->
+        return runOnSelected(console, call = { onlyOn(console, send) }, onSuccessIo = { waitForTheWake(console) }) { s, sent ->
             if (sent == null) s else s.onCard(console.id) { it.copy(wakeSent = true, wokenToPlay = toPlay && console.id in waking) }
-        }
+        }.also { sending[console.id] = it }
     }
 
     /** [call], unless another console has [console]'s address by now: this one is then looked for. */
@@ -336,9 +347,10 @@ class ConsolesViewModel(
      * What a session of [consoleId] waits for: a console just woken from here says it is ready before it takes one, so
      * until it answers as awake, or its wake's time is over, and [SETTLING_MS] more. It gives the console as it is by then,
      * with the name the pages say, or null when another has its address and it was not found elsewhere, or when the wake-up failed (its card says why). Null for any other: it goes at once.
+     * [wake]: what [wakeToPlay] gave; it may have failed already.
      */
-    fun whenUp(consoleId: String): Deferred<Console?>? {
-        if (consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
+    fun whenUp(consoleId: String, wake: Job? = null): Deferred<Console?>? {
+        if (wake == null && consoleId !in waking && justUp[consoleId]?.isActive != true && sending[consoleId]?.isActive != true) return null
         // The person had left, and nobody woke it since: its two minutes begin again.
         if (wanted.add(consoleId) && consoleId in waking) waitForTheWake(_state.value.consoles.first { it.id == consoleId }, pause = 0)
         return viewModelScope.async {
@@ -360,7 +372,7 @@ class ConsolesViewModel(
     }
 
     private fun found(console: Console) {
-        if (console.state != ConsoleState.Ready) return
+        if (console.state != ConsoleState.Ready) return novaRuns.update { it - console.id } // also on a card that was already so
         untold.remove(console.id, ConsolesError.NeverWoke)
         _state.update { s -> s.onCard(console.id) { if (it.error == ConsolesError.NeverWoke) it.copy(error = null) else it } }
         if (console.id in waking) {
@@ -638,6 +650,7 @@ class ConsolesViewModel(
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
                 if (consoleId in enablerDue && ftpNotSeen(consoleId) && found !is Unlock.Hen) return
+                if (found !is Unlock.Hen && _state.value.unlocks[consoleId] is Unlock.Hen) novaRuns.update { it - consoleId } // it restarted
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->
@@ -696,7 +709,7 @@ class ConsolesViewModel(
         if (there != null && offered(there, now.unlocks[consoleId])) return true
         val why = when {
             there == null || there.state == ConsoleState.Unknown -> R.string.session_error_unreachable // nothing says that it lost its unlock
-            (now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true -> R.string.hbstore_error_ftp_silent
+            (now.unlocks[consoleId] as? Unlock.Hen)?.ftpSilent == true -> R.string.console_ftp_silent
             else -> closed
         }
         _state.update { s -> s.onCard(consoleId) { it.copy(closed = why, wakeSent = false, error = null) } }

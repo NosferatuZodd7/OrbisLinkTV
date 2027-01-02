@@ -24,25 +24,23 @@ import org.json.JSONTokener
 /** NOVA-HEN publishes one file for each. */
 enum class NovaConsole(internal val key: String) { Ps4("ps4"), Ps5("ps5") }
 
-/** One NOVA-HEN release's file for one type of console: what the user is asked about, by its [tag]. */
-data class NovaOffer(val console: NovaConsole, val tag: String, val sha256: String, val size: Int, internal val url: String) {
-    val page get() = "${NovaReleases.REPOSITORY}/releases/tag/$tag"
-}
+/** One NOVA-HEN release's file for one type of console. */
+data class NovaOffer(val console: NovaConsole, val tag: String, val sha256: String, val size: Int, internal val url: String)
 
 /** A file ready to be sent. [kept]: the one this TV had, not one downloaded now. */
 class NovaElf(val tag: String, val bytes: ByteArray, val kept: Boolean)
 
 /**
  * NOVA-HEN's own releases, in test builds only, with OrbisLink's rules (`nova_release.cpp`): the newest pre-release that
- * has a manifest and this console's file, over HTTPS and only at that repository; the user agrees to each version before
- * it is downloaded; its size and SHA-256 must be the manifest's (and GitHub's digest, when it gives one); the hash of each
- * version is kept from that yes on, and the same version with another one is refused. The last good file stays on this
+ * has a manifest and this console's file, over HTTPS and only at that repository; its size and SHA-256 must be the
+ * manifest's (and GitHub's digest, when it gives one); the hash of each version is kept from its first download on, and
+ * the same version with another one is refused. The last good file stays on this
  * TV, verified again before every use. Blocking.
  */
 class NovaReleases(private val dir: File, private val web: Downloader = Downloader(), private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val looked = ConcurrentHashMap<NovaConsole, Pair<Long, String?>>()
 
-    // {"agreed": ["v0.1.0-dev.3"], "pins": {"ps5": {"v0.1.0-dev.3": "<sha256>"}}, "kept": {"ps5": "v0.1.0-dev.3"}}: nothing secret.
+    // {"pins": {"ps5": {"v0.1.0-dev.3": "<sha256>"}}, "kept": {"ps5": "v0.1.0-dev.3"}}: nothing secret.
     private val memory = File(dir, "nova-releases.json")
 
     /** The newest release for [console], all but its file checked. */
@@ -96,18 +94,10 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
         return tag
     }
 
-    /** The user said yes to this very version, having seen where it comes from: to this file of it, not to one put in its place later. */
-    fun agree(offer: NovaOffer) = remember { all ->
-        val agreed = all.optJSONArray("agreed") ?: JSONArray()
-        if (offer.tag !in agreed.texts()) all.put("agreed", agreed.put(offer.tag))
-        if (all.of("pins").of(offer.console.key).text(offer.tag).isEmpty()) all.pin(offer)
-    }
-
     /** The newest release's file, verified and kept. [check] throws to stop the download; nothing is kept then. */
     fun newest(console: NovaConsole, check: () -> Unit = {}): NovaElf {
         val offer = find(console)
         check()
-        if (offer.tag !in all().optJSONArray("agreed").texts()) throw NovaSetupException(NovaSetupFailure.NotAgreed, offer)
         val bytes = download(offer, check)
         if (bytes.size != offer.size || hexOf("SHA-256", bytes) != offer.sha256) fail(HashMismatch)
         if (!isElf(bytes)) fail(BadRelease)
@@ -226,7 +216,6 @@ class NovaReleases(private val dir: File, private val web: Downloader = Download
 
         private fun JSONObject.of(key: String) = optJSONObject(key) ?: JSONObject()
         private fun JSONObject.pin(offer: NovaOffer) = put("pins", of("pins").put(offer.console.key, of("pins").of(offer.console.key).put(offer.tag, offer.sha256)))
-        private fun JSONArray?.texts(): List<String> = this?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         private fun isElf(bytes: ByteArray) = bytes.size >= 4 && bytes[0].toInt() == 0x7f && bytes.decodeToString(1, 4) == "ELF"
 
         private fun asset(release: JSONObject, name: String): JSONObject? =

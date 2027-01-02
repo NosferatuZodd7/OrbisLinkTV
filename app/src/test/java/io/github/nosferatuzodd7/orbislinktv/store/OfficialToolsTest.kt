@@ -116,10 +116,86 @@ class OfficialToolsTest {
         fun refused(vararg assets: String) { web.body(latest, release("v1.0", *assets)); assertEquals(StoreFailure.ToolNoHash, failureOf { tools().find(tool) }) }
         refused(asset("v1.0", "titan.elf"))
         refused(asset("v1.0", "titan.elf", "md5:00"))
-        refused(asset("v1.0", "titan.zip", "sha256:$sha"))
+        web.body(latest, release("v1.0", asset("v1.0", "titan.zip", "sha256:$sha")))
+        assertEquals(StoreFailure.ToolNoFile, failureOf { tools().find(tool) })
         refused(asset("v1.0", "titan.elf", "sha256:$sha", url = "https://github.com/someone/TITAN-CORE/releases/download/v1.0/titan.elf"))
         refused(asset("v1.0", "titan.elf", "sha256:$sha", url = at("v0.9", "titan.elf")))
         refused(asset("v1.0", "../titan.elf", "sha256:$sha"))
+    }
+
+    // Releases as their authors have them: several files, and two projects that call theirs "kstuff.elf".
+    @Test
+    fun eachToolTakesItsOwnFileAndHasANameOfItsOwnOnTheConsole() {
+        fun releaseOf(repository: String, tag: String, vararg names: String) = web.body(
+            "https://api.github.com/repos/$repository/releases/latest",
+            release(tag, *names.map { asset(tag, it, "sha256:" + hexOf("SHA-256", it.toByteArray()), "https://github.com/$repository/releases/download/$tag/$it") }.toTypedArray()),
+        )
+        releaseOf("EchoStretch/kstuff-lite", "v1.11", "kstuff.elf", "ps5-kstuff-ldr.zip")
+        releaseOf("EchoStretch/kstuff-ng", "v1.06", "kstuff-14xx-debug.elf", "kstuff-14xx.elf", "kstuff.elf", "kstuff.elf.sha256")
+        releaseOf("Pharaoh2k/kstuff-ng-p2k", "v1.06-p2k.5", "kstuff-ng-p2k-1.06.5.elf")
+        releaseOf("ItsJokerZz/nexHEN", "v1.50", "nexHEN-PS4.bin", "nexHEN-PS4.elf", "nexHEN-PS5.elf")
+        releaseOf("devchmod/TITAN-CORE", "v1.0", "titan-core_v1.0.elf")
+        releaseOf("etaHEN/etaHEN", "2.5b", "etaHEN.bin")
+        val offers = OfficialTool.entries.associateWith { tools().find(it) }
+        val names = mapOf(
+            OfficialTool.TitanCore to ("titan-core_v1.0.elf" to "titan-core_v1.0.elf"),
+            OfficialTool.KstuffLite to ("kstuff.elf" to "kstuff-lite_v1.11.elf"),
+            OfficialTool.KstuffNg to ("kstuff.elf" to "kstuff-ng_v1.06.elf"),
+            OfficialTool.Kstuff14 to ("kstuff-14xx.elf" to "kstuff-14xx_v1.06.elf"),
+            OfficialTool.KstuffNgP2k to ("kstuff-ng-p2k-1.06.5.elf" to "kstuff-ng-p2k-1.06.5.elf"),
+            OfficialTool.NexHen to ("nexHEN-PS5.elf" to "nexHEN_v1.50.elf"),
+            OfficialTool.EtaHen to ("etaHEN.bin" to "etaHEN.bin"),
+        )
+        assertEquals(names, offers.mapValues { (_, offer) -> offer.url.substringAfterLast('/') to offer.fileName })
+        for ((tool, offer) in offers) {
+            assertEquals(hexOf("SHA-256", names.getValue(tool).first.toByteArray()), offer.sha256)
+            assertTrue(offer.fileName, PayloadLayout.knownPayload(offer.fileName) != null) // Payloads says what it is
+        }
+        releaseOf("EchoStretch/kstuff-ng", "v1.07", "kstuff.elf") // one file again
+        assertEquals(StoreFailure.ToolNoFile, failureOf { tools().find(OfficialTool.Kstuff14) })
+    }
+
+    @Test
+    fun aPictureIsASmallPngOfTheAuthorsAndIsKeptOnceItCouldBeRead() {
+        fun OfficialTools.picture(tool: OfficialTool) = picture(tool) { bytes -> bytes.takeIf { it.last() == 2.toByte() } }
+        val address = "https://raw.githubusercontent.com/devchmod/TITAN-CORE/HEAD/ps5/icon0.png"
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
+        assertNull(tools().picture(tool)) // none there: 404
+        for (wrong in listOf("<svg/>".toByteArray(), "<html>".toByteArray(), png.copyOf(4), png.copyOf(8), png + ByteArray(512 shl 10))) {
+            web.body(address, wrong)
+            assertNull(tools().picture(tool))
+        }
+        web.body(address, png)
+        assertTrue(tools().picture(tool).contentEquals(png))
+        web.down = true
+        assertTrue(tools().picture(tool).contentEquals(png))
+        assertNull(tools().picture(OfficialTool.NexHen)) // no answer
+        web.down = false
+        // One kept that went bad is asked for again.
+        for (bad in listOf(byteArrayOf(), png.copyOf(9))) {
+            File(temp.root, "tool-pictures/TITAN-CORE.png").writeBytes(bad)
+            assertTrue(tools().picture(tool).contentEquals(png))
+        }
+        web.asked.clear()
+        for (none in listOf(OfficialTool.KstuffNg, OfficialTool.KstuffLite, OfficialTool.EtaHen)) assertNull(tools().picture(none))
+        assertNull(tools(enabled = false).picture(OfficialTool.NexHen))
+        assertEquals(emptyList<String>(), web.asked)
+        // No room to keep it: shown all the same.
+        assertTrue(OfficialTools(temp.newFile(), web.downloader, enabled = true).picture(tool).contentEquals(png))
+    }
+
+    // Its name has the version, so an earlier one stays: both could start with the console.
+    @Test
+    fun earlierOnesOfTheSameToolAreSaid() {
+        val console = FakeConsole()
+        for (name in listOf("kstuff.elf", "kstuff-lite_v1.11.elf", "kstuff-ng_v1.06.elf", "kstuff-14xx_v1.06.elf", "nexHEN-PS5.elf", "titan.elf", "autoload.txt")) console.file("/data/ps5_autoloader/$name", "x")
+        console.folder("/data/ps5_autoloader/kstuff-lite_v1.0.elf")
+        fun others(name: String) = StoreWork(console, FakeControl(), Unfinished(File("unused")), "0a1b2c3d").putTool("/data/ps5_autoloader", name) { bytes }.others
+        assertEquals(setOf("kstuff.elf", "kstuff-lite_v1.11.elf"), others("kstuff-lite_v1.12.elf").toSet())
+        assertEquals(listOf("kstuff-ng_v1.06.elf"), others("kstuff-ng_v1.07-beta.elf"))
+        assertEquals(listOf("nexHEN-PS5.elf"), others("nexHEN_v1.50.elf"))
+        assertEquals(emptyList<String>(), others("kstuff-14xx_v1.06.elf")) // the same one, put again
+        assertEquals(emptyList<String>(), others("etaHEN.bin"))
     }
 
     @Test

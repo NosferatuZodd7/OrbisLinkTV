@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.store
 
+import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.PackageApp
@@ -8,6 +9,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.inStoreOrder
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 
 // Made-up homebrew (no real app, author or ID), through the Store's own rows, as its stores would list them.
 internal fun examplePackage(id: String, name: String, version: String = "1.0", type: String = "Homebrew", description: String = "", author: String = "Exemplo Dev", size: String = "4.2 MB", firmware: String = "all") =
@@ -57,3 +59,18 @@ internal val ExampleFolders = listOf(
 )
 
 internal fun <T> failed(failure: io.github.nosferatuzodd7.orbislinktv.store.StoreFailure) = StoreList<T>(emptyList(), error = StoreException(failure))
+
+/** One console for each thing that the page of several consoles may say of an app before it goes there. */
+internal fun severalRows(): List<SeveralRow> {
+    fun console(at: Int, name: String, isPs5: Boolean = true) = Ps5.copy(id = "0A1B2C3D4E0$at", name = name, address = "192.0.2.3$at", isPs5 = isPs5)
+    fun app(installed: Installed?, isPs5: Boolean = true) = storeRows(listOf(ExampleFolders[0]), emptyList(), installed, isPs5).single()
+    return listOf(
+        SeveralRow(console(1, "Sala"), app(Installed(folders = mapOf("PPSA99999" to "01.000.001")))),
+        SeveralRow(console(2, "Quarto"), app(Installed())),
+        SeveralRow(console(3, "Sótão"), app(Installed(folders = mapOf("PPSA99999" to "01.000.000")))),
+        SeveralRow(console(4, "Cave", isPs5 = false), app(Installed(), isPs5 = false)),
+        SeveralRow(console(5, "Garagem"), why = R.string.hbstore_several_off),
+        SeveralRow(console(6, "Escritório"), app(null)),
+        SeveralRow(console(7, "Cozinha")),
+    )
+}

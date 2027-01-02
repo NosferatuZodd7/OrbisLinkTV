@@ -116,7 +116,8 @@ internal class OnePad : InputDeviceSource {
 
     override fun deviceIds() = intArrayOf(PAD_ID)
 
-    override fun gamepad(id: Int) = pad.takeIf { id == PAD_ID }
+    // The next id is another one like it, for whoever presses on two; the list has only the first.
+    override fun gamepad(id: Int) = pad.copy(id = id).takeIf { id == PAD_ID || id == PAD_ID + 1 }
 
     override fun setListener(listener: InputManager.InputDeviceListener?) = Unit
 

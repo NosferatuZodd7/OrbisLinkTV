@@ -77,7 +77,7 @@ class FakeConsole : ConsoleFiles {
         if (gone || loses(call)) throw FtpException("no answer") else if (refuses(call)) throw FtpException("no", final = true) else block().also { if (mutes(call)) throw FtpException("no answer") }
 
     // Filtered as FtpClient does.
-    override fun list(dir: String) = listAll(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
+    override fun list(dir: String, maxBytes: Int) = listAll(dir).filter { !it.isSymlink && PayloadPaths.safeName(it.name) }
 
     override fun listAll(dir: String): List<FtpEntry> = live("list $dir") {
         inside(real(dir, last = true)).mapNotNull { path ->
@@ -96,7 +96,7 @@ class FakeConsole : ConsoleFiles {
         return (folders + files.keys).filter { it.startsWith("$dir/") && '/' !in it.removePrefix("$dir/") }.sorted()
     }
 
-    override fun fetch(path: String, maxBytes: Int): ByteArray = live { files[path] ?: throw FtpException("no such file", final = true) }
+    override fun fetch(path: String, maxBytes: Int): ByteArray = live("fetch $path") { files[path] ?: throw FtpException("no such file", final = true, missing = true) }
     override fun size(path: String): Long? = live("size $path") { files[path]?.size?.toLong() }
     override fun store(path: String, bytes: ByteArray) = upload(path) { it.write(bytes) }
     override fun copyRange(path: String, offset: Long, length: Long, sink: OutputStream) = live("read $path") {

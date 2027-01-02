@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.copying
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
@@ -44,7 +41,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,11 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
@@ -82,7 +73,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout.Au
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadOutcome
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
-import io.github.nosferatuzodd7.orbislinktv.ui.consoles.fadeCutText
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
@@ -97,7 +88,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
-import kotlinx.coroutines.launch
 
 @Composable
 fun PayloadsRoute(viewModel: PayloadsViewModel, consoleName: String, onDone: () -> Unit) {
@@ -294,7 +284,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
         onClick = onClick,
         modifier = modifier,
         file = true,
-        port = item.port?.toString().orEmpty(),
+        copied = item.port?.toString().orEmpty(),
     )
 }
 
@@ -303,18 +293,23 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
  * [tone] after an optional [icon]; only the focus has a ring.
  */
 @Composable
-internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, tagLines: Int = 1, file: Boolean = false, port: String = "") {
+internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, tagLines: Int = 1, file: Boolean = false, copied: String = "", lead: (@Composable () -> Unit)? = null) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(title, style = type.titleSmall.let { if (file) it.copied() else it }, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(description, style = type.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                lead?.invoke()
+                Column {
+                    Text(title, style = type.titleSmall.let { if (file) it.copied() else it }, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(description, style = type.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) Icon(OrbisIcons.themed(icon), contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
-                    Text(type.labelMedium.copying(tags.joinToString("  ·  "), port), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
+                    Text(type.labelMedium.copying(tags.joinToString("  ·  "), copied), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -460,7 +455,7 @@ internal fun accountActivatorNote(fileName: String): Int? = when (PayloadLayout.
 
 /**
  * The confirmation for a pending Run or Boot change, with Cancel focused (the safe option). An account activator's also
- * says what it changes. Taller than the page, Up and Down scroll the text over the buttons, which keep the focus.
+ * says what it changes.
  */
 @Composable
 private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
@@ -475,25 +470,16 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
     }
     val note = accountActivatorNote(pending.item.name)?.takeIf { !knownPs4 && (bootOn || pending is PendingAction.Execute) }
     val texts = listOfNotNull(question, note?.let { stringResource(it) }, if (note != null && bootOn) stringResource(R.string.payloads_note_boot) else null)
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    Column(
-        Modifier
-            // The focus is on Cancel: the pane's title is what TalkBack reads of the text.
-            .then(if (note != null) Modifier.semantics { paneTitle = texts.joinToString(" ") } else Modifier)
-            .onKeyEvent {
-                val down = it.key == Key.DirectionDown
-                if (scroll.maxValue == 0 || it.type != KeyEventType.KeyDown || !(down || it.key == Key.DirectionUp)) return@onKeyEvent false
-                scope.launch { scroll.animateScrollBy((if (down) 0.75f else -0.75f) * scroll.viewportSize) }
-                true
-            },
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-    ) {
-        Column(Modifier.weight(1f, fill = false).fadeCutText(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+    TextOverButtons(
+        // The focus is on Cancel: the pane's title is what TalkBack reads of the text.
+        if (note != null) Modifier.semantics { paneTitle = texts.joinToString(" ") } else Modifier,
+        Spacing.Small,
+        text = {
             texts.forEach { Text(LocalTextStyle.current.copying(it, pending.item.name)) }
             if (pending.item.critical) ToneText(stringResource(R.string.payloads_critical), OrbisTheme.colors.error)
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
-        }
+        },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))

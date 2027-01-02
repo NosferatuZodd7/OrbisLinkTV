@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ControllerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -96,6 +97,7 @@ import io.github.nosferatuzodd7.orbislinktv.session.PictureOffset
 import io.github.nosferatuzodd7.orbislinktv.session.StreamInput
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
@@ -330,6 +332,7 @@ fun StreamRoute(coordinator: SessionCoordinator, controllers: ControllerManager,
                 // Only a streaming session can carry the request.
                 onRest = coordinator::gotoBed.takeIf { state is SessionState.Streaming },
                 isPs5 = (state as? SessionState.Streaming)?.console?.isPs5 == true,
+                restMayTurnOff = (state as? SessionState.Streaming)?.console?.let(::restMayTurnOff) == true,
                 // A short click on one half: the menu has released the pads, so the touchpad alone goes, then nothing.
                 onTouchpad = { left ->
                     scope.launch {
@@ -369,7 +372,7 @@ private fun BlockedBanner(blocked: Boolean) {
     val colors = OrbisTheme.colors
     Box(Modifier.fillMaxSize().padding(top = 32.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).edged(colors, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(OrbisIcons.themed(OrbisIcons.Info), contentDescription = null, Modifier.size(22.dp), tint = colors.info.takeOrElse { colors.textMuted })
@@ -382,7 +385,7 @@ private fun BlockedBanner(blocked: Boolean) {
 @Composable
 private fun Status(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Text(text, color = OrbisTheme.colors.text, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -402,6 +405,7 @@ internal fun StreamMenu(
     onTouchpad: (left: Boolean) -> Unit = {},
     onPs: (long: Boolean) -> Unit = {},
     isPs5: Boolean = false,
+    restMayTurnOff: Boolean = false,
 ) {
     val resumeFocus = remember { FocusRequester() }
     val restFocus = remember { FocusRequester() }
@@ -412,6 +416,7 @@ internal fun StreamMenu(
     if (confirmRest) {
         RestConfirmation(
             isPs5,
+            restMayTurnOff,
             onCancel = { confirmRest = false },
             onConfirm = { confirmRest = false; restFailed = onRest?.invoke() != true },
         )
@@ -530,21 +535,28 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
     }
 }
 
+/** What some users report of a PS5 on firmware 14.00 or newer: it turned itself off in rest mode. Not said when it is not known. */
+internal fun restMayTurnOff(console: Console) =
+    console.isPs5 && console.systemVersion.length == 8 && (console.systemVersion.toIntOrNull() ?: 0) >= 14_000_000
+
 /** Rest mode ends the game unsaved: asked first, with Cancel focused so a stray Center press does nothing. */
 @Composable
-private fun RestConfirmation(isPs5: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun RestConfirmation(isPs5: Boolean, mayTurnOff: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.width(460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).cautioned()
+        TextOverButtons(
+            Modifier.width(if (mayTurnOff) 720.dp else 460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).cautioned()
                 .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
-            verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
+            Spacing.Medium,
+            text = {
+                Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall.asTitle())
+                Text(stringResource(R.string.stream_rest_body))
+                if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
+                if (mayTurnOff) Text(stringResource(R.string.stream_rest_ps5_14))
+            },
         ) {
-            Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall.asTitle())
-            Text(stringResource(R.string.stream_rest_body))
-            if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))

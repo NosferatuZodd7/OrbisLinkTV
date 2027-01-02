@@ -168,11 +168,19 @@ class PayloadLayoutTest {
     @Test
     fun saysWhichFirmwareAPs5PayloadIsFor() {
         fun says(file: String, words: String) = assertTrue(file, words in PayloadLayout.knownPayload(file)?.text.orEmpty())
-        says("etaHEN-2.5B.bin", "no public release since December 2025")
+        says("etaHEN-2.5B.bin", "stay on 2.5B")
         says("ps5debug-NG_v1.3.4.elf", "3.00 to 14.42")
-        says("OnionHEN.elf", "4.03 to 13.60")
+        says("OnionHEN.elf", "4.03 to 14.42")
         assertFalse("9020" in PayloadLayout.knownPayload("OnionHEN.elf")!!.text) // it answers only the console itself
-        says("kstuff-ng_v1.05.elf", "1.00 to 13.60")
+        // Whatever its author writes after the number.
+        for (version in listOf("v1.06", "1.06", "v1.06-beta", "v1.06-rc1", "v1.06-p2k.5")) {
+            says("kstuff-lite_$version.elf", "turn on the debug settings")
+            says("kstuff-ng_$version.elf", "up to 13.60")
+            says("kstuff-14xx_$version.elf", "only for firmware 14.00 to 14.42")
+            says("kstuff-ng-p2k-$version.elf", "1.00 to 14.42")
+            says("nexHEN_$version.elf", "stops at firmware 13.60")
+        }
+        for (other in listOf("kstuff-15xx.elf", "kstuff-other_v1.0.elf", "kstuff-ng2_v1.0.elf")) assertNull(other, PayloadLayout.knownPayload(other))
         says("nexHEN_v1.50.elf", "PS4 and PS5")
         says("pldmgr.elf", "Payload Manager")
         says("kraken-mount.elf", "Kraken Mount")

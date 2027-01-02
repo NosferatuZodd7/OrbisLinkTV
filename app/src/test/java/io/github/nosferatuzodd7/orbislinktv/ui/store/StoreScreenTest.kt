@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -34,10 +35,17 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
 import io.github.nosferatuzodd7.orbislinktv.store.CatalogueApp
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.Installed
 import io.github.nosferatuzodd7.orbislinktv.store.InstalledAs
 import io.github.nosferatuzodd7.orbislinktv.store.OfficialTool
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevice
+import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
+import androidx.compose.ui.state.ToggleableState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
+import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreContents
 import io.github.nosferatuzodd7.orbislinktv.store.StoreException
 import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
@@ -47,16 +55,18 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreList
 import io.github.nosferatuzodd7.orbislinktv.store.StoreOutcome
 import io.github.nosferatuzodd7.orbislinktv.store.StoreRow
 import io.github.nosferatuzodd7.orbislinktv.store.StoreSource
+import io.github.nosferatuzodd7.orbislinktv.store.Told
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+import io.github.nosferatuzodd7.orbislinktv.store.text
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import kotlinx.coroutines.CoroutineScope
@@ -100,7 +110,15 @@ class StoreScreenTest {
         override fun retry() { calls += "retry" }
         override fun readAgain() { calls += "read" }
         override fun confirm() { calls += "confirm" }
+        override fun openJob() { calls += "job"; state = state.copy(sheet = StoreSheet(step = StoreStep.Working(state.here!!))) }
+        override fun stop() { calls += "stop" }
+        override fun openSeveral() { calls += "several" }
+        override fun choose(console: Console) { several { it.copy(chosen = it.chosen + console.id) } }
+        override fun askSeveral() { several { it.copy(over = StoreStep.Several.Install) } }
+        override fun stopHere() { calls += "here" }
     }
+
+    private fun several(change: (StoreStep.Several) -> StoreStep.Several) = step(change(state.sheet!!.step as StoreStep.Several))
 
     private fun step(step: StoreStep) { state = state.copy(sheet = (state.sheet ?: StoreSheet()).copy(step = step)) }
 
@@ -181,7 +199,7 @@ class StoreScreenTest {
         val sending = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 37, 100, 10)
         fun said(job: StoreJob.Running): List<Any?> {
             state = StoreUiState(sheet = StoreSheet(step = StoreStep.Working(job)))
-            assertEquals(string(if (job.cancelling) R.string.sheet_close else R.string.consoles_add_cancel), focused())
+            assertEquals(string(R.string.sheet_close), focused())
             val stops = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(meter().id)!!.isScreenReaderFocusable
             return rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() } + stops + meter().config[SemanticsProperties.ProgressBarRangeInfo]
         }
@@ -194,16 +212,14 @@ class StoreScreenTest {
     @Test
     fun aToolSaysWhichFirmwareItIsForBeforeItIsPutThere() {
         show(ps5Contents())
-        for ((tool, firmware) in listOf(OfficialTool.TitanCore to "up to 13.60", OfficialTool.KstuffLite to "not for firmware 14.10 or newer", OfficialTool.EtaHen to null)) {
+        for ((tool, firmware) in listOf(OfficialTool.TitanCore to "up to 13.60", OfficialTool.KstuffLite to "not for firmware 14.10 or newer", OfficialTool.KstuffNg to "From 14.00 on, take kstuff-14xx", OfficialTool.Kstuff14 to "Only for firmware 14.00", OfficialTool.KstuffNgP2k to "1.00 to 14.42", OfficialTool.NexHen to "up to 14.42", OfficialTool.EtaHen to "stay on 2.5B")) {
             step(StoreStep.ConfirmTool(ToolOffer(tool, "v1.0", "example.elf", "", "", "2026-12-01")))
             rule.waitForIdle()
             assertTrue(shown(string(R.string.hbstore_tool_confirm, tool.label, "v1.0")))
-            assertEquals(tool.label, firmware != null, shown(firmware ?: "firmware"))
-            assertEquals(tool.label, firmware != null, shown(string(R.string.hbstore_tool_one_kstuff)))
-            tool.firmware?.let { limit ->
-                val text = rule.onNodeWithText(string(limit), substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
-                assertTrue(text, text.startsWith(string(limit)))
-            }
+            assertTrue(tool.label, shown(firmware))
+            assertEquals(tool.label, !tool.firmwareSaysAll, shown(string(R.string.hbstore_tool_one_kstuff)))
+            val text = rule.onNodeWithText(firmware, substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+            assertTrue(text, text.startsWith(string(tool.firmware)))
         }
     }
 
@@ -233,18 +249,267 @@ class StoreScreenTest {
         assertEquals(string(R.string.sheet_close), focused())
     }
 
+    private fun severalOn(rows: List<SeveralRow>) {
+        show(ps5Contents())
+        step(StoreStep.Several("Loja de Exemplo", "PPSA99999", rows))
+    }
+
+    @Test
+    fun severalConsolesAreOfferedWhenThereAreSome() {
+        show(ps5Contents())
+        press(Key.DirectionCenter)
+        assertFalse(shown(string(R.string.hbstore_several)))
+        state = state.copy(severalOffered = true)
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("several"), calls)
+    }
+
+    @Test
+    fun aConsoleIsTickedOnlyByThePersonAndEachRowSaysWhyItCannot() {
+        severalOn(severalRows())
+        focusedOn("Quarto · PS5") // the first that can be chosen
+        fun ticks() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNodes().map { it.config[SemanticsProperties.ToggleableState] }
+        assertEquals(List(3) { ToggleableState.Off }, ticks())
+        val says = listOf(
+            "Sala" to string(R.string.hbstore_several_there), "Quarto" to string(R.string.hbstore_not_installed), "Sótão" to string(R.string.hbstore_several_older), "Cave" to string(R.string.hbstore_several_needs_ps5),
+            "Garagem" to string(R.string.hbstore_several_off), "Escritório" to string(R.string.hbstore_several_unread), "Cozinha" to string(R.string.hbstore_several_looking),
+        )
+        val disabled = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled)).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.first()?.text }
+        assertEquals(listOf("Sala · PS5", "Cave · PS4", "Garagem · PS5", "Cozinha · PS5", string(R.string.hbstore_several_none)), disabled)
+        press(Key.DirectionUp)
+        for ((name, why) in says) {
+            focusedOn(name)
+            assertTrue(focused(), focused().endsWith(why))
+            press(Key.DirectionDown)
+        }
+        assertEquals(string(R.string.hbstore_several_none), focused())
+        press(Key.DirectionCenter)
+        assertTrue("nothing to ask yet", (state.sheet!!.step as StoreStep.Several).over == null)
+        press(Key.DirectionUp)
+        focusedOn("Cozinha")
+        // What it has arrives under the focus, which stays.
+        several { s -> s.copy(rows = s.rows.map { if (it.unseen) it.copy(app = severalRows()[1].app) else it }) }
+        focusedOn("Cozinha")
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(ToggleableState.Off, ToggleableState.Off, ToggleableState.On, ToggleableState.On), ticks())
+        repeat(2) { press(Key.DirectionDown) }
+        assertEquals("Install on 2 consoles", focused())
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertTrue(shown("Escritório, Cozinha: 9.4\u00A0MB from "))
+        assertTrue(shown("Escritório: " + string(R.string.hbstore_several_unread)))
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("confirm"), calls)
+        several { it.copy(over = null) }
+        focusedOn("Cozinha") // where it was
+    }
+
+    @Test
+    fun whenNoConsoleCanTakeItThePageSaysSo() {
+        severalOn(severalRows().filter { it.source == null && !it.unseen })
+        focusedOn("Sala")
+        assertTrue(shown(string(R.string.hbstore_several_nowhere)))
+        assertFalse(shown(string(R.string.hbstore_several_none)))
+        repeat(3) { press(Key.DirectionDown) }
+        assertEquals(string(R.string.sheet_close), focused())
+    }
+
+    /** Each row of one line becomes of two over the focus; then none can be chosen, and the button goes with the focus on it. */
+    @Test
+    fun whatArrivesNeitherHidesNorLosesTheFocus() {
+        val all = severalRows()
+        severalOn(all.map { SeveralRow(it.console) })
+        repeat(6) { press(Key.DirectionDown) }
+        focusedOn("Cozinha")
+        fun bottom() = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot.bottom
+        several { s -> s.copy(rows = all.map { if (it.unseen) it else it.copy(app = all[0].app, why = null) }) }
+        focusedOn("Cozinha")
+        val foot = rule.onNode(hasText(string(R.string.hbstore_several_none))).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("${bottom()} over $foot", bottom() > 0 && bottom() < foot)
+        press(Key.DirectionDown)
+        assertEquals(string(R.string.hbstore_several_none), focused())
+        several { s -> s.copy(rows = s.rows.map { it.copy(app = all[0].app) }) }
+        focusedOn("Cozinha")
+    }
+
+    @Test
+    fun whatGoesOnInSeveralConsolesIsStoppedInOneOrInAll() {
+        val rows = severalRows().take(3)
+        severalOn(rows.mapIndexed { i, one -> one.goes(waits = i > 0) })
+        focusedOn("Sala")
+        assertTrue(focused(), focused().endsWith(string(StoreStep.Stage.Sending.label) + " · 42%"))
+        assertTrue(shown(string(R.string.hbstore_job_waits)))
+        several { it.copy(over = StoreStep.Several.Stop(rows[1].console)) }
+        assertEquals(string(R.string.hbstore_keep_installing), focused())
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.hbstore_several_cancel_all), focused())
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several_cancel_one, "Quarto"), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("here"), calls)
+    }
+
+    private fun SeveralRow.goes(waits: Boolean = false, replaced: Boolean = false, stoppable: Boolean = true) =
+        copy(job = StoreJob.Running(console, "Loja de Exemplo", StoreStep.Stage.Sending, 42, 100, stoppable = stoppable, replaced = replaced, titleId = "PPSA99999", several = true), waits = waits)
+
+    /** The button or line with the focus goes or changes its words while the person decides: OK and the arrows must still do something. */
+    @Test
+    fun whatArrivesUnderAQuestionLeavesTheFocusInIt() {
+        val rows = severalRows()
+        severalOn(rows)
+        val two = listOf(rows[0].goes(), rows[1].goes(waits = true))
+        val ended = rows[0].copy(job = StoreJob.Done(rows[0].console, "Loja de Exemplo", StoreOutcome(R.string.hbstore_installed_app), "PPSA99999", several = true))
+        fun asked(question: StoreStep.Several, at: Key, on: String, then: List<SeveralRow>, next: String) {
+            step(StoreStep.Several("Loja de Exemplo", "PPSA99999", rows))
+            rule.waitForIdle()
+            step(question)
+            rule.waitForIdle()
+            press(at)
+            assertEquals(on, focused())
+            step(question.copy(rows = then))
+            assertEquals(next, focused())
+        }
+        val stop = StoreStep.Several("Loja de Exemplo", "PPSA99999", two, over = StoreStep.Several.Stop(rows[1].console))
+        val keep = string(R.string.hbstore_keep_installing)
+        asked(stop, Key.DirectionRight, string(R.string.hbstore_several_cancel_all), listOf(ended, two[1]), keep)
+        asked(stop, Key.DirectionUp, string(R.string.hbstore_several_cancel_one, "Quarto"), listOf(ended, two[1]), keep)
+        asked(stop, Key.DirectionUp, string(R.string.hbstore_several_cancel_one, "Quarto"), listOf(two[0], rows[1].goes(stoppable = false)), keep)
+        val install = StoreStep.Several("Loja de Exemplo", "PPSA99999", rows, setOf(rows[1].console.id, rows[2].console.id), StoreStep.Several.Install)
+        asked(install, Key.DirectionRight, "Install on 2 consoles", rows.map { if (it === rows[1]) it.copy(app = rows[0].app) else it }, string(R.string.consoles_add_cancel))
+    }
+
+    /** As with one console: stopped, the app is gone from there. */
+    @Test
+    fun theQuestionToStopSaysWhereTheInstalledVersionIsAlreadyGone() {
+        val rows = severalRows()
+        val two = listOf(rows[0].goes(replaced = true), rows[1].goes(waits = true))
+        val gone = "Sala: " + string(R.string.hbstore_confirm_stop_removed)
+        severalOn(two)
+        several { it.copy(over = StoreStep.Several.Stop(rows[1].console)) }
+        rule.waitForIdle()
+        assertTrue(shown(gone))
+        // Past stopping, it gets the new one.
+        several { it.copy(rows = listOf(rows[0].goes(replaced = true, stoppable = false), two[1])) }
+        rule.waitForIdle()
+        assertFalse(shown(gone))
+        // From its own sheet, over the line that has them all.
+        state = StoreUiState(ps5Contents(), several = two, sheet = StoreSheet(step = StoreStep.ConfirmStop(two[0].job as StoreJob.Running, elsewhere = true)))
+        rule.waitForIdle()
+        assertTrue(shown(gone))
+        state = state.copy(several = listOf(rows[0].goes(), two[1]))
+        rule.waitForIdle()
+        assertFalse(shown(gone))
+    }
+
+    @Test
+    fun oneConfirmationSaysWhereNoInstallerAnswers() {
+        val app = storeRows(emptyList(), listOf(examplePackage("LAPY00000", "Pacote", type = "Homebrew")), Installed(), isPs5 = false).single()
+        val rows = severalRows().take(2).map { it.copy(app = app) }
+        severalOn(listOf(rows[0], rows[1].copy(silent = true)))
+        several { it.copy(chosen = rows.map { one -> one.console.id }.toSet(), over = StoreStep.Several.Install) }
+        rule.waitForIdle()
+        assertTrue(shown("Quarto: " + string(R.string.hbstore_several_silent)))
+        assertFalse(shown("Sala: " + string(R.string.hbstore_several_silent)))
+    }
+
+    /** The console lists it with no version, and a folder can still go there: its own sheet says the same. */
+    @Test
+    fun anAppThatMayBeInstalledIsNotSaidNotToBe() {
+        val app = storeRows(listOf(ExampleFolders[0]), listOf(examplePackage("PPSA99999", "Loja de Exemplo", type = "Homebrew")), Installed(packages = mapOf("PPSA99999" to "")), isPs5 = true).single()
+        severalOn(listOf(severalRows()[0].copy(app = app)))
+        focusedOn("Sala")
+        assertTrue(focused(), focused().endsWith(string(R.string.hbstore_maybe_installed)))
+    }
+
+    /** With the page closed the Store's line says it, what needs the person first, and OK opens it again. */
+    @Test
+    fun theStoresLineSaysHowItGoesOnEachConsole() {
+        val rows = severalRows()
+        show(ps5Contents())
+        state = state.copy(several = listOf(rows[1].copy(job = asks(StoreStep.Stage.Checking)), rows[2].copy(job = StoreJob.Done(rows[2].console, "Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app)))))
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        repeat(3) { if (!focused().startsWith("Jogo de Exemplo,  · ")) press(Key.DirectionUp) }
+        assertEquals("Jogo de Exemplo,  · Quarto: " + string(R.string.activity_state_asking) + " · Sótão: " + string(R.string.activity_state_done), focused())
+    }
+
+    private fun asks(stage: StoreStep.Stage, title: String = "Jogo de Exemplo", noNews: Boolean = false) = StoreJob.Asks(
+        Ps4, "Jogo de Exemplo", stage, listOf(OtherJob("3f9a1c07", ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", title, percent = 42), noNews)), Told(), goOn = { true },
+    )
+
+    // The PC app's sentences, word for word, and the focus on what spoils nothing.
+    @Test
+    fun theQuestionAboutAnotherDeviceHasTheSafeAnswerFocused() {
+        show(ps4Contents())
+        step(StoreStep.ConfirmOther(asks(StoreStep.Stage.Checking)))
+        assertEquals("Let it finish", focused())
+        assertTrue(shown("The PC is working on «Jogo de Exemplo» on this console: installing from the Store, 42%. If you go on, one can spoil the other's work."))
+        press(Key.DirectionRight)
+        assertEquals("Install anyway", focused())
+        step(StoreStep.ConfirmOther(asks(StoreStep.Stage.Checking, noNews = true))) // asked anew before the work was drawn
+        assertEquals("Let it finish", focused())
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("confirm"), calls)
+        for ((stage, action) in listOf(StoreStep.Stage.Removing to R.string.hbstore_remove, StoreStep.Stage.Deleting to R.string.accounts_delete)) {
+            step(StoreStep.Details)
+            rule.waitForIdle()
+            step(StoreStep.ConfirmOther(asks(stage, noNews = true)))
+            assertEquals(string(R.string.consoles_add_cancel), focused())
+            assertTrue(shown("The PC was working on «Jogo de Exemplo» here and has given no news. It may have stopped halfway."))
+            press(Key.DirectionRight)
+            assertEquals(string(action), focused())
+        }
+    }
+
+    @Test
+    fun theQuestionSaysEachDeviceOnceAndCutsATitleThatWouldHideTheWarning() {
+        val context = RuntimeEnvironment.getApplication()
+        val hostile = "%1\$s \uD83C\uDFAE" + "\uD83C\uDFAE".repeat(115)
+        val one = asks(StoreStep.Stage.Checking, hostile).others.single()
+        val text = asks(StoreStep.Stage.Checking).copy(
+            others = listOf(one.copy(device = "0000000a", noNews = true), one, one.copy(job = one.job.copy(id = "1", title = "DLC")), one.copy(device = "0000000b", job = one.job.copy(from = "phone-tv", percent = -1))),
+            told = Told(unknown = true, newer = true, sending = "tv"),
+        ).text(context).lines()
+        assertEquals(5, text.size)
+        assertTrue(text[0], text[0].startsWith("The PC is working on «%1\$s \uD83C\uDFAE") && "\uD83C\uDFAE…» on this console: installing from the Store, 42%." in text[0] && text[0].length < 200)
+        assertTrue(text[1], text[1].startsWith("The phone, through the TV, is working on «") && "installing from the Store. If" in text[1])
+        assertEquals(listOf("Another device has a newer version. What it is doing here cannot be shown.", "It is not possible to know whether another device is using this.", "Another TV is also sending to this console. It may be slower."), text.drop(2))
+    }
+
+    @Test
+    fun whatIsToldOfTheOthersIsInTheSheetOfTheWork() {
+        show(ps5Contents())
+        step(StoreStep.Working(StoreJob.Running(Ps5, "Jogo de Exemplo", told = Told(unknown = true, sending = "pc"))))
+        assertEquals(string(R.string.sheet_close), focused())
+        assertTrue(shown(string(R.string.activity_cannot_know_others)))
+        assertTrue(shown("The PC is also sending to this console. It may be slower."))
+    }
+
     // It may be a while before that one ends, and nothing is being checked meanwhile.
     @Test
     fun aJobThatWaitsForAnotherConsolesSaysSo() {
         show(ps5Contents())
         state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
-        step(StoreStep.Working(StoreJob.Running(Ps5, "ferramenta")))
+        state = state.copy(waits = true)
+        step(StoreStep.Working(StoreJob.Running(Ps5, "ferramenta", StoreStep.Stage.Removing))) // not begun, one of any kind can be given up
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionRight)
         assertEquals(string(R.string.consoles_add_cancel), focused())
+        press(Key.DirectionCenter)
+        assertEquals(listOf("stop"), calls)
         assertTrue(shown(string(R.string.hbstore_elsewhere, "Jogo de Exemplo", "Bedroom PS4")))
-        assertFalse(shown(string(R.string.hbstore_stage_checking)))
-        state = state.copy(elsewhere = null)
+        assertFalse(shown(string(R.string.hbstore_stage_removing)))
+        state = state.copy(elsewhere = null, waits = false)
         rule.waitForIdle()
-        assertTrue(shown(string(R.string.hbstore_stage_checking)))
+        assertTrue(shown(string(R.string.hbstore_stage_removing)))
+        assertEquals(string(R.string.sheet_close), focused()) // Cancel went with the focus
     }
 
     // The page was closed and opened again since: it knows of no app, and the job does.
@@ -264,7 +529,7 @@ class StoreScreenTest {
             step(StoreStep.ConfirmStop(running))
             rule.waitForIdle()
             assertEquals("$replaces", replaces, shown(string(R.string.hbstore_confirm_stop_removed)))
-            jobs.cancel()
+            jobs.cancel(Ps4)
         }
         scope.cancel()
     }
@@ -725,7 +990,7 @@ class StoreScreenTest {
         assertTrue(offered())
         state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Looking))
         rule.waitForIdle()
-        assertFalse(offered())
+        assertTrue(offered())
         assertTrue(shown(string(R.string.hbstore_elsewhere_repairing, "Jogo de Exemplo", "Bedroom PS4")))
         // Also while it sends, a repair is not called an install.
         step(StoreStep.ConfirmStop(StoreJob.Running(Ps4, "Loja de Exemplo", StoreStep.Stage.Looking).copy(stage = StoreStep.Stage.Sending)))
@@ -743,26 +1008,26 @@ class StoreScreenTest {
         step(StoreStep.Working(StoreJob.Running(Ps5, "Loja de Exemplo", StoreStep.Stage.Looking)))
         rule.waitForIdle()
         assertTrue(shown(string(R.string.hbstore_elsewhere_waits)))
-        assertEquals(string(R.string.consoles_add_cancel), focused())
+        assertEquals(string(R.string.sheet_close), focused())
         assertEquals(0, rule.onAllNodes(moving).fetchSemanticsNodes().size)
         state = state.copy(elsewhere = null)
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodes(moving).fetchSemanticsNodes().size)
     }
 
-    // Cancel gives way to Close under the focus: the remote must still have something to press.
+    // Stop goes with the focus on it: the remote must still have something to press.
     @Test
     fun theFocusIsOnCloseOnceAJobCanNoLongerBeStopped() {
         show(ps5Contents())
         val job = StoreJob.Running(Ps5, "Loja de Exemplo", StoreStep.Stage.Looking)
-        for ((now, button) in listOf(
-            job to R.string.consoles_add_cancel,
-            job.copy(stage = StoreStep.Stage.Repairing, stoppable = false) to R.string.sheet_close,
-            job.copy(stage = StoreStep.Stage.Installing) to R.string.consoles_add_cancel,
-            job.copy(stage = StoreStep.Stage.Installing, cancelling = true) to R.string.sheet_close,
-        )) {
-            step(StoreStep.Working(now))
-            assertEquals(string(button), focused())
+        for (last in listOf(job.copy(stage = StoreStep.Stage.Repairing, stoppable = false), job.copy(cancelling = true))) {
+            step(StoreStep.Working(job))
+            assertEquals(string(R.string.sheet_close), focused())
+            press(Key.DirectionRight)
+            assertEquals(string(R.string.hbstore_stop), focused())
+            step(StoreStep.Working(last))
+            assertEquals(string(R.string.sheet_close), focused())
+            assertEquals(0, rule.onAllNodesWithText(string(R.string.hbstore_stop)).fetchSemanticsNodes().size)
         }
     }
 
@@ -1023,30 +1288,87 @@ class StoreScreenTest {
         }
     }
 
-    // One job at a time: what runs on another console is said, by the name its page has, and nothing is offered meanwhile.
+    // One job at a time: what runs on another console is said, by the name its page has, and that what is asked for here comes after it.
     @Test
-    fun aJobOnAnotherConsoleIsSaidAndNothingIsOfferedUntilItEnds() {
+    fun aJobOnAnotherConsoleIsSaidAndWhatIsOfferedWaitsForIt() {
         show(ps5Contents())
         val line = string(R.string.hbstore_elsewhere, "Jogo de Exemplo", "Bedroom PS4")
         for (page in listOf(state, state.copy(contents = null), state.copy(silent = StoreFailure.NoInstallerPs5))) {
             state = page.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing))
             assertTrue(shown(line))
-            assertFalse(shown(string(StoreFailure.NoInstallerPs5.message))) // it matters once something can be installed here
+            assertFalse(shown(string(StoreFailure.NoInstallerPs5.message))) // one line at a time
         }
         state = state.copy(elsewhere = StoreJob.Running(Ps4.copy(name = "Sala PS4 (192.0.2.31)"), "Jogo de Exemplo", StoreStep.Stage.Removing))
         assertTrue(shown(string(R.string.hbstore_elsewhere_removing, "Jogo de Exemplo", "Sala PS4 (192.0.2.31)")))
         state = state.copy(silent = null, sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "PPSA99999" }, description = ""))
-        assertEquals(string(R.string.sheet_close), focused())
-        assertTrue(shown(string(R.string.hbstore_elsewhere_first)))
-        assertEquals(0, listOf(R.string.hbstore_update, R.string.hbstore_remove).sumOf { rule.onAllNodesWithText(string(it)).fetchSemanticsNodes().size })
+        assertEquals(string(R.string.hbstore_update), focused())
+        assertTrue(shown(string(R.string.hbstore_elsewhere_waits)))
         state = state.copy(elsewhere = null)
         assertEquals(string(R.string.hbstore_update), focused())
-        // With nothing newer, or something older, it is Remove that is missing.
+        assertFalse(shown(string(R.string.hbstore_elsewhere_waits)))
+        // With nothing newer, or something older, there is Remove.
         for (there in listOf("01.000.001", "01.000.002")) {
             val row = storeRows(ExampleFolders, emptyList(), Installed(folders = mapOf("PPSA99999" to there)), isPs5 = true).first { it.titleId == "PPSA99999" }
             state = state.copy(elsewhere = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Installing), sheet = StoreSheet(row, description = ""))
-            assertTrue(there, shown(string(R.string.hbstore_elsewhere_first)))
-            assertFalse(there, shown(string(R.string.hbstore_remove)))
+            assertTrue(there, shown(string(R.string.hbstore_elsewhere_waits)))
+            assertTrue(there, shown(string(R.string.hbstore_remove)))
+        }
+    }
+
+    // Its sheet closed, the job is a line at the top: how far it is, and OK opens the sheet. What changes in it, or its end, leaves the focus where it was.
+    @Test
+    fun aJobWithItsSheetClosedIsAtTheTopAndOpensAgain() {
+        show(ps4Contents())
+        val card = focused()
+        val job = StoreJob.Running(Ps4, "Jogo de Exemplo", StoreStep.Stage.Sending, 42, 100)
+        state = state.copy(here = job)
+        rule.waitForIdle()
+        assertEquals(card, focused())
+        assertTrue(shown(string(R.string.hbstore_stage_sending) + " · 42%"))
+        repeat(2) { press(Key.DirectionUp) }
+        focusedOn("Jogo de Exemplo")
+        state = state.copy(here = job.copy(stage = StoreStep.Stage.Installing, doneBytes = 43))
+        rule.waitForIdle()
+        focusedOn("Jogo de Exemplo")
+        assertTrue(shown(" · 43%"))
+        press(Key.DirectionCenter)
+        assertEquals(string(R.string.sheet_close), focused())
+        press(Key.DirectionRight)
+        assertEquals(string(R.string.hbstore_stop), focused())
+        press(Key.DirectionCenter)
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("job", "stop", "back"), calls)
+        state = state.copy(waits = true, sheet = null)
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_job_waits)))
+        while (!focused().startsWith("Jogo de Exemplo")) press(Key.DirectionUp)
+        state = state.copy(here = null, waits = false) // stopped there: nothing else opens
+        rule.waitForIdle()
+        assertTrue(focused(), focused().isNotEmpty() && !focused().startsWith("Jogo de Exemplo"))
+        // A page opened meanwhile has no list yet.
+        state = StoreUiState(here = job)
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        focusedOn("Jogo de Exemplo")
+        state = StoreUiState()
+        rule.waitForIdle()
+        assertEquals(string(R.string.payloads_back), focused())
+    }
+
+    // Beside the title, where it comes and goes without moving the cards; one that gave no news, or only ended, is not at work.
+    @Test
+    fun aDeviceAtWorkIsOneLineAtTheTopAndMovesNothing() {
+        show(ps5Contents())
+        val at = rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot
+        val one = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Um nome muito comprido ".repeat(5), percent = 42)
+        fun others(jobs: List<ActivityJob>, noNews: Boolean = false) = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, jobs, listOf(one.copy(state = "done"))), noNews)), unknown = false, newer = false)
+        val line = string(R.string.activity_at_work, string(R.string.activity_op_store).replaceFirstChar(Char::titlecase) + ", 42%", one.title)
+        for ((others, said) in listOf(others(listOf(one)) to true, others(listOf(one), noNews = true) to false, others(emptyList()) to false, others(listOf(one.copy(state = "waiting"))) to false, null to false)) {
+            state = state.copy(others = others)
+            rule.waitForIdle()
+            assertEquals("$others", said, shown(line))
+            assertEquals(at, rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot)
         }
     }
 
@@ -1090,5 +1412,31 @@ class StoreScreenTest {
         state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "LAPY00001" }))
         assertTrue(shown(string(R.string.hbstore_note_ps4)))
         assertTrue(rule.onAllNodesWithText(string(R.string.hbstore_install), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun theSheetOpenedFromTheJobsLineGivesItTheFocusBack() {
+        val job = StoreJob.Running(Ps4, "Trabalho", StoreStep.Stage.Sending, 42, 100)
+        for (contents in listOf(ps4Contents(), null)) {
+            if (contents != null) show(contents) else state = StoreUiState()
+            state = state.copy(here = job)
+            rule.waitForIdle()
+            while (!focused().startsWith("Trabalho")) press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            assertEquals(string(R.string.sheet_close), focused())
+            press(Key.DirectionCenter)
+            focusedOn("Trabalho")
+        }
+    }
+
+    // The list comes once the job ends; until then nothing is being read.
+    @Test
+    fun aPageWithoutItsListDoesNotSayThatItReadsWhileItsJobRuns() {
+        show(null)
+        assertTrue(shown(string(R.string.hbstore_reading)))
+        state = StoreUiState(here = StoreJob.Running(Ps4, "Trabalho", StoreStep.Stage.Sending, 42, 100))
+        rule.waitForIdle()
+        assertFalse(shown(string(R.string.hbstore_reading)))
+        assertEquals(string(R.string.payloads_back), focused())
     }
 }

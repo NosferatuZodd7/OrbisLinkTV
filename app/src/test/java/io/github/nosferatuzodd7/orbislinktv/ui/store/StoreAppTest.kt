@@ -6,11 +6,14 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -23,6 +26,10 @@ import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
+import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
+import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.FakeConsole
 import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
@@ -30,6 +37,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.session.FakeBackend
 import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,6 +66,7 @@ class StoreAppTest {
     init {
         RemotePlaySession.reset()
         remotePlayRepositoryFactory = { repository }
+        sessionBackendFactory = { FakeBackend() }
         consoleStoreFactory = { _, at, unlock, jobs ->
             val packages = PackageStore(temp.root, web.downloader) {
                 (0..59).map { mapOf("id" to "LAPY000${it + 10}", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
@@ -138,6 +147,47 @@ class StoreAppTest {
         waitForFocus(string(R.string.console_payloads))
         openStorage()
         assertTrue(shown(name) && shown("${Ps5.name} (192.0.2.24)")) // both unlocked: a choice of two
+    }
+
+    /** Each by its name as the app tells them apart, and both looked at, with nothing ticked or written. */
+    @Test
+    fun anAppIsOfferedOnEveryConsoleTheAppHas() {
+        findTwin()
+        openStore()
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        ok()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_several_title)) && !shown(string(R.string.hbstore_several_looking)) }
+        assertTrue(shown("${Ps5.name} (192.0.2.20) · PS5") && shown("${Ps5.name} (192.0.2.24) · PS5"))
+        assertEquals(2, rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off)).fetchSemanticsNodes().size)
+        assertEquals(emptyList<String>(), console.log.toList())
+        back()
+        waitForFocus(string(R.string.hbstore_install))
+    }
+
+    /** The console in Remote Play is left alone, and so are the others: one begun with the page open holds the looks until it ends. */
+    @Test
+    fun noConsoleIsLookedAtDuringRemotePlay() {
+        findTwin()
+        openStore()
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        val coordinator = RemotePlaySession.coordinator(rule.activity)
+        assertTrue(coordinator.start(Ps5, StreamSettings()))
+        val asked = repository.unlockCalls.toList()
+        ok()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_several_title)) }
+        Thread.sleep(300)
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_several_looking)))
+        assertEquals(asked, repository.unlockCalls.toList())
+        coordinator.stop()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); !shown(string(R.string.hbstore_several_looking)) }
+        assertEquals("0A1B2C3D4E6F", repository.unlockCalls.last())
     }
 
     /** A second console of the same name, unlocked too. */
@@ -283,12 +333,68 @@ class StoreAppTest {
         assertTrue(awake())
         repeat(12) { press(Key.DirectionDown) }
         val card = focused()!!
-        assertTrue(card, card.startsWith("Exemplo") && !shown("Exemplo 10"))
+        assertTrue(card, card.startsWith("Exemplo") && rule.onAllNodesWithText("Exemplo 10", useUnmergedTree = true).fetchSemanticsNodes().size == 1) // its job's line
         gate.countDown()
         waitForFocus(string(R.string.sheet_close))
         rule.waitUntil(5_000) { !awake() }
         ok()
         waitForFocus(card)
+    }
+
+    // Left going on with Back alone: coming back finds it, and its end is said there once.
+    @Test
+    fun aJobLeftRunningIsThereOnComingBackAndItsEndIsSaidOnce() {
+        console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
+        val gate = CountDownLatch(1)
+        console.refuses = { if (it.startsWith("rename")) gate.await(); false }
+        openStore()
+        removeExample10()
+        back() // the sheet
+        waitForFocus("Exemplo 10")
+        back() // the page
+        waitForFocus(string(R.string.console_store))
+        ok()
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_stage_removing)) }
+        waitForFocus(string(R.string.sheet_close))
+        back()
+        waitForFocus(string(R.string.payloads_back)) // its list comes after the job
+        back()
+        waitForFocus(string(R.string.console_store))
+        gate.countDown()
+        rule.waitUntil(10_000) { !awake() }
+        ok()
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()) }
+        waitForFocus(string(R.string.sheet_close))
+        back()
+        waitForFocus("Exemplo 0")
+        back()
+        waitForFocus(string(R.string.console_store))
+        ok()
+        waitForFocus("Exemplo 0")
+        assertFalse(shown(string(R.string.hbstore_removed_app, "Exemplo 10", "").trim()))
+    }
+
+    // From the console's More, and back to it: the same page whatever happened meanwhile. In the Store it is one line beside the title.
+    @Test
+    fun whatAnotherDeviceDoesIsInTheConsolesMoreAndInItsStore() {
+        val one = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Jogo de Exemplo", percent = 42)
+        console.file("/data/orbislink/activity/3f9a1c07.json", ConsoleActivity.write("3f9a1c07", "c41b09e2", 1, listOf(one), emptyList()))
+        waitForFocus(string(R.string.hero_play))
+        rule.waitUntil(5_000) { shown(string(R.string.console_store)) }
+        rule.onNodeWithContentDescription(string(R.string.hero_more_for, Ps5.name)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { shown(string(R.string.others_open)) }
+        rule.onNodeWithText(string(R.string.others_open)).performSemanticsAction(SemanticsActions.OnClick)
+        waitForFocus("Jogo de Exemplo")
+        assertTrue(shown(string(R.string.others_title, Ps5.name)))
+        back()
+        waitForFocus(string(R.string.others_open))
+        back()
+        rule.waitUntil(5_000) { !shown(string(R.string.others_open)) }
+        waitForFocus("") // More has no words: it is an icon, or not, by the room there is
+        rule.onNodeWithText(string(R.string.console_store)).performSemanticsAction(SemanticsActions.OnClick)
+        waitForFocus("Exemplo 0")
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(1_000); shown(string(R.string.activity_at_work, string(R.string.activity_op_store).replaceFirstChar(Char::titlecase) + ", 42%", "Jogo de Exemplo")) }
+        assertTrue(focused(), focused()!!.startsWith("Exemplo 0"))
     }
 
     // Regression: the job goes on when its page is left, and the TV went to sleep under it.
@@ -336,7 +442,7 @@ class StoreAppTest {
     @Test
     fun aRemovalCutByTheConsoleGoingAwaySaysWhereTheFilesAreBeforeThePageCloses() {
         console.file("/data/homebrew/LAPY00020/eboot.bin", "x")
-        console.loses = { call -> call.startsWith("rename ").also { if (it) { console.gone = true; repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly } } }
+        console.loses = { call -> (call.startsWith("rename ") && "/activity/" !in call).also { if (it) { console.gone = true; repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly } } }
         openStore()
         removeExample10()
         rule.waitUntil(10_000) { shown("/data/orbislink/removed/LAPY00020") }
@@ -379,5 +485,32 @@ class NoStoreAppTest {
     fun aConsoleThatIsNotUnlockedHasNeither() {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(rule.activity.getString(R.string.unlock_remote_play_only)).fetchSemanticsNodes().isNotEmpty() }
         for (page in listOf(R.string.console_store, R.string.console_trophies)) assertTrue(rule.onAllNodesWithText(rule.activity.getString(page), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+}
+
+/** An unlocked console whose FTP server was silent from the first answer. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class SilentFtpAppTest {
+    init {
+        remotePlayRepositoryFactory = {
+            FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply {
+                registered += Ps5.id
+                unlocks[Ps5.id] = Unlock.Hen("etaHEN", null, port = 1337, installer = PackageInstaller.EtahenDpi2, ftpSilent = true)
+            }
+        }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun shown(id: Int) = rule.onAllNodesWithText(rule.activity.getString(id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    // The devices say on it what they do: without it there is nothing to open.
+    @Test
+    fun whatOtherDevicesDoIsNotOffered() {
+        rule.waitUntil(5_000) { shown(R.string.console_store) }
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.hero_more_for, Ps5.name)).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { shown(R.string.console_forget) }
+        assertFalse(shown(R.string.others_open))
     }
 }

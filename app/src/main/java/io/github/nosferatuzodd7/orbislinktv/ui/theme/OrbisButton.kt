@@ -211,7 +211,7 @@ fun OrbisChip(
                 Box(Modifier.size(16.dp).background(swatch, DotShape))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(MaterialTheme.typography.labelLarge.naming(label, name), style = MaterialTheme.typography.labelLarge)
+            Text(MaterialTheme.typography.labelLarge.run { addressed(naming(label, name)) }, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -243,6 +243,10 @@ fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean
         content = content,
     )
 }
+
+/** At the start of the [chosen][OrbisRow] row of a list. */
+@Composable
+internal fun BoxScope.ChosenBar() = Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
 
 /** In a row 12 dp apart, after its [primary][OrbisButton] button: room for its 5% growth to the right, and a theme's ring outside that. */
 @Composable

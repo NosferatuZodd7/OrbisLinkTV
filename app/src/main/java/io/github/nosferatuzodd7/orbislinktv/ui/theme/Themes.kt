@@ -291,6 +291,26 @@ internal fun TextStyle.copying(text: String, part: String): AnnotatedString = bu
     if (at >= 0 && face != fontFamily) addStyle(SpanStyle(fontFamily = face, letterSpacing = 0.sp), at, at + part.length)
 }
 
+/** [text] in this style, and the addresses in it, which tell two consoles of one name apart, as [copied] has them. */
+@Composable
+internal fun TextStyle.addressed(text: CharSequence): AnnotatedString {
+    val face = copied().fontFamily
+    return buildAnnotatedString {
+        append(text)
+        if (face != fontFamily) for (at in Address.findAll(text)) addStyle(SpanStyle(fontFamily = face, letterSpacing = 0.sp), at.range.first, at.range.last + 1)
+    }
+}
+
+private val Address = Regex("""\d+(\.\d+){3}""")
+
+/** [text] in this style, and its percentages, sizes and versions as [figures] has them; the words around them stay words. */
+internal fun TextStyle.counting(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (tactical) for (number in Counted.findAll(text)) addStyle(SpanStyle(fontFamily = ShareTechMono, letterSpacing = 0.sp), number.range.first, number.range.last + 1)
+}
+
+private val Counted = Regex("""\d+([.,]\d+)*[ \u00A0]?(%|[kKMGT]?B\b)|\d+(\.\d+)+""")
+
 /** For the app's own name, a console's on its tile and a card's of another app. */
 internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
 
@@ -315,9 +335,9 @@ internal fun Modifier.pageTitleHeight(): Modifier {
 
 /** A page's name and, in Tactical, its [sign] before it, which no screen reader reads: it says nothing more. */
 @Composable
-internal fun PageTitle(text: String, sign: String, modifier: Modifier = Modifier, name: String = "", maxLines: Int = Int.MAX_VALUE) {
+internal fun PageTitle(text: String, sign: String, modifier: Modifier = Modifier, name: String = "", maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis) {
     val style = MaterialTheme.typography.headlineMedium
-    val title = @Composable { around: Modifier -> Text(style.naming(text, name), around, style = style, maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis) }
+    val title = @Composable { around: Modifier -> Text(style.naming(text, name), around, style = style, maxLines = maxLines, overflow = overflow) }
     if (OrbisTheme.appearance.theme != Theme.Tactical) return title(modifier.pageTitleHeight())
     Row(Modifier.pageTitleHeight(), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
         PageSign(sign)

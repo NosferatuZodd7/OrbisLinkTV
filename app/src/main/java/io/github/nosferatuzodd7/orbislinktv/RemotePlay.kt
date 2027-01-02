@@ -39,6 +39,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
@@ -171,6 +173,12 @@ internal object RemotePlaySession {
     /** The console Payloads, NOVA, the Store and the Trophy Vault are for. */
     var target: Console? = null
 
+    /** That NOVA's page was opened to send NOVA: taken by the page that opens, so none made anew later sends it again. */
+    var sendsNova = false
+
+    /** By id, the consoles where NOVA is known to run: its own page, or a job that sent it, had an answer from it in this run of the app. Nobody is asked for this; [ConsolesViewModel] takes out the ones that are gone or restarted. */
+    val novaRuns = MutableStateFlow(emptySet<String>())
+
     fun coordinator(context: Context): SessionCoordinator = coordinator ?: SessionCoordinator(
         sessionBackendFactory(context.applicationContext),
         CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -199,7 +207,7 @@ internal object RemotePlaySession {
     /** One for each console, for the whole app: a NOVA on its way is not left halfway when its page is. */
     fun novaSetup(context: Context, console: Console): NovaSetup = novaSetups.getOrPut(console.id) {
         val releases = novaReleases ?: novaReleasesFactory(context).also { novaReleases = it }
-        NovaSetup(releases, novaStore(context, console), jobScope(), InstallationId.of(context), ::novaTransport, remotePlayRepository(context)::isStill)
+        NovaSetup(releases, novaStore(context, console), jobScope(), InstallationId.of(context), ::novaTransport, remotePlayRepository(context)::isStill, seen = { one, runs -> novaRuns.update { if (runs) it + one.id else it - one.id } })
     }
 
     @VisibleForTesting
@@ -215,5 +223,7 @@ internal object RemotePlaySession {
         controllers = null
         padLayouts = null
         target = null
+        sendsNova = false
+        novaRuns.value = emptySet()
     }
 }

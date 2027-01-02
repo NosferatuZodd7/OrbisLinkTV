@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.security.SecureRandom
 import org.json.JSONObject
 
 /**
@@ -17,6 +18,8 @@ import org.json.JSONObject
 data class StoreList<T>(val apps: List<T>, val offline: Boolean = false, val error: StoreException? = null, val keptAt: Long = 0)
 
 internal fun hexOf(algorithm: String, bytes: ByteArray): String = hex(MessageDigest.getInstance(algorithm).digest(bytes))
+
+internal fun randomHex(bytes: Int): String = hex(ByteArray(bytes).also(SecureRandom()::nextBytes))
 
 internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 

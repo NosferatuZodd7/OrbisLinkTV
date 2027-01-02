@@ -16,11 +16,9 @@ import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoiceStore
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaJob
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaOffer
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelFacts
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelView
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetup
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupException
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
 import io.github.nosferatuzodd7.orbislinktv.novasetup.novaPanelView
@@ -90,8 +88,8 @@ data class NovaUiState(
     val cancellable: Boolean = false,
     /** Cancelled, and only the step under way still has to end: nothing on the console is touched. */
     val cancelling: Boolean = false,
-    /** The version to ask the user about before it is downloaded. */
-    val offer: NovaOffer? = null,
+    /** Opened to send NOVA, and the one question before the first time on this console is not answered yet. */
+    val confirms: Boolean = false,
     /** NOVA's settings on the console are not the ones last saved: which ones stay is asked ([NovaEvents.answer]). */
     val settingsDiffer: Boolean = false,
     /** What this TV's pairing may do. */
@@ -125,7 +123,7 @@ data class NovaUiState(
  * The NOVA page of one console: logs in to the NOVA that runs (once each time one answers, never again by itself after
  * a refusal), pairs with it by the code on the console's screen, and has [setup] send one when none runs. The credential
  * goes to the store only, through [client]. The free space is the only thing asked for on a timer, and only while the
- * page is shown.
+ * page is shown. [send]: opened by the press that sends NOVA, once it was looked for and none is there.
  */
 class NovaViewModel(
     private val client: NovaClient,
@@ -136,6 +134,7 @@ class NovaViewModel(
     // The credential store reads a file and the Keystore: off the main thread.
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    send: Boolean = false,
 ) : ViewModel(), NovaEvents {
     private val _state = MutableStateFlow(NovaUiState(choices = choiceStore.load(console.id)))
     val state: StateFlow<NovaUiState> = _state.asStateFlow()
@@ -157,11 +156,23 @@ class NovaViewModel(
     @Volatile private var begin: (NovaConfigChoice) -> Unit = {}
 
     init {
+        // What an earlier press came to gives way to this one, unless its NOVA may run: the page says that, and sends nothing.
+        val last = setup.job.value as? NovaJob.Ended
+        val sends = send && last?.failure?.failure !in MAY_RUN
+        if (sends) last?.let(setup::dismiss)
+        val begun = setup.job.value != null
         viewModelScope.launch { client.events.collect(::add) }
         viewModelScope.launch { client.state.collect(::lost) }
         viewModelScope.launch { setup.job.collect(::follow) }
-        // A job that goes on from before ends in a login of its own.
-        if (setup.job.value !is NovaJob.Running) open()
+        // One from before ends in a look and a login of its own, also one that has ended: a second look would wipe what it says.
+        if (!begun) {
+            open()
+            if (sends) viewModelScope.launch {
+                action?.join()
+                sendAsked()
+            }
+        }
+        viewModelScope.launch { _state.collect { if (!it.busy && it.step != NovaStep.Connecting) setup.seen(console, it.facts.answers || it.facts.full) } }
         lookForNewest(again = false)
     }
 
@@ -183,10 +194,22 @@ class NovaViewModel(
 
     // --- Putting NOVA on the console ---
 
-    /** Connect, Update and Install: the newest NOVA. [lanAccepted], also of [reconnect]: the user was told, now, that its traffic is not encrypted. */
+    /** The press that opened the page, after the look: nothing goes beside a NOVA that runs, or that is there and does not say. */
+    private fun sendAsked() {
+        val s = _state.value
+        if (s.facts.answers || s.facts.full || s.facts.failed || s.running != null) return // a version: one said hello just now
+        if (s.choices.lanAccepted) connect() else _state.update { it.copy(confirms = true) }
+    }
+
+    /** Connect, Update and Install: the newest NOVA. [lanAccepted], also of [reconnect]: the user said yes, now, to the question of the first time. */
     override fun connect(lanAccepted: Boolean) {
         if (lanAccepted) choose { it.copy(lanAccepted = true) }
-        start(::sendNewest)
+        if (!_state.value.confirms) return start(::sendNewest)
+        _state.update { it.copy(confirms = false) }
+        viewModelScope.launch {
+            action?.join() // a page that was still looking for a NOVA
+            start(::sendNewest)
+        }
     }
 
     override fun reconnect(lanAccepted: Boolean) {
@@ -216,22 +239,7 @@ class NovaViewModel(
         }
     }
 
-    /** Yes to the version asked about, on with it. */
-    override fun agree() {
-        val offer = _state.value.offer ?: return
-        viewModelScope.launch(io) {
-            try {
-                setup.releases.agree(offer)
-                action?.join() // a page that was still looking for a NOVA
-                _state.update { it.copy(offer = null) }
-                connect()
-            } catch (_: NovaSetupException) {
-                _state.update { it.copy(offer = null, note = NovaNote(NovaSetupFailure.NotKept.message)) }
-            }
-        }
-    }
-
-    override fun decline() = _state.update { it.copy(offer = null) }
+    override fun decline() = _state.update { it.copy(confirms = false) }
 
     override fun cancel() = setup.cancel()
 
@@ -264,10 +272,6 @@ class NovaViewModel(
                 writeChoices()
             }
             // Not failures: questions.
-            failure == NovaSetupFailure.NotAgreed -> {
-                _state.update { it.copy(offer = job.failure.offer) }
-                if (unopened) open()
-            }
             failure == NovaSetupFailure.LanNotConfirmed || failure == NovaSetupFailure.SettingsDiffer ->
                 if (unopened) open(NovaNote(failure.message)) else _state.update { it.copy(note = NovaNote(failure.message)) }
             else -> open(
@@ -377,7 +381,7 @@ class NovaViewModel(
     /** Looks for a NOVA on the console, and logs in when this TV is paired with it. [note] and [failed] are what came before. */
     private fun open(note: NovaNote? = null, failed: Boolean = false) = run(NovaStep.Connecting) {
         again = false
-        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false)) }
+        _state.update { it.copy(note = note, noticeNote = null, facts = it.facts.copy(answers = false, session = false, failed = failed, refused = false, full = false, unsure = false)) }
         talk()
     }
 
@@ -623,7 +627,9 @@ class NovaViewModel(
             e.code in SILENT -> NovaNote(R.string.nova_error_unreachable)
             else -> NovaNote(R.string.nova_error_other)
         }
-        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = it.facts.answers && !silent, session = false, failed = it.facts.failed || !silent, full = e.full))
+        val answers = it.facts.answers && !silent
+        val unsure = !answers && (!silent || note.text == NovaSetupFailure.Occupied.message)
+        it.copy(step = NovaStep.Failed, note = note, facts = it.facts.copy(answers = answers, unsure = unsure, session = false, failed = it.facts.failed || !silent, full = e.full))
     }
 
     // One action at a time; a NovaException ends it on the Failed step with what it means, which the page shows.
@@ -664,6 +670,9 @@ class NovaViewModel(
 
         /** In these a NOVA runs, and what they say to do holds after a login with the pairing there was. */
         val HOLDS_AFTER_LOGIN = setOf(NovaSetupFailure.StillRunning, NovaSetupFailure.OldElf, NovaSetupFailure.NoCode, NovaSetupFailure.Pairing)
+
+        /** The console took the file, and this TV does not see the NOVA, or another was there: a second one could go beside it. */
+        val MAY_RUN = setOf(NovaSetupFailure.LanUnsure, NovaSetupFailure.WrongLoader, NovaSetupFailure.NotStartedPs5, NovaSetupFailure.RunsUnseen)
 
         /** One is there and has no connection left for this TV. */
         val NovaException.full get() = code == NovaErrorCode.TRANSPORT_ERROR && retryAfterMs != null

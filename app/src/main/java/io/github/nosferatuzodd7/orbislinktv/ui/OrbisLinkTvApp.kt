@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.tv.material3.Glow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusGroup
@@ -139,6 +140,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJobs
 import io.github.nosferatuzodd7.orbislinktv.store.storeOffered
 import io.github.nosferatuzodd7.orbislinktv.storeDir
+import io.github.nosferatuzodd7.orbislinktv.ui.store.OthersRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreRoute
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreViewModel
 import io.github.nosferatuzodd7.orbislinktv.trophiesReadable
@@ -195,6 +197,7 @@ private const val PAYLOADS_ROUTE = "consoles/payloads"
 private const val NOVA_ROUTE = "consoles/nova"
 private const val STORE_ROUTE = "consoles/store"
 private const val TROPHIES_ROUTE = "consoles/trophies"
+private const val OTHERS_ROUTE = "consoles/others"
 
 /**
  * Whether focusing the tab at [tabRoute] leaves [currentRoute]. Not for the tab the screen belongs to: when a
@@ -211,7 +214,7 @@ private fun topLevelOf(route: String?) = when (route) {
 
 /** Routes below a tab: they put focus on their own first control, not on the tab. */
 private val subRoutes =
-    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, STORAGE_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE, TROPHIES_ROUTE)
+    setOf(LICENSE_ROUTE, NOTICES_ROUTE, CREDITS_ROUTE, STREAM_ROUTE, CONTROLLERS_ROUTE, CONTROLLER_TEST_ROUTE, UPDATES_ROUTE, ACCOUNTS_ROUTE, STORAGE_ROUTE, TV_NAME_ROUTE, RECEIVE_ROUTE, PAYLOADS_ROUTE, NOVA_ROUTE, STORE_ROUTE, TROPHIES_ROUTE, OTHERS_ROUTE)
 
 /** How long a tab keeps the focus before its section is built: passing over a tab builds nothing. */
 internal const val TAB_DEBOUNCE_MS = 250L
@@ -425,7 +428,7 @@ fun OrbisLinkTvApp(
                         BackToMenu(TopLevel.Consoles)
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
+                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable, novaRuns = RemotePlaySession.novaRuns) }
                         SideEffect { consolesInApp[0] = consoles }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
@@ -444,8 +447,8 @@ fun OrbisLinkTvApp(
                                 val wakes = console.state == ConsoleState.Standby
                                 microphone.beforeStream(wakes) { mic ->
                                     coordinator.setMicrophone(mic)
-                                    if (wakes && coordinator.state.value.isOver) consoles.wakeToPlay(console.id)
-                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id))) {
+                                    val wake = if (wakes && coordinator.state.value.isOver) consoles.wakeToPlay(console.id) else null
+                                    if (coordinator.start(console.named(), streamSettings.load(), after = consoles.whenUp(console.id, wake))) {
                                         keyDuringReveal[0] = false
                                         launch = Launch(console, from, art)
                                     }
@@ -465,6 +468,7 @@ fun OrbisLinkTvApp(
                             },
                             onOpenNova = if (nova) { console ->
                                 RemotePlaySession.target = console.named()
+                                RemotePlaySession.sendsNova = console.id !in consoles.state.value.novaRuns
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
@@ -475,6 +479,10 @@ fun OrbisLinkTvApp(
                             onOpenTrophies = { console ->
                                 RemotePlaySession.target = console.named()
                                 navController.navigate(TROPHIES_ROUTE)
+                            },
+                            onOpenOthers = { console ->
+                                RemotePlaySession.target = console.named()
+                                navController.navigate(OTHERS_ROUTE)
                             },
                         )
                     }
@@ -488,7 +496,7 @@ fun OrbisLinkTvApp(
                             NovaRoute(
                                 viewModel {
                                     val store = novaStore(context, console)
-                                    NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context))
+                                    NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context), send = RemotePlaySession.sendsNova.also { RemotePlaySession.sendsNova = false })
                                 },
                                 console,
                                 onDone = { navController.popBackStack() },
@@ -525,14 +533,29 @@ fun OrbisLinkTvApp(
                         } else {
                             StoreRoute(
                                 viewModel {
-                                    StoreViewModel(consoleStore(context, console, unlock), RemotePlaySession.storeJobs(context), OfficialTools(storeDir(context)), {
-                                        if (consoles.storeStillOffered(console)) consoles.state.value.unlocks[console.id] as? Unlock.Hen else null
-                                    })
+                                    val stillOffered: suspend (Console) -> Unlock.Hen? = { if (consoles.storeStillOffered(it)) consoles.state.value.unlocks[it.id] as? Unlock.Hen else null }
+                                    StoreViewModel(
+                                        consoleStore(context, console, unlock), RemotePlaySession.storeJobs(context), OfficialTools(storeDir(context)), { stillOffered(console) },
+                                        saved = { consoles.state.value.run { this.consoles.map { it.copy(name = label(it)) } } },
+                                        storeOf = { other ->
+                                            RemotePlaySession.coordinator(context).state.first { it.isOver }
+                                            stillOffered(other)?.let { consoleStore(context, other, it) }
+                                        },
+                                    )
                                 },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )
                         }
+                    }
+                    composable(OTHERS_ROUTE) { entry ->
+                        val context = LocalContext.current.applicationContext
+                        val console = RemotePlaySession.target
+                        val consoles = if (console == null) null else viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
+                        val store = remember { (consoles?.state?.value?.unlocks?.get(console?.id) as? Unlock.Hen)?.let { consoleStore(context, console!!, it) } }
+                        // shortcut: the target console is not kept across process death; the user picks it again.
+                        if (console == null || store == null) LaunchedEffect(Unit) { navController.popBackStack() }
+                        else OthersRoute(store, console.name, onDone = { navController.popBackStack() })
                     }
                     composable(TROPHIES_ROUTE) { entry ->
                         val context = LocalContext.current.applicationContext
@@ -685,7 +708,8 @@ fun OrbisLinkTvApp(
 @Composable
 private fun AwakeWhileAJobRuns(jobs: StoreJobs) {
     val job by jobs.state.collectAsState()
-    if (job is StoreJob.Running) Box(Modifier.keepScreenOn())
+    val waiting by jobs.waiting.collectAsState()
+    if (job is StoreJob.Running || waiting.isNotEmpty()) Box(Modifier.keepScreenOn())
 }
 
 private val TopBarHeight = 48.dp

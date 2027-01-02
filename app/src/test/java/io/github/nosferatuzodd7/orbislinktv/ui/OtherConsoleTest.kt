@@ -119,7 +119,7 @@ class OtherConsoleTest {
     /** Each request opens a connection of its own to the address, as FtpClient does. */
     private inner class Wire(private val address: String) : ConsoleFiles {
         private val disk get() = lan[address]?.disk ?: throw FtpException("no answer")
-        override fun list(dir: String) = disk.list(dir)
+        override fun list(dir: String, maxBytes: Int) = disk.list(dir, maxBytes)
         override fun listAll(dir: String): List<FtpEntry> = disk.listAll(dir)
         override fun fetch(path: String, maxBytes: Int) = disk.fetch(path, maxBytes)
         override fun size(path: String) = disk.size(path)
@@ -516,7 +516,7 @@ class OtherConsoleTest {
         /** Told of each change but those in the job's own folder and to what is only on its way. */
         var changing: (String) -> Unit = {}
         private fun change(call: String, path: String) = disk().also { if (path != MINE && !path.startsWith("$MINE/") && !path.endsWith("-new")) changing("$call $path") }
-        override fun list(dir: String) = disk().list(dir)
+        override fun list(dir: String, maxBytes: Int) = disk().list(dir, maxBytes)
         override fun listAll(dir: String): List<FtpEntry> = disk().listAll(dir)
         override fun fetch(path: String, maxBytes: Int) = disk().fetch(path, maxBytes)
         override fun size(path: String) = disk().size(path)
@@ -697,7 +697,6 @@ class OtherConsoleTest {
         bridge.route = { method, id -> if (method == "auth.pair.begin") print("NOVA pairing code for '$NOVA_CLIENT_NAME': 482913"); happyPath(method, id) }
         val pairing = FakeNovaStore(DeviceCredential("dev-of-A", "f".repeat(64), setOf(Scope.READ_SYSTEM)))
         try {
-            NovaReleases(temp.root, nova.web.downloader).run { agree(find(NovaConsole.Ps5)) }
             val setup = NovaSetup(NovaReleases(temp.root, nova.web.downloader), pairing, scope, "0a1b2c3d", { bridge }, repository::isStill, { listOf(Wire(it.address)) }, { false }, io = Dispatchers.IO, loaderPort = loader.port, probeMs = 1_000, bridgeWaitMs = 1_000, settle = {})
             val before = b.all()
             lan["127.0.0.1"] = b
