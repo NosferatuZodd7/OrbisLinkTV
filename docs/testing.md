@@ -567,7 +567,7 @@ state of the page on its own, in both languages, at each size and with large tex
 the cable's ends level, nothing cut, covered or past the safe area, walked by the remote; the second press ignored after a
 label changes; the sheets, the switches, the disks and when the cable moves), `ContrastTest` (its text over the brightest
 frames, with the cable's glow; `ScreenshotTest` checks both again with the real fonts),
-`NovaAppTest` (opened from the console page, the top bar only with the focus on it, also at Large, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
+`NovaAppTest` (opened from the console page, where one OK sends NOVA and asks once, the top bar only with the focus on it, also at Large, Back returns to its button) and `NovaOffByDefaultTest` (a default build has
 no NOVA button and no cleartext). Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 
 Putting NOVA on the console (docs/design.md "NOVA on the console") is tested against a made-up GitHub, FTP server, loader
@@ -575,10 +575,10 @@ and Bridge; nothing of it has run on a console:
 
 | What | Test | Proves |
 |---|---|---|
-| Release | `NovaReleasesTest` | manifest, size, hash, type, version or address wrong: nothing kept; each version accepted once; the same version with another hash refused; a kept file tampered with refused; a stable build cannot reach any of it |
+| Release | `NovaReleasesTest` | manifest, size, hash, type, version or address wrong: nothing kept; a newer release downloaded; the same version with another hash refused; a kept file tampered with refused; a stable build cannot reach any of it |
 | Settings | `NovaConfigTest` | the connection cut at each FTP command leaves a whole file or a whole backup; another app writing in between, also in the 5 s after; values that are not the ones last saved asked about; keys kept; what is not schema 2 left alone |
 | Sending | `NovaSetupTest`, `LoaderSessionTest` | every refusal sends nothing; two apps with one NOVA; cancel before and after the console is touched; the code and the secrets in no log |
-| Page | `NovaPanelTest`, `NovaViewModelTest` | the table of states and actions; one login each time, none after a refusal; the free space's timing; the switches; the notices' permission; the code's time and tries |
+| Page | `NovaPanelTest`, `NovaViewModelTest` | the table of states and actions; one login each time, none after a refusal; the free space's timing; the switches; the notices' permission; the code's time and tries; one press sends to a PS4 and a PS5, asked the first time only, and nothing beside a NOVA that is there, nor when the page is shown again or made anew |
 
 To try on a console, a PS4 first (NOVA was tried on one from the PC, never on a PS5): connecting with no NOVA there, and
 with the PC's running; the code on the console's screen, a wrong one and one left to run out; both choices turned on, and

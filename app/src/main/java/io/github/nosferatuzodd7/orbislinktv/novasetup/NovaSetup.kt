@@ -90,13 +90,15 @@ class NovaSetup internal constructor(
     private val bridgeWaitMs: Long = 20_000,
     private val codeWaitMs: Long = 10_000,
     private val settle: (Long) -> Unit = Thread::sleep,
+    /** Told whether a NOVA runs on the console each time one is looked for, here or on its page. */
+    internal val seen: (Console, Boolean) -> Unit = { _, _ -> },
 ) {
     private val _job = MutableStateFlow<NovaJob?>(null)
     val job: StateFlow<NovaJob?> = _job.asStateFlow()
 
     /**
      * Connect NOVA with the newest release (or, only when GitHub cannot be reached, the kept file), [turnOn] with the LAN
-     * access. [lanAccepted]: the user knows that NOVA's traffic is not encrypted. [notices]: ask for their
+     * access. [lanAccepted]: the user said yes to NOVA on this console: its origin, its licence and that its traffic is not encrypted. [notices]: ask for their
      * permission, pairing again if this TV is paired; the pairing there is stays until the new one is complete.
      * [choice], here and below: which of NOVA's settings stay, once [NovaSetupFailure.SettingsDiffer] was answered.
      */
@@ -231,6 +233,7 @@ class NovaSetup internal constructor(
     private suspend fun runs(console: Console, client: NovaClient, paired: Boolean, notices: Boolean): Boolean {
         try {
             client.connect()
+            seen(console, true)
         } catch (e: NovaException) {
             // Only a port nobody listens on is no NOVA; anything else may be one that is full, slow, or not understood here.
             val there = if (e.code == NovaErrorCode.TRANSPORT_ERROR && e.retryAfterMs == null) listens(console) else true
@@ -266,7 +269,7 @@ class NovaSetup internal constructor(
                 }
             }
         }
-        val answered = hello ?: fail(if (!loader.sent) NovaSetupFailure.PortClosed else if (console.isPs5) NovaSetupFailure.NotStartedPs5 else NovaSetupFailure.WrongLoader)
+        val answered = hello?.also { seen(console, true) } ?: fail(if (!loader.sent) NovaSetupFailure.PortClosed else if (console.isPs5) NovaSetupFailure.NotStartedPs5 else NovaSetupFailure.WrongLoader)
         val sent = NovaReleases.version(nova.tag)?.copy(dev = null)
         val running = NovaVersion.parse(answered.bridgeVersion)?.copy(dev = null)
         if (sent != null && running != null && running < sent) fail(NovaSetupFailure.OldElf)

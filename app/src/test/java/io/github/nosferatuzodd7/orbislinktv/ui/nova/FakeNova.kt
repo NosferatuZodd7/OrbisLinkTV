@@ -83,7 +83,8 @@ fun novaViewModel(
     setup: NovaSetup = NovaSetup(NovaReleases(File(context.cacheDir, "no-nova"), FakeStoreWeb().downloader), store, CoroutineScope(io), "0a1b2c3d", { transport }, { _, _ -> true }, { emptyList() }, { false }, io),
     console: Console = Ps5,
     now: () -> Long = { System.nanoTime() / 1_000_000 },
-) = NovaViewModel(NovaClient(transport, store, NOVA_CLIENT_NAME), store, console, setup, NovaChoiceStore.create(context), io, now)
+    send: Boolean = false,
+) = NovaViewModel(NovaClient(transport, store, NOVA_CLIENT_NAME), store, console, setup, NovaChoiceStore.create(context), io, now, send)
 
 fun event(name: String, id: String, payload: String = "{}") =
     """{"protocol":"nova.bridge","version":"1.0","type":"event","event":"$name","event_id":"$id","schema":"1.0","ts":"2026-12-13T10:15:42.000Z","seq":2,"source":"nova","payload":$payload}"""

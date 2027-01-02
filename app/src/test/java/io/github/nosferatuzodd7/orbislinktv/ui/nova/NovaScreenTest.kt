@@ -103,10 +103,9 @@ class NovaScreenTest {
     private val asked = mutableListOf<String>()
     private val events = object : NovaEvents {
         override fun start() { asked += "start" }
-        override fun connect(lanAccepted: Boolean) { asked += "connect $lanAccepted" }
+        override fun connect(lanAccepted: Boolean) { asked += "connect $lanAccepted"; state = state.copy(confirms = false) }
         override fun reconnect(lanAccepted: Boolean) { asked += "reconnect $lanAccepted" }
-        override fun agree() { asked += "agree"; state = state.copy(offer = null) }
-        override fun decline() { asked += "decline"; state = state.copy(offer = null) }
+        override fun decline() { asked += "decline"; state = state.copy(confirms = false) }
         override fun answer(choice: NovaConfigChoice) { asked += "$choice"; state = state.copy(settingsDiffer = false) }
         override fun cancel() { asked += "cancel" }
         override fun readDetails() { asked += "details" }
@@ -271,10 +270,10 @@ class NovaScreenTest {
 
         // The first time, what connecting does is asked, on the safe answer; Back is a no and gives the focus back.
         press(Key.DirectionCenter)
-        shown(string(R.string.nova_lan_question))
+        shown(string(R.string.nova_offer_question))
         assertFocused(R.string.consoles_add_cancel)
         back()
-        absent(R.string.nova_lan_question)
+        absent(R.string.nova_offer_question)
         assertFocused(R.string.nova_connect)
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
@@ -435,7 +434,7 @@ class NovaScreenTest {
         press(Key.DirectionCenter)
         rule.waitForIdle()
         assertEquals(emptyList<String>(), asked)
-        rule.onNodeWithText(string(R.string.nova_lan_question)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.nova_offer_question)).assertIsDisplayed()
     }
 
     // Regression: Reconnect's yes connected, with the internet and the newest version, which is what it is there to avoid.
@@ -447,7 +446,7 @@ class NovaScreenTest {
             passPressAgain()
             rightTo(button)
             press(Key.DirectionCenter)
-            shown(string(R.string.nova_lan_question))
+            shown(string(R.string.nova_offer_question))
         }
         fun yes(@StringRes button: Int): List<String> {
             ask(button)
@@ -465,7 +464,7 @@ class NovaScreenTest {
             ask(left)
             away = true; rule.waitForIdle()
             away = false; rule.waitForIdle()
-            absent(R.string.nova_lan_question)
+            absent(R.string.nova_offer_question)
             assertEquals(emptyList<String>(), asked)
             assertEquals(listOf(what), yes(next))
         }
@@ -532,19 +531,19 @@ class NovaScreenTest {
     }
 
     @Test
-    fun theVersionIsAskedAboutWithItsFactsOnTheSafeAnswer() {
-        page(NovaExamples.offer)
-        for (text in listOf("0.1.0-dev.5", "1.8 MB", "github.com/NosferatuZodd7/NOVA-HEN", "GPL-3.0-or-later")) rule.onAllNodesWithText(text).onFirst().assertExists()
+    fun theOneQuestionSaysItAllOnTheSafeAnswer() {
+        page(NovaExamples.confirms)
+        for (text in listOf("github.com/NosferatuZodd7/NOVA-HEN", "GPL-3.0-or-later", string(R.string.nova_lan_explain), string(R.string.nova_offer_explain))) rule.onNodeWithText(text).assertExists()
         assertFocused(R.string.consoles_add_cancel)
         back()
         assertEquals(listOf("decline"), asked)
         assertFocused(R.string.nova_connect)
-        turnTo(NovaExamples.offer)
+        turnTo(NovaExamples.confirms)
         press(Key.DirectionRight)
-        assertFocused(R.string.nova_download)
+        assertFocused(R.string.nova_lan_accept)
         press(Key.DirectionCenter)
         rule.waitForIdle()
-        assertEquals(listOf("decline", "agree"), asked)
+        assertEquals(listOf("decline", "connect true"), asked)
         assertFocused(R.string.nova_connect)
     }
 

@@ -419,7 +419,7 @@ fun OrbisLinkTvApp(
                         BackToMenu(TopLevel.Consoles)
                         val context = LocalContext.current.applicationContext
                         // Scoped to the Consoles back stack entry, which stays at the bottom of the stack: one discovery per app start.
-                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable) }
+                        val consoles = viewModel { ConsolesViewModel(remotePlayRepository(context), accounts = psnAccountStore(context), previews = PreviewStore.create(context), trophiesReadable = ::trophiesReadable, novaRuns = RemotePlaySession.novaRuns) }
                         SideEffect { consolesInApp[0] = consoles }
                         // Back from Receive from PC (or any screen above): the registrations may have changed.
                         LaunchedEffect(Unit) { consoles.loadRegistrations() }
@@ -459,6 +459,7 @@ fun OrbisLinkTvApp(
                             },
                             onOpenNova = if (nova) { console ->
                                 RemotePlaySession.target = console.named()
+                                RemotePlaySession.sendsNova = console.id !in consoles.state.value.novaRuns
                                 navController.navigate(NOVA_ROUTE)
                             } else null,
                             onRemoveTip = { onAppearanceChange(appearance.copy(siblingTip = false)) },
@@ -486,7 +487,7 @@ fun OrbisLinkTvApp(
                             NovaRoute(
                                 viewModel {
                                     val store = novaStore(context, console)
-                                    NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context))
+                                    NovaViewModel(NovaClient(novaTransport(console), store, NOVA_CLIENT_NAME), store, console, RemotePlaySession.novaSetup(context, console), novaChoices(context), send = RemotePlaySession.sendsNova.also { RemotePlaySession.sendsNova = false })
                                 },
                                 console,
                                 onDone = { navController.popBackStack() },

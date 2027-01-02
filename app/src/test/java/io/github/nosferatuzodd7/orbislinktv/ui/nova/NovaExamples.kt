@@ -17,9 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaOffer
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelFacts
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
@@ -107,7 +105,7 @@ internal object NovaExamples {
     val cancelled = silent.copy(note = NovaNote(NovaSetupFailure.Cancelled.message, error = false))
     val sending = notConnected.copy(note = null, stage = NovaStage.Sending)
     val settingsDiffer = waiting.copy(note = NovaNote(NovaSetupFailure.SettingsDiffer.message), settingsDiffer = true)
-    val offer = notConnected.copy(note = null, offer = NovaOffer(NovaConsole.Ps4, "v0.1.0-dev.5", "a".repeat(64), 1_840_000, "https://example.invalid/"))
+    val confirms = notConnected.copy(confirms = true)
     fun code(endsInMs: Long = 107_000) = unpaired.copy(step = NovaStep.EnterCode, code = NovaCode(endsAt = System.nanoTime() / 1_000_000 + endsInMs))
     fun wrongCode() = code().let { it.copy(note = NovaNote(R.string.nova_error_wrong_code), code = it.code.copy(triesLeft = 2)) }
     fun checkingCode() = code().copy(acting = true)

@@ -1939,7 +1939,7 @@ class ScreenshotTest {
         shot("long-name", NovaExamples.connected)
         rule.assertNovaPage("nova-long-name-$language", RuntimeEnvironment.getApplication(), size, whole = size == UiSize.Medium)
         console = NovaExamples.ps4
-        shot("offer", NovaExamples.offer)
+        shot("confirms", NovaExamples.confirms)
         shot("code", NovaExamples.code())
         if (!language.endsWith("largest")) assertEquals("nova-code-$language: px that do not fit", 0f, rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
         shot("wrong-code", NovaExamples.wrongCode())

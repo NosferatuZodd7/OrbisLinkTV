@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -60,6 +61,33 @@ class ConsolesViewModelTest {
 
         viewModel.searchAgain()
         assertEquals(1, repository.iconCalls.size)
+    }
+
+    // What its page learned is kept until the console sleeps, is gone, or is seen without its enabler: it restarted.
+    @Test
+    fun aConsoleThatIsGoneOrRestartedIsNoLongerKnownToRunNova() {
+        val runs = MutableStateFlow(emptySet<String>())
+        val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5, Ps4))).apply { unlocks[Ps5.id] = Unlock.RemotePlayOnly }
+        val viewModel = ConsolesViewModel(repository, dispatcher, novaRuns = runs)
+        fun learned() { runs.value = setOf(Ps5.id); assertEquals(setOf(Ps5.id), viewModel.state.value.novaRuns) }
+        learned() // the card's own news may be older: the jailbreak was run since
+        repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", "1.9")
+        viewModel.searchAgain()
+        assertEquals(setOf(Ps5.id), viewModel.state.value.novaRuns)
+
+        repository.unlocks[Ps5.id] = Unlock.RemotePlayOnly
+        viewModel.lookAgain(Ps5.id)
+        assertEquals(emptySet<String>(), viewModel.state.value.novaRuns)
+        for (state in listOf(ConsoleState.Standby, ConsoleState.Unknown)) {
+            learned()
+            repository.discovered = Result.success(listOf(Ps5.copy(state = state), Ps4))
+            viewModel.searchAgain()
+            repository.discovered = Result.success(listOf(Ps5, Ps4))
+            repository.unlocks[Ps5.id] = Unlock.Hen("etaHEN", "1.9")
+            viewModel.searchAgain()
+            assertEquals(ConsoleState.Ready, viewModel.state.value.consoles.first().state)
+            assertEquals("$state", emptySet<String>() to emptySet<String>(), viewModel.state.value.novaRuns to runs.value)
+        }
     }
 
     // How a session ended shows once, on its console's hero: not again for the same state, and never for the user's own stop.

@@ -25,7 +25,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** NOVA-HEN's file: only its own release's, for the right console, agreed to, of the size and hash its manifest gives. */
+/** NOVA-HEN's file: only its own release's, for the right console, of the size and hash its manifest gives. */
 @RunWith(RobolectricTestRunner::class) // org.json
 class NovaReleasesTest {
     @get:Rule val temp = TemporaryFolder()
@@ -36,16 +36,15 @@ class NovaReleasesTest {
     @After fun tearDown() = withoutNova()
 
     private fun releases(dir: File = temp.root) = NovaReleases(dir, hen.web.downloader)
-    private fun NovaReleases.agreed(console: NovaConsole = Ps5) = apply { agree(find(console)) }
 
-    /** One thing wrong from the start, and agreed to if it is even asked about: what it says, and that nothing came of it. */
+    /** One thing wrong from the start: what it says, and that nothing came of it. */
     private fun spoilt(console: NovaConsole = Ps5, spoil: FakeNovaHen.() -> Unit): NovaSetupFailure {
         val hen = FakeNovaHen().apply { publish("0.1.0", 1) }
         val dir = temp.newFolder()
         val releases = NovaReleases(dir, hen.web.downloader)
         hen.spoil()
         hen.sync()
-        val failure = setupFailureOf { releases.agreed(console).newest(console) }
+        val failure = setupFailureOf { releases.newest(console) }
         assertNull(releases.keptTag(console))
         assertEquals(emptyList<String>(), dir.novaFiles())
         return failure
@@ -79,7 +78,7 @@ class NovaReleasesTest {
     @Test
     fun aPs4NeverGetsAPs5FileNorTheOtherWayRound() {
         for ((console, own, other) in listOf(Triple(Ps4, "ps4", "ps5"), Triple(Ps5, "ps5", "ps4"))) {
-            assertArrayEquals(if (console == Ps4) PS4_ELF else PS5_ELF, releases(temp.newFolder()).agreed(console).newest(console).bytes)
+            assertArrayEquals(if (console == Ps4) PS4_ELF else PS5_ELF, releases(temp.newFolder()).newest(console).bytes)
             assertEquals(BadRelease, spoilt(console) { manifest(tag).getJSONObject("files").put(own, file(tag, other)) })
             assertEquals(BadRelease, spoilt(console) { asset("nova-hen-$own.elf").put("browser_download_url", at(tag, "nova-hen-$other.elf")) })
             // The two files uploaded the wrong way round.
@@ -105,7 +104,7 @@ class NovaReleasesTest {
         // GitHub gives no digest: the manifest's is enough.
         hen.asset(file).remove("digest")
         hen.sync()
-        assertArrayEquals(PS5_ELF, releases().agreed().newest(Ps5).bytes)
+        assertArrayEquals(PS5_ELF, releases().newest(Ps5).bytes)
     }
 
     @Test
@@ -151,42 +150,22 @@ class NovaReleasesTest {
         }
     }
 
+    // The press is the yes, also for a version that came out since.
     @Test
-    fun onlyAVersionAgreedToIsDownloadedAndEachOneAsks() {
-        val asked = assertThrows(NovaSetupException::class.java) { releases().newest(Ps5) }
-        assertEquals(NotAgreed, asked.failure)
-        assertEquals("https://github.com/NosferatuZodd7/NOVA-HEN/releases/tag/$tag", asked.offer!!.page)
-        assertEquals(0, hen.elvesAsked)
-        releases().agree(asked.offer)
+    fun theNewestIsDownloadedAlsoWhenItIsNewerThanTheLast() {
         assertArrayEquals(PS5_ELF, releases().newest(Ps5).bytes)
-        hen.publish("0.1.0", 2)
-        assertEquals(NotAgreed, setupFailureOf { releases().newest(Ps5) })
-        assertEquals(1, hen.elvesAsked)
-        // The one agreed to was taken down: the older one left asks too, unless it was agreed to.
-        releases().agreed()
+        val newer = PS5_ELF + 1
+        hen.publish("0.1.0", 2, ps5 = newer)
+        assertArrayEquals(newer, releases().newest(Ps5).bytes)
+        assertEquals("v0.1.0-dev.2", releases().keptTag(Ps5))
+        // It was taken down: the one before it, the same file as then.
         hen.releases.removeAt(0); hen.sync()
         assertEquals(tag, releases().newest(Ps5).tag)
     }
 
-    // What was agreed to is that file: one put in its place before the first download is not sent on the same yes.
-    @Test
-    fun aFileChangedBetweenTheYesAndTheFirstDownloadIsRefused() {
-        val asked = releases().find(Ps5)
-        releases().agree(asked)
-        hen.releases.clear()
-        hen.publish("0.1.0", 1, ps5 = PS5_ELF + 1)
-        assertEquals(ReleaseChanged, setupFailureOf { releases().newest(Ps5) })
-        assertEquals(0, hen.elvesAsked)
-        // Nor does a yes to it move the hash that is kept.
-        releases().agree(asked.copy(sha256 = "e".repeat(64)))
-        hen.releases.clear()
-        hen.publish("0.1.0", 1)
-        assertArrayEquals(PS5_ELF, releases().newest(Ps5).bytes)
-    }
-
     @Test
     fun aReleaseWhoseFileChangedIsRefusedForGood() {
-        releases().agreed().newest(Ps5)
+        releases().newest(Ps5)
         hen.releases.clear()
         hen.publish("0.1.0", 1, ps5 = PS5_ELF + 1) // the same version again, all of it consistent
         repeat(2) { assertEquals(ReleaseChanged, setupFailureOf { releases().newest(Ps5) }) }
@@ -198,7 +177,7 @@ class NovaReleasesTest {
         assertEquals(NotKept, setupFailureOf { releases().newest(Ps5) })
         assertEquals(NotKept, setupFailureOf { releases().kept(Ps5) })
         assertNull(releases().keptTag(Ps5))
-        assertEquals(NotKept, setupFailureOf { releases(temp.newFile()).agreed() })
+        assertEquals(NotKept, setupFailureOf { releases(temp.newFile()).newest(Ps5) })
     }
 
     @Test
@@ -252,7 +231,7 @@ class NovaReleasesTest {
     @Test
     fun theLastGoodFileStaysAndIsVerifiedAgainBeforeEveryUse() {
         assertEquals(NoKeptFile, setupFailureOf { releases().kept(Ps5) })
-        releases().agreed().newest(Ps5)
+        releases().newest(Ps5)
         hen.web.down = true
         val kept = releases().kept(Ps5)
         assertArrayEquals(PS5_ELF, kept.bytes)
@@ -265,7 +244,7 @@ class NovaReleasesTest {
         // A newer one takes its place; the other console's stays.
         hen.web.down = false
         hen.publish("0.1.0", 2, ps5 = PS5_ELF + 2)
-        releases().agreed().newest(Ps5)
+        releases().newest(Ps5)
         releases().newest(Ps4)
         assertEquals("v0.1.0-dev.2", releases().keptTag(Ps5))
         assertFalse(file.exists())
@@ -284,7 +263,7 @@ class NovaReleasesTest {
 
     @Test
     fun aDownloadThatIsStoppedOrCutKeepsNothing() {
-        val releases = releases().agreed()
+        val releases = releases()
         var blocks = 0
         assertEquals(Cancelled, setupFailureOf { releases.newest(Ps5) { if (blocks++ == 1) throw NovaSetupException(Cancelled) } })
         assertEquals(emptyList<String>(), temp.root.novaFiles())
@@ -294,7 +273,7 @@ class NovaReleasesTest {
     // One that goes on past its size is left there: it would fill the memory before the hash could say no.
     @Test
     fun aDownloadLargerThanItsSizeIsCutWhereItPassesIt() {
-        val releases = releases().agreed()
+        val releases = releases()
         hen.web.sized = false
         hen.web.body(hen.at("v0.1.0-dev.1", "nova-hen-ps5.elf"), PS5_ELF + ByteArray(4 shl 20))
         var blocks = 0

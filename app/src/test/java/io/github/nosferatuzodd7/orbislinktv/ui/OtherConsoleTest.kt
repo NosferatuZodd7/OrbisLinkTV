@@ -697,7 +697,6 @@ class OtherConsoleTest {
         bridge.route = { method, id -> if (method == "auth.pair.begin") print("NOVA pairing code for '$NOVA_CLIENT_NAME': 482913"); happyPath(method, id) }
         val pairing = FakeNovaStore(DeviceCredential("dev-of-A", "f".repeat(64), setOf(Scope.READ_SYSTEM)))
         try {
-            NovaReleases(temp.root, nova.web.downloader).run { agree(find(NovaConsole.Ps5)) }
             val setup = NovaSetup(NovaReleases(temp.root, nova.web.downloader), pairing, scope, "0a1b2c3d", { bridge }, repository::isStill, { listOf(Wire(it.address)) }, { false }, io = Dispatchers.IO, loaderPort = loader.port, probeMs = 1_000, bridgeWaitMs = 1_000, settle = {})
             val before = b.all()
             lan["127.0.0.1"] = b

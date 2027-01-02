@@ -76,7 +76,7 @@ class FocusShownTest {
     @Test
     fun novaOpensOnItsVisibleMainButton() {
         open { NovaScreen(Ps5, NovaUiState(NovaStep.Unpaired), object : NovaEvents {}, onDone = {}) }
-        assertFocusShownOn("Connect NOVA")
+        assertFocusShownOn("Send NOVA-HEN")
     }
 
     @Test
