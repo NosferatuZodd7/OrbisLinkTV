@@ -82,7 +82,7 @@ class AppearanceTest {
         rule.waitForIdle()
         own.forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onNodeWithText("Scene on the Consoles page").assertExists()
-        assertEquals(Color(0xFFD88A32), colors.focus)
+        assertEquals(Color(0xFFD88A32), colors.main)
         assertEquals("a hidden choice does nothing", Backdrop.Solid to Motion.Video, shown.backdrop to shown.motion)
         rule.onNodeWithText("Tactical").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()

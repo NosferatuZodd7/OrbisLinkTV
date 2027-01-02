@@ -249,7 +249,7 @@ internal fun TextStyle.asPlace() = like(MaterialTheme.typography.headlineMedium)
 @Composable
 internal fun TextStyle.asGroup() = when (OrbisTheme.appearance.theme) {
     Theme.Premiere -> this
-    Theme.Tactical -> copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = OrbisTheme.colors.accent2)
+    Theme.Tactical -> copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, color = OrbisTheme.colors.accent2)
     else -> copy(color = OrbisTheme.colors.accent2)
 }
 
