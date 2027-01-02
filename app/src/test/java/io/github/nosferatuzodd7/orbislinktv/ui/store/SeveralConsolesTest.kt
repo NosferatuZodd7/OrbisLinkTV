@@ -509,11 +509,12 @@ class SeveralConsolesTest {
     fun aJobBeginsAfterTheLookAtItsConsole() {
         installs = true
         val gate = CountDownLatch(1); val look = CountDownLatch(1)
-        sala.holdsUploads(gate)
+        val atWork = sala.holdsUploads(gate)
         val page = page(cave)
         page.open()
         page.install(sala, quarto)
         page.several { it.of(quarto).waits }
+        assertTrue(atWork.await(10, TimeUnit.SECONDS))
         page.back()
         val looked = CountDownLatch(1)
         quarto.disk.refuses = { if (it == "list /user/app") { looked.countDown(); look.await(10, TimeUnit.SECONDS) }; false }

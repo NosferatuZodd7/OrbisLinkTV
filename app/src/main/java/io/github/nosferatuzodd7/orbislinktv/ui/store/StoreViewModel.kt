@@ -414,7 +414,7 @@ class StoreViewModel(
     private suspend fun seen(one: Console, row: StoreRow): SeveralRow {
         val listed = storeRows(row.sources.mapNotNull { it.folder }, row.sources.mapNotNull { it.pkg }, null, one.isPs5).single()
         if (listed.sources.none { it.installable }) return SeveralRow(one, listed) // whatever it has: it is not asked
-        jobs.state.first { it !is StoreJob.Running || it.console.id != one.id }
+        if ((jobs.state.value as? StoreJob.Running)?.console?.id == one.id) return SeveralRow(one) // it began just now: the others do not wait for its end
         fun known() = saved().firstOrNull { it.id == one.id } ?: one
         val there = storeOf(known()) ?: return SeveralRow(one, why = if (known().state == ConsoleState.Ready) R.string.hbstore_several_locked else R.string.hbstore_several_off)
         if (there.unlock.ftpSilent) return SeveralRow(one, why = R.string.console_ftp_silent)
