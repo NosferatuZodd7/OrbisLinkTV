@@ -248,7 +248,8 @@ The `consoles*` tests render the whole app with fictitious consoles at each inte
 (`consoles-<size>-<resolution>.png`, and `consoles-topbar-medium-<resolution>.png` with the focus on the top bar); the repository
 keeps the 1080p ones only. The `theme*` tests draw Ember's and Bloom's scenes only with the engine built for this machine
 (`cmake -S remoteplay/src/main/cpp/scenes -B <dir> -DCMAKE_BUILD_TYPE=Release && cmake --build <dir>`) and
-`-PscreenshotScenes=<dir>/libscenes.so`; without it they have none, like a TV whose library did not load. The `about*` tests do the same for About: the top (`about-<size>-<resolution>.png`), the
+`-PscreenshotScenes=<dir>/libscenes.so`; without it they have none, like a TV whose library did not load. In the
+ordinary tests `ThemesTest` records the boxes a screen draws (its rings and fills) and `SceneViewTest` counts a scene's pictures. The `about*` tests do the same for About: the top (`about-<size>-<resolution>.png`), the
 first credit card focused (`about-credits-<size>-<resolution>.png`) and the foot (`about-footer-medium-<resolution>.png`).
 
 ### 2.6 Instrumented on an Android TV emulator (CI)

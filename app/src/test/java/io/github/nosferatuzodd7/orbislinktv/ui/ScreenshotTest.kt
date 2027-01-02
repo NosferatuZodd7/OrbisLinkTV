@@ -33,6 +33,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.tv.material3.Surface
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import androidx.tv.material3.Text
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.width
 import androidx.tv.material3.SurfaceDefaults
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
@@ -2134,6 +2141,40 @@ class ScreenshotTest {
 
     @Test fun storeStatesEn() = storeStates("en")
 
+    /** A theme's page has the same room: its title is no taller, and every ring stays whole above the bottom. */
+    @Test fun storeStatesEmberEn() { look = Appearance(theme = Theme.Ember); storeStates("en-ember") }
+    @Test fun storeStatesTacticalEn() { look = Appearance(theme = Theme.Tactical); storeStates("en-tactical") }
+
+    /** With the fonts' real heights, which only this machine's graphics know: a page's title, a dialog's and a place's, in one line and in two. */
+    @Test
+    fun aTitleIsAsTallInEveryLook() {
+        var theme by mutableStateOf(Theme.Premiere)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(400.dp)) {
+                    val type = androidx.tv.material3.MaterialTheme.typography
+                    for (text in listOf("Loja", "Loja\nSala")) {
+                        Box(Modifier.testTag("title")) { PageTitle(text, Sign.Store) }
+                        for (style in listOf(type.displaySmall, type.headlineSmall.asPlace(), type.titleMedium.asTitle())) Text(text, Modifier.testTag("title"), style = style)
+                    }
+                }
+            }
+        }
+        fun heights() = rule.onAllNodesWithTag("title").fetchSemanticsNodes().map { it.size.height }
+        for (each in UiSize.entries) {
+            size = each
+            theme = Theme.Premiere
+            rule.waitForIdle()
+            val own = heights()
+            for (other in Theme.entries - Theme.Premiere) {
+                theme = other
+                rule.waitForIdle()
+                assertEquals("$other, $each: $own, ${heights()}", emptyList<Int>(), own.zip(heights()) { a, b -> b - a }.filter { it !in -2..2 })
+            }
+        }
+    }
+
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun storeStatesPt() = storeStates("pt")
 
@@ -2357,7 +2398,7 @@ class ScreenshotTest {
         var name by mutableStateOf(console)
         var state by mutableStateOf(StoreUiState(replacesPackages = true))
         shoot("store-loading-$language", string(R.string.hbstore_reading)) {
-            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+            OrbisLinkTvTheme(size, look) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
                 Box(Modifier.padding(top = 72.dp)) { StoreScreen(name, state, object : StoreEvents {}, onDone = {}) }
             } }
         }

@@ -8,6 +8,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
@@ -87,6 +88,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryRoom
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
@@ -196,7 +198,7 @@ private fun Hero(
             Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 Tag("v$version", colors.textMuted, mono = true)
                 // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
                 val tagFocused = rememberFocused()
@@ -230,6 +232,7 @@ private fun Hero(
                 OrbisButton(onClick = { if (updates.enabled) onCheck() else askedWhileDisabled = true }, Modifier.focusRequester(checkFocus), primary = true) {
                     Text(stringResource(R.string.updates_check))
                 }
+                if (!colors.own) PrimaryRoom()
                 OrbisButton(onClick = onOpenLicense, modifier = Modifier.focusRequester(openers.requester(0))) { Text(stringResource(R.string.about_full_license)) }
                 OrbisButton(onClick = onOpenNotices, modifier = Modifier.focusRequester(openers.requester(1))) { Text(stringResource(R.string.about_notices)) }
                 OrbisButton(onClick = onOpenCredits, modifier = Modifier.focusRequester(openers.requester(2))) { Text(stringResource(R.string.about_credits_open)) }
@@ -285,7 +288,7 @@ private fun MadeBy() {
             Text("×", style = type.headlineMedium.copy(fontWeight = FontWeight.Normal), color = colors.textMuted)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // Claude in words only: Anthropic's logo is theirs to place.
-                Text("Claude", style = type.displaySmall, color = colors.text)
+                Text("Claude", style = type.displaySmall.display(), color = colors.text)
                 Text("Anthropic", style = type.labelMedium, color = colors.textMuted)
                 Text(stringResource(R.string.about_claude_role), Modifier.padding(top = 4.dp), style = type.bodySmall, color = colors.textMuted)
             }

@@ -184,7 +184,7 @@ fun PayloadsScreen(
                 }
                 is PayloadsState.Error -> {
                     ToneText(stringResource(R.string.payloads_error), OrbisTheme.colors.error)
-                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), shown)
+                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), shown, main = true)
                 }
                 is PayloadsState.Ready -> ReadyList(shown, listState, returnTo, onOpen = { if (state is PayloadsState.Ready) open = it }, onFocusReturned = { returnTo = null }, onDone)
             }
@@ -370,7 +370,7 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
                 Text(stringResource(R.string.payloads_boot_elsewhere, ps5), style = type.bodySmall, color = colors.textMuted)
             }
             if (item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins), style = type.bodySmall, color = colors.textMuted)
-            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) {
+            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
                 val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
                 val firstOnce = { i: Int -> if (i == firstButton) Modifier.focusRequester(firstFocus) else Modifier }
@@ -526,10 +526,10 @@ private fun PayloadOutcome.text(isPs5: Boolean): String = when (this) {
 private fun PayloadOutcome.tone() = with(OrbisTheme.colors) { if (this@tone is PayloadOutcome.Executed || this@tone is PayloadOutcome.BootChanged) (if (own) text else ok) else error }
 
 @Composable
-internal fun FocusedButton(onClick: () -> Unit, label: String, key: Any, takesFocus: Boolean = true) {
+internal fun FocusedButton(onClick: () -> Unit, label: String, key: Any, main: Boolean = false, takesFocus: Boolean = true) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(key, takesFocus) { if (takesFocus) focus.requestFocus() }
-    OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
+    OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus), main = main) { Text(label) }
 }
 
 // The files some loader could run, so a missing Run button on one of them gets a reason.

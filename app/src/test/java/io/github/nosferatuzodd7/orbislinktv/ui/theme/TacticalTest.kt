@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -159,18 +160,40 @@ class TacticalTest {
         }
     }
 
+    /** Every letter on the screen: its text, its place there and its face. */
+    private fun faces(check: (String, Int, FontFamily?) -> Unit) {
+        for (node in rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
+            val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.firstOrNull()?.layoutInput ?: continue
+            val spans = text.text.spanStyles.filter { it.item.fontFamily != null }
+            for (i in text.text.text.indices) check(text.text.text, i, spans.lastOrNull { i >= it.start && i < it.end }?.item?.fontFamily ?: text.style.fontFamily)
+        }
+    }
+
+    /** An address is copied or compared, so it is in the fixed-width type wherever it stands. */
+    @Test
+    fun anAddressIsInTheFixedWidthType() {
+        val mono = typography(UiSize.Medium, Theme.Tactical).bodyMedium.mono().fontFamily
+        val seen = mutableSetOf<String>()
+        val failures = mutableSetOf<String>()
+        each { on ->
+            faces { text, at, face ->
+                if (Regex("""192\.0\.2\.\d+""").findAll(text).any { at in it.range }) { seen += on.name; if (face != mono) failures += "${on.name}: \"$text\"" }
+            }
+        }
+        assertTrue("$seen", seen.containsAll(listOf("consoles", "a console's details")))
+        assertEquals(emptySet<String>(), failures)
+    }
+
     @Test
     fun aNameNeverGoesThroughTheCapitals() {
         val capitals = typography(UiSize.Medium, Theme.Tactical).headlineMedium.fontFamily
         val failures = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         each { on ->
-            for (node in rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
-                val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.firstOrNull()?.layoutInput ?: continue
-                for (name in names + labels) for (at in Regex.fromLiteral(name).findAll(text.text.text).map { it.range }) {
+            faces { text, at, face ->
+                if ((names + labels).any { name -> Regex.fromLiteral(name).findAll(text).any { at in it.range } }) {
                     seen += on.name
-                    val spans = text.text.spanStyles.filter { it.item.fontFamily != null }
-                    if (at.any { i -> (spans.lastOrNull { i >= it.start && i < it.end }?.item?.fontFamily ?: text.style.fontFamily) == capitals }) failures += "${on.name}: \"${text.text.text}\""
+                    if (face == capitals) failures += "${on.name}: \"$text\""
                 }
             }
         }

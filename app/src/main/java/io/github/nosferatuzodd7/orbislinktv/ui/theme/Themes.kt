@@ -43,9 +43,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
@@ -206,8 +208,8 @@ internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme
     Theme.Tactical -> {
         fun TextStyle.text() = copy(fontFamily = Barlow, fontWeight = FontWeight.Medium)
         fun TextStyle.label() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        fun TextStyle.title() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = title)
-        fun TextStyle.name() = copy(fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        fun TextStyle.title() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = title, lineHeightStyle = TightLines)
+        fun TextStyle.name() = copy(fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, lineHeightStyle = TightLines)
         Typography(
             displayLarge = displayLarge.name(),
             displayMedium = displayMedium.title(),
@@ -227,12 +229,15 @@ internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme
         )
     }
     Theme.Ember, Theme.Bloom -> {
-        fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+        fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, lineHeightStyle = TightLines)
         copy(displayMedium = displayMedium.title(), displaySmall = displaySmall.title(), headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title())
     }
 }
 
-private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == BarlowCapitals
+/** A theme's faces are taller than the app's own: its titles keep to the height their style says, so nothing under them moves. */
+internal val TightLines = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.Tight)
+
+private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == BarlowCapitals || fontFamily == ShareTechMono
 
 /**
  * A theme's one recipe for the title of a sheet, a question or a window of the stream's: its face, its weight and its
@@ -255,10 +260,10 @@ internal fun TextStyle.asGroup() = when (OrbisTheme.appearance.theme) {
 
 @Composable
 private fun TextStyle.like(level: TextStyle) =
-    if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing, color = level.color)
+    if (OrbisTheme.appearance.theme == Theme.Premiere) this else copy(fontFamily = level.fontFamily, fontWeight = level.fontWeight, letterSpacing = level.letterSpacing, color = level.color, lineHeightStyle = level.lineHeightStyle)
 
-/** For what a person wrote, or a file's own name: its capitals are never more than those of the text. */
-internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow) else this
+/** For what a person wrote, or a file's own name: its capitals are never more than those of the text, nor spaced as they are. */
+internal fun TextStyle.asWritten() = if (fontFamily == BarlowCapitals) copy(fontFamily = Barlow, letterSpacing = TextUnit.Unspecified) else this
 
 /** For the words of a button set in a caption's size. */
 internal fun TextStyle.asButton() = if (tactical) copy(fontFamily = BarlowCapitals, letterSpacing = 0.8.sp) else this
@@ -282,14 +287,14 @@ internal fun TextStyle.copying(text: String, part: String): AnnotatedString = bu
     if (at >= 0 && face != fontFamily) addStyle(SpanStyle(fontFamily = face, letterSpacing = 0.sp), at, at + part.length)
 }
 
-/** For the app's own name and a console's on its tile. */
+/** For the app's own name, a console's on its tile and a card's of another app. */
 internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
 
 /** [text] in this style, and the [name] in it as its owner wrote it; where the title has a colour, that is a place's and the name is in the text's. */
 internal fun TextStyle.naming(text: String, name: String): AnnotatedString = buildAnnotatedString {
     append(text)
     val at = text.indexOf(name)
-    if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow, color = if (color.isUnspecified) color else TacticalColors.text), at, at + name.length)
+    if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow, letterSpacing = 0.sp, color = if (color.isUnspecified) color else TacticalColors.text), at, at + name.length)
 }
 
 /** A page's name and, in Tactical, its [sign] before it, which no screen reader reads: it says nothing more. */
@@ -311,7 +316,7 @@ internal fun PageSign(sign: String, title: TextStyle = MaterialTheme.typography.
     Text(
         sign,
         Modifier.clearAndSetSemantics {},
-        style = TextStyle(fontFamily = Shippori, fontSize = title.fontSize * 0.8f, lineHeight = title.lineHeight, textGeometricTransform = TextGeometricTransform(scaleX = 0.78f)),
+        style = TextStyle(fontFamily = Shippori, fontSize = title.fontSize * 0.8f, lineHeight = title.lineHeight, lineHeightStyle = TightLines, textGeometricTransform = TextGeometricTransform(scaleX = 0.78f)),
         color = OrbisTheme.colors.textMuted,
         maxLines = 1,
     )

@@ -257,13 +257,13 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                         else -> {
                             if (errors.size == 2 && errors.all { it.second.silent }) ErrorText(stringResource(R.string.hbstore_unreachable))
                             else errors.forEach { (origin, error) -> ErrorText(error.ofSource(origin)) }
-                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents, takesFocus = sheet == null)
+                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents, main = true, takesFocus = sheet == null)
                         }
                     }
                 }
                 state.error != null -> {
                     ErrorText(state.error.text(LocalContext.current, consoleName))
-                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error, takesFocus = sheet == null)
+                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error, main = true, takesFocus = sheet == null)
                 }
                 else -> {
                     Text(stringResource(R.string.hbstore_reading))
@@ -398,7 +398,7 @@ private fun StoreList(
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
     // One line of them scrolls, with room inside for a focused end, which grows. Never by what the page says: changing over drops the focus.
     if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.offset(x = if (OrbisTheme.colors.own) 0.dp else -ChipGrowth * 2).horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) ChipGrowth else ChipGrowth * 2), horizontalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
-    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
+    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
     var focused by remember { mutableStateOf(false) }
@@ -644,7 +644,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 Title(step.name)
                 ErrorText(step.error.text(context, step.name))
                 listOfNotNull(
-                    if (step.canRetry) SheetAction(stringResource(R.string.payloads_retry), first, onClick = events::retry) else null,
+                    if (step.canRetry) SheetAction(stringResource(R.string.payloads_retry), first, main = true, onClick = events::retry) else null,
                     SheetAction(stringResource(R.string.sheet_close), first.takeUnless { step.canRetry }, onClick = events::back),
                 )
             }

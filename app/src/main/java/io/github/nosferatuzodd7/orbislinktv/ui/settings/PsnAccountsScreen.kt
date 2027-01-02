@@ -145,7 +145,7 @@ private fun Banner(error: PsnAccountsError, retryFocus: FocusRequester, onRetry:
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         ErrorText(stringResource(message))
-        OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text(stringResource(R.string.store_retry)) }
+        OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus), main = true) { Text(stringResource(R.string.store_retry)) }
         // Only an unreadable store can be reset; an unavailable one may recover on retry.
         if (error == PsnAccountsError.Unreadable) {
             OrbisButton(onClick = onAskClear) { Text(stringResource(R.string.accounts_clear)) }

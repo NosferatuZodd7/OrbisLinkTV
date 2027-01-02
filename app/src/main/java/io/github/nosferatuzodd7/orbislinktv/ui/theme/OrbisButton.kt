@@ -244,10 +244,14 @@ fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean
     )
 }
 
+/** In a row 12 dp apart, after its [primary][OrbisButton] button: room for its 5% growth to the right, and a theme's ring outside that. */
+@Composable
+internal fun PrimaryRoom() = Spacer(Modifier.width(0.dp))
+
 /** Between a control and the ring outside it. */
 internal val FocusRingGap = 2.dp
 
-/** Between the chips and the small buttons of a line: more in a theme, whose ring is outside them. */
+/** Between the chips and the small buttons of a line: more in a theme, whose ring is outside them. Between two lines they grow less, and [Spacing.Small] does. */
 internal val ChipGap @Composable @ReadOnlyComposable get() = if (OrbisTheme.colors.own) Spacing.Small else Spacing.Medium
 
 /** A tile's focus: a 3 dp ring, white or the theme's, 2 dp outside its 12 dp-cornered edge, while [focused]. */

@@ -240,7 +240,7 @@ fun StorageScreen(
                     }
                 }
             }
-            OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again)) { Text(stringResource(R.string.storage_look_again)) }
+            OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again), main = true) { Text(stringResource(R.string.storage_look_again)) }
             Column(Modifier.widthIn(max = TextWidth).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 when (val end = state.note) {
                     is StoreJob.Done -> Text(end.outcome.text(context, end.name), style = MaterialTheme.typography.bodyMedium)

@@ -310,16 +310,19 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
   The billboard's grade by the console's state (darker and amber at rest) is the app's own look only; its dot and its word say it.
 - One face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window of the
   stream's are `displaySmall` (`asTitle` where the size is another); a part of the settings is `asPlace`, a group
-  `asGroup`, in the accent. What a person, a game or a file brought is ink, as written.
+  `asGroup`, in the accent. What a person, a game or a file brought is ink, as written. A title's line is as high as its
+  style says (`TightLines`), not as its taller face, so nothing under it moves. A card that names another app has the
+  display face of a console's tile (`display`).
 - Focus is a ring and nothing else: 3 dp, `FocusRingGap` (2 dp) outside the item, over the usual growth. It never fills,
-  so it is never taken for what is chosen. Chips stand further apart (`ChipGap`) to leave it room.
-- One button of a page or a question is filled, the main one (`OrbisButton(main = true)`, `SheetLook.Main`); deleting has
-  the delete colour. What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
+  so it is never taken for what is chosen. Chips of a line stand further apart (`ChipGap`) to leave it room, and so does what
+  follows a page's first button (`PrimaryRoom`), which grows to the right.
+- One button of a page or a question is filled, the main one (`OrbisButton(main = true)`, `SheetLook.Main`): also
+  "Try again" where it is the only way on; deleting has the delete colour. What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
   is tinted, with a bar at the start. Every other line is 1 dp (`EdgeWidth`). Off is grey.
 - Colours have one job: accent for the main action, what is chosen, groups and progress (also the light of a transfer);
   green, yellow and red for a state; blue or lilac for information, a console at rest included; GoldHEN's padlock is
   neutral. A message's words are ink, its tone is in the mark before them (`ToneText`, `ErrorText`).
-- Addresses, paths, file names, ports and sizes are in Share Tech Mono (`copied`, `copying`).
+- Addresses, paths, file names, ports and sizes are in the fixed-width type (`copied`, `copying`), Share Tech Mono in Tactical.
 - The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
   say no state; the colours that say one stay. Where a tile has no room for all, it leaves out the address, which the hero
   has too.

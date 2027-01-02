@@ -231,7 +231,7 @@ private fun Buttons(onRetry: (() -> Unit)?, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(onRetry == null) { first.requestFocus() }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        if (onRetry != null) OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.payloads_retry)) }
+        if (onRetry != null) OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(first), main = true) { Text(stringResource(R.string.payloads_retry)) }
         OrbisButton(onClick = onBack, modifier = if (onRetry == null) Modifier.focusRequester(first) else Modifier) { Text(stringResource(R.string.payloads_back)) }
     }
 }

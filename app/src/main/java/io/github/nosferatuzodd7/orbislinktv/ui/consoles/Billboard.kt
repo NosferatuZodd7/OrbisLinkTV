@@ -212,6 +212,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryRoom
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitPalette
@@ -1139,8 +1140,7 @@ private fun HeroActions(
                     }
                 }
             }
-            // Room for the primary's 5% growth to the right: focused, it still keeps the 12 dp gap.
-            Spacer(Modifier.width(0.dp))
+            PrimaryRoom()
             // While connecting the focus cannot reach them: they step back, so a press at them is not expected to work.
             val dim by animateFloatAsState(if (busy) 0.4f else 1f, if (motion) tween(150) else snap(), label = "actions")
             actions.forEach { action ->
@@ -1432,7 +1432,7 @@ private fun grade(state: ConsoleState?): Pair<Float, Float> = when (state) {
 /**
  * The console's [picture] (its game's icon or last screen) centre-cropped, else one frame of the 4×2 atlas per console,
  * cropped its own way (zoom 1, 1.6 or 2.2, from 30% or 70% across), so no two tiles look alike; graded by state (standby
- * darker and a little amber, unknown mostly black), then the bottom scrim.
+ * darker and a little of its dot's amber, unknown mostly black), then the bottom scrim.
  */
 internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: ImageBitmap?, id: String, state: ConsoleState, colors: OrbisColors, tint: ColorFilter? = coverTint(colors.cover)) = drawBehind {
     val w = size.width.roundToInt()
@@ -1445,7 +1445,7 @@ internal fun Modifier.tileArt(atlas: ImageBitmap, scrim: ImageBitmap, picture: I
     } else drawAtlasFrame(atlas, id, w, h, tint)
     val (dim, warm) = grade(state)
     if (dim > 0f) drawRect(Color.Black, alpha = dim)
-    if (warm > 0f) drawRect(colors.warn, alpha = warm)
+    if (warm > 0f) drawRect(state.dotColor(colors), alpha = warm)
     val top = (h * 0.3f).roundToInt()
     drawImage(scrim, IntOffset.Zero, IntSize(scrim.width, scrim.height), IntOffset(0, top), IntSize(w, h - top))
 }

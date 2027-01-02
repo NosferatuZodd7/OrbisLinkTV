@@ -2,6 +2,20 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.Paint
+import android.util.DisplayMetrics
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.sp
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetLook
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +42,33 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SelectedConsole
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.test.hasText
+import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
+import io.github.nosferatuzodd7.orbislinktv.store.StoreException
+import io.github.nosferatuzodd7.orbislinktv.store.StoreFailure
+import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
+import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.payloads.PayloadsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsError
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.StorageUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreEvents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreSheet
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep
+import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
+import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.FakePictures
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesState
+import org.robolectric.RuntimeEnvironment
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -37,9 +78,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLegacyBitmap
+
+/** Robolectric's bitmap has none of the kind an icon is drawn on, and a page could not be drawn past its first one. */
+@Implements(Bitmap::class)
+class IconBitmap : ShadowLegacyBitmap() {
+    companion object {
+        @JvmStatic @Implementation
+        fun createBitmap(display: DisplayMetrics?, width: Int, height: Int, config: Bitmap.Config, alpha: Boolean, colors: ColorSpace?): Bitmap = Bitmap.createBitmap(width, height, config)
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi", shadows = [IconBitmap::class])
 class ThemesTest {
     @get:Rule val rule = createComposeRule()
     @get:Rule val temp = TemporaryFolder()
@@ -170,6 +223,125 @@ class ThemesTest {
             }
             assertEquals(sizes(typography(size)), sizes(typography(size, theme)))
         }
+    }
+
+    /** Every box of a view's as it is drawn, its paint and its size: the graphics of these tests keep no pixels. */
+    private class Ink : android.graphics.Canvas() {
+        class Box(val color: Color, /** Its line's width, or 0: it is filled. */ val line: Float, val width: Float)
+
+        val boxes = mutableListOf<Box>()
+        private fun box(width: Float, paint: Paint) { boxes += Box(Color(android.graphics.Color.toArgb(paint.colorLong)), if (paint.style == Paint.Style.STROKE) paint.strokeWidth else 0f, width) }
+        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) = box(right - left, paint)
+        override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) = box(right - left, paint)
+    }
+
+    private fun ink(): List<Ink.Box> {
+        rule.waitForIdle()
+        return rule.runOnIdle { Ink().also { (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.draw(it) }.boxes }
+    }
+
+    /** In a theme the focus is its ring, outside the control and nowhere else, and the main button, the one that deletes and the chosen one have their fill with it and without. */
+    @Test
+    fun theRingIsDrawnAroundWhatHasTheFocusAndTheFillsAreTheThemes() {
+        var theme by mutableStateOf(Theme.Tactical)
+        var given by mutableStateOf(0)
+        val controls = List(5) { FocusRequester() }
+        rule.setContent {
+            OrbisLinkTvTheme(appearance = Appearance(theme = theme)) {
+                Column {
+                    val wide = Modifier.width(300.dp)
+                    OrbisButton({}, wide.focusRequester(controls[0]), main = true) {}
+                    OrbisButton({}, wide.focusRequester(controls[1]), main = true, danger = true) {}
+                    SheetButton("", {}, wide.focusRequester(controls[2]), SheetLook.Danger)
+                    OrbisChip("", selected = true, {}, wide.focusRequester(controls[3]))
+                    OrbisRow({}, wide.focusRequester(controls[4])) {}
+                }
+                LaunchedEffect(given) { controls[given].requestFocus() }
+            }
+        }
+        for ((each, c) in themes) for (i in controls.indices) {
+            theme = each
+            given = i
+            rule.mainClock.advanceTimeBy(300)
+            val drawn = ink()
+            val px = rule.density.density
+            val rings = drawn.filter { it.color == c.ring && it.line > 0 }
+            assertEquals("$each, $i", listOf(3 * px to (300 + 2 * 3.5f) * px), rings.map { it.line to it.width })
+            val fills = listOf(c.main, c.delete, c.delete, c.pick)
+            assertEquals("$each, $i", fills.sortedBy { it.toArgb() }, drawn.filter { it.line == 0f && it.width == 300 * px }.map { it.color }.filter { it in fills }.sortedBy { it.toArgb() })
+            assertTrue("$each, $i: the chosen one's line", drawn.any { it.color == c.pickEdge && it.line == 2 * px })
+        }
+    }
+
+    /** Where asking again is the one way on, its button is the page's main one on every page; where a button only leads away, none is. */
+    @Test
+    fun askingAgainLooksTheSameOnEveryPage() {
+        val app = ps4Contents().rows[0]
+        val lost = StoreException(StoreFailure.ConsoleLost)
+        val pages = listOf<@Composable () -> Unit>(
+            { PayloadsScreen("Sala PS4", PayloadsState.Error, null, null, {}, { _, _ -> }, {}, {}, {}, {}) },
+            { StoreScreen("Sala PS4", StoreUiState(error = lost), object : StoreEvents {}, onDone = {}) },
+            { StoreScreen("Sala PS4", StoreUiState(ps4Contents(), sheet = StoreSheet(app, StoreStep.Failed(app.name, lost, canRetry = true), "")), object : StoreEvents {}, onDone = {}) },
+            { StorageScreen(StorageUiState(listOf(console), error = lost)) },
+            { PsnAccountsScreen(PsnAccountsUiState(error = PsnAccountsError.Unavailable)) },
+            { TrophiesScreen("Sala PS4", false, TrophiesState.Done(TrophyRead.Unread), FakePictures(), {}, {}) },
+        )
+        var page by mutableStateOf(0)
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Ember)) { key(page) { pages[page]() } } }
+        val main = Theme.Ember.colors!!.main
+        val again = listOf(R.string.payloads_retry, R.string.storage_look_again, R.string.store_retry).map { RuntimeEnvironment.getApplication().getString(it) }
+        for (i in pages.indices) {
+            page = i
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            val filled = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.config.getOrNull(Underlay) == listOf(main) }.map { it.config.getOrNull(SemanticsProperties.Text)?.single()?.text }
+            assertEquals("page $i", 1, filled.size)
+            assertTrue("page $i: $filled", filled.single() in again)
+        }
+    }
+
+    /** The button beside a page's first one starts clear of it at its largest: 5% wider, and its ring. */
+    @Test
+    fun theRingOfAMainButtonIsClearOfItsNeighbour() {
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Ember)) { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) } }
+        val app = RuntimeEnvironment.getApplication()
+        fun button(id: Int) = rule.onNode(hasText(app.getString(id)) and hasClickAction()).fetchSemanticsNode()
+        val first = button(R.string.updates_check)
+        val next = button(R.string.about_full_license)
+        val ring = first.positionInRoot.x + first.size.width * 1.05f + with(rule.density) { (FocusRingGap + FocusBorderWidth).toPx() }
+        assertEquals("on one line", first.positionInRoot.y, next.positionInRoot.y, 1f)
+        assertTrue("$ring, ${next.positionInRoot.x}", ring < next.positionInRoot.x)
+    }
+
+    /** A console at rest is neither good nor wrong: its dot has the theme's own colour for that, and nothing on the page a warning's. */
+    @Test
+    fun aConsoleAtRestHasNothingOfAWarningsColour() {
+        var theme by mutableStateOf(Theme.Tactical)
+        val resting = found.copy(listOf(console.copy(state = ConsoleState.Standby)))
+        rule.setContent { OrbisLinkTvTheme(appearance = Appearance(theme = theme)) { ConsolesScreen(resting, object : ConsolesEvents {}) } }
+        for (each in Theme.entries) {
+            theme = each
+            val colours = ink().map { it.color.copy(alpha = 1f) }.toSet()
+            val c = each.colors ?: orbisColors(Accent.Aurora)
+            assertEquals("$each: a warning's, the theme's own", listOf(each == Theme.Premiere, each != Theme.Premiere), listOf(c.warn in colours, c.info in colours))
+        }
+    }
+
+    /** Its face is taller than the app's own: only a line as high as the style says keeps what is under a title where it was. */
+    @Test
+    fun aTitleOfAThemeTakesTheHeightItsStyleSays() {
+        for ((theme, _) in themes) with(typography(UiSize.Medium, theme)) {
+            for (style in listOf(displayMedium, displaySmall, headlineLarge, headlineMedium)) assertEquals("$theme", TightLines, style.lineHeightStyle)
+        }
+        with(typography(UiSize.Medium)) { assertEquals(null, headlineMedium.lineHeightStyle) }
+    }
+
+    /** Capitals are spaced, what is written is not. */
+    @Test
+    fun whatIsAsWrittenHasNoCapitalsSpacing() {
+        val type = typography(UiSize.Medium, Theme.Tactical)
+        assertEquals(type.titleSmall.letterSpacing, type.labelLarge.asWritten().letterSpacing)
+        assertEquals(listOf(0.sp), type.headlineMedium.naming("Store · Sala", "Sala").spanStyles.map { it.item.letterSpacing })
     }
 
     @Test
