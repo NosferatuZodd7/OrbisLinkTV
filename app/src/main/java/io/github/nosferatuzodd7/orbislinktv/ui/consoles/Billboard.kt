@@ -766,7 +766,7 @@ private fun HeroSkeleton(screenWidth: Dp, sweep: State<Float>?) {
  */
 @Composable
 private fun Placeholder(modifier: Modifier, shape: Shape, sweep: State<Float>?) {
-    val tone = PlaceholderTone
+    val tone = OrbisTheme.colors.run { if (own) PlaceholderTone else tag }
     val window = LocalWindowInfo.current.containerSize.width.toFloat()
     val left = remember { floatArrayOf(0f) }
     Box(
@@ -1935,10 +1935,10 @@ internal fun DetailRow(label: Int, value: String, modifier: Modifier = Modifier,
 
 /** A detail as a table's line: its label at the left, its value at the right, a hairline over them. */
 @Composable
-internal fun DetailLine(label: Int, value: String, mono: Boolean = false) = DetailLine(stringResource(label), value, mono)
+internal fun DetailLine(label: Int, value: String, mono: Boolean = false) = DetailLine(stringResource(label), value, mono = mono)
 
 @Composable
-internal fun DetailLine(label: String, value: String, mono: Boolean = false) {
+internal fun DetailLine(label: String, value: String, style: TextStyle = MaterialTheme.typography.bodySmall, mono: Boolean = false) {
     val type = MaterialTheme.typography
     val line = OrbisTheme.colors.divider
     Row(
@@ -1951,7 +1951,7 @@ internal fun DetailLine(label: String, value: String, mono: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = type.bodySmall, color = OrbisTheme.colors.textMuted)
+        Text(label, style = style, color = OrbisTheme.colors.textMuted)
         Text(value, Modifier.weight(1f), style = type.titleSmall.copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.End).let { if (mono) it.mono() else it })
     }
 }

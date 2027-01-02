@@ -301,35 +301,44 @@ on every device: Tactical (old instrument panels), Ember (a bonfire) and Bloom (
 preferences by the names every OrbisLink uses (`tactical`, `ember`, `bloom`); an unknown one is the app's own look. They
 change colours, faces, shapes and the backdrop, never a size, a place or a step; where this section is silent, Premiere holds.
 
-- Values: `ui/theme/Themes.kt`, over the tokens of `OrbisColors`, which hold the app's own values where a theme gives none.
-  `ThemesTest` measures every text of a theme on every surface, the brightest point of its backdrop included: 4.5:1.
+- Values: `ui/theme/Themes.kt`, over the tokens of `OrbisColors`, which hold the app's own values where a theme gives none
+  (`OrbisColors.own`: the app's own look). The colours are the table every OrbisLink shares: `ThemesTest` compares the
+  three palettes with it, and measures every text on the surfaces it stands on, the brightest point of the backdrop
+  included: 4.5:1, and 3:1 for what is only a sign.
 - With a theme on, Colour, Background, its palette, motion and strength are hidden and do nothing; they come back as they
   were with the app's own look. Transfers, last screens, the tip and the interface size stay as chosen.
   The billboard's grade by the console's state (darker and amber at rest) is the app's own look only; its dot and its word say it.
-- In all three: one face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window
-  of the stream's are `displaySmall` (`asTitle` where the size is another); a part of a page is `headlineSmall` (`asSection`).
-  The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
-  say no state; the colours that say one stay. At Large a tile keeps its kind and its state whole and leaves out the
-  address, which the hero has too.
-- Focus: the theme's fill, dark words on it, the usual growth, and a 3 dp ring around it. What is chosen without the focus
-  has its own fill and its edge, and no ring.
+- One face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window of the
+  stream's are `displaySmall` (`asTitle` where the size is another); a part of the settings is `asPlace`, a group
+  `asGroup`, in the accent. What a person, a game or a file brought is ink, as written.
+- Focus is a ring and nothing else: 3 dp, `FocusRingGap` (2 dp) outside the item, over the usual growth. It never fills,
+  so it is never taken for what is chosen. Chips stand further apart (`ChipGap`) to leave it room.
+- One button of a page or a question is filled, the main one (`OrbisButton(main = true)`, `SheetLook.Main`); deleting has
+  the delete colour. What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
+  is tinted, with a bar at the start. Every other line is 1 dp (`EdgeWidth`). Off is grey.
+- Colours have one job: accent for the main action, what is chosen, groups and progress (also the light of a transfer);
+  green, yellow and red for a state; blue or lilac for information, a console at rest included; GoldHEN's padlock is
+  neutral. A message's words are ink, its tone is in the mark before them (`ToneText`, `ErrorText`).
+- Addresses, paths, file names, ports and sizes are in Share Tech Mono (`copied`, `copying`).
+- The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
+  say no state; the colours that say one stay. Where a tile has no room for all, it leaves out the address, which the hero
+  has too.
 - Tactical: nothing round (`PillShape`, `DotShape`, `corner`, `mark`, `OrbisIcons.themed`: dots, pills, switches, the
-  "i", the ends and lights of NOVA's line); a quiet line around what rests (`outline`), the live amber only for the
-  focus, what is chosen and the main action (`mainOutline`: `OrbisButton(main = true)`, and the yes to a question);
-  Barlow Condensed, its titles, buttons and labels in capitals that are only drawn (`scripts/make-caps-fonts.py`: the
-  text, and what a screen reader says, stays as written); a name somebody gave is never in capitals, in a button or a
-  question too (`asWritten`, `naming`; checked by `TacticalTest`); Share Tech Mono for figures and addresses; a sign
-  beside each page's name, which is not read; a caution band only over a warning or a question that changes something
+  "i", the ends and lights of NOVA's line); amber lines, dimmer on frames and small buttons (`outline`, `outlineSmall`,
+  `edge`); Barlow Condensed, its page titles, groups and buttons in capitals that are only drawn
+  (`scripts/make-caps-fonts.py`: the text, and what a screen reader says, stays as written); rows, tabs, labels of fields
+  and names never are, in a button or a question too (`asWritten`, `naming`; checked by `TacticalTest`); a sign beside each
+  page's name and in the tabs, which is not read; a caution band only over a warning or a question that changes something
   (`cautioned`, `SheetAction.changes`); a still field of hexagons behind.
-- Ember and Bloom: EB Garamond in titles, a light at the bottom right corner, and a scene on the Consoles page, right of the
-  hero. A console's name stays in its dots of light in both; in Tactical it is in type.
+- Ember and Bloom: EB Garamond in the names of places, a light at the bottom right corner, and a scene on the Consoles
+  page, right of the hero, at least 200 dp tall. A console's name stays in its dots of light in both; in Tactical it is in type.
 - The scene (`ui/theme/SceneView.kt`) is OrbisLink's letter engine, copied byte for byte (`remoteplay/src/main/cpp/scenes`,
   checked by `SceneSourcesTest`; correct it there and copy it again), in a library of its own: without it the theme has no
   scene and nothing else changes. At most 96 x 54 letters, 30 pictures a second (Bloom 24), on its own thread, one at a
   time. Above a third of the interval for 40 pictures it goes to 20 a second, then 12, then one still picture
   (`SceneCeiling`), until the app starts again. It is a still picture too with the system's animations off. It stops under a
   sheet, while Remote Play connects or runs, out of view and behind another app, and is not there with a last screen or a
-  Store message in its place, or with "Scene on the Consoles page" off. How long a picture takes on a TV is not known yet.
+  Store message in its place, beside something that failed, or with "Scene on the Consoles page" off. How long a picture takes on a TV is not known yet.
 
 ## Night aurora redesign (2026-12-13)
 

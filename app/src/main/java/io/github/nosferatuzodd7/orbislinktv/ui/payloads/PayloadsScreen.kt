@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -353,7 +354,7 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
                 .testTag(PAYLOAD_DIALOG_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(heading(item), style = type.headlineSmall.asTitle(), color = colors.text)
+            Text(type.headlineSmall.asTitle().copying(heading(item), item.name), style = type.headlineSmall.asTitle(), color = colors.text)
             // Laid out after the rest: were there no room for all of it, the warnings and the buttons still have theirs.
             Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.textMuted, overflow = TextOverflow.Ellipsis)
             if (item.critical) ToneText(stringResource(R.string.payloads_critical), colors.error, style = type.bodySmall)
@@ -417,7 +418,7 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
             Text(item.source.removePrefix("https://"), style = type.bodyMedium.mono(), color = colors.text)
         }
         Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(heading(item), style = type.headlineSmall.asTitle(), color = colors.text)
+            Text(type.headlineSmall.asTitle().copying(heading(item), item.name), style = type.headlineSmall.asTitle(), color = colors.text)
             Text(stringResource(R.string.payloads_qr_hint), style = type.bodyMedium, color = colors.textMuted)
             OrbisButton(onClick = onClose, modifier = Modifier.padding(top = Spacing.Small).focusRequester(closeFocus), compact = true) {
                 Text(stringResource(R.string.sheet_close))
@@ -484,7 +485,7 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
         Column(Modifier.weight(1f, fill = false).fadeCutText(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            texts.forEach { Text(it) }
+            texts.forEach { Text(LocalTextStyle.current.copying(it, pending.item.name)) }
             if (pending.item.critical) ToneText(stringResource(R.string.payloads_critical), OrbisTheme.colors.error)
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
         }

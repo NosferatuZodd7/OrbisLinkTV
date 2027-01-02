@@ -276,7 +276,7 @@ private fun PageTitle(console: Console) {
         PageSign(Sign.Nova)
         Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { heading() }) {
             Text(style.naming(stringResource(R.string.nova_title, own), own), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (own != console.name) Text(address, style = style, maxLines = 1) // it tells two of one name apart: never shortened
+            if (own != console.name) Text(style.naming(address, address), style = style, maxLines = 1) // it tells two of one name apart: never shortened
         }
         ToneText(stringResource(R.string.nova_experimental), OrbisTheme.colors.warn, style = MaterialTheme.typography.labelMedium)
     }
@@ -780,7 +780,7 @@ private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: 
         texts.forEachIndexed { i, (name, free, total) ->
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(name, Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), maxLines = 1)
+                    Text(name, Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp, fontFamily = MaterialTheme.typography.bodySmall.fontFamily), maxLines = 1) // a label, not a figure
                     Text(number(free, total, size), Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), color = muted, maxLines = 1)
                 }
                 UsedBar(disks[i].second, 4.dp, Modifier.padding(bottom = if (low) 4.dp else 6.dp))
@@ -980,7 +980,7 @@ private fun offerQuestion(offer: NovaOffer, first: FocusRequester, onNo: () -> U
     Column {
         DetailLine(R.string.nova_offer_version, version)
         DetailLine(R.string.nova_offer_size, Formatter.formatShortFileSize(LocalContext.current, offer.size.toLong()))
-        DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"))
+        DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"), mono = !OrbisTheme.colors.own)
         DetailLine(R.string.nova_offer_licence, "GPL-3.0-or-later")
     }
     Text(stringResource(R.string.nova_offer_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
@@ -1015,7 +1015,7 @@ private fun ColumnScope.Details(state: NovaUiState, forget: FocusRequester, onFo
     PanelTitle(R.string.nova_details_permissions)
     val granted = if (state.facts.paired) state.granted else emptySet()
     if (granted.isEmpty()) Small(R.string.nova_details_none)
-    Column { SCOPES.forEach { (scope, what) -> if (scope in granted) DetailLine(scope.name, stringResource(what)) } }
+    Column { SCOPES.forEach { (scope, what) -> if (scope in granted) DetailLine(scope.name, stringResource(what), MaterialTheme.typography.bodySmall.copied()) } }
     (granted - SCOPES.keys).takeIf { it.isNotEmpty() }?.let { unused ->
         Text(stringResource(R.string.nova_details_unused, unused.joinToString { it.name }), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
     }

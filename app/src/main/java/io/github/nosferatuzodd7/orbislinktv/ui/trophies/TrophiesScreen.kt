@@ -212,8 +212,10 @@ private fun Users(title: AnnotatedString, isPs5: Boolean, users: List<UserTrophi
 private fun Page(title: AnnotatedString, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge), verticalAlignment = Alignment.CenterVertically) {
-            PageSign(Sign.Trophies)
-            Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+                PageSign(Sign.Trophies)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            }
             if (onRetry != null) OrbisButton(onClick = onRetry, compact = true) { Text(stringResource(R.string.payloads_retry)) }
         }
         if (lines.isNotEmpty()) Column {

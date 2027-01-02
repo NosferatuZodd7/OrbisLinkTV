@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.copying
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
@@ -195,7 +196,7 @@ private fun Hero(
             Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) {
                 Tag("v$version", colors.textMuted, mono = true)
                 // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
                 val tagFocused = rememberFocused()

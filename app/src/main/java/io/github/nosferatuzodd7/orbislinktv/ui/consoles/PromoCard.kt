@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
@@ -126,7 +127,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                         filterQuality = FilterQuality.None,
                     )
                 }
-                Text(stringResource(R.string.promo_pc_url), style = type.labelSmall, color = colors.textMuted)
+                Text(stringResource(R.string.promo_pc_url), style = type.labelSmall.copied(), color = colors.textMuted)
             }
             SheetFoot(listOf(SheetAction(stringResource(R.string.sheet_close), closeFocus, onClick = onClose), SheetAction(stringResource(R.string.promo_dont_show), onClick = onDontShow)), TipSheetWidth)
         }

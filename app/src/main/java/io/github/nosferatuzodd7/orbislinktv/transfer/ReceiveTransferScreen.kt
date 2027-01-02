@@ -126,7 +126,8 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     // §7: each name on its own line, clipped and isolated, never wrapped into a sentence.
-    PageTitle(stringResource(R.string.receive_save_question), Sign.Transfers)
+    val question = stringResource(R.string.receive_save_question)
+    PageTitle(question, Sign.Transfers, name = question) // a question is as written
     Column(
         Modifier.widthIn(max = 960.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
