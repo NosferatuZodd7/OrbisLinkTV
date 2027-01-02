@@ -858,7 +858,8 @@ private fun HeroName(name: String, lamp: DotLamp, light: Float?, current: Boolea
             val pitch = if (light != null && base.fontFamily == DisplayFamily && style.fontSize > base.fontSize * steps.last() && inArchivo(name)) dotPitch(size) else null
             val resources = LocalResources.current
             val place = remember { mutableStateOf(Offset.Unspecified) }
-            LaunchedEffect(current, layout, pitch, light) {
+            // Not [layout]: measured again for a message, the same name in the same place is no change of its dots.
+            LaunchedEffect(current, name, style, width, layout.lineCount, pitch, light) {
                 if (!current) return@LaunchedEffect
                 if (pitch == null || light == null) lamp.clear() else lamp.write(pitch, light, place) {
                     List(layout.lineCount) { line ->
