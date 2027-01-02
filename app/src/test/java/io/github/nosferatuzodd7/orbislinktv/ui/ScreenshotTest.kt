@@ -2035,7 +2035,7 @@ class ScreenshotTest {
         val done = StoreJob.Done(rows[0].console, app.name, StoreOutcome(R.string.hbstore_installed_app), app.titleId, several = true)
         val jobs = step.copy(rows = listOf(rows[0].copy(job = done), rows[1].copy(job = failed), rows[2].copy(job = asks), running(5), running(6, waits = true)))
         shot("jobs", string(R.string.hbstore_several_title), over(jobs))
-        repeat(5) { press(Key.DirectionDown) }
+        repeat(4) { press(Key.DirectionDown) }
         shot("jobs-end", string(R.string.hbstore_job_waits))
         shot("stop", string(R.string.hbstore_several_cancel_all), over(jobs.copy(over = StoreStep.Several.Stop(rows[6].console))))
         shot("asks", "42%", over(jobs.copy(over = StoreStep.Several.End(asks))))
