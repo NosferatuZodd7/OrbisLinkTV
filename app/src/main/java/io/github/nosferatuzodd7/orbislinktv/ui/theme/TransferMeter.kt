@@ -32,8 +32,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,13 @@ internal fun TransferMeter(look: TransferLook, fraction: Float?, stopping: Boole
     if (look == TransferLook.Original) return Bar(fraction, info)
     // Drawn in warm white for the app's own look: a theme has its light in the accent.
     val tint = OrbisTheme.colors.run { if (own) null else accent }
-    val lit = if (tint == null) info else info.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent { drawContent(); drawRect(tint, blendMode = BlendMode.Modulate) }
+    val lit = if (tint == null) info else remember(tint) { Paint().apply { colorFilter = ColorFilter.tint(tint, BlendMode.Modulate) } }.let { paint ->
+        info.drawWithContent {
+            drawContext.canvas.saveLayer(size.toRect().inflate(Spacing.XLarge.toPx()), paint) // the glow goes past its place
+            drawContent()
+            drawContext.canvas.restore()
+        }
+    }
     BoxWithConstraints(lit) {
         val density = LocalDensity.current
         val room = with(density) { maxWidth.toPx() }

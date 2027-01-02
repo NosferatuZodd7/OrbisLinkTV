@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -396,7 +397,7 @@ private fun StoreList(
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
     // One line of them scrolls, with room inside for a focused end, which grows. Never by what the page says: changing over drops the focus.
-    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) ChipGrowth else ChipGrowth * 2), horizontalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
+    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.offset(x = if (OrbisTheme.colors.own) 0.dp else -ChipGrowth * 2).horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) ChipGrowth else ChipGrowth * 2), horizontalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
     else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }

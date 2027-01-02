@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
@@ -88,7 +89,7 @@ private fun Waiting(state: ReceiveState.Waiting, onCancel: () -> Unit) {
     PageTitle(stringResource(R.string.receive_waiting_title), Sign.Transfers)
     OneLine(stringResource(R.string.receive_waiting_tv_name, iso(state.tvName)))
     Text(stringResource(R.string.receive_waiting_body))
-    state.addresses.forEach { Text(stringResource(R.string.receive_address, it, state.port), style = MaterialTheme.typography.titleMedium) }
+    state.addresses.forEach { Text(stringResource(R.string.receive_address, it, state.port), style = MaterialTheme.typography.titleMedium.copied()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     val secondsLeft = ((state.deadlineMillis - now) / 1000).coerceAtLeast(0)

@@ -1613,7 +1613,7 @@ internal fun ConsoleSheet(
                         Text(stringResource(R.string.session_settings))
                         Text(
                             settingsSummary(settings),
-                            style = type.bodySmall.figures(),
+                            style = if (OrbisTheme.colors.own) type.bodySmall.figures() else type.bodySmall, // units, nothing to copy: in a theme's wider figures it is cut
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

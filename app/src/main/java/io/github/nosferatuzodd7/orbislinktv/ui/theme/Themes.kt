@@ -273,6 +273,15 @@ internal fun TextStyle.mono() = copy(fontFamily = if (tactical) ShareTechMono el
 @Composable
 internal fun TextStyle.copied() = if (OrbisTheme.appearance.theme == Theme.Premiere) this else mono()
 
+/** [text] in this style, and the [part] of it that is copied or compared as [copied] has it. */
+@Composable
+internal fun TextStyle.copying(text: String, part: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val at = text.indexOf(part)
+    val face = copied().fontFamily
+    if (at >= 0 && face != fontFamily) addStyle(SpanStyle(fontFamily = face, letterSpacing = 0.sp), at, at + part.length)
+}
+
 /** For the app's own name and a console's on its tile. */
 internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
 

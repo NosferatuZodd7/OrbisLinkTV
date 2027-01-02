@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copying
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
@@ -244,8 +245,9 @@ private fun Hero(
                 }
             }
             status?.let { (text, tone) -> ToneText(text, tone, style = type.bodySmall) }
+            val source = stringResource(R.string.source_url).removePrefix("https://")
             Text(
-                stringResource(R.string.about_source, stringResource(R.string.source_url).removePrefix("https://")),
+                type.bodySmall.copying(stringResource(R.string.about_source, source), source),
                 Modifier.padding(top = Spacing.Small),
                 style = type.bodySmall,
                 color = colors.textMuted,
@@ -352,7 +354,7 @@ private fun Footer() {
             stringResource(R.string.about_copyright) + " · " + stringResource(R.string.about_no_warranty),
             stringResource(R.string.about_trademarks),
             stringResource(R.string.about_source, source),
-        ).forEach { Text(it, Modifier.fillMaxWidth(), style = style, color = colors.textMuted) }
+        ).forEach { Text(style.copying(it, source), Modifier.fillMaxWidth(), style = style, color = colors.textMuted) }
     }
 }
 
