@@ -355,7 +355,7 @@ private const val WARNING_LATE_MS = 2_000L
  * until it ends ([BlockedNotice]); the picture stays visible under it.
  */
 @Composable
-private fun BlockedBanner(blocked: Boolean) {
+internal fun BlockedBanner(blocked: Boolean) {
     val notice = remember { BlockedNotice() }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(blocked) {
@@ -383,7 +383,7 @@ private fun BlockedBanner(blocked: Boolean) {
 }
 
 @Composable
-private fun Status(text: String) {
+internal fun Status(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, color = OrbisTheme.colors.text, style = MaterialTheme.typography.titleLarge)
     }

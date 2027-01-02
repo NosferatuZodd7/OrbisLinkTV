@@ -89,6 +89,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesError
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.session.labelRes
+import io.github.nosferatuzodd7.orbislinktv.ui.session.Status
+import io.github.nosferatuzodd7.orbislinktv.ui.session.BlockedBanner
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.light
@@ -508,18 +511,27 @@ class ScreenshotTest {
             shot("job-line-focused", app.name)
             shot("job-sheet", string(R.string.hbstore_stop), next = store(list.copy(here = sending, sheet = StoreSheet(app, StoreStep.Working(sending), ""))))
             shot("store-other", string(R.string.activity_install_anyway), next = sheet(StoreStep.ConfirmOther(asks)))
-            shot("tools", OfficialTool.entries[0].label, next = store(StoreUiState(isPs5 = true, toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries, toolPictures = listOf(OfficialTool.TitanCore, OfficialTool.NexHen).associateWith { drawnTrophyPicture(TrophyArt(it.label, 1))!! })))
+            shot("tools", "Jogo de Exemplo", next = store(list.copy(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries, toolPictures = listOf(OfficialTool.TitanCore, OfficialTool.NexHen).associateWith { drawnTrophyPicture(TrophyArt(it.label, 1))!! })))
+            repeat(5) { press(Key.DirectionDown) }
+            shot("tools", "GitHub")
             shot("others", "Jogo de Exemplo", next = { OthersScreen(SampleConsoles[0].name, OthersUiState().read(others), onDone = {}) })
             press(Key.DirectionCenter)
             shot("others-sheet", string(R.string.activity_where_it_was_started, string(R.string.activity_who_of_pc)))
             shot("others-none", string(R.string.others_none), next = { OthersScreen(SampleConsoles[0].name, OthersUiState().read(others.copy(devices = emptyList())), onDone = {}) })
             shot("storage-other", "42%", next = { StorageScreen(StorageUiState(SampleConsoles.take(2), left = Leftovers(listOf(Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")), whole = true), other = asks.copy(stage = StoreStep.Stage.Deleting))) })
             shot("nova-ask", string(R.string.nova_offer_question), next = { NovaScreen(NovaExamples.ps4, NovaExamples.confirms, object : NovaEvents {}, onDone = {}) })
-            shot("nova-again", string(R.string.nova_check_again), next = { NovaScreen(NovaExamples.ps4, NovaExamples.runsUnseen, object : NovaEvents {}, onDone = {}) })
+            shot("nova-unseen", "NOVA", next = { NovaScreen(NovaExamples.ps4, NovaExamples.runsUnseen, object : NovaEvents {}, onDone = {}) })
+            shot("nova-again", string(R.string.nova_check_again), next = { NovaScreen(NovaExamples.ps4, NovaExamples.waiting, object : NovaEvents {}, onDone = {}) })
             shot("send", string(R.string.nova_connect), next = { ConsolesScreen(card, object : ConsolesEvents {}, onOpenNova = {}, onOpenStore = {}, onOpenTrophies = {}, onOpenOthers = {}) })
-            press(Key.Menu)
+            rule.onNodeWithContentDescription(string(R.string.hero_more_for, SampleConsoles[0].name)).performSemanticsAction(SemanticsActions.OnClick)
             shot("send-sheet", string(R.string.others_open))
-            shot("rest-ps5", string(R.string.stream_resume), whole = true, next = { StreamMenu(StreamStats(1920, 1080, fps = 59.6, bitrateMbps = 14.8, packetLoss = 0.002, connectRttMs = 6.0), emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true, restMayTurnOff = true) })
+            val asleep = SampleConsoles[0].copy(state = ConsoleState.Standby)
+            val (wake, tries) = listOf(card.copy(consoles = listOf(asleep) + SampleConsoles.drop(1)), card.copy(selected = SelectedConsole(asleep.id, ended = SessionState.Failed(SampleConsoles[0], SessionError.entries.first { it.retryable }))))
+            shot("wake", string(R.string.hero_wake_and_play), next = { ConsolesScreen(wake, object : ConsolesEvents {}) })
+            shot("session-failed", string(tries.selected!!.ended.let { (it as SessionState.Failed).error.labelRes() }), next = { ConsolesScreen(tries, object : ConsolesEvents {}) })
+            shot("session-connecting", string(R.string.session_connect_no_controller), next = { ConsolesScreen(card, object : ConsolesEvents {}, launching = Launching(asleep.id), noController = true) })
+            shot("stream-lines", string(R.string.session_content_blocked), whole = true, next = { Status(string(R.string.session_reconnecting, 2)); BlockedBanner(true) })
+            shot("stream-menu", string(R.string.stream_resume), whole = true, next = { StreamMenu(StreamStats(1920, 1080, fps = 59.6, bitrateMbps = 14.8, packetLoss = 0.002, connectRttMs = 6.0), emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true, restMayTurnOff = true) })
             repeat(12) { if (focusedText() != string(R.string.stream_rest)) press(Key.DirectionRight) }
             press(Key.DirectionCenter)
             shot("rest-ps5", string(R.string.stream_rest_title))
@@ -2023,7 +2035,7 @@ class ScreenshotTest {
         val done = StoreJob.Done(rows[0].console, app.name, StoreOutcome(R.string.hbstore_installed_app), app.titleId, several = true)
         val jobs = step.copy(rows = listOf(rows[0].copy(job = done), rows[1].copy(job = failed), rows[2].copy(job = asks), running(5), running(6, waits = true)))
         shot("jobs", string(R.string.hbstore_several_title), over(jobs))
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(5) { press(Key.DirectionDown) }
         shot("jobs-end", string(R.string.hbstore_job_waits))
         shot("stop", string(R.string.hbstore_several_cancel_all), over(jobs.copy(over = StoreStep.Several.Stop(rows[6].console))))
         shot("asks", "42%", over(jobs.copy(over = StoreStep.Several.End(asks))))

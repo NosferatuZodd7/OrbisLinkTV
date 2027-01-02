@@ -798,7 +798,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
         if (row.author.isNotBlank()) DetailLine(R.string.hbstore_author, row.author)
         DetailLine(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label })
         source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it, mono = !OrbisTheme.colors.own) }
-        DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version })
+        DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version }, mono = !OrbisTheme.colors.own)
         val installed = when {
             row.doubt != null -> stringResource(row.doubt.brief)
             row.installedAs == null -> stringResource(R.string.hbstore_not_installed)
