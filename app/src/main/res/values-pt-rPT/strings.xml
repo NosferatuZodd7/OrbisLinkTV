@@ -403,7 +403,7 @@
     <string name="nova_setup_app_too_old">A versão mais recente do NOVA-HEN precisa de um OrbisLink TV mais recente. Nada foi enviado: atualiza o OrbisLink TV e depois carrega outra vez em «Enviar NOVA-HEN».</string>
     <string name="nova_setup_nova_too_old">A versão mais recente do NOVA-HEN é demasiado antiga para este OrbisLink TV. Nada foi enviado: espera pela próxima versão dele.</string>
     <string name="nova_setup_hash">O ficheiro da NOVA que está no GitHub não é o que a versão publicada descreve (a soma de verificação ou o tamanho não coincide), por isso nada foi enviado.</string>
-    <string name="nova_setup_release_changed">O ficheiro publicado para esta versão da NOVA mudou desde que a aceitaste, o que nunca devia acontecer. Nada foi enviado. Espera pela próxima versão.</string>
+    <string name="nova_setup_release_changed">O ficheiro publicado para esta versão da NOVA mudou desde que esta TV o descarregou, o que nunca devia acontecer. Nada foi enviado. Espera pela próxima versão.</string>
     <string name="nova_setup_not_kept">Esta TV não conseguiu ler ou guardar as suas notas sobre as versões da NOVA, por isso nada foi enviado. Liberta espaço na TV e tenta outra vez.</string>
     <string name="nova_setup_no_kept_file">Esta TV não guarda nenhum ficheiro bom da NOVA para esta consola (ainda não há, ou ficou danificado), por isso nada foi enviado. Carrega em «Enviar NOVA-HEN» para o descarregar.</string>
     <string name="nova_setup_jailbreak_inactive">A consola não responde por FTP: o jailbreak não está ativo, ou tem o FTP desligado. Corre-o na consola (nexHEN, GoldHEN, etaHEN…) e tenta de novo. No etaHEN, liga o FTP na toolbox dele, em Services.</string>
