@@ -214,26 +214,31 @@ class InstallersTest {
 
     // etaHEN's other installer may listen there, and show a notification on the console at each connection.
     @Test
-    fun aPs5IsNotAskedOn9090WhereEtahenOrOnionhenIsKnownToRun() {
+    fun aPs5IsNotAskedOn9090WhereEtahenOrOnionhenIsKnownToRunUnlessNexhenMay() {
         val ps5 = ps4.copy(isPs5 = true)
-        fun asked(greeting: String?, at: Int, vararg folders: String): Pair<String?, Boolean> {
+        fun asked(greeting: String?, at: Int, vararg folders: String, read: Boolean = true): Pair<String?, Boolean> {
             val ports = CopyOnWriteArrayList<Int>()
             val found = UnlockProbe({ it, mayBeNexhen -> answeringInstaller(it, mayBeNexhen) { kind -> ports += kind.port; ConsoleHttp("127.0.0.1", port.port) } }) { _, asks ->
-                if (asks == at && greeting != null) greeting to folders.map { FtpEntry(it, "/data/$it", isDirectory = true) } else null
+                if (asks == at && greeting != null) greeting to folders.map { FtpEntry(it, "/data/$it", isDirectory = true) }.takeIf { read } else null
             }.probe(ps5)
             return (found as? Unlock.Hen)?.name to (9090 in ports)
         }
         assertEquals("etaHEN" to false, asked("220 etaHEN FTP", 2121, "nexHEN"))
-        assertEquals("etaHEN" to false, asked("220 Service is ready", 1337, "etaHEN", "nexHEN"))
+        assertEquals("etaHEN" to false, asked("220 etaHEN FTP", 1337, "nexHEN"))
+        assertEquals("etaHEN" to false, asked("220 Service is ready", 1337, "etaHEN"))
+        assertEquals("etaHEN" to false, asked("220 Service is ready", 1337))
         assertEquals("OnionHEN" to false, asked("220 Service is ready", 1337, "OnionHEN"))
+        assertEquals("etaHEN" to true, asked("220 Service is ready", 1337, "etaHEN", "nexHEN")) // it did not answer
         replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
         assertEquals("etaHEN" to false, asked(null, 0))
+        assertEquals("etaHEN" to false, asked("220 Service is ready", 1337, "etaHEN", "nexHEN"))
         replies = mapOf("GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head></html>"))
         assertEquals("OnionHEN" to false, asked("220 Service is ready", 1337, "etaHEN", "OnionHEN"))
-        // Where nothing says so nexHEN may run, whatever was left in /data; on 1337, another's FTP server, when its folder is the only one.
+        // Where nothing says so nexHEN may run, whatever was left in /data; on 1337, another's FTP server, when its folder is there or nobody knows.
         replies = mapOf("GET /state" to (200 to queue))
         assertEquals("nexHEN" to true, asked("220 ftpsrv.elf", 2121, "etaHEN", "nexHEN"))
-        assertEquals("nexHEN" to true, asked("220 Service is ready", 1337, "nexHEN"))
+        for (left in listOf(emptyArray(), arrayOf("etaHEN"), arrayOf("OnionHEN"))) assertEquals("nexHEN" to true, asked("220 Service is ready", 1337, "nexHEN", *left))
+        assertEquals("nexHEN" to true, asked("220 Service is ready", 1337, read = false))
         assertEquals("nexHEN" to true, asked(null, 0))
     }
 

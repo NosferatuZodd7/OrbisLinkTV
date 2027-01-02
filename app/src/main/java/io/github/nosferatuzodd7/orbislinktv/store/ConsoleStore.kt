@@ -48,7 +48,7 @@ class ConsoleStore internal constructor(
     private val catalogue: Catalogue = Catalogue(dir, folderWeb),
     private val packages: PackageStore = PackageStore(dir, packageWeb),
     private val counts: DownloadCounts = DownloadCounts(dir, packageWeb),
-    private val answering: (Unlock.Hen) -> PackageInstaller? = { answeringInstaller(console, it::mayBeNexhen) },
+    private val answering: () -> PackageInstaller? = { answeringInstaller(console) },
     private val installer: (PackageInstaller) -> Installer = { Installer.of(it, ConsoleHttp(console.address, it.port)) },
     private val installed: () -> Unit = {},
     private val activityFiles: (port: Int) -> ConsoleFiles = files,
@@ -156,8 +156,8 @@ class ConsoleStore internal constructor(
                 } catch (_: IOException) {
                     throw StoreException(StoreFailure.ConsoleLost)
                 }
-                // The one that answers now: the user may have turned it on since the probe, or started another jailbreak.
-                val kind = answering(unlock) ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
+                // The one that answers now, whatever the probe found: the user may have turned it on since, or started another jailbreak.
+                val kind = answering() ?: throw StoreException(silentInstaller(console, unlock.copy(installer = null))!!)
                 work.installPackage(source.pkg!!, packageWeb, installer(kind), address, agreedToReplace)
             }
             if (outcome.message == R.string.hbstore_install_followed) jobs.handedOver(console, titleId) else installed() // that one goes on there

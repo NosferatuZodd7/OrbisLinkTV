@@ -14,6 +14,7 @@ sealed interface Unlock {
      * and nothing says what runs. [ftpSilent]: only [installer] answered; [port] is then where its FTP server would be.
      * [maybeOnionhen]: etaHEN's name comes from port 1337, which OnionHEN's FTP plugin uses too, or from DPI v2, which only etaHEN
      * has but the shared cases treat alike; and OnionHEN's folder is in /data or /data was not read: the name stays, but nothing is written in etaHEN's folder.
+     * [byPort]: nothing but port 1337 gives etaHEN's name.
      * [onionhenAlone]: one of those two answers, no greeting names etaHEN and /data has OnionHEN's folder and not etaHEN's: Payloads takes OnionHEN's loaders.
      */
     data class Hen(
@@ -26,12 +27,10 @@ sealed interface Unlock {
         val ftpSilent: Boolean = false,
         val maybeOnionhen: Boolean = false,
         val onionhenAlone: Boolean = false,
+        val byPort: Boolean = false,
     ) : Unlock {
         /** Whether [name] is known to be what runs, and not only the likeliest. */
-        val sure get() = !folderOnly && !maybeOnionhen && name != UnlockDetect.OTHER
-
-        /** As [UnlockDetect.mayBeNexhen], of what was found. */
-        val mayBeNexhen get() = installer == PackageInstaller.NexhenPs5 || port != 1337 && (folderOnly || name != "etaHEN" && name != "GoldHEN")
+        val sure get() = !folderOnly && !maybeOnionhen && !byPort && name != UnlockDetect.OTHER
     }
 
     /** Neither an FTP server nor a package installer answered on the enabler's ports: only Remote Play. */
@@ -95,10 +94,10 @@ object UnlockDetect {
     /**
      * Whether nexHEN may run on a PS5 whose FTP server at [port] said this, so that it is asked on 9090: etaHEN's other installer, which may
      * listen there, shows a notification on the console at each connection. nexHEN's own server is on 2121 and names nobody; where 1337 answers,
-     * etaHEN's port and OnionHEN's, only when its folder is the one there, as on the PC.
+     * etaHEN's port and OnionHEN's, only when its folder is there too, or [data] could not be listed.
      */
     fun mayBeNexhen(greeting: String, data: List<FtpEntry>?, port: Int): Boolean =
-        henInGreeting(greeting) == null && (port != 1337 || data != null && henFolders(data, ps5 = true) == listOf("nexHEN"))
+        henInGreeting(greeting) == null && (port != 1337 || data == null || "nexHEN" in henFolders(data, ps5 = true))
 
     /**
      * The one decision for the name, the version, the installer and the folder tools go to. In this order: the package
@@ -120,7 +119,7 @@ object UnlockDetect {
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
         val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
         val onionhenAlone = "OnionHEN" in folders && "etaHEN" !in folders && (maybeOnionhen || name == null && port == 1337)
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer.takeIf { it != PackageInstaller.OnionhenPage }, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer.takeIf { it != PackageInstaller.OnionhenPage }, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone, byPort = name == "etaHEN" && greeted != name && installer == null)
     }
 }
 
@@ -130,23 +129,24 @@ fun interface FtpProbe {
 }
 
 /**
- * Asks a console's FTP [ports], in order, which enabler it runs, as the payload menu does; and [answering], which of its package installers answers. Blocking, with short
+ * Asks a console's FTP [ports] which enabler it runs, the first in order that answers; and [answering], which of its package installers answers. Blocking, with short
  * timeouts: call it off the main thread, once per console per discovery. What [answering] is given says whether nexHEN may run on a PS5,
  * and waits for the FTP server to tell.
  */
 class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -> PackageInstaller? = { _, _ -> null }, private val ftp: FtpProbe = FtpProbe(::probeFtp)) {
     fun probe(console: Console): Unlock {
-        // Beside the FTP server, not after it: a port that swallows what it is sent does not add its wait to the card's.
-        val served = FutureTask { ports(console).firstNotNullOfOrNull { port -> ftp.probe(console.address, port)?.let { (greeting, data) -> Triple(greeting, data, port) } } }
-        val asked = FutureTask { answering(console) { served.get()?.let { (greeting, data, port) -> UnlockDetect.mayBeNexhen(greeting, data, port) } ?: true } }
-        thread(isDaemon = true, name = "installer-probe") { asked.run() }
-        served.run()
-        val found = served.get()
+        // Beside one another: a port that swallows what it is sent does not add its wait to the card's.
+        val ports = ports(console).map { port -> beside { ftp.probe(console.address, port)?.let { (greeting, data) -> Triple(greeting, data, port) } } }
+        fun served() = ports.firstNotNullOfOrNull { it.get() }
+        val asked = beside { answering(console) { served()?.let { (greeting, data, port) -> UnlockDetect.mayBeNexhen(greeting, data, port) } ?: true } }
+        val found = served()
         val installer = runCatching { asked.get() }.getOrNull()
         if (found != null) return found.let { (greeting, data, port) -> UnlockDetect.detect(greeting, data, port, installer, console.isPs5) }
         val alone = installer ?: return Unlock.RemotePlayOnly
         return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2 || alone == PackageInstaller.OnionhenPage) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
     }
+
+    private fun <T> beside(ask: () -> T) = FutureTask(ask).also { thread(isDaemon = true, name = "console-probe") { it.run() } }
 
     companion object {
         /** Where a console's FTP server may be: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), 2121 (nexHEN), then those of servers run as a payload. */

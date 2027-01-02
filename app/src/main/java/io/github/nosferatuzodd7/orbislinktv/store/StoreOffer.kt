@@ -5,12 +5,13 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockDetect
 import java.net.SocketTimeoutException
 
 /**
  * Which package installer answers on [console] now, in its own form; null when none does. Only readings, with short limits;
  * on a PS4 nexHEN first, whose queue nothing else serves. Never a PS4's 9090, where a payload loader may listen, and a PS5's only where neither
- * etaHEN's installer answers nor [mayBeNexhen] says no ([Unlock.Hen.mayBeNexhen]). Blocking, for no longer than one connection and one
+ * etaHEN's installer answers nor [mayBeNexhen] says no ([UnlockDetect.mayBeNexhen]). Blocking, for no longer than one connection and one
  * answer of each port may take, and what [mayBeNexhen] waits for.
  */
 internal fun answeringInstaller(

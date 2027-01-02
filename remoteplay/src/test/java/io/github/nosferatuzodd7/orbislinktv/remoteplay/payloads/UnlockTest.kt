@@ -3,8 +3,12 @@ package io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,8 +79,8 @@ class UnlockTest {
         assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), told(null, goldhen, dir("nexHEN")))
         assertEquals(Unlock.Hen("GoldHEN", null), told(null, "220 GoldHEN FTP Server", both))
         assertEquals(Unlock.Hen("etaHEN", "2.5B"), told(null, etahen, ps5Both))
-        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), told(null, ftpsrv, ps5Both, port = 1337))
-        assertEquals(Unlock.Hen("etaHEN", null, port = 1337), told(null, "220 ftp", dir("nexHEN"), port = 1337))
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337, byPort = true), told(null, ftpsrv, ps5Both, port = 1337))
+        assertEquals(Unlock.Hen("etaHEN", null, port = 1337, byPort = true), told(null, "220 ftp", dir("nexHEN"), port = 1337))
         // 5. The folders: one is a name, said to be by its folder; several or none, nobody knows.
         assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), told(null, ftpsrv, dir("GoldHEN")))
         for (data in listOf(both, emptyList(), null)) assertEquals(Unlock.Hen("HEN", null), told(null, ftpsrv, data))
@@ -95,8 +99,8 @@ class UnlockTest {
             UnlockProbe({ _, _ -> installer }) { _, at -> if (at == port) "220 Service is ready" to data else null }.probe(console)
         assertEquals(Unlock.Hen("OnionHEN", null, 1337, folderOnly = true, onionhenAlone = true), probed(ps5, 1337, dir("onionhen", "pkg")))
         assertEquals(Unlock.Hen("HEN", null, 1337, etahenLeft = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN")))
-        assertEquals(Unlock.Hen("etaHEN", null, 1337), probed(ps5, 1337, dir("etaHEN")))
-        assertEquals(Unlock.Hen("etaHEN", null, 1337, maybeOnionhen = true), probed(ps5, 1337, null))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, byPort = true), probed(ps5, 1337, dir("etaHEN")))
+        assertEquals(Unlock.Hen("etaHEN", null, 1337, maybeOnionhen = true, byPort = true), probed(ps5, 1337, null))
         assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, maybeOnionhen = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN"), PackageInstaller.EtahenDpi2))
         assertEquals(Unlock.Hen("GoldHEN", null, folderOnly = true), probed(ps4, 2121, dir("GoldHEN", "OnionHEN")))
         assertEquals(Unlock.Hen("GoldHEN", null, installer = PackageInstaller.Rpi, folderOnly = true), probed(ps4, 2121, dir("GoldHEN", "OnionHEN"), PackageInstaller.Rpi))
@@ -113,30 +117,30 @@ class UnlockTest {
         assertEquals(Unlock.Hen("HEN", null), UnlockProbe({ _, _ -> throw StackOverflowError() }) { _, _ -> "220 ftp" to both }.probe(ps4))
         // The FTP server answers only once the installer has been asked: neither waits for the other.
         val installerAsked = java.util.concurrent.CountDownLatch(1)
-        UnlockProbe({ _, _ -> installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
+        UnlockProbe({ _, _ -> installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
     }
 
+    /** All of a PS5's at once, so that those that swallow a connection add no wait to each other's; the first in order that answers counts. */
     @Test
-    fun aPs5AsksEtahensPortFirstThenNexhensAndNothingAnsweringIsRemotePlayOnly() {
-        val asked = mutableListOf<Int>()
-        val nexhen = UnlockProbe { host, port ->
-            assertEquals("192.0.2.24", host)
-            asked += port
-            if (port == 2121) "220 ftpsrv.elf" to dir("nexHEN") else null
+    fun aPs5sPortsAreAskedAtOnceEtahensCountsFirstAndNothingAnsweringIsRemotePlayOnly() {
+        val asked = CopyOnWriteArrayList<Int>()
+        fun probed(console: Console, vararg answers: Int): Unlock {
+            asked.clear()
+            val all = CyclicBarrier(UnlockProbe.ports(console).size)
+            return UnlockProbe { host, port ->
+                assertEquals(console.address, host)
+                asked += port
+                all.await(5, TimeUnit.SECONDS)
+                if (port in answers) "220 ftp" to dir("nexHEN") else null
+            }.probe(console)
         }
-        assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), nexhen.probe(ps5))
-        assertEquals(listOf(1337, 2121), asked)
-
-        asked.clear()
-        assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), UnlockProbe { _, port -> asked += port; "220 GoldHEN v2.4b18" to dir("GoldHEN") }.probe(ps4))
-        assertEquals(listOf(2121), asked)
-
-        asked.clear()
-        assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, port -> asked += port; null }.probe(ps5))
-        assertEquals(listOf(1337, 2121, 21, 2120), asked)
-        for (port in listOf(21, 2120)) assertEquals(port, (UnlockProbe { _, at -> if (at == port) "220 ftp" to dir("nexHEN") else null }.probe(ps5) as Unlock.Hen).port)
-        asked.clear()
-        assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, port -> asked += port; null }.probe(ps4))
+        assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), probed(ps5, 2121))
+        assertEquals(setOf(1337, 2121, 21, 2120), asked.toSet())
+        for ((answers, port) in listOf(intArrayOf(1337, 2121, 21, 2120) to 1337, intArrayOf(2121, 21) to 2121, intArrayOf(21, 2120) to 21, intArrayOf(2120) to 2120)) assertEquals(port, (probed(ps5, *answers) as Unlock.Hen).port)
+        assertEquals(4, asked.size)
+        assertEquals(Unlock.RemotePlayOnly, probed(ps5))
+        assertEquals(Unlock.Hen("nexHEN", null, folderOnly = true), probed(ps4, 2121))
+        assertEquals(Unlock.RemotePlayOnly, probed(ps4))
         assertEquals(listOf(2121), asked)
     }
 
@@ -152,14 +156,12 @@ class UnlockTest {
 
     @Test
     fun whatIsKnownToRunIsNotWhatIsOnlyLikely() {
-        fun of(data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null, greeting: String = "220 ftp") = UnlockDetect.detect(greeting, data, port, installer, ps5 = true).let { it.sure to it.mayBeNexhen }
-        assertEquals(true to true, of(dir("etaHEN", "nexHEN"), installer = PackageInstaller.NexhenPs5))
-        assertEquals(true to true, of(dir("etaHEN", "nexHEN"), 1337, PackageInstaller.NexhenPs5))
-        assertEquals(true to false, of(dir("etaHEN", "nexHEN"), 1337))
-        assertEquals(true to false, of(null, greeting = "220 etaHEN FTP"))
-        assertEquals(false to false, of(null, 1337))
-        assertEquals(false to false, of(dir("etaHEN", "OnionHEN"), 1337))
-        for (data in listOf(null, dir("etaHEN"), dir("nexHEN"), dir("etaHEN", "nexHEN"))) assertEquals(false to true, of(data)) // the folders alone
+        fun sure(data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null, greeting: String = "220 ftp") = UnlockDetect.detect(greeting, data, port, installer, ps5 = true).sure
+        for (port in listOf(2121, 1337)) assertTrue(sure(dir("etaHEN", "nexHEN"), port, PackageInstaller.NexhenPs5))
+        assertTrue(sure(dir("etaHEN", "nexHEN"), 1337, PackageInstaller.EtahenDpi2))
+        assertTrue(sure(null, greeting = "220 etaHEN FTP"))
+        for (data in listOf(null, dir(), dir("etaHEN"), dir("etaHEN", "nexHEN"), dir("etaHEN", "OnionHEN"))) assertFalse(sure(data, 1337)) // the port alone
+        for (data in listOf(null, dir("etaHEN"), dir("nexHEN"), dir("etaHEN", "nexHEN"))) assertFalse(sure(data)) // the folders alone
     }
 
     @Test
