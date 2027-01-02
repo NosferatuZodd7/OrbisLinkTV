@@ -84,7 +84,7 @@
     <string name="hbstore_error_several_apps">The archive of %1$s holds more than one app folder, so it is not clear which to install.</string>
     <string name="hbstore_error_other_app">The archive holds another app (%2$s), not %1$s. Nothing was installed.</string>
     <string name="hbstore_error_archive">The archive of %1$s is damaged. Nothing was installed.</string>
-    <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again. In etaHEN, turn FTP on in its toolbox, under Services.</string>
+    <string name="hbstore_error_ftp_silent">The console\'s FTP server does not answer. Turn it on in the jailbreak, then try again. In etaHEN, turn FTP on in its toolbox, under Services. In OnionHEN, add its FTP plugin (FTPS00001.elf).</string>
     <!-- The same on the billboard: two lines at the largest text, or the console's state goes under the top bar. -->
     <string name="console_ftp_silent">The console\'s FTP does not answer. Turn it on, then try again.</string>
     <string name="hbstore_error_write">The console did not take the file. It may be out of space.</string>
@@ -99,12 +99,12 @@
     <string name="hbstore_error_removal_cut">The removal of %1$s did not finish. If the app is no longer in the home screen\'s folder, its files are on the console, in %2$s.</string>
     <string name="hbstore_error_replace_cut">The installed version of %1$s was removed, and the install of the new one did not finish.</string>
     <string name="hbstore_error_rpi_closed">Remote Package Installer does not answer. Open it on the PS4 and leave it on the screen, then try again.</string>
-    <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in etaHEN (DPI_v2=1 in its config.ini), then try again.</string>
+    <string name="hbstore_error_dpi_off">etaHEN\'s package installer does not answer. Turn on DPI v2 in its toolbox, under Services, then try again.</string>
     <string name="hbstore_error_nexhen_silent">nexHEN\'s package server does not answer (port 12800 on a PS4, 9090 on a PS5). It is on by default: turn it on again in nexHEN, then try again.</string>
     <string name="hbstore_error_onionhen_silent">OnionHEN has no package installer that this app can use. Put the .pkg in /data/pkg over FTP, and install it on the console from OnionHEN\'s Toolbox.</string>
     <string name="hbstore_error_onionhen_page">OnionHEN\'s package installer is on, but it takes packages from a browser only. On a PC or phone, open the console\'s IP address with :12800 at the end, and drop the .pkg there.</string>
     <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer and leave it on the screen. With nexHEN, turn on its package server (port 12800). Then try again.</string>
-    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. With etaHEN, turn on DPI v2 (DPI_v2=1 in its config.ini). With nexHEN, turn on its package server (port 9090). Then try again. OnionHEN has none that this app can use.</string>
+    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. In etaHEN, turn on DPI v2 in its toolbox, under Services. With nexHEN, turn on its package server (port 9090). Then try again. OnionHEN has none that this app can use.</string>
     <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see what to do.</string>
     <string name="hbstore_error_installer_changed">The console\'s package installer answered in a way this app does not know. It may be a newer version.</string>
     <string name="hbstore_error_delete_first">%1$s is already installed, and this console\'s installer cannot replace it. Delete it on the console first.</string>
@@ -245,7 +245,7 @@
     <string name="hbstore_tool_put_action">Put on the console</string>
     <string name="payloads_title">Payloads · %1$s</string>
     <string name="payloads_loading">Reading the payloads on the console…</string>
-    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN or OnionHEN), on the same network. In etaHEN, turn FTP on in its toolbox, under Services.</string>
+    <string name="payloads_error">The console did not answer. Make sure it is on, with its FTP server running (port 2121; 1337 under etaHEN or OnionHEN), on the same network. In etaHEN, turn FTP on in its toolbox, under Services. In OnionHEN, add its FTP plugin (FTPS00001.elf).</string>
     <string name="payloads_activator">Loader rules: %1$s</string>
     <string name="payloads_activator_unknown">No nexHEN, GoldHEN, etaHEN or OnionHEN folder found: only the common loader ports are used.</string>
     <string name="payloads_no_loader">No loader of this console\'s activator takes this file.</string>
@@ -262,10 +262,10 @@
     <string name="payloads_boot_on">Start at boot</string>
     <string name="payloads_boot_off">Stop starting at boot</string>
     <string name="payloads_on_boot">Starts at boot</string>
-    <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
     <string name="payloads_on_boot_left">Starts when %1$s loads</string>
     <string name="payloads_left_switches">This console runs %1$s, not %2$s: these switches count only when %2$s loads.</string>
     <string name="payloads_left_folder">This console runs %1$s, not %2$s: nothing here starts by itself until %2$s loads.</string>
+    <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
     <string name="payloads_boot_onionhen_plugins">OnionHEN\'s guide says that it starts every plugin in this folder, even with Start at boot off.</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
@@ -284,8 +284,8 @@
     <string name="payloads_cut">%1$s was not sent whole: what listens on the console\'s port %2$d stopped taking it. Try again; if it stays like this, restart the console.</string>
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
-    <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
     <string name="payloads_boot_changed_on_left">%1$s will now start when %2$s loads.</string>
+    <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
 
     <!-- NOVA (experimental, -dev.N builds only): the console's NOVA, connected from here, its status, functions and events -->
     <string name="console_nova">NOVA</string>
@@ -444,7 +444,7 @@
     <string name="nova_setup_release_changed">The file published for this version of NOVA changed since this TV downloaded it, which a release should never do. Nothing was sent. Wait for the next version.</string>
     <string name="nova_setup_not_kept">This TV could not read or save its own notes on NOVA\'s versions, so nothing was sent. Free some space on the TV and try again.</string>
     <string name="nova_setup_no_kept_file">This TV keeps no good NOVA file for this console (none yet, or it was damaged), so nothing was sent. Press “Send NOVA-HEN” to download it.</string>
-    <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active, or its FTP is off. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again. In etaHEN, turn FTP on in its toolbox, under Services.</string>
+    <string name="nova_setup_jailbreak_inactive">The console does not answer over FTP: the jailbreak is not active, or its FTP is off. Run it on the console (nexHEN, GoldHEN, etaHEN…) and try again. In etaHEN, turn FTP on in its toolbox, under Services. In OnionHEN, add its FTP plugin (FTPS00001.elf).</string>
     <string name="nova_setup_config_refused">NOVA\'s settings file on the console could not be changed safely, so it was left as it is. If NOVA does not start with it, the last good copy this app made, if any, is beside it.</string>
     <string name="nova_setup_files">NOVA\'s files on the console could not be changed over FTP. Try again.</string>
     <string name="nova_setup_settings_differ">NOVA\'s settings on the console are not the ones last saved. Nothing was changed yet: choose which ones stay.</string>

@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /** What the Store shows for a console, and whether it shows at all. */
 @RunWith(RobolectricTestRunner::class) // org.json, for param.json
@@ -272,4 +273,13 @@ class StoreRowsTest {
         assertTrue("$silent", ":12800" in RuntimeEnvironment.getApplication().getString(silent.message))
     }
 
+    // etaHEN 3.0 has no DPI_v2 in its config.ini, and its toolbox has the switch in every version.
+    private fun ways() {
+        fun said(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+        for (id in listOf(R.string.hbstore_error_dpi_off, R.string.hbstore_error_no_installer_ps5)) assertTrue(said(id), "config.ini" !in said(id) && "Services" in said(id) && "toolbox" in said(id))
+        for (id in listOf(R.string.hbstore_error_ftp_silent, R.string.payloads_error, R.string.nova_setup_jailbreak_inactive)) assertTrue(said(id), "FTPS00001.elf" in said(id) && "Services" in said(id))
+    }
+
+    @Test fun eachJailbreaksWayToTurnItOnIsItsOwn() = ways()
+    @Test @Config(qualifiers = "pt-rPT") fun eachJailbreaksWayToTurnItOnIsItsOwnPt() = ways()
 }
