@@ -15,7 +15,6 @@ import io.github.nosferatuzodd7.orbislinktv.nova.ServerHello
 import io.github.nosferatuzodd7.orbislinktv.novaOffered
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
-import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.LoaderSession
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.NovaConfig
@@ -81,7 +80,7 @@ class NovaSetup internal constructor(
     /** The repository's. */
     internal val isStill: suspend (Console, sure: Boolean) -> Boolean,
     private val files: (Console) -> List<ConsoleFiles> = { console ->
-        UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) }
+        UnlockProbe.servers(console.address, console.isPs5)
     },
     private val listens: (Console) -> Boolean? = { listensAt(it.address, NOVA_PORT) },
     private val io: CoroutineDispatcher = Dispatchers.IO,

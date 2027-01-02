@@ -153,8 +153,13 @@ class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -
         fun ports(console: Console) = ports(console.isPs5)
         fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121, 21, 2120) else listOf(2121)
 
+        /** A client for each of [ports], for who tries them in turn: a PS5's with the look's limit to connect, or each that swallows it is a long wait. */
+        fun servers(host: String, isPs5: Boolean) = ports(isPs5).map { FtpClient(FtpClient.Config(host = host, port = it, connectTimeoutMs = if (isPs5) CONNECT_MS else 10_000)) }
+
+        private const val CONNECT_MS = 1_200
+
         private fun probeFtp(host: String, port: Int): Pair<String, List<FtpEntry>?>? {
-            val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = 1_200, readTimeoutMs = 3_000))
+            val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = CONNECT_MS, readTimeoutMs = 3_000))
             val data = try {
                 client.list("/data/")
             } catch (e: FtpException) {

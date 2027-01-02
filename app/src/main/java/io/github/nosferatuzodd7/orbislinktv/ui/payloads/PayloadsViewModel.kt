@@ -33,7 +33,7 @@ class PayloadsViewModel(
     /** The repository's. */
     isStill: suspend (Console, sure: Boolean) -> Boolean,
     transport: PayloadTransport = if (console.isPs5) {
-        FirstAnsweringTransport(UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) })
+        FirstAnsweringTransport(UnlockProbe.servers(console.address, isPs5 = true))
     } else {
         FtpClient(FtpClient.Config(host = console.address, port = 2121))
     },

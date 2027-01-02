@@ -31,6 +31,7 @@ data class FtpEntry(
  * The server refused, or the transfer failed. [final]: the server answered no, for whatever reason; it does not say the
  * file is absent. [missing]: the folder (CWD said 550) or file (SIZE and RETR both said 550) does not exist. [notEmpty]:
  * RMD found something in the folder. The PS5's servers (ftpsrv, etaHEN's) say so of no link. [passing]: a no for now (4xx).
+ * [silent]: no server said a word, nor refused, until the limit ran out: asked again, it is waited for as long again.
  */
 class FtpException(
     message: String,
@@ -38,6 +39,7 @@ class FtpException(
     val missing: Boolean = false,
     val notEmpty: Boolean = false,
     val passing: Boolean = false,
+    val silent: Boolean = false,
 ) : IOException(message)
 
 /** What the payload menu needs of a console's files; a real FTP client in the app, a fake in tests. */
@@ -130,7 +132,7 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
                 return op(candidate).also { chosen = candidate }
             } catch (e: FtpException) {
                 if (e.final) throw e.also { chosen = candidate }
-                last = e
+                if (last == null || !e.silent) last = e
             }
         }
         throw last ?: FtpException("no FTP server")
@@ -289,7 +291,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
                 }
                 // A console or folder that does not answer (refused, timed out, reset): a failure the menu can report,
                 // not a thrown exception the caller must know the socket layer for. Not final: trying again may work.
-                if (since == null || System.nanoTime() - since >= config.busyMs * 1_000_000L) throw e as? FtpException ?: FtpException(e.message ?: e.javaClass.simpleName, final = false)
+                if (since == null || System.nanoTime() - since >= config.busyMs * 1_000_000L) throw e as? FtpException ?: FtpException(e.message ?: e.javaClass.simpleName, final = false, silent = !greeted && e is SocketTimeoutException)
             } finally {
                 runCatching { control.close() }
                 if (greeted) lastThere[server] = System.nanoTime()

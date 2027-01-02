@@ -194,6 +194,25 @@ class PayloadsEngineTest {
         assertTrue(assertThrows(FtpException::class.java) { first.list("/data/nexHEN/payloads") }.missing)
     }
 
+    /** Each folder would wait for it as long again. One that answered and failed, or refused, is asked for the next. */
+    @Test
+    fun aConsoleThatSaysNothingIsAskedForOneFolderAlone() {
+        ServerSocket(0, 8).use { mute ->
+            val silent = FtpClient(FtpClient.Config("127.0.0.1", mute.localPort, connectTimeoutMs = 2_000, readTimeoutMs = 200))
+            val refuses = FtpClient(FtpClient.Config("127.0.0.1", ServerSocket(0).use { it.localPort }))
+            val cut = FakeTransport().apply { unreachable += PayloadLayout.folders(Kind.PS5).first().path }
+            val all = PayloadLayout.folders(Kind.PS5).map { it.id }
+            for ((candidates, told) in listOf(listOf(silent, silent) to (all to 1), listOf(silent, refuses) to (all to all.size), listOf(silent, cut, silent) to (all.take(1) to all.size))) {
+                val files = FirstAnsweringTransport(candidates)
+                var lists = 0
+                val counted = object : PayloadTransport by files {
+                    override fun list(dir: String, maxBytes: Int): List<FtpEntry> { lists++; return files.list(dir, maxBytes) }
+                }
+                assertEquals(told, PayloadCatalog.load(Kind.PS5, counted).unreachableFolders to lists)
+            }
+        }
+    }
+
     @Test
     fun aWriteIsNeverSentToAnotherServer() {
         val kept = FakeTransport().apply { dir("/data") }

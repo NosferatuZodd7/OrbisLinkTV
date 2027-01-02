@@ -60,11 +60,14 @@ object PayloadCatalog {
         val unreachable = mutableListOf<String>()
         val missing = mutableListOf<String>()
         // Every folder is listed first: which of them exist may decide the activator, and so each file's loader port.
+        var silent = false
         val listed = PayloadLayout.folders(kind).mapNotNull { folder ->
             try {
+                if (silent) throw FtpException("the console says nothing", silent = true)
                 folder to transport.list(folder.path)
             } catch (e: FtpException) {
                 if (e.missing) missing.add(folder.path) else unreachable.add(folder.id)
+                silent = e.silent
                 null
             }
         }

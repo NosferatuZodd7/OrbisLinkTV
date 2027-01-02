@@ -86,8 +86,6 @@ class FtpTrophyFiles(private val candidates: List<FtpClient>) : TrophyFtp {
     companion object {
         /** The servers the Payloads page uses for [host]. */
         fun forConsole(host: String, isPs5: Boolean): FtpTrophyFiles =
-            FtpTrophyFiles(ports(isPs5).map { FtpClient(FtpClient.Config(host = host, port = it)) })
-
-        internal fun ports(isPs5: Boolean): List<Int> = UnlockProbe.ports(isPs5)
+            FtpTrophyFiles(UnlockProbe.servers(host, isPs5))
     }
 }
