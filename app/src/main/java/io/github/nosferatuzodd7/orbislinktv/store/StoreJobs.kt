@@ -81,7 +81,7 @@ private fun ActivityJob.at(running: StoreJob.Running) = copy(
 private fun ActivityJob.ended(end: StoreJob) = copy(
     state = when {
         end is StoreJob.Done -> if (end.outcome.message == R.string.hbstore_install_followed) "handed" else "done"
-        end is StoreJob.Failed -> if (state == "installing" && end.error.failure == StoreFailure.ConsoleLost) "unconfirmed" else "failed"
+        end is StoreJob.Failed -> if (end.error.maybeGoesOn || state == "installing" && end.error.failure == StoreFailure.ConsoleLost) "unconfirmed" else "failed"
         else -> "cancelled"
     },
 )

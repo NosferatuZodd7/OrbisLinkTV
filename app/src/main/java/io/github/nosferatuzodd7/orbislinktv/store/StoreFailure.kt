@@ -128,6 +128,9 @@ enum class StoreFailure(@param:StringRes val message: Int) {
  */
 class StoreException(val failure: StoreFailure, val detail: String = "", val oldRemoved: Boolean = false, val deleted: Boolean? = null) :
     Exception("$failure $detail") {
+    /** The console was asked to install it and may be doing so all the same. */
+    var maybeGoesOn = false
+
     fun text(context: Context, app: String): String = listOfNotNull(
         deleted?.let { context.getString(if (it) R.string.hbstore_part_deleted else R.string.hbstore_nothing_deleted, app) },
         // What stopped a deletion is named from the app's own folder there: the whole path does not help on a TV.

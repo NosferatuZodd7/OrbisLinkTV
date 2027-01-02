@@ -56,6 +56,7 @@ class TvActivityTest {
     private fun ended(withinMs: Long = 10_000): StoreJob = runBlocking { withTimeout(withinMs) { jobs.state.first { it != null && it !is StoreJob.Running }!! } }.also { jobs.taken(Ps5) }
     private fun states() = written.map { (it.jobs + it.history.take(1)).first().state }
 
+    private var installing = { "7" }
     private val store by lazy {
         web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
         ConsoleStore(
@@ -67,7 +68,7 @@ class TvActivityTest {
                     override val takesPath = true
                     override val stops = true
                     override fun check() = Unit
-                    override fun install(target: String) = "7"
+                    override fun install(target: String) = installing()
                     override fun progress(task: String) = InstallStep(false)
                     override fun stop(task: String) = false
                 }
@@ -209,6 +210,20 @@ class TvActivityTest {
             console.folders.removeAll { it.startsWith("/user/app/") }
             console.files.keys.removeAll { "/appmeta/" in it || "/activity/" in it }
         }
+    }
+
+    // Its copy stays as the console may be installing it: nobody knows that it failed.
+    @Test
+    fun anInstallAskedForWithoutAnAnswerIsNotConfirmedToHaveFailed() {
+        fun end(why: StoreFailure): String {
+            installing = { throw StoreException(why) }
+            store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
+            assertEquals(why, (ended() as StoreJob.Failed).error.failure)
+            until { written.last().jobs.isEmpty() }
+            return written.last().history.first().state
+        }
+        assertEquals("unconfirmed", end(StoreFailure.DpiOff))
+        assertEquals("failed", end(StoreFailure.NoSpace))
     }
 
     @Test

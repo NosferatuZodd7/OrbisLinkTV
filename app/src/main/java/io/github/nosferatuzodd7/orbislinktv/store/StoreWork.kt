@@ -153,6 +153,8 @@ internal class StoreWork(
                 }
             }
             return StoreOutcome(if (finished) R.string.hbstore_installed else R.string.hbstore_install_followed)
+        } catch (e: StoreException) {
+            throw e.apply { maybeGoesOn = inUse }
         } finally {
             if (!inUse) endJob(job)
         }
