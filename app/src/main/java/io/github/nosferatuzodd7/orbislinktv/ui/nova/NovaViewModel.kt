@@ -160,11 +160,12 @@ class NovaViewModel(
         val last = setup.job.value as? NovaJob.Ended
         val sends = send && last?.failure?.failure !in MAY_RUN
         if (sends) last?.let(setup::dismiss)
+        val begun = setup.job.value != null
         viewModelScope.launch { client.events.collect(::add) }
         viewModelScope.launch { client.state.collect(::lost) }
         viewModelScope.launch { setup.job.collect(::follow) }
-        // A job that goes on from before ends in a login of its own.
-        if (setup.job.value !is NovaJob.Running) {
+        // One from before ends in a look and a login of its own, also one that has ended: a second look would wipe what it says.
+        if (!begun) {
             open()
             if (sends) viewModelScope.launch {
                 action?.join()
