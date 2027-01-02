@@ -596,7 +596,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   just before its first step to its end, so that the other devices can tell. Nothing is written by looking, and a console without FTP has no such file.
   It gives way to the job: it has an FTP client of its own that gives up in seconds, while a job that finds no room for one more connection asks again for up to 8 s.
 - **Asked before the same thing.** Between the yes and the work the others' files are read. When another device has an unfinished job with the same title ID, or with a path
-  that is, holds or is inside one of this job's, the sheet says who, what and how far, or that it gave no news: "Let it finish" focused and "Install anyway" for what installs,
+  that is, holds or is inside one of this job's, the sheet says who, what and how far, or that it gave no news, or, of one that is not at work (handed, waiting, paused), its state as the list has it: "Let it finish" focused and "Install anyway" for what installs,
   Cancel focused and the action in red for what removes. What a device at work is using is not deleted from Storage at all; one that only waits, is paused or gave no news is asked about; that its file could not be read is not "no news" here. With the answer kept, the files are read again once this TV's
   own says it is waiting; only what the question did not have takes that back and asks anew. That the others cannot be known, or that one is sending something else
   to the same console, is told in the sheet of the work and stops nothing. A question nobody saw waits for the page to open. The sentences are the PC app's.

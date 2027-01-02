@@ -483,6 +483,19 @@ class StoreScreenTest {
         assertEquals(listOf("Another device has a newer version. What it is doing here cannot be shown.", "It is not possible to know whether another device is using this.", "Another TV is also sending to this console. It may be slower."), text.drop(2))
     }
 
+    // A handed job may stay there for ever, and one that waits goes on only when its app is open: nobody is working on it now.
+    @Test
+    fun theQuestionDoesNotSayAtWorkOfAJobThatIsNot() {
+        val context = RuntimeEnvironment.getApplication()
+        val one = asks(StoreStep.Stage.Checking).others.single()
+        fun said(state: String) = asks(StoreStep.Stage.Checking).copy(others = listOf(one.copy(job = one.job.copy(state = state)))).text(context)
+        assertEquals("«Jogo de Exemplo» · from the PC. Handed to the console. It does not say when it ends.", said("handed"))
+        assertEquals("«Jogo de Exemplo» · from the PC. Waiting from the PC: it goes on when OrbisLink is open there.", said("waiting"))
+        assertEquals("«Jogo de Exemplo» · from the PC. Paused.", said("paused"))
+        assertEquals("«Jogo de Exemplo» · from the PC. Waiting for an answer.", said("asking"))
+        for (state in listOf("sending", "installing", "removing")) assertTrue(state, said(state).startsWith("The PC is working on"))
+    }
+
     @Test
     fun whatIsToldOfTheOthersIsInTheSheetOfTheWork() {
         show(ps5Contents())

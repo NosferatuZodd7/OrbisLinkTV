@@ -78,6 +78,8 @@ internal fun doing(context: Context, op: String): String = context.getString(
 private fun OtherJob.text(context: Context): String {
     val title = if (job.name.length > TITLE_SHOWN) job.name.take(TITLE_SHOWN).dropLastWhile(Char::isHighSurrogate).trimEnd() + "…" else job.name
     if (noNews) return context.getString(R.string.activity_other_no_news, who(context, job.from), title)
+    // Handed, waiting, paused or asking: nobody is at work on it now, and it may stay so for ever.
+    if (!job.running) return "«$title» · ${whoOf(context, job.from)}. ${how(context)}."
     return context.getString(R.string.activity_other, who(context, job.from), title, doing(context, job.op) + job.percentText)
 }
 
