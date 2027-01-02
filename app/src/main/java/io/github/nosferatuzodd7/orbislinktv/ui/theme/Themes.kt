@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.isUnspecified
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +57,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -299,13 +301,25 @@ internal fun TextStyle.naming(text: String, name: String): AnnotatedString = bui
     if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow, letterSpacing = 0.sp, color = if (color.isUnspecified) color else TacticalColors.text), at, at + name.length)
 }
 
+/** A page's name takes the height it has in the app's own look (1.08): a full page has no room to spare under it. Its accents go over its top, outside what cuts a text. */
+@Composable
+internal fun Modifier.pageTitleHeight(): Modifier {
+    if (OrbisTheme.appearance.theme == Theme.Premiere) return this
+    val leading = with(MaterialTheme.typography.headlineMedium) { lineHeight.value / fontSize.value }
+    return layout { measurable, constraints ->
+        val placed = measurable.measure(constraints)
+        val height = (placed.height * 1.08f / leading).roundToInt()
+        layout(placed.width, height) { placed.place(0, height - placed.height) }
+    }
+}
+
 /** A page's name and, in Tactical, its [sign] before it, which no screen reader reads: it says nothing more. */
 @Composable
 internal fun PageTitle(text: String, sign: String, modifier: Modifier = Modifier, name: String = "", maxLines: Int = Int.MAX_VALUE) {
     val style = MaterialTheme.typography.headlineMedium
     val title = @Composable { around: Modifier -> Text(style.naming(text, name), around, style = style, maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis) }
-    if (OrbisTheme.appearance.theme != Theme.Tactical) return title(modifier)
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+    if (OrbisTheme.appearance.theme != Theme.Tactical) return title(modifier.pageTitleHeight())
+    Row(Modifier.pageTitleHeight(), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
         PageSign(sign)
         title(modifier)
     }

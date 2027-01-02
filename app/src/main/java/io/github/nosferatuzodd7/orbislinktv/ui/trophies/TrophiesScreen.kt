@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.pageTitleHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.trophies.Grade
@@ -212,7 +213,7 @@ private fun Users(title: AnnotatedString, isPs5: Boolean, users: List<UserTrophi
 private fun Page(title: AnnotatedString, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false).pageTitleHeight(), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
                 PageSign(Sign.Trophies)
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
             }

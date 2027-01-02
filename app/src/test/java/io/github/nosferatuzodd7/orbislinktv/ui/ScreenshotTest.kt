@@ -2172,6 +2172,8 @@ class ScreenshotTest {
                 theme = other
                 rule.waitForIdle()
                 assertTrue("$other, $each: $own, ${heights()}", own.zip(heights()).all { (a, b) -> b >= a - 2 && b <= a * 1.06f + 2 })
+                // A page's name, the first of each four, is as tall as the app's own: what is under it fills the screen to its bottom.
+                for (i in 0..4 step 4) assertEquals("$other, $each", own[i].toFloat(), heights()[i].toFloat(), 1f)
             }
         }
     }
