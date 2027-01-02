@@ -61,6 +61,7 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
             // A PS5 refused the package by its path on the console (0x80B2150F, seen by the PC app) and took it from an address.
             PackageInstaller.NexhenPs5 -> NexhenInstaller(http, takesPath = false)
             PackageInstaller.EtahenDpi2 -> EtahenInstaller(http)
+            PackageInstaller.Prospero, PackageInstaller.ProsperoUnderOnionhen -> ProsperoInstaller(http)
             PackageInstaller.OnionhenPage -> throw StoreException(StoreFailure.OnionhenPage)
         }
 
@@ -231,5 +232,62 @@ internal class EtahenInstaller(http: ConsoleHttp) : Installer(http, StoreFailure
             reply.startsWith("FAILED") -> throw refusal(reply.removePrefix("FAILED:").substringBefore(" for URL"))
             else -> throw StoreException(StoreFailure.InstallerChanged)
         }
+    }
+}
+
+/**
+ * Prospero Manager (1.1 to 1.2.1, `231363b`), a payload on a PS5: one install at a time, followed only until the console has
+ * queued it. Its later word is not asked for, as it may be of another's install.
+ */
+internal class ProsperoInstaller(http: ConsoleHttp, private val sleep: (Long) -> Unit = Thread::sleep) : Installer(http, StoreFailure.ProsperoSilent) {
+    override val takesPath = true
+    override val stops = false
+
+    override fun check() {
+        val reply = ask { get("/api/pkg/status") }
+        if (reply.status != 200 || phaseIn(reply.body) == null) throw StoreException(StoreFailure.InstallerChanged)
+    }
+
+    override fun install(target: String): String {
+        val body = JSONObject().put("path", target).toString().replace("\\/", "/") // as nexHEN's: the same as the PC's
+        var reply = ask { postJson("/api/pkg/install", body) }
+        for (again in 1..POLLS) { // another's is being handed over
+            if (reply.status != 409) break
+            sleep(POLL_MS)
+            reply = ask { postJson("/api/pkg/install", body) }
+        }
+        val json = parse(reply.body)
+        if (reply.status != 200) throw json?.text("error")?.ifEmpty { null }?.let(::refusal) ?: StoreException(StoreFailure.InstallerChanged)
+        if (json?.optBoolean("ok") != true) throw StoreException(StoreFailure.InstallerChanged)
+
+        for (poll in 1..POLLS) {
+            sleep(POLL_MS)
+            val said = try {
+                ask { get("/api/pkg/status") }.body
+            } catch (e: StoreException) {
+                if (e.failure == silent) break else throw e // it took the request: the console may go on without it
+            }
+            when (phaseIn(said)) {
+                "error" -> throw refusal(parse(said)!!.text("error"))
+                "queued", null -> break
+            }
+        }
+        return target
+    }
+
+    private fun phaseIn(body: String): String? = parse(body)?.opt("phase") as? String
+
+    private fun parse(body: String): JSONObject? = if (!isJson(body)) null else try {
+        JSONObject(body)
+    } catch (_: JSONException) {
+        null
+    } catch (_: StackOverflowError) {
+        null
+    }
+
+    private companion object {
+        /** Two minutes, as the PC waits. */
+        const val POLLS = 300
+        const val POLL_MS = 400L
     }
 }

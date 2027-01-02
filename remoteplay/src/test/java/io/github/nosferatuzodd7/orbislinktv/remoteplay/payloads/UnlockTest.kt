@@ -150,6 +150,22 @@ class UnlockTest {
         assertEquals(Unlock.Hen("OnionHEN", null, 1337, ftpSilent = true), alone(PackageInstaller.OnionhenPage, ps5))
     }
 
+    // A payload any of them may run: the name is the one there would be without it, and OnionHEN's where its page answers too.
+    @Test
+    fun prosperoManagerInstallsAndNamesNobody() {
+        for (port in listOf(1337, 2121)) for (greeting in listOf("220 etaHEN FTP", "220 ftp")) {
+            for (data in listOf(null, dir("etaHEN"), dir("nexHEN"), dir("OnionHEN"), dir("etaHEN", "OnionHEN"))) {
+                val without = UnlockDetect.detect(greeting, data, port, ps5 = true)
+                assertEquals(without.copy(installer = PackageInstaller.Prospero), UnlockDetect.detect(greeting, data, port, PackageInstaller.Prospero, ps5 = true))
+            }
+        }
+        val onion = UnlockDetect.detect("220 ftp", dir("etaHEN", "OnionHEN"), 1337, PackageInstaller.ProsperoUnderOnionhen, ps5 = true)
+        assertEquals("OnionHEN" to PackageInstaller.ProsperoUnderOnionhen, onion.name to onion.installer)
+        fun alone(installer: PackageInstaller) = UnlockProbe({ _, _ -> installer }) { _, _ -> null }.probe(ps5)
+        assertEquals(Unlock.Hen("HEN", null, 2121, PackageInstaller.Prospero, ftpSilent = true), alone(PackageInstaller.Prospero))
+        assertEquals(Unlock.Hen("OnionHEN", null, 1337, PackageInstaller.ProsperoUnderOnionhen, ftpSilent = true), alone(PackageInstaller.ProsperoUnderOnionhen))
+    }
+
     @Test
     fun whatIsKnownToRunIsNotWhatIsOnlyLikely() {
         fun of(data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null, greeting: String = "220 ftp") = UnlockDetect.detect(greeting, data, port, installer, ps5 = true).let { it.sure to it.mayBeNexhen }

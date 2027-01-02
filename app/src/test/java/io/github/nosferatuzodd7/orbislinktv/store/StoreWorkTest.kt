@@ -590,6 +590,23 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
+    // Its refusal comes after it took the request, and is as certain; one it says nothing more of may go on there.
+    @Test
+    fun whatProsperoManagerRefusesLeavesNothingBehindAndWhatItTookStays() {
+        web.body(url, pkg)
+        for ((phase, left) in listOf("error" to false, "queued" to true)) {
+            FakeInstallerPort { call, _ ->
+                200 to if (call == "POST /api/pkg/install") """{"ok":true,"started":true}""" else """{"phase":"$phase","error":"error:install:0x80990015"}"""
+            }.use { port ->
+                val end = runCatching { install(installer = ProsperoInstaller(ConsoleHttp("127.0.0.1", port.port), sleep = {})).message }
+                if (left) assertEquals(R.string.hbstore_install_followed, end.getOrThrow())
+                else assertEquals(StoreFailure.TaskLeft, (end.exceptionOrNull() as StoreException).failure)
+            }
+            assertEquals(if (left) listOf("LAPY00000.pkg") else emptyList(), staged())
+            console.files.clear()
+        }
+    }
+
     // Cut short, "FAILED" says as little as nothing at all; nor does an answer that is neither yes nor no.
     @Test
     fun anInstallWhoseAnswerIsCutShortIsNotARefusal() {

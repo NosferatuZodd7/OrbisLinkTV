@@ -492,6 +492,7 @@ class StoreViewModel(
 
         /** The console is not as the list shows it. */
         val LIST_IS_OLD = CUT + setOf(StoreFailure.AppChanged, StoreFailure.AlreadyInstalled, StoreFailure.NewerInstalled, StoreFailure.NotSameVersion)
-        val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.OnionhenSilent, StoreFailure.OnionhenPage, StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
+        val INSTALLER_SILENT = setOf(StoreFailure.RpiClosed, StoreFailure.NexhenSilent, StoreFailure.DpiOff, StoreFailure.OnionhenSilent, StoreFailure.OnionhenPage, StoreFailure.ProsperoSilent,
+            StoreFailure.NoInstallerPs4, StoreFailure.NoInstallerPs5)
     }
 }

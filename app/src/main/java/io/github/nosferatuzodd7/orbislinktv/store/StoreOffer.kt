@@ -10,7 +10,7 @@ import java.net.SocketTimeoutException
 /**
  * Which package installer answers on [console] now, in its own form; null when none does. Only readings, with short limits;
  * on a PS4 nexHEN first, whose queue nothing else serves. Never a PS4's 9090, where a payload loader may listen, and a PS5's only where neither
- * etaHEN's installer answers nor [mayBeNexhen] says no ([Unlock.Hen.mayBeNexhen]). Blocking, for no longer than one connection and one
+ * etaHEN's installer answers nor [mayBeNexhen] says no ([Unlock.Hen.mayBeNexhen]). Prospero Manager only where neither of those installs. Blocking, for no longer than one connection and one
  * answer of each port may take, and what [mayBeNexhen] waits for.
  */
 internal fun answeringInstaller(
@@ -27,7 +27,9 @@ internal fun answeringInstaller(
     }
     val page = failure(PackageInstaller.EtahenDpi2) ?: return PackageInstaller.EtahenDpi2
     if (mayBeNexhen() && failure(PackageInstaller.NexhenPs5) == null) return PackageInstaller.NexhenPs5
-    return PackageInstaller.OnionhenPage.takeIf { (page as? StoreException)?.failure == StoreFailure.OnionhenPage }
+    val onionhen = (page as? StoreException)?.failure == StoreFailure.OnionhenPage
+    if (failure(PackageInstaller.Prospero) == null) return if (onionhen) PackageInstaller.ProsperoUnderOnionhen else PackageInstaller.Prospero
+    return PackageInstaller.OnionhenPage.takeIf { onionhen }
 }
 
 /** That no package installer answered the last probe, and how to turn on [unlock]'s; when it is not known which runs, each one's. */
