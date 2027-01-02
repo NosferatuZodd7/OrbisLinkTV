@@ -327,12 +327,16 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
   so it is never taken for what is chosen. Chips of a line stand further apart (`ChipGap`) to leave it room, and so does what
   follows a page's first button (`PrimaryRoom`), which grows to the right.
 - One button of a page or a question is filled, the main one (`OrbisButton(main = true)`, `SheetLook.Main`): also
-  "Try again" where it is the only way on; deleting has the delete colour. What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
-  is tinted, with a bar at the start. Every other line is 1 dp (`EdgeWidth`). Off is grey.
+  "Try again" where it is the only way on, and the yes of a question; deleting and stopping have the delete colour, filled
+  where the press does it and as a line where a question follows (`SheetLook.DangerAsked`). What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
+  is tinted, with a bar at the start (`ChosenBar`), and so are the consoles ticked for an app of the Store, beside their box. Every other line is 1 dp (`EdgeWidth`). Off is grey.
 - Colours have one job: accent for the main action, what is chosen, groups and progress (also the light of a transfer);
   green, yellow and red for a state; blue or lilac for information, a console at rest included; GoldHEN's padlock is
   neutral. A message's words are ink, its tone is in the mark before them (`ToneText`, `ErrorText`).
-- Addresses, paths, file names, ports and sizes are in the fixed-width type (`copied`, `copying`), Share Tech Mono in Tactical.
+- Addresses, paths, file names, ports, versions and sizes are in the fixed-width type (`copied`, `copying`), Share Tech Mono
+  in Tactical: an address also inside a sentence or a button, where it tells two consoles of one name apart (`addressed`), and in
+  Tactical the percentage of a job in its line (`counting`). In an app's card of the Store and in a question's words, numbers are text.
+- What scrolls in a side sheet fades into the theme's own panel (`fadeCutText`).
 - The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
   say no state; the colours that say one stay. Where a tile has no room for all, it leaves out the address, which the hero
   has too.
