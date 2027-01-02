@@ -186,7 +186,7 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
                     ) {
                         // Every line is one line, or a reading would move the rows under it.
                         Column(Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium)) {
-                            Text(one.job.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(one.job.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(one.what(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(one.how(context), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -202,10 +202,10 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
             LaunchedEffect(Unit) { close.requestFocus() }
             BackHandler { open = null }
             SideSheet {
-                Text(one.job.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(one.job.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(one.what(), style = MaterialTheme.typography.bodyLarge)
                 Text(one.how(context), style = MaterialTheme.typography.bodyLarge)
-                if (one.moves) TransferMeter(TransferLook.Original, one.job.percent / 100f, stopping = false, one.job.title)
+                if (one.moves) TransferMeter(TransferLook.Original, one.job.percent / 100f, stopping = false, one.job.name)
                 Text(stringResource(R.string.activity_where_it_was_started, whoOf(context, one.job.from)), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
                 listOf(SheetAction(stringResource(R.string.sheet_close), close) { open = null })
             }

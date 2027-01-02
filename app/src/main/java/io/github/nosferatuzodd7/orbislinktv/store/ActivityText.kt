@@ -76,7 +76,7 @@ internal fun doing(context: Context, op: String): String = context.getString(
 
 /** What it is doing with the same thing. Anyone may have written the title: one that is long is cut, and what the sentence warns of stays in sight. */
 private fun OtherJob.text(context: Context): String {
-    val title = if (job.title.length > TITLE_SHOWN) job.title.take(TITLE_SHOWN).dropLastWhile(Char::isHighSurrogate).trimEnd() + "…" else job.title
+    val title = if (job.name.length > TITLE_SHOWN) job.name.take(TITLE_SHOWN).dropLastWhile(Char::isHighSurrogate).trimEnd() + "…" else job.name
     if (noNews) return context.getString(R.string.activity_other_no_news, who(context, job.from), title)
     return context.getString(R.string.activity_other, who(context, job.from), title, doing(context, job.op) + job.percentText)
 }
