@@ -156,6 +156,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -1675,9 +1676,9 @@ internal fun SideSheet(modifier: Modifier = Modifier, content: @Composable Colum
 
 /**
  * One of the actions at a side sheet's foot; [danger] is one that cannot be undone. [up] is a line at the end of the text,
- * for Up: with more text than fits it is below the foot, where Up would not look for it.
+ * for Up: with more text than fits it is below the foot, where Up would not look for it. Not [enabled], its label says why, and it is there to be read.
  */
-internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val up: FocusRequester? = null, val onClick: () -> Unit)
+internal class SheetAction(val label: String, val focus: FocusRequester? = null, val danger: Boolean = false, val up: FocusRequester? = null, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /**
  * The dark bar at the foot of a side sheet [width] wide: its actions side by side, one size for all and 12 dp apart; one
@@ -1714,7 +1715,7 @@ internal fun SheetFoot(actions: List<SheetAction>, width: Dp, first: FocusReques
                 SheetButton(
                     it.label, it.onClick,
                     Modifier.weight(1f).focusProperties { if (it.up != null) up = it.up }.then(if (it.focus == null) Modifier else Modifier.focusRequester(it.focus)).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                    if (it.danger) SheetLook.Danger else SheetLook.Plain, size,
+                    if (it.danger) SheetLook.Danger else SheetLook.Plain, size, it.enabled,
                 )
             }
         }
@@ -1729,17 +1730,17 @@ internal enum class SheetLook { Plain, Danger, Line, DangerLine }
  * line only its text under a hairline); focused, a white fill inside a white ring.
  */
 @Composable
-internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first) {
+internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: SheetLook = SheetLook.Line, size: Int = SheetLabelSizes.first, enabled: Boolean = true) {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
     val on = focused.value
     val line = look == SheetLook.Line || look == SheetLook.DangerLine
     val danger = look == SheetLook.Danger || look == SheetLook.DangerLine
     val resting = if (look == SheetLook.Plain) SheetButtonFill else Color.Transparent
-    val ink = if (on) c.onFocus else if (danger) DangerText else c.text
+    val ink = if (on) c.onFocus else if (danger) DangerText else if (enabled) c.text else c.textMuted
     Surface(
-        onClick = onClick,
-        modifier = modifier.semantics { role = Role.Button }.focusLook(focused, 1f, resting = resting),
+        onClick = { if (enabled) onClick() },
+        modifier = modifier.semantics { role = Role.Button; if (!enabled) disabled() }.focusLook(focused, 1f, resting = resting),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         // Drawn here, from [focused], as the app's other controls are (see rememberFocused).
         colors = ClickableSurfaceDefaults.colors(Color.Transparent, ink, Color.Transparent, ink, Color.Transparent, ink),
@@ -1762,7 +1763,7 @@ internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier 
                         else -> drawRect(SheetHairline, size = Size(this.size.width, 1.dp.toPx()))
                     }
                 }
-                .padding(horizontal = SheetButtonPadding),
+                .padding(horizontal = SheetButtonPadding, vertical = if (line) 8.dp else 0.dp), // two lines stay inside the fill; the foot's fit as they are
             contentAlignment = Alignment.Center,
         ) { Text(label, style = sheetLabel(MaterialTheme.typography.labelLarge, size), maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }

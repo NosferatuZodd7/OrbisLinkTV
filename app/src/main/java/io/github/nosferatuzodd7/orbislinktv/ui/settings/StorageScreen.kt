@@ -172,7 +172,7 @@ class StorageViewModel(
         val name = s.other?.name ?: s.asked?.name ?: return
         _state.update { it.copy(asked = null, other = null, note = null) }
         // A question of the Store's has its yes as there: it begins after another console's job, which may have begun meanwhile.
-        val queued = s.other?.takeIf { it.stage != Stage.Deleting }?.let { StoreJob.Running(it.console, name, it.stage) }
+        val queued = s.other?.takeIf { it.stage != Stage.Deleting }?.let { StoreJob.Running(it.console, name, it.stage, titleId = it.titleId, several = it.several) }
         if (queued != null) {
             jobs.queue(queued, s.other.goOn)
         } else if (!(s.other?.goOn?.invoke() ?: stores.getValue(s.chosen!!).removeLeftover(s.asked!!))) {

@@ -722,7 +722,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   console.
 - **OK** opens the console's side sheet (432 dp) for everything else: details, confirmations, progress, errors and the end. The
   first focus is on Install or Update, on Close when there is neither, and on the safe answer in a confirmation. Remove
-  is there only for an app folder, a red line under the table, as are another store's Install and, in plain text, Repair. An update the console's installer cannot do has no button: a line says
+  is there only for an app folder, a red line under the table, as are another store's Install and, in plain text, Repair and "Install on several consoles". An update the console's installer cannot do has no button: a line says
   to delete the app on the console first. An app that shares its title ID with another one is offered whatever version is there, and asks more before it is
   installed over an installed folder, or when what is there could not be read: the console keeps only one of the two, and both use the same saved data. A long text
   opens at its top; Down goes through it, three quarters of the sheet at a time, and Up returns. Closed, the focus is
@@ -744,6 +744,18 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
 - **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
   question. It may be left waiting too, with the Store closed; jobs begin in the order they were asked for. The TV stays awake while one runs or
   waits, on every page. L1/R1 change no tab under a sheet.
+- **On several consoles** (`ui/store/SeveralConsoles.kt`): "Install on several consoles", a line in an app's sheet when the app knows two or more, opens a page of
+  the same sheet with all of them, a row each, none ticked: there is no button for all, and no choice is remembered. OK ticks a row; one that cannot be chosen
+  says why, and takes the focus to be read. The focus opens on the first that can be chosen, and what arrives never moves it. The button says how many, and one
+  confirmation has what each installs and every question, by console.
+  - The others are looked at one after another while the page is open, each with the probe that opens a Store and one light reading of that app alone,
+    never during Remote Play nor while a job runs there, which holds up no other; nothing is written on one that was not chosen. One the app is not
+    for (PS4, PS5) is not asked at all.
+  - Each chosen one gets a job of its own in the same queue, in the list's order, with all that a job has alone: who answers at the address, what another
+    device is using. One that fails, stops or asks stops no other. Its row says how it goes; OK opens its question or its error in full.
+  - With the page closed, a line under the Store's title says it of each, what asks and what failed first, and OK opens the page again. A failure or a question
+    stays until it is told, there or in that console's own Store or Storage; one that went well goes with the page that showed it.
+  - Stopping one asks "only on" it or "on all" while more than one goes on or waits, also one asked for alone, but never a removal; it says on which of those that can still be stopped the installed version is already gone. What ended stays. The app's file is downloaded again for each console.
 - **On another device** (`ui/store/OthersScreen.kt`): what the other devices say they are doing on a console, from the console's More while its FTP
   server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
   only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes

@@ -99,6 +99,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.store.failed
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.severalRows
 import io.github.nosferatuzodd7.orbislinktv.ui.store.read
 import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
 import android.database.sqlite.SQLiteDatabase
@@ -1755,6 +1756,74 @@ class ScreenshotTest {
 
     @Test @Config(fontScale = 1.3f)
     fun othersLargestEn() = others("en-large-font130", UiSize.Large)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun severalPt() = several("pt", UiSize.Medium)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun severalLargestPt() = several("pt-large-font130", UiSize.Large)
+
+    @Test @Config(fontScale = 1.3f)
+    fun severalSmallEn() = several("en-small-font130", UiSize.Small)
+
+    private fun several(language: String, size: UiSize) {
+        val rows = severalRows()
+        val app = rows[1].app!!
+        val step = StoreStep.Several(app.name, app.titleId, rows)
+        fun over(step: StoreStep) = StoreUiState(ps5Contents(), sheet = StoreSheet(app, step, "Instala outras apps."), severalOffered = true)
+        var state by mutableStateOf(over(StoreStep.Details))
+        shoot("several-app-$language", app.name) { OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) { StoreScreen("Sala", state, object : StoreEvents {}, onDone = {}) } } }
+        fun shot(what: String, title: String, next: StoreUiState = state) {
+            state = next
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500)
+            saveFocused("several-$what-$language", title)
+        }
+        shot("states", string(R.string.hbstore_several_title), over(step))
+        repeat(2) { press(Key.DirectionUp) }
+        shot("states-top", "Sala")
+        repeat(7) { press(Key.DirectionDown) }
+        shot("states-end", string(R.string.hbstore_several_none))
+        repeat(3) { press(Key.DirectionUp) }
+        shot("states-up", string(R.string.hbstore_several_needs_ps5))
+        val two = step.copy(chosen = setOf(rows[1].console.id, rows[2].console.id))
+        shot("two", string(R.string.hbstore_several_title), over(two))
+        shot("confirm", string(R.string.hbstore_confirm_install, app.name), over(two.copy(over = StoreStep.Several.Install)))
+        state = over(StoreStep.Details)
+        rule.waitForIdle()
+        shot("none", string(R.string.hbstore_several_nowhere), over(step.copy(rows = rows.filter { it.source == null && !it.unseen })))
+        state = over(StoreStep.Details)
+        rule.waitForIdle()
+        fun running(at: Int, waits: Boolean = false) = rows[at].copy(job = StoreJob.Running(rows[at].console, app.name, if (waits) StoreStep.Stage.Checking else StoreStep.Stage.Sending, 42, 100, titleId = app.titleId, several = true), waits = waits)
+        val failed = StoreJob.Failed(rows[1].console, app.name, StoreException(StoreFailure.ConsoleLost), app.titleId, several = true)
+        val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "phone-tv", "sending", app.name, app.titleId, percent = 42)
+        val asks = StoreJob.Asks(rows[2].console, app.name, StoreStep.Stage.Checking, listOf(OtherJob("3f9a1c07", theirs, noNews = false)), Told(), app.titleId, several = true) { true }
+        val done = StoreJob.Done(rows[0].console, app.name, StoreOutcome(R.string.hbstore_installed_app), app.titleId, several = true)
+        val jobs = step.copy(rows = listOf(rows[0].copy(job = done), rows[1].copy(job = failed), rows[2].copy(job = asks), running(5), running(6, waits = true)))
+        shot("jobs", string(R.string.hbstore_several_title), over(jobs))
+        repeat(4) { press(Key.DirectionDown) }
+        shot("jobs-end", string(R.string.hbstore_job_waits))
+        shot("stop", string(R.string.hbstore_several_cancel_all), over(jobs.copy(over = StoreStep.Several.Stop(rows[6].console))))
+        shot("asks", "42%", over(jobs.copy(over = StoreStep.Several.End(asks))))
+        shot("failed", app.name, over(jobs.copy(over = StoreStep.Several.End(failed))))
+        state = over(jobs).copy(sheet = null, several = listOf(jobs.rows[2], jobs.rows[1], jobs.rows[3], jobs.rows[4], jobs.rows[0]))
+        save("several-line-$language", app.name) // the focus is a card's ring
+        val long = "Gestor de Ficheiros e Transferências para a Consola, Edição Completa com Temas"
+        state = state.copy(several = listOf(jobs.rows[2].copy(job = asks.copy(name = long)), jobs.rows[3]))
+        rule.waitForIdle()
+        save("several-line-long-$language", long)
+        val named = rows[5].console.copy(name = "Consola do quarto dos miúdos (192.0.2.33)")
+        state = over(StoreStep.Details)
+        rule.waitForIdle()
+        state = over(jobs.copy(rows = listOf(running(5).run { copy(console = named, job = (job as StoreJob.Running).copy(stage = StoreStep.Stage.Installing, replaced = true)) }, running(6, waits = true)), over = StoreStep.Several.Stop(named)))
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        saveFocused("several-stop-removed-$language", string(R.string.hbstore_confirm_stop_removed))
+        press(Key.DirectionUp)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(string(R.string.hbstore_several_cancel_one, named.name), focusedText())
+        save("several-stop-line-$language", named.name) // two lines of words leave too little white for saveFocused
+    }
 
     private fun others(language: String, size: UiSize) {
         fun job(id: Int, op: String, from: String, state: String, title: String, percent: Int = -1) = ActivityJob("8f2b7d1e5a904c%02x".format(id), op, from, state, title, percent = percent)

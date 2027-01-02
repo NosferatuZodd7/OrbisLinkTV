@@ -452,7 +452,7 @@ class StorageScreenTest {
         first.file("/data/orbislink/activity/3f9a1c07.json", ConsoleActivity.write("3f9a1c07", "c41b09e2", 1, listOf(theirs), emptyList()))
         val said = StoreJobs.Said(jobs.activity(Ps5, 1337, "0a1b2c3d") { first }) { ActivityJob(it, "store_app", "tv", "waiting", "Outro", "PPSA99998") }
         var installed = false
-        jobs.start(Ps5, "Outro", said = said) { installed = true; StoreOutcome(R.string.hbstore_installed) }
+        jobs.start(Ps5, "Outro", titleId = "PPSA99998", said = said, several = true) { installed = true; StoreOutcome(R.string.hbstore_installed) }
         rule.waitUntil(10_000) { jobs.state.value is StoreJob.Asks }
         viewModel.lookAgain()
         until { it.other != null }
@@ -461,7 +461,7 @@ class StorageScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         rule.onNodeWithText(string(R.string.storage_waits)).assertIsDisplayed()
-        assertEquals(listOf("Outro"), jobs.waiting.value.map { it.name })
+        assertEquals(listOf(Triple("Outro", "PPSA99998", true)), jobs.waiting.value.map { Triple(it.name, it.titleId, it.several) })
         gate.countDown()
         settled()
         assertTrue(installed)

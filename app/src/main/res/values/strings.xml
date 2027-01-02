@@ -195,6 +195,36 @@
     <string name="hbstore_part_deleted">Part of %1$s was already deleted from what OrbisLink left on the console.</string>
     <string name="hbstore_nothing_deleted">Nothing in %1$s was deleted.</string>
     <string name="hbstore_note_ps4_brief">For the PS4</string>
+    <!-- An app on several consoles at once. Most sentences are the PC app's (operation_cases.tsv). -->
+    <string name="hbstore_several">Install on several consoles</string>
+    <string name="hbstore_several_title">Install on which consoles?</string>
+    <string name="hbstore_several_order">One at a time, in the order of the list.</string>
+    <string name="hbstore_several_stop">OK on one to stop it.</string>
+    <plurals name="hbstore_several_install">
+        <item quantity="one">Install on %d console</item>
+        <item quantity="other">Install on %d consoles</item>
+    </plurals>
+    <string name="hbstore_several_none">Choose a console</string>
+    <string name="hbstore_several_nowhere">It cannot go to any of them now.</string>
+    <string name="hbstore_several_looking">Checking what it has…</string>
+    <string name="hbstore_several_off">Off, or not answering. Turn it on to choose it.</string>
+    <string name="hbstore_several_locked">Not unlocked.</string>
+    <string name="hbstore_several_there">It is already installed. To install it again, uninstall it first.</string>
+    <string name="hbstore_several_newer">This console has a newer one.</string>
+    <string name="hbstore_several_queued">It is already in the queue.</string>
+    <string name="hbstore_several_unread">What this console has is not known yet.</string>
+    <string name="hbstore_several_silent">Nothing on the console answers to install packages. Turn on its installer.</string>
+    <string name="hbstore_several_needs_ps5">This is for PS5.</string>
+    <string name="hbstore_several_needs_ps4">This is for PS4.</string>
+    <string name="hbstore_several_installed">Installed: %1$s</string>
+    <string name="hbstore_several_older">An older version is installed.</string>
+    <string name="hbstore_several_goes">%1$s: %2$s from %3$s.</string>
+    <string name="hbstore_several_goes_no_size">%1$s: from %2$s.</string>
+    <string name="hbstore_several_keep">Keep the TV on, in this app, until it finishes.</string>
+    <string name="hbstore_several_more">%1$s. OK to see more.</string>
+    <string name="hbstore_several_cancel">Cancel this on every console? What is already installed stays.</string>
+    <string name="hbstore_several_cancel_all">Cancel on all</string>
+    <string name="hbstore_several_cancel_one">Cancel only on %1$s</string>
     <string name="hbstore_tools">Official tools (test version)</string>
     <string name="hbstore_tool_card">From its author, on GitHub.</string>
     <string name="hbstore_tool_finding">Looking for its latest release…</string>
