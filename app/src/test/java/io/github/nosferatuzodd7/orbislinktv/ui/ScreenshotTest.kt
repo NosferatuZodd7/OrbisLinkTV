@@ -1808,6 +1808,21 @@ class ScreenshotTest {
         shot("failed", app.name, over(jobs.copy(over = StoreStep.Several.End(failed))))
         state = over(jobs).copy(sheet = null, several = listOf(jobs.rows[2], jobs.rows[1], jobs.rows[3], jobs.rows[4], jobs.rows[0]))
         save("several-line-$language", app.name) // the focus is a card's ring
+        val long = "Gestor de Ficheiros e Transferências para a Consola, Edição Completa com Temas"
+        state = state.copy(several = listOf(jobs.rows[2].copy(job = asks.copy(name = long)), jobs.rows[3]))
+        rule.waitForIdle()
+        save("several-line-long-$language", long)
+        val named = rows[5].console.copy(name = "Consola do quarto dos miúdos (192.0.2.33)")
+        state = over(StoreStep.Details)
+        rule.waitForIdle()
+        state = over(jobs.copy(rows = listOf(running(5).run { copy(console = named, job = (job as StoreJob.Running).copy(stage = StoreStep.Stage.Installing, replaced = true)) }, running(6, waits = true)), over = StoreStep.Several.Stop(named)))
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        saveFocused("several-stop-removed-$language", string(R.string.hbstore_confirm_stop_removed))
+        press(Key.DirectionUp)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(string(R.string.hbstore_several_cancel_one, named.name), focusedText())
+        save("several-stop-line-$language", named.name) // two lines of words leave too little white for saveFocused
     }
 
     private fun others(language: String, size: UiSize) {

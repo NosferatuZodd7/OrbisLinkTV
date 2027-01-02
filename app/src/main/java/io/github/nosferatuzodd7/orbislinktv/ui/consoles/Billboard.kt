@@ -1753,7 +1753,7 @@ internal fun SheetButton(label: String, onClick: () -> Unit, modifier: Modifier 
                         else -> drawRect(SheetHairline, size = Size(this.size.width, 1.dp.toPx()))
                     }
                 }
-                .padding(horizontal = SheetButtonPadding),
+                .padding(horizontal = SheetButtonPadding, vertical = if (line) 8.dp else 0.dp), // two lines stay inside the fill; the foot's fit as they are
             contentAlignment = Alignment.Center,
         ) { Text(label, style = sheetLabel(MaterialTheme.typography.labelLarge, size), maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -105,7 +106,7 @@ private fun StoreRow.saysOn(one: SeveralRow): String {
     return when {
         doubt == Doubt.NotRead && source != null -> stringResource(R.string.hbstore_several_unread)
         doubt == Doubt.OnItsWay -> stringResource(R.string.hbstore_several_queued)
-        doubt == Doubt.NoVersion && source == null -> stringResource(Doubt.NoVersion.text)
+        doubt == Doubt.NoVersion -> stringResource(if (source == null) Doubt.NoVersion.text else Doubt.NoVersion.brief)
         source != null && installedAs == InstalledAs.Package && installedVersion.isNotBlank() -> stringResource(R.string.hbstore_several_installed, installedVersion)
         source != null && installedAs != null -> stringResource(if (source.newer && !mayReplaceAnother(source)) R.string.hbstore_several_older else R.string.hbstore_tag_installed)
         source != null -> stringResource(if (source.pkg != null && one.silent) R.string.hbstore_several_silent else R.string.hbstore_not_installed)
@@ -120,12 +121,15 @@ private fun StoreRow.saysOn(one: SeveralRow): String {
     }
 }
 
-/** The app on its way to several consoles, on one line: what asks or failed first, as the end is what is cut. */
+/** The app on its way to several consoles, on one line: what asks or failed first, as the end is what is cut, and never for the sake of a long name. */
 @Composable
-internal fun RowScope.SeveralLine(rows: List<SeveralRow>) = Text(
-    rows.first().job!!.name + rows.map { " · ${it.console.name}: ${it.says()}" }.joinToString(""),
-    Modifier.weight(1f, fill = false), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-)
+internal fun RowScope.SeveralLine(rows: List<SeveralRow>) {
+    Text(rows.first().job!!.name, Modifier.widthIn(max = 280.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        rows.map { " · ${it.console.name}: ${it.says()}" }.joinToString(""),
+        Modifier.weight(1f, fill = false), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** The app's sheet with the consoles to choose from, and then how it goes on each. What it asks or tells of them takes the list's place, and gives it back. */
 @Composable
@@ -149,8 +153,9 @@ internal fun SeveralSheet(step: StoreStep.Several, events: StoreEvents) {
                 is StoreStep.Several.End -> end(over.job, first, events)
             }
         }
+        // Also when what has the focus goes, or changes its words, under the question.
+        if (step.over != null) LaunchedEffect(step.over, step.rows) { withFrameNanos {}; if (!focused[0]) first.requestFocus() }
     }
-    if (step.over != null) LaunchedEffect(step.over) { first.requestFocus() }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

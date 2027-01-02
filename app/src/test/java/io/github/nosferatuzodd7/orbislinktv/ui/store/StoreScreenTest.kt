@@ -356,6 +356,32 @@ class StoreScreenTest {
     private fun SeveralRow.goes(waits: Boolean = false, replaced: Boolean = false, stoppable: Boolean = true) =
         copy(job = StoreJob.Running(console, "Loja de Exemplo", StoreStep.Stage.Sending, 42, 100, stoppable = stoppable, replaced = replaced, titleId = "PPSA99999", several = true), waits = waits)
 
+    /** The button or line with the focus goes or changes its words while the person decides: OK and the arrows must still do something. */
+    @Test
+    fun whatArrivesUnderAQuestionLeavesTheFocusInIt() {
+        val rows = severalRows()
+        severalOn(rows)
+        val two = listOf(rows[0].goes(), rows[1].goes(waits = true))
+        val ended = rows[0].copy(job = StoreJob.Done(rows[0].console, "Loja de Exemplo", StoreOutcome(R.string.hbstore_installed_app), "PPSA99999", several = true))
+        fun asked(question: StoreStep.Several, at: Key, on: String, then: List<SeveralRow>, next: String) {
+            step(StoreStep.Several("Loja de Exemplo", "PPSA99999", rows))
+            rule.waitForIdle()
+            step(question)
+            rule.waitForIdle()
+            press(at)
+            assertEquals(on, focused())
+            step(question.copy(rows = then))
+            assertEquals(next, focused())
+        }
+        val stop = StoreStep.Several("Loja de Exemplo", "PPSA99999", two, over = StoreStep.Several.Stop(rows[1].console))
+        val keep = string(R.string.hbstore_keep_installing)
+        asked(stop, Key.DirectionRight, string(R.string.hbstore_several_cancel_all), listOf(ended, two[1]), keep)
+        asked(stop, Key.DirectionUp, string(R.string.hbstore_several_cancel_one, "Quarto"), listOf(ended, two[1]), keep)
+        asked(stop, Key.DirectionUp, string(R.string.hbstore_several_cancel_one, "Quarto"), listOf(two[0], rows[1].goes(stoppable = false)), keep)
+        val install = StoreStep.Several("Loja de Exemplo", "PPSA99999", rows, setOf(rows[1].console.id, rows[2].console.id), StoreStep.Several.Install)
+        asked(install, Key.DirectionRight, "Install on 2 consoles", rows.map { if (it === rows[1]) it.copy(app = rows[0].app) else it }, string(R.string.consoles_add_cancel))
+    }
+
     /** As with one console: stopped, the app is gone from there. */
     @Test
     fun theQuestionToStopSaysWhereTheInstalledVersionIsAlreadyGone() {
@@ -375,6 +401,15 @@ class StoreScreenTest {
         assertFalse(shown(gone))
     }
 
+    /** The console lists it with no version, and a folder can still go there: its own sheet says the same. */
+    @Test
+    fun anAppThatMayBeInstalledIsNotSaidNotToBe() {
+        val app = storeRows(listOf(ExampleFolders[0]), listOf(examplePackage("PPSA99999", "Loja de Exemplo", type = "Homebrew")), Installed(packages = mapOf("PPSA99999" to "")), isPs5 = true).single()
+        severalOn(listOf(severalRows()[0].copy(app = app)))
+        focusedOn("Sala")
+        assertTrue(focused(), focused().endsWith(string(R.string.hbstore_maybe_installed)))
+    }
+
     /** With the page closed the Store's line says it, what needs the person first, and OK opens it again. */
     @Test
     fun theStoresLineSaysHowItGoesOnEachConsole() {
@@ -383,8 +418,8 @@ class StoreScreenTest {
         state = state.copy(several = listOf(rows[1].copy(job = asks(StoreStep.Stage.Checking)), rows[2].copy(job = StoreJob.Done(rows[2].console, "Jogo de Exemplo", StoreOutcome(R.string.hbstore_installed_app)))))
         rule.waitForIdle()
         press(Key.DirectionUp)
-        repeat(3) { if (!focused().startsWith("Jogo de Exemplo · ")) press(Key.DirectionUp) }
-        assertEquals("Jogo de Exemplo · Quarto: " + string(R.string.activity_state_asking) + " · Sótão: " + string(R.string.activity_state_done), focused())
+        repeat(3) { if (!focused().startsWith("Jogo de Exemplo,  · ")) press(Key.DirectionUp) }
+        assertEquals("Jogo de Exemplo,  · Quarto: " + string(R.string.activity_state_asking) + " · Sótão: " + string(R.string.activity_state_done), focused())
     }
 
     private fun asks(stage: StoreStep.Stage, title: String = "Jogo de Exemplo", noNews: Boolean = false) = StoreJob.Asks(
