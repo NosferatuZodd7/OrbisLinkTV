@@ -2068,10 +2068,15 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun trophiesInAppPt() = trophiesInApp("pt")
 
-    @Test fun heroSixActionsEn() = heroSixActions("en")
+    @Test fun heroActionsEn() = heroActions("en", sends = false)
+
+    @Test fun heroSendActionsEn() = heroActions("en", sends = true)
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
-    fun heroSixActionsPt() = heroSixActions("pt")
+    fun heroActionsPt() = heroActions("pt", sends = false)
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun heroSendActionsPt() = heroActions("pt", sends = true)
 
     @Test fun storeStatesEn() = storeStates("en")
 
@@ -2246,10 +2251,12 @@ class ScreenshotTest {
         }
     }
 
-    /** Play, Payloads, NOVA, Store, Trophies and More, the last focused, at Medium and Large, the system's text at 1 and 1.3: none cut or past the screen's edge. */
-    private fun heroSixActions(language: String) {
+    /** Play, Payloads, NOVA or what sends it, Store, Trophies and More, each focused, at every size, the system's text at 1 and 1.3: none cut or past the screen's edge. */
+    private fun heroActions(language: String, sends: Boolean) {
         val console = SampleConsoles[0]
-        val state = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), unlocks = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18")), trophies = setOf(console.id))
+        val unlocked = mapOf(console.id to Unlock.Hen("GoldHEN", "2.4b18"))
+        val bare = ConsolesUiState(SampleConsoles, registeredIds = setOf(console.id), selected = SelectedConsole(console.id), novaRuns = if (sends) emptySet() else setOf(console.id))
+        var state by mutableStateOf(bare)
         var size by mutableStateOf(UiSize.Medium)
         var text by mutableStateOf(1f)
         rule.setContent {
@@ -2263,30 +2270,31 @@ class ScreenshotTest {
                 }
             }
         }
-        for ((each, scale) in listOf(UiSize.Medium to 1f, UiSize.Large to 1f, UiSize.Medium to 1.3f, UiSize.Large to 1.3f)) {
+        val nova = if (sends) R.string.nova_connect else R.string.console_nova
+        for ((each, scale) in UiSize.entries.flatMap { listOf(it to 1f, it to 1.3f) }) for ((set, next) in listOf("four" to bare, "five" to bare.copy(unlocks = unlocked), "six" to bare.copy(unlocks = unlocked, trophies = setOf(console.id)))) {
             size = each
             text = scale
+            state = next
             rule.mainClock.advanceTimeBy(500)
-            if (each == UiSize.Medium && scale == 1f) {
-                // Entering the row lands on Play, as it does in the app.
-                rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            val labels = listOfNotNull(R.string.hero_play, R.string.console_payloads, nova, R.string.console_store.takeIf { set != "four" }, R.string.console_trophies.takeIf { set == "six" })
+            val case = "${if (sends) "send" else "nova"}-$set-${each.name.lowercase()}${if (scale > 1f) "-font130" else ""}-$language"
+            rule.onNodeWithText(string(R.string.hero_play)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            for ((i, label) in (labels + R.string.hero_more).withIndex()) {
                 rule.mainClock.advanceTimeBy(500)
-                saveFocused("store-hero-six-play-$language", string(R.string.hero_play))
-                repeat(5) { press(Key.DirectionRight) }
+                val last = i == labels.size
+                val more = rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name)).apply { if (last) assertIsFocused() else assertEquals(string(label), focusedText()) }.fetchSemanticsNode()
+                assertTrue("$case $i: ${more.boundsInRoot}", more.boundsInRoot.run { right <= 912 * 2f && width > 0 })
+                // Its 20 dp icon between 20 dp of padding, or a button's least width in a tight row: the last of the row, so what the others leave no room for comes off it.
+                val icon = more.size.width / 2 / each.factor
+                assertTrue("$case $i: $icon", icon >= if (sends) 57f else 59.5f)
+                for (one in labels) {
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    rule.onNodeWithText(string(one), useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    assertTrue("$case $i: ${string(one)}", layouts.none { it.hasVisualOverflow })
+                }
+                if (i < labels.size) press(Key.DirectionRight)
             }
-            val more = rule.onNodeWithContentDescription(string(R.string.hero_more_for, console.name))
-            rule.mainClock.advanceTimeBy(500)
-            more.assertIsFocused()
-            saveFocused("store-hero-six-${each.name.lowercase()}${if (scale > 1f) "-font130" else ""}-$language", string(R.string.console_trophies))
-            val node = more.fetchSemanticsNode()
-            assertTrue(node.boundsInRoot.right <= 912 * 2f)
-            // Its 20 dp icon between 20 dp of padding: the last of the row, so what the others leave no room for comes off it.
-            assertEquals("$each $scale", 60 * 2 * each.factor, node.size.width.toFloat(), 1f)
-            for (label in listOf(R.string.console_payloads, R.string.console_nova, R.string.console_store, R.string.console_trophies)) {
-                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                rule.onNodeWithText(string(label), useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                assertTrue("$each $scale: ${string(label)}", layouts.none { it.hasVisualOverflow })
-            }
+            save("hero-$case", string(nova))
         }
     }
 

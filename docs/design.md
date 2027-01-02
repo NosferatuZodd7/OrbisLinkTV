@@ -693,7 +693,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   confirmar** (`.elf`, then `.bin`, is taken).
 
 - **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
-  Large the system's larger text counts up to 1.05, so that More keeps its width. A row of
+  Large the system's larger text counts up to 1.05, so that More keeps its width. While the button is
+  Send NOVA-HEN, a row without room for it (with the Store or Trophies at Large, with both at Medium with larger text) has More as
+  an icon alone, 14 dp of side in place of 20 and no padlock on Payloads, and the six at Large keep Large's own text. A row of
   more than three beside Play reaches past the scrim, so its buttons rest on the sheet's panel colour. A console that lost its
   unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:
