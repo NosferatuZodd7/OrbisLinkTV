@@ -590,6 +590,64 @@ class StoreWorkTest {
         assertEquals(emptySet<String>(), console.under(STAGING_DIR))
     }
 
+    /** A package installed with Prospero Manager, which says [answer] to each call. */
+    private fun withProspero(answer: (String) -> Pair<Int, String>): Result<Int> = FakeInstallerPort { call, _ -> answer(call) }.use { port ->
+        runCatching { install(installer = ProsperoInstaller(ConsoleHttp("127.0.0.1", port.port), sleep = { clock += it }, now = { clock })).message }
+    }
+
+    // Its refusal comes after it took the request, and is as certain; what it says nothing more of may go on there.
+    @Test
+    fun whatProsperoManagerRefusesLeavesNothingBehindAndWhatItTookStays() {
+        web.body(url, pkg)
+        val taken = 200 to """{"ok":true,"started":true}"""
+        fun said(phase: String) = withProspero { if (it == "POST /api/pkg/install") taken else 200 to """{"phase":"$phase","error":"error:install:0x80990015"}""" }
+        assertEquals(StoreFailure.TaskLeft, (said("error").exceptionOrNull() as StoreException).failure)
+        assertEquals(emptyList<String>(), staged())
+        assertEquals(R.string.hbstore_install_followed, said("queued").getOrThrow())
+        assertEquals(listOf("LAPY00000.pkg"), staged())
+
+        // Nobody could tell who was at the address, once, just after it took it.
+        console.files.clear()
+        var took = false
+        control.still = { !took.also { took = false } }
+        assertEquals(R.string.hbstore_install_followed, withProspero { if (it == "POST /api/pkg/install") taken.also { took = true } else 200 to """{"phase":"queued"}""" }.getOrThrow())
+        assertEquals(listOf("LAPY00000.pkg"), staged())
+        assertTrue(unfinished.isHanded("$OWN/$jobs")) // so the next install does not delete it either
+    }
+
+    // Another's install is being handed over: nothing of this one has begun, so it waits its turn and can be stopped.
+    @Test
+    fun aBusyProsperoManagerIsWaitedForAndTheWaitCanBeStopped() {
+        web.body(url, pkg)
+        var asked = 0
+        val stoppable = mutableListOf<Boolean>()
+        val handed = mutableListOf<Boolean>()
+        fun busy(free: Int) = withProspero { call ->
+            stoppable += control.stoppable
+            if (call != "POST /api/pkg/install") 200 to """{"phase":"queued"}"""
+            else if (++asked < free) 409 to "{}" else 200 to """{"ok":true}"""
+        }
+        onSleep = { handed += unfinished.isHanded("$OWN/$jobs") }
+        assertEquals(R.string.hbstore_install_followed, busy(4).getOrThrow())
+        assertEquals(4, asked)
+        // The look before the upload, four requests and, once it is taken, the one that follows it. The button does not come and go between tries.
+        assertEquals(listOf(true, false, true, true, true, false), stoppable)
+        // Closed while it waits, the app leaves a file that the next install deletes.
+        assertEquals(listOf(false, false, false, true), handed.take(4))
+
+        console.files.clear()
+        asked = 0
+        assertEquals(StoreFailure.InstallerBusy, (busy(Int.MAX_VALUE).exceptionOrNull() as StoreException).failure)
+        assertTrue("$asked", asked in 100..130) // two minutes
+        assertEquals(emptyList<String>(), staged())
+
+        asked = 0
+        onSleep = { if (asked == 3) control.cancel() }
+        assertTrue(busy(Int.MAX_VALUE).exceptionOrNull() is StoreCancelled)
+        assertEquals(3, asked)
+        assertEquals(emptyList<String>(), staged())
+    }
+
     // Cut short, "FAILED" says as little as nothing at all; nor does an answer that is neither yes nor no.
     @Test
     fun anInstallWhoseAnswerIsCutShortIsNotARefusal() {

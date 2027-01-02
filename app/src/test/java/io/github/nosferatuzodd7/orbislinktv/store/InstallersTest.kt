@@ -124,6 +124,56 @@ class InstallersTest {
         assertEquals(StoreFailure.InstallerChanged, failureOf { dpi.install("/data/x.pkg") })
     }
 
+    private fun phase(name: String, error: String = "") =
+        200 to """{"phase":"$name","loaded":0,"total":0,"speed_bps":0,"content_id":"","title":"","error":"$error","has_staged_file":false}"""
+
+    /** What an install ends in when the payload gives [answers], the last one for ever; [lost]: these requests, counted from 0, get none. */
+    private fun prospero(vararg answers: Pair<Int, String>, lost: (Int) -> Boolean = { false }, before: (Int) -> Unit = {}): Result<String> {
+        var clock = 0L
+        port.asked.clear()
+        return FakeInstallerPort { call, body -> port.asked += call to body; answers[minOf(port.asked.lastIndex, answers.lastIndex)] }.use {
+            it.missing = { if (lost(port.asked.lastIndex)) 5 else 0 }
+            var asks = 0
+            val http = ConsoleHttp("127.0.0.1", it.port).apply { opened = { before(asks++) } }
+            runCatching { ProsperoInstaller(http, sleep = { ms -> clock += ms }, now = { clock }).install("/data/x.pkg") }
+        }
+    }
+    private fun Result<String>.failed() = exceptionOrNull() as StoreException
+    private val taken = 200 to """{"ok":true,"started":true}"""
+
+    @Test
+    fun prosperoTakesAPathAndIsFollowedUntilTheConsoleHasIt() {
+        assertEquals("/data/x.pkg", prospero(taken, phase("idle"), phase("installing"), phase("queued")).getOrThrow())
+        assertEquals(listOf("POST /api/pkg/install", "GET /api/pkg/status", "GET /api/pkg/status", "GET /api/pkg/status"), port.asked.map { it.first })
+        assertEquals("""{"path":"/data/x.pkg"}""", port.asked.first().second)
+        assertEquals(StoreFailure.TaskLeft, prospero(taken, phase("error", "the PKG service could not queue the install (error:install:0x80990015)")).failed().failure)
+        for (nothing in listOf("", " ", "\\u202E\\n")) assertEquals("?", prospero(taken, phase("error", nothing)).failed().detail) // refused, and without a word
+        assertEquals("example words", prospero(400 to """{"error":"example\u202E words"}""").failed().detail)
+        assertEquals(StoreFailure.InstallerBusy, prospero(409 to """{"error":"a PKG install is already in progress"}""").failed().failure)
+        assertEquals(1, port.asked.size) // who waits is the job, which can be stopped
+        for (other in listOf(200 to "OK", 200 to """{"ok":false}""", 500 to "", 500 to "[".repeat(300_000))) assertEquals(StoreFailure.InstallerChanged, prospero(other).failed().failure)
+        // Two minutes at most, and then it is followed by its size on the console.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing")).getOrThrow())
+        assertEquals(301, port.asked.size)
+    }
+
+    // It took the request, so the console may be reading the file: none of these is a refusal, which would delete it.
+    @Test
+    fun onceProsperoTookAPackageOnlyItsOwnRefusalOfItIsOne() {
+        assertEquals("/data/x.pkg", prospero(taken, 200 to "<html></html>").getOrThrow())
+        // One lost answer says nothing; several are a payload that was closed, and nothing else gives the console the package.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing"), phase("installing"), phase("queued"), lost = { it in 1..2 }).getOrThrow())
+        assertEquals(StoreFailure.ProsperoSilent, prospero(taken, phase("installing"), lost = { it > 0 }).failed().failure)
+        // Whoever it was that could not tell who is at the address, the file was already handed over.
+        assertEquals("/data/x.pkg", prospero(taken, phase("installing"), before = { if (it > 0) throw StoreException(StoreFailure.ConsoleLost) }).getOrThrow())
+        assertEquals(StoreFailure.ConsoleLost, prospero(taken, before = { throw StoreException(StoreFailure.ConsoleLost) }).failed().failure)
+        // Another device's install came after it, and was refused.
+        val own = 200 to phase("installing").second.replace(""""title":""""", """"title":"Jogo de Exemplo"""")
+        val others = 200 to phase("error", "0x80990015").second.replace(""""title":""""", """"title":"Another"""")
+        assertEquals("/data/x.pkg", prospero(taken, phase("idle"), own, others).getOrThrow())
+        assertEquals(StoreFailure.TaskLeft, prospero(taken, own, phase("error", "0x80990015")).failed().failure)
+    }
+
     @Test
     fun aSilentPortSaysWhatToTurnOn() {
         port.close()
@@ -131,6 +181,7 @@ class InstallersTest {
         for (installer in listOf(RpiInstaller(http()), NexhenInstaller(http()))) assertFalse(installer.stop("7"))
         assertEquals(StoreFailure.NexhenSilent, failureOf { NexhenInstaller(http()).check() })
         assertEquals(StoreFailure.DpiOff, failureOf { EtahenInstaller(http()).check() })
+        assertEquals(StoreFailure.ProsperoSilent, failureOf { ProsperoInstaller(http()).check() })
     }
 
     // A task's number may lack its last digits, a refusal its code: neither is taken at its word.
@@ -212,6 +263,28 @@ class InstallersTest {
         assertTrue(port.asked.none { "is_exists" in it.first })
     }
 
+    // A payload any jailbreak may run, so the last one asked; where OnionHEN's page answers, that still says who runs.
+    @Test
+    fun prosperoManagerInstallsOnlyWhereNoJailbreaksOwnInstallerDoes() {
+        val ps5 = ps4.copy(isPs5 = true)
+        val prospero = "GET /api/pkg/status" to phase("idle")
+        val dpi = "GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>")
+        val page = "GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head></html>")
+        replies = mapOf(prospero)
+        assertEquals(PackageInstaller.Prospero to listOf(12800, 9090, 7070), answering(ps5))
+        assertEquals(null to listOf(12800), answering(ps4))
+        replies = mapOf(prospero, page)
+        assertEquals(PackageInstaller.ProsperoUnderOnionhen, answering(ps5).first)
+        replies = mapOf(prospero, dpi)
+        assertEquals(PackageInstaller.EtahenDpi2 to listOf(12800), answering(ps5))
+        replies = mapOf(prospero, "GET /state" to (200 to queue))
+        assertEquals(PackageInstaller.NexhenPs5 to listOf(12800, 9090), answering(ps5))
+        for (other in listOf(200 to "{}", 200 to """{"phase":1}""", 200 to "<html>phase</html>", 404 to phase("idle").second)) {
+            replies = mapOf("GET /api/pkg/status" to other)
+            assertNull("$other", answering(ps5).first)
+        }
+    }
+
     // etaHEN's other installer may listen there, and show a notification on the console at each connection.
     @Test
     fun aPs5IsNotAskedOn9090WhereEtahenOrOnionhenIsKnownToRunUnlessNexhenMay() {
@@ -288,7 +361,7 @@ class InstallersTest {
                 val begun = System.nanoTime()
                 assertNull(answeringInstaller(console) { ConsoleHttp("127.0.0.1", mute.localPort, 2_000, 1_500) })
                 val ms = (System.nanoTime() - begun) / 1_000_000
-                assertTrue("$ms ms", ms in if (console.isPs5) 2_900..4_200 else 1_400..2_700)
+                assertTrue("$ms ms", ms in if (console.isPs5) 4_400..5_900 else 1_400..2_700)
             }
         }
     }

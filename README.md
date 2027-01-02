@@ -81,7 +81,7 @@ Rendered by the test suite at 1080p, most in the app's pt-PT translation, with s
 - A PS4 or PS5 on the same local network, with Remote Play enabled.
 - For Payloads, the Store, the trophies and the game icons: a console in homebrew state with its FTP server on
   (GoldHEN, etaHEN, nexHEN or OnionHEN). Packages from the Store also need the console's package installer open or turned on:
-  Remote Package Installer (GoldHEN), DPI v2 (etaHEN) or nexHEN's own. OnionHEN has none that the app can use. The Store says when none answers, and what to do.
+  Remote Package Installer (GoldHEN), DPI v2 (etaHEN) or nexHEN's own; on a PS5, also Prospero Manager, whatever the jailbreak. OnionHEN has none of its own that the app can use. The Store says when none answers, and what to do.
 
 ## Download
 

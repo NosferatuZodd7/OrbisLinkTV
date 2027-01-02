@@ -268,10 +268,11 @@ class StoreJobs(
 
         override fun at(stage: Stage, done: Long, total: Long, stoppable: Boolean) {
             val time = now()
-            val fresh = (_state.value as? StoreJob.Running)?.stage != stage
+            val told = _state.value as? StoreJob.Running
+            val fresh = told?.stage != stage
             if (fresh) samples.clear()
             // Told a few times a second, not on every block; the speed is the last three seconds'.
-            if (!fresh && done < total && time - shown < 200) return
+            if (!fresh && told?.stoppable == stoppable && done < total && time - shown < 200) return
             shown = time
             samples.addLast(time to done)
             while (samples.size > 2 && time - samples.first().first > 3_000) samples.removeFirst()

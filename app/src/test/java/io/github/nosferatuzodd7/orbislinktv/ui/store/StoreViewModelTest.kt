@@ -665,7 +665,7 @@ class StoreViewModelTest {
         until { it.contents != null }
         assertEquals(1337, ftpPort)
         running = Unlock.Hen("GoldHEN", null)
-        for (then in listOf(StoreFailure.NexhenSilent, StoreFailure.OnionhenSilent)) {
+        for (then in listOf(StoreFailure.NexhenSilent, StoreFailure.OnionhenSilent, StoreFailure.ProsperoSilent)) {
             jobs.start(Ps5, "Jogo de Exemplo") { throw StoreException(then, oldRemoved = true) }
             val error = (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error
             assertEquals(StoreFailure.NoInstallerPs5, error.failure)

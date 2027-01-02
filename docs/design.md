@@ -254,7 +254,7 @@ unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps
   console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, 2121, 21, then 2120, all at once, and the first in that order that answers counts; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
-  not asked again; a PS5's 12800 is asked first, and 9090 only after it and the FTP server, where neither says that another jailbreak runs). No answer from either is "Remote Play only"; an installer that answers
+  not asked again; a PS5's 12800 is asked first, 9090 only after it and the FTP server, where neither says that another jailbreak runs, and 7070 last, where neither installs). No answer from either is "Remote Play only"; an installer that answers
   without the FTP server still names the jailbreak, keeps the Store, which says that FTP is off, and hides the trophies.
   Nothing shows while it asks; the answer stays until the next one. Payloads asks again before each reading of its list and before a run.
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
@@ -266,9 +266,11 @@ unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps
      and no installer answers: its plugin takes files sent from a browser, not addresses or paths.
   3. PS4: `POST /api/is_exists` (a reading) in Remote Package Installer's form on 12800: it installs. The name is GoldHEN
      with GoldHEN's greeting, or with its folder and no other jailbreak's, else "HEN": other jailbreaks can run that app.
-  4. The FTP greeting that names GoldHEN or etaHEN, or a PS5's FTP on 1337 with no OnionHEN folder in `/data` (etaHEN's;
+  4. PS5: `GET /api/pkg/status` in Prospero Manager's form on 7070, only where none of the above installs: it installs, and names nobody, as any
+     jailbreak can run that payload. The name is the one the other steps give.
+  5. The FTP greeting that names GoldHEN or etaHEN, or a PS5's FTP on 1337 with no OnionHEN folder in `/data` (etaHEN's;
      OnionHEN's FTP plugin uses that port too and names nobody): the name; the installer is silent.
-  5. The folders: a single known one is the name, and the console's sheet says it is only by its folder. Several or none:
+  6. The folders: a single known one is the name, and the console's sheet says it is only by its folder. Several or none:
      "HEN", "not known which" in the sheet.
 
   The version shown is the greeting's, only when it names the same jailbreak. A PS4 is never asked on 9090, where a payload
@@ -637,12 +639,12 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   probed: hidden.
 - **Installer**: the one that answers when the install starts, asked then and not kept from the page's opening. While none
   does, the page says so above the cards, and how to turn it on: the known jailbreak's way (open Remote Package Installer on
-  the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's toolbox, under Services (the key in its `config.ini` is another from 3.0 on); OnionHEN's Toolbox, with the package in `/data/pkg`: its DPI v2 plugin takes a file sent in parts, not an address or a path; when that plugin's page is what answers, the page itself, from a browser), or each one's when it is not known which
+  the PS4 and leave it on the screen; nexHEN's package server and its port; DPI v2 in etaHEN's toolbox, under Services (the key in its `config.ini` is another from 3.0 on); OnionHEN's Toolbox, with the package in `/data/pkg`: its DPI v2 plugin takes a file sent in parts, not an address or a path; when that plugin's page is what answers, the page itself, from a browser; on a PS5, also Prospero Manager, run from Payloads, for who has it: the TV neither downloads nor starts it), or each one's when it is not known which
   runs; at Large or with the largest text, a line that sends to an app's sheet for that, alone above the filters. With text over
   1.0 times the filters are one line that scrolls, so the focused card stays whole under it. "Try again" beside it asks again; an app's sheet says the same for a package. A PS5's app folders need no installer.
 - **A package** is streamed by the TV into `/data/orbislink/staging/<installation>/<job>/<ID>.pkg` over FTP, its `\x7FCNT` start and its MD5
   checked on the way; nothing is stored on the TV. Only the complete, verified file is handed over: by its path to DPI
-  v2 and a PS4's nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
+  v2, Prospero Manager and a PS4's nexHEN (**por confirmar**: that each installs from that folder); to Remote Package Installer, which takes
   addresses only, and to a PS5's nexHEN (the PC app saw a PS5 refuse the path, `0x80B2150F`, and take an address), from a server on the TV that reads the staged file back over FTP, answers only the console's address
   and only on a random path, and closes with the install (**por confirmar**: its parallel ranges against the console's
   FTP server, and the speed of a file that crosses the network twice).
@@ -663,8 +665,10 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   before that, the Store's next reading of that console says it.
 - **DPI v2** says only that it accepted the package. The TV follows the size of `/user/app/<ID>/app.pkg` (**por
   confirmar**) and, when that tells nothing for three minutes, says to follow it in the console's notifications.
+- **Prospero Manager** (`POST /api/pkg/install` with the path) takes one install at a time: while it is busy with another's the TV asks again, for up to two
+  minutes, and can be told to stop. Then it is asked until it says that the console queued the package, or refused it; from there on the size is followed as with DPI v2. Once it took the request the file stays, unless it refuses this very package. None of it was seen on a console.
 - **The staged file** goes at the end, on failure and on cancel, except when an installer that took it by its path may
-  still be reading it: DPI v2 cannot be stopped, and nexHEN counts as stopped only once the item has left its list
+  still be reading it: DPI v2 and Prospero Manager cannot be stopped, and nexHEN counts as stopped only once the item has left its list
   (`/cancel` answers before it has stopped; **por confirmar** how long it takes). A cancel nexHEN did not take says the
   console is still installing. The file then stays, and takes its space, until the user deletes it in Settings › Storage.
   A PS5's nexHEN, which fetches the package from this TV, is followed while anything moves; only its own "done" is said to

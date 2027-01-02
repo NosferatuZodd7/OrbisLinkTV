@@ -49,6 +49,12 @@ enum class PackageInstaller(val port: Int) {
 
     /** OnionHEN's plugin on the same port: its page names who runs, but it takes only files sent from a browser, so it is never [Unlock.Hen.installer]. */
     OnionhenPage(12800),
+
+    /** Prospero Manager, a payload any jailbreak may run on a PS5, so it names none: used where no jailbreak's own installer answers. */
+    Prospero(7070),
+
+    /** The same beside [OnionhenPage], which still says who runs. */
+    ProsperoUnderOnionhen(7070),
 }
 
 /**
@@ -110,12 +116,12 @@ object UnlockDetect {
         val name = when (installer) {
             PackageInstaller.NexhenPs4, PackageInstaller.NexhenPs5 -> "nexHEN"
             PackageInstaller.EtahenDpi2 -> "etaHEN"
-            PackageInstaller.OnionhenPage -> "OnionHEN"
+            PackageInstaller.OnionhenPage, PackageInstaller.ProsperoUnderOnionhen -> "OnionHEN"
             // An app other enablers can run too.
             PackageInstaller.Rpi -> greeted.takeIf { it == "GoldHEN" }
-            null -> greeted ?: "etaHEN".takeIf { port == 1337 && "OnionHEN" !in folders }
+            PackageInstaller.Prospero, null -> greeted ?: "etaHEN".takeIf { port == 1337 && "OnionHEN" !in folders }
         }
-        val left = folders.singleOrNull().takeIf { name == null && (installer == null || it == "GoldHEN") }
+        val left = folders.singleOrNull().takeIf { name == null && (installer == null || installer == PackageInstaller.Prospero || it == "GoldHEN") }
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
         val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
         val onionhenAlone = "OnionHEN" in folders && "etaHEN" !in folders && (maybeOnionhen || name == null && port == 1337)
@@ -143,12 +149,14 @@ class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -
         val installer = runCatching { asked.get() }.getOrNull()
         if (found != null) return found.let { (greeting, data, port) -> UnlockDetect.detect(greeting, data, port, installer, console.isPs5) }
         val alone = installer ?: return Unlock.RemotePlayOnly
-        return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2 || alone == PackageInstaller.OnionhenPage) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
+        return UnlockDetect.detect("", null, if (alone in ON_1337) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
     }
 
     private fun <T> beside(ask: () -> T) = FutureTask(ask).also { thread(isDaemon = true, name = "console-probe") { it.run() } }
 
     companion object {
+        private val ON_1337 = setOf(PackageInstaller.EtahenDpi2, PackageInstaller.OnionhenPage, PackageInstaller.ProsperoUnderOnionhen)
+
         /** Where a console's FTP server may be: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), 2121 (nexHEN), then those of servers run as a payload. */
         fun ports(console: Console) = ports(console.isPs5)
         fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121, 21, 2120) else listOf(2121)

@@ -142,6 +142,20 @@ class StoreJobsTest {
         ended(StoreJob.Cancelled::class.java) // never left "running"
     }
 
+    // A fast "busy" comes well within the time in which nothing more of a stage is told.
+    @Test
+    fun thatAJobCanBeStoppedIsToldAtOnce() {
+        jobs.start(Ps5, "um") { control ->
+            control.at(Stage.Installing, 0, 10, stoppable = false)
+            control.at(Stage.Installing, 0, 10)
+            endless(control)
+        }
+        started.await(5, TimeUnit.SECONDS)
+        jobs.cancel(Ps5)
+        ended(StoreJob.Cancelled::class.java)
+        scope.cancel()
+    }
+
     // Reaching the thread's handler ends the app on Android.
     @Test
     fun aJobThatBreaksInAnUnforeseenWayIsAFailure() {

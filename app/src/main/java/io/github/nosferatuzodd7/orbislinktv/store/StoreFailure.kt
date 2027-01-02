@@ -54,6 +54,8 @@ enum class StoreFailure(@param:StringRes val message: Int) {
     OnionhenSilent(R.string.hbstore_error_onionhen_silent),
     /** Its page answers, and takes files only. */
     OnionhenPage(R.string.hbstore_error_onionhen_page),
+    ProsperoSilent(R.string.hbstore_error_prospero_silent),
+    InstallerBusy(R.string.hbstore_error_prospero_busy),
     NoInstallerPs4(R.string.hbstore_error_no_installer_ps4),
     NoInstallerPs5(R.string.hbstore_error_no_installer_ps5),
     InstallerChanged(R.string.hbstore_error_installer_changed),
