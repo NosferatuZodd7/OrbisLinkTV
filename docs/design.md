@@ -311,7 +311,8 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
 - One face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window of the
   stream's are `displaySmall` (`asTitle` where the size is another); a part of the settings is `asPlace`, a group
   `asGroup`, in the accent. What a person, a game or a file brought is ink, as written. A title's line is as high as its
-  style says (`TightLines`), not as its taller face, so nothing under it moves. A card that names another app has the
+  letters (`tight`: 1.11 or 1.14 of their size, 1.08 in the app's own look), not as its taller face, so what is under it hardly
+  moves; any less would cut them, as the TV's `Text` is cut at its edges. A card that names another app has the
   display face of a console's tile (`display`).
 - Focus is a ring and nothing else: 3 dp, `FocusRingGap` (2 dp) outside the item, over the usual growth. It never fills,
   so it is never taken for what is chosen. Chips of a line stand further apart (`ChipGap`) to leave it room, and so does what

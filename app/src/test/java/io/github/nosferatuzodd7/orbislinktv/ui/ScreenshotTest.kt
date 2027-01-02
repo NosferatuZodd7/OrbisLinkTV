@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.tv.material3.Surface
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
 import androidx.tv.material3.Text
@@ -2141,13 +2142,13 @@ class ScreenshotTest {
 
     @Test fun storeStatesEn() = storeStates("en")
 
-    /** A theme's page has the same room: its title is no taller, and every ring stays whole above the bottom. */
+    /** A theme's page has the room of the app's own: every ring stays whole above the bottom. */
     @Test fun storeStatesEmberEn() { look = Appearance(theme = Theme.Ember); storeStates("en-ember") }
     @Test fun storeStatesTacticalEn() { look = Appearance(theme = Theme.Tactical); storeStates("en-tactical") }
 
-    /** With the fonts' real heights, which only this machine's graphics know: a page's title, a dialog's and a place's, in one line and in two. */
+    /** With the fonts' real heights, which only this machine's graphics know: a page's title, a dialog's and a place's, in one line and in two, no more than 6% taller than the app's own. */
     @Test
-    fun aTitleIsAsTallInEveryLook() {
+    fun aTitleIsHardlyTallerInATheme() {
         var theme by mutableStateOf(Theme.Premiere)
         var size by mutableStateOf(UiSize.Medium)
         rule.setContent {
@@ -2170,9 +2171,40 @@ class ScreenshotTest {
             for (other in Theme.entries - Theme.Premiere) {
                 theme = other
                 rule.waitForIdle()
-                assertEquals("$other, $each: $own, ${heights()}", emptyList<Int>(), own.zip(heights()) { a, b -> b - a }.filter { it !in -2..2 })
+                assertTrue("$other, $each: $own, ${heights()}", own.zip(heights()).all { (a, b) -> b >= a - 2 && b <= a * 1.06f + 2 })
             }
         }
+    }
+
+    /** A text is cut at its edges, so a theme's short lines must still hold an accent over a capital and the tail of a letter. */
+    @Test
+    fun noLetterOfATitleIsCut() {
+        var theme by mutableStateOf(Theme.Tactical)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                androidx.compose.foundation.layout.Column(Modifier.background(Color.Black)) {
+                    val type = androidx.tv.material3.MaterialTheme.typography
+                    for (style in listOf(type.displayLarge, type.headlineMedium, type.displaySmall, type.headlineSmall, type.headlineSmall.asPlace(), type.headlineSmall.asTitle(), type.titleMedium.asTitle(), type.headlineSmall.asTitle().mono()))
+                        for (whole in listOf(false, true)) Box(Modifier.testTag("line").padding(8.dp)) {
+                            val roomy = if (whole) style.copy(lineHeight = style.fontSize * 2, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)) else style
+                            Text("ÁÊÕÇgjpqy(", style = roomy, color = Color.White, maxLines = 1)
+                        }
+                }
+            }
+        }
+        val cut = mutableListOf<String>()
+        for (each in UiSize.entries) for (other in Theme.entries - Theme.Premiere) {
+            size = each
+            theme = other
+            rule.waitForIdle()
+            val all = rule.onRoot().captureToImage().asAndroidBitmap()
+            val ink = rule.onAllNodesWithTag("line").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.bottom < all.height }.map { at ->
+                (at.top.toInt() until at.bottom.toInt()).count { y -> (at.left.toInt() until minOf(at.right.toInt(), all.width)).any { x -> all.getPixel(x, y) and 255 > 100 } }
+            }
+            ink.chunked(2).filter { it.size == 2 }.forEachIndexed { i, (drawn, whole) -> if (drawn < whole - 1) cut += "$other, $each, $i: $drawn of $whole" }
+        }
+        assertEquals(emptyList<String>(), cut)
     }
 
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")

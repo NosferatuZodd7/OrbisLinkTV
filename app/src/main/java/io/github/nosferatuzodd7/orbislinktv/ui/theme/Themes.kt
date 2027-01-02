@@ -202,14 +202,14 @@ private val ShareTechMono = FontFamily(Font(R.font.share_tech_mono_regular))
 private val Garamond = FontFamily(Font(R.font.eb_garamond_semibold, FontWeight.SemiBold))
 private val Shippori = FontFamily(Font(R.font.shippori_mincho_b1_signs))
 
-/** The app's type in [theme]: its sizes stay, and so do the lines' heights. */
+/** The app's type in [theme]: its sizes stay, and so do the lines' heights but a title's, by the little its letters need ([tight]). */
 internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme) {
     Theme.Premiere -> this
     Theme.Tactical -> {
         fun TextStyle.text() = copy(fontFamily = Barlow, fontWeight = FontWeight.Medium)
         fun TextStyle.label() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        fun TextStyle.title() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = title, lineHeightStyle = TightLines)
-        fun TextStyle.name() = copy(fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, lineHeightStyle = TightLines)
+        fun TextStyle.title() = copy(fontFamily = BarlowCapitals, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = title).tight(1.11f)
+        fun TextStyle.name() = copy(fontFamily = Barlow, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp).tight(1.11f)
         Typography(
             displayLarge = displayLarge.name(),
             displayMedium = displayMedium.title(),
@@ -229,13 +229,16 @@ internal fun Typography.of(theme: Theme, title: Color): Typography = when (theme
         )
     }
     Theme.Ember, Theme.Bloom -> {
-        fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, lineHeightStyle = TightLines)
+        fun TextStyle.title() = copy(fontFamily = Garamond, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp).tight(1.14f)
         copy(displayMedium = displayMedium.title(), displaySmall = displaySmall.title(), headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title())
     }
 }
 
-/** A theme's faces are taller than the app's own: its titles keep to the height their style says, so nothing under them moves. */
-internal val TightLines = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.Tight)
+/** A theme's faces leave much air over their letters, which would push what is under a title down: its line is as high as the letters, [leading] times their size, and no less, as a text is cut at its edges. */
+private fun TextStyle.tight(leading: Float) = copy(lineHeight = maxOf(lineHeight.value, fontSize.value * leading).sp, lineHeightStyle = TightLines)
+
+/** Top: what a line loses, it loses over its letters. */
+private val TightLines = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.Tight)
 
 private val TextStyle.tactical get() = fontFamily == Barlow || fontFamily == BarlowCapitals || fontFamily == ShareTechMono
 

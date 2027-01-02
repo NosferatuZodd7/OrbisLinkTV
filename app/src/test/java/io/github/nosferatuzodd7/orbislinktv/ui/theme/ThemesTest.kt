@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetLook
@@ -219,7 +220,9 @@ class ThemesTest {
     fun aThemeKeepsTheSizesOfTheApp() {
         for (size in UiSize.entries) for ((theme, _) in themes) {
             fun sizes(of: androidx.tv.material3.Typography) = with(of) {
-                listOf(displayLarge, displayMedium, displaySmall, headlineMedium, headlineSmall, titleLarge, titleMedium, titleSmall, bodyLarge, bodyMedium, bodySmall, labelLarge, labelMedium, labelSmall).map { it.fontSize to it.lineHeight }
+                // A title's line is its own: [aTitleOfAThemeHasALineOfItsLetters].
+                listOf(displayLarge, displayMedium, displaySmall, headlineLarge, headlineMedium).map { it.fontSize to null } +
+                    listOf(headlineSmall, titleLarge, titleMedium, titleSmall, bodyLarge, bodyMedium, bodySmall, labelLarge, labelMedium, labelSmall).map { it.fontSize to it.lineHeight }
             }
             assertEquals(sizes(typography(size)), sizes(typography(size, theme)))
         }
@@ -327,13 +330,17 @@ class ThemesTest {
         }
     }
 
-    /** Its face is taller than the app's own: only a line as high as the style says keeps what is under a title where it was. */
+    /** Its face is taller than the app's own: a title's line is as high as its letters, and only that keeps what is under it where it was. */
     @Test
-    fun aTitleOfAThemeTakesTheHeightItsStyleSays() {
+    fun aTitleOfAThemeHasALineOfItsLetters() {
         for ((theme, _) in themes) with(typography(UiSize.Medium, theme)) {
-            for (style in listOf(displayMedium, displaySmall, headlineLarge, headlineMedium)) assertEquals("$theme", TightLines, style.lineHeightStyle)
+            val leading = if (theme == Theme.Tactical) 1.11f else 1.14f
+            for (style in listOf(displayMedium, displaySmall, headlineLarge, headlineMedium)) {
+                assertEquals("$theme", leading, style.lineHeight.value / style.fontSize.value, 0.001f)
+                assertEquals("$theme", LineHeightStyle.Mode.Tight, style.lineHeightStyle?.mode)
+            }
         }
-        with(typography(UiSize.Medium)) { assertEquals(null, headlineMedium.lineHeightStyle) }
+        assertEquals(null, typography(UiSize.Medium).headlineMedium.lineHeightStyle)
     }
 
     /** Capitals are spaced, what is written is not. */
