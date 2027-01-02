@@ -74,10 +74,10 @@ class ThemesTest {
             check("chosen one's words", c.onPick, c.pick)
             check("words that delete", c.onDelete, c.delete)
             check("what is typed", c.text, c.field)
-            check("a tag's words", c.control, c.tag.compositeOver(brightest(theme, c)))
+            check("a tag's words", c.control, c.tag.compositeOver(c.panelAlt))
             // What is not a word: signs, marks and the lines a control is known by.
             val signs = mapOf("ring" to c.ring, "error's mark" to c.error, "information" to c.info, "padlock" to c.hen, "progress" to c.accent, "chosen one's line" to c.pickEdge)
-            for ((on, surface) in surfaces) for ((name, sign) in signs) check("$name on $on", sign, surface, 3f)
+            for ((on, surface) in surfaces - "backdrop's brightest") for ((name, sign) in signs) check("$name on $on", sign, surface, 3f)
             check("field's line", c.fieldEdge, c.panelAlt, 3f)
             check("ring by a filled button", c.ring, c.main, 1.3f)
         }

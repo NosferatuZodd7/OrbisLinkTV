@@ -50,6 +50,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
@@ -227,7 +228,7 @@ fun StorageScreen(
             // Scrolled to with room for that: twice at the right, as Compose takes its size at rest from its grown left edge.
             val grows = with(LocalDensity.current) { RowGrows.toPx() }
             if (chips.isNotEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides remember(grows) { MarginBringIntoView(grows, grows * 2) }) {
-                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
                     chips.forEach { console ->
                         key(console.id) {
                             OrbisChip(

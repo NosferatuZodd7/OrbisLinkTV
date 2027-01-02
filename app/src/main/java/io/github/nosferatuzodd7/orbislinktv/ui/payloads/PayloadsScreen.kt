@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
@@ -361,7 +362,7 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
                 Text(stringResource(R.string.payloads_boot_elsewhere, ps5), style = type.bodySmall, color = colors.textMuted)
             }
             if (item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins), style = type.bodySmall, color = colors.textMuted)
-            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
                 val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
                 val firstOnce = { i: Int -> if (i == firstButton) Modifier.focusRequester(firstFocus) else Modifier }

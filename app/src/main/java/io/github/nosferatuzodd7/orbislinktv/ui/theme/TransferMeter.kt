@@ -32,6 +32,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +80,10 @@ internal fun TransferMeter(look: TransferLook, fraction: Float?, stopping: Boole
     // Merged, for the figure's own node not to take its place as a stop of a screen reader.
     val info = Modifier.semantics(mergeDescendants = true) { progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it.coerceIn(0f, 1f), 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate }
     if (look == TransferLook.Original) return Bar(fraction, info)
-    BoxWithConstraints(info) {
+    // Drawn in warm white for the app's own look: a theme has its light in the accent.
+    val tint = OrbisTheme.colors.run { if (own) null else accent }
+    val lit = if (tint == null) info else info.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent { drawContent(); drawRect(tint, blendMode = BlendMode.Modulate) }
+    BoxWithConstraints(lit) {
         val density = LocalDensity.current
         val room = with(density) { maxWidth.toPx() }
         when (look) {

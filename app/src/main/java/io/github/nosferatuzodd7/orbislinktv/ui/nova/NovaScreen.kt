@@ -99,6 +99,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
@@ -559,7 +560,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
             if (tight < 2) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val style = type.bodyLarge.copy(lineHeight = 24.sp)
                 Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.figures(), color = OrbisTheme.colors.textMuted, maxLines = 1) }
+                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.figures().copied(), color = OrbisTheme.colors.textMuted, maxLines = 1) }
                 ToneText(stringResource(R.string.nova_experimental), OrbisTheme.colors.warn, style = style, maxLines = 1)
             }
             val size = if (tight > 0) 36 else if (low) 46 else 56

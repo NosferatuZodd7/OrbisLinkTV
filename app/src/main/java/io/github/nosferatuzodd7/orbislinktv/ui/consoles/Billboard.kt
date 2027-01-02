@@ -1341,8 +1341,8 @@ private fun ConsoleTile(
         console.address,
     )
     val small = MaterialTheme.typography.labelSmall
-    // Where not all of it fits, a theme keeps the kind and the state whole: the address is the hero's too. The own look stays as it was.
-    val tight = largest() && OrbisTheme.appearance.theme != Theme.Premiere
+    // Where not all of it fits, a theme keeps the kind and the state whole: the address, in its wider type, is the hero's too. The own look stays as it was.
+    val tight = largest() && !colors.own
     OrbisCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxSize().tileArt(atlas, scrim, picture, console.id, console.state, colors))
         Row(Modifier.fillMaxWidth().padding(if (tight) 5.dp else 8.dp).graphicsLayer { alpha = words() }, verticalAlignment = Alignment.CenterVertically) {
@@ -1363,7 +1363,7 @@ private fun ConsoleTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (tight) MetaLine(gap = 12.dp) {
+            if (!colors.own) MetaLine(gap = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(console.state.dotColor(colors), DotShape))
                     Spacer(Modifier.width(6.dp))

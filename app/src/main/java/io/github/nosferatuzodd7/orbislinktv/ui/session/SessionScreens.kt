@@ -432,9 +432,9 @@ internal fun StreamMenu(
         Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(if (onPsButton) R.string.stream_ps_hint else R.string.stream_controller_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) 8.dp else 12.dp, vertical = 4.dp), // room for the focused one to grow, and for a theme's ring
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
+                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus), main = true)
                 // PS2 classics on the PS4 read the left half as Select and the right half as Start.
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_left, { onTouchpad(true) })
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_right, { onTouchpad(false) })
@@ -452,11 +452,11 @@ internal fun StreamMenu(
 }
 
 @Composable
-private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
+private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, main: Boolean = false, onLongClick: (() -> Unit)? = null) {
     // Icons only, the focused one with its word too, so the whole row fits one line in every language and size.
     var focused by remember { mutableStateOf(false) }
     val text = stringResource(label)
-    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, onLongClick = onLongClick) {
+    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, main = main, onLongClick = onLongClick) {
         Icon(OrbisIcons.themed(icon), contentDescription = if (focused) null else text, Modifier.size(20.dp))
         if (focused) {
             Spacer(Modifier.width(10.dp))

@@ -247,6 +247,9 @@ fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean
 /** Between a control and the ring outside it. */
 internal val FocusRingGap = 2.dp
 
+/** Between the chips and the small buttons of a line: more in a theme, whose ring is outside them. */
+internal val ChipGap @Composable @ReadOnlyComposable get() = if (OrbisTheme.colors.own) Spacing.Small else Spacing.Medium
+
 /** A tile's focus: a 3 dp ring, white or the theme's, 2 dp outside its 12 dp-cornered edge, while [focused]. */
 @Composable
 internal fun Modifier.tileFocusRing(focused: MutableState<Boolean>): Modifier {

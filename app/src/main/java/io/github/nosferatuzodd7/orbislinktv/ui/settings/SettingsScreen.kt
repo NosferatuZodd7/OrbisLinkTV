@@ -1,5 +1,6 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
@@ -372,7 +373,7 @@ private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, page:
         if (label != null) Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
         // [first]: the pane's first choices, under its heading and description, so they bring [page] back to its top.
         val top = (if (first != null) Modifier.focusRequester(first).then(if (page != null) Modifier.showsPageTop(page) else Modifier) else Modifier).then(if (group) Modifier.focusGroup() else Modifier)
-        FlowRow(top, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+        FlowRow(top, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
     }
 }
 

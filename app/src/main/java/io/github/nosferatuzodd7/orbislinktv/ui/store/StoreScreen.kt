@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -395,8 +396,8 @@ private fun StoreList(
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
     // One line of them scrolls, with room inside for a focused end, which grows. Never by what the page says: changing over drops the focus.
-    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
-    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) ChipGrowth else ChipGrowth * 2), horizontalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
+    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
     var focused by remember { mutableStateOf(false) }
@@ -478,7 +479,7 @@ private fun StoreList(
 
 private const val COLUMNS = 3
 
-/** What a wide filter grows by at each end with the focus. */
+/** What a wide filter grows by at each end with the focus; a theme's ring takes as much again. */
 private val ChipGrowth = 4.dp
 
 /** Whether the list shown is the last good copy kept. */
