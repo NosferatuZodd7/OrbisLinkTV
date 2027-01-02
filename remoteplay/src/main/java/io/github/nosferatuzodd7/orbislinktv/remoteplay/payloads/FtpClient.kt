@@ -190,8 +190,8 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         val readTimeoutMs: Int = 15_000,
         /** A console that takes nothing of an upload for this long is gone (sockets have no write timeout of their own). */
         val writeTimeoutMs: Int = 30_000,
-        /** How long a server that has no room for one more connection now is asked again. */
-        val busyMs: Int = 8_000,
+        /** How long a server that has no room for one more connection now is asked again, at each operation: for a job, not for a page that reads. */
+        val busyMs: Int = 0,
     )
 
     private val server = "${config.host}:${config.port}"

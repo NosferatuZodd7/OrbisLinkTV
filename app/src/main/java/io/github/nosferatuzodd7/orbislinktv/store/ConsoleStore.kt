@@ -56,7 +56,7 @@ class ConsoleStore internal constructor(
     /** [installation]: [InstallationId]'s. [installed]: told of each install that finished on the console. */
     constructor(console: Console, unlock: Unlock.Hen, jobs: StoreJobs, dir: File, installation: String, installed: () -> Unit = {}) : this(
         console, unlock, jobs, dir, installation,
-        files = { FtpClient(FtpClient.Config(host = console.address, port = it, readTimeoutMs = 30_000)) },
+        files = { FtpClient(FtpClient.Config(host = console.address, port = it, readTimeoutMs = 30_000, busyMs = 8_000)) },
         folderWeb = catalogueWeb(BuildConfig.VERSION_NAME),
         packageWeb = packagesWeb(),
         installed = installed,
