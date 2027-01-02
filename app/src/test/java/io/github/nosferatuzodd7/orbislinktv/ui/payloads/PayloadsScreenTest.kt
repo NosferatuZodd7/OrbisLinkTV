@@ -129,13 +129,13 @@ class PayloadsScreenTest {
         assertCardFocused(Elf)
     }
 
-    /** Cut before the other jailbreak's name, it would read as if the payload started by itself: two lines hold it. */
+    /** Cut before the other jailbreak's name, it would read as if the payload started by itself: at the largest size that takes three lines. */
     @Test
     fun aPayloadThatStartsUnderAnotherJailbreakSaysWhich() {
         show(listOf(Elf, Elf.copy(path = "/data/x/other.elf", folderId = "onionhen-payloads", bootMechanism = AutoStart.MARKER, onBoot = true, leftOf = "OnionHEN")))
         rule.onNodeWithText(rule.activity.getString(R.string.payloads_left_switches, "nexHEN", "OnionHEN")).assertExists()
         fun lines(tag: String) = mutableListOf<TextLayoutResult>().also { rule.onNodeWithText(tag, substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single().layoutInput.maxLines
-        assertEquals(2, lines(rule.activity.getString(R.string.payloads_on_boot_left, "OnionHEN")))
+        assertEquals(3, lines(rule.activity.getString(R.string.payloads_on_boot_left, "OnionHEN")))
     }
 
     @Test

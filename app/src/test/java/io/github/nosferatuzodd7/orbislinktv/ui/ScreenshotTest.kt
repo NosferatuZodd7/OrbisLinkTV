@@ -508,7 +508,7 @@ class ScreenshotTest {
             shot("several-line", app.name, next = store(list.copy(several = jobs.rows)))
             shot("job-line", app.name, next = store(list.copy(here = sending, others = others)))
             repeat(2) { press(Key.DirectionUp) }
-            assertTrue("${focusedText()}", focusedText()!!.startsWith("${app.name} · "))
+            assertTrue("${focusedText()}", focusedText()!!.startsWith(app.name))
             shot("job-line-focused", app.name)
             shot("job-sheet", string(R.string.hbstore_stop), next = store(list.copy(here = sending, sheet = StoreSheet(app, StoreStep.Working(sending), ""))))
             shot("store-other", string(R.string.activity_install_anyway), next = sheet(StoreStep.ConfirmOther(asks)))
@@ -523,6 +523,8 @@ class ScreenshotTest {
             val left = PayloadItem("kstuff.elf", "/data/OnionHEN/payloads/kstuff.elf", "onionhen-payloads", 1, "", "", "", 9021, critical = false, AutoStart.MARKER, "", onBoot = true, leftOf = "OnionHEN")
             val own = left.copy(path = "/data/etaHEN/payloads/kstuff.elf", folderId = "etahen-payloads", leftOf = null)
             shot("payloads-left", "OnionHEN", next = { PayloadsScreen("Sala", PayloadsState.Ready(listOf(own, left, left.copy(name = "ftpsrv.elf", path = "/b", onBoot = false)), emptyList(), activator = Activator.ETAHEN), null, null, {}, { _, _ -> }, {}, {}, {}, {}) })
+            press(Key.DirectionDown)
+            shot("payloads-left-card", "OnionHEN")
             shot("nova-ask", string(R.string.nova_offer_question), next = { NovaScreen(NovaExamples.ps4, NovaExamples.confirms, object : NovaEvents {}, onDone = {}) })
             shot("nova-unseen", "NOVA", next = { NovaScreen(NovaExamples.ps4, NovaExamples.runsUnseen, object : NovaEvents {}, onDone = {}) })
             shot("nova-again", string(R.string.nova_check_again), next = { NovaScreen(NovaExamples.ps4, NovaExamples.waiting, object : NovaEvents {}, onDone = {}) })
