@@ -252,7 +252,7 @@ unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps
   content only: no network. Screenshots: `consoles-promo-medium-1080p.png`, `consoles-promo-details-medium-1080p.png`.
 - Unlocked: after each discovery (one that nobody asked for skips the consoles already told) the app asks every ready
   console once, off the main thread, for its FTP greeting
-  and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
+  and `LIST /data/` (PS4 port 2121; PS5 1337, 2121, 21, then 2120, until one answers; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
   not asked again; a PS5's 12800 is asked first, and 9090 only after it and the FTP server, where neither says that another jailbreak runs). No answer from either is "Remote Play only"; an installer that answers
   without the FTP server still names the jailbreak, keeps the Store, which says that FTP is off, and hides the trophies.

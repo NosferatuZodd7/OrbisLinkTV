@@ -27,7 +27,7 @@ class TrophyAvailabilityTest {
     @Test
     fun onlyThePortsThePayloadsPageUsesAreAsked() {
         assertEquals(listOf(2121), FtpTrophyFiles.ports(isPs5 = false))
-        assertEquals(listOf(1337, 2121), FtpTrophyFiles.ports(isPs5 = true))
+        assertEquals(listOf(1337, 2121, 21, 2120), FtpTrophyFiles.ports(isPs5 = true))
     }
 
     @Test

@@ -146,9 +146,9 @@ class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -
     }
 
     companion object {
-        /** Where a console's FTP server may be: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), then 2121 (nexHEN). */
+        /** Where a console's FTP server may be: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), 2121 (nexHEN), then those of servers run as a payload. */
         fun ports(console: Console) = ports(console.isPs5)
-        fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121) else listOf(2121)
+        fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121, 21, 2120) else listOf(2121)
 
         private fun probeFtp(host: String, port: Int): Pair<String, List<FtpEntry>?>? {
             val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = 1_200, readTimeoutMs = 3_000))

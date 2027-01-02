@@ -131,7 +131,13 @@ class UnlockTest {
         assertEquals(Unlock.Hen("GoldHEN", "2.4b18"), UnlockProbe { _, port -> asked += port; "220 GoldHEN v2.4b18" to dir("GoldHEN") }.probe(ps4))
         assertEquals(listOf(2121), asked)
 
-        assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, _ -> null }.probe(ps5))
+        asked.clear()
+        assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, port -> asked += port; null }.probe(ps5))
+        assertEquals(listOf(1337, 2121, 21, 2120), asked)
+        for (port in listOf(21, 2120)) assertEquals(port, (UnlockProbe { _, at -> if (at == port) "220 ftp" to dir("nexHEN") else null }.probe(ps5) as Unlock.Hen).port)
+        asked.clear()
+        assertEquals(Unlock.RemotePlayOnly, UnlockProbe { _, port -> asked += port; null }.probe(ps4))
+        assertEquals(listOf(2121), asked)
     }
 
     // Its installer proves an enabler runs, whatever its FTP server does.

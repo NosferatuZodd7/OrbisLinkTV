@@ -17,6 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadsState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.TcpLoaderSender
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PayloadLayout
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
- * The payload menu for one console. Builds a [PayloadsEngine] over the console's FTP server (2121 on a PS4; on a PS5
- * etaHEN's 1337, else nexHEN's 2121) and loader ports, and exposes the [PayloadsCoordinator]'s state. The transport/loader can be
+ * The payload menu for one console. Builds a [PayloadsEngine] over the console's FTP server ([UnlockProbe.ports]) and loader ports, and exposes the [PayloadsCoordinator]'s state. The transport/loader can be
  * swapped in a preview; the running app uses the real socket clients. Nothing reaches the console until [confirm].
  */
 class PayloadsViewModel(
@@ -33,8 +33,7 @@ class PayloadsViewModel(
     /** The repository's. */
     isStill: suspend (Console, sure: Boolean) -> Boolean,
     transport: PayloadTransport = if (console.isPs5) {
-        // etaHEN serves FTP on 1337, nexHEN on 2121: the first that answers is used.
-        FirstAnsweringTransport(listOf(1337, 2121).map { FtpClient(FtpClient.Config(host = console.address, port = it)) })
+        FirstAnsweringTransport(UnlockProbe.ports(console).map { FtpClient(FtpClient.Config(host = console.address, port = it)) })
     } else {
         FtpClient(FtpClient.Config(host = console.address, port = 2121))
     },

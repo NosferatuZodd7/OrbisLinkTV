@@ -4,6 +4,7 @@ package io.github.nosferatuzodd7.orbislinktv.trophies
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -83,10 +84,10 @@ class FtpTrophyFiles(private val candidates: List<FtpClient>) : TrophyFtp {
     }
 
     companion object {
-        /** The servers the Payloads page uses for [host]: 2121 on a PS4; 1337, then 2121, on a PS5. */
+        /** The servers the Payloads page uses for [host]. */
         fun forConsole(host: String, isPs5: Boolean): FtpTrophyFiles =
             FtpTrophyFiles(ports(isPs5).map { FtpClient(FtpClient.Config(host = host, port = it)) })
 
-        internal fun ports(isPs5: Boolean): List<Int> = if (isPs5) listOf(1337, 2121) else listOf(2121)
+        internal fun ports(isPs5: Boolean): List<Int> = UnlockProbe.ports(isPs5)
     }
 }
