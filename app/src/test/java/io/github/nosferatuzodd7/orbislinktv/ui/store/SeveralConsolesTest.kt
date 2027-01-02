@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -402,6 +403,7 @@ class SeveralConsolesTest {
         own.details()
         own.askRemove()
         own.confirm()
+        own.viewModelScope.cancel() // one Store at a time: this one would take the end
         page.several { it.of(cave).waits }
         page.choose(quarto.console)
         page.confirm()
