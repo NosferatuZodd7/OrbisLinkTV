@@ -295,6 +295,8 @@ private class Action(
     val description: String? = null,
     /** Its icon alone, focused too. */
     val iconOnly: Boolean = false,
+    /** One whose label changes is still the same button: it keeps the focus. */
+    val id: String = label,
 )
 
 /**
@@ -952,7 +954,7 @@ private fun lastPlayed(session: LastSession, now: Long): String {
 }
 
 /**
- * The fixed primary slot, then Payloads, NOVA (when offered) and ⋯ More for a registered console; ⋯ alone for one this
+ * The fixed primary slot, then Payloads, NOVA or what sends it (when offered) and ⋯ More for a registered console; ⋯ alone for one this
  * TV is not registered on; Search again (and Receive from PC) while there is no console. Wake and play is the primary slot
  * of a console in standby, and Play once the wake-up is sent; it never inserts itself
  * between the others.
@@ -988,6 +990,17 @@ private fun HeroActions(
         hero.state == ConsoleState.Standby && state.selected?.wakeSent != true -> Slot.Wake
         else -> Slot.Play
     }
+    // What sends NOVA has a long name. Where the row has no room for it (beside the Store or the trophies at Large, both at
+    // Medium with larger text) it gives up More's word, some of its buttons' sides and Payloads' padlock, which the line over the name has too.
+    val density = LocalDensity.current
+    val sends = onOpenNova != null && hero != null && hero.id !in state.novaRuns
+    val store = onOpenStore != null && hero != null && storeOffered(hero, state.unlocks[hero.id])
+    val trophies = onOpenTrophies?.takeIf { hero != null && state.trophiesOffered(hero) }
+    val tight = registered && sends && when (OrbisTheme.uiSize) {
+        UiSize.Small -> false
+        UiSize.Medium -> trophies != null && density.fontScale > 1.1f
+        UiSize.Large -> store || trophies != null
+    }
     val actions = buildList {
         if (hero == null) {
             if (slot == Slot.Search) add(Action(stringResource(R.string.consoles_add_by_address), OrbisIcons.Plus, focus.heroAdd, { onOpenForm(focus.heroAdd) }))
@@ -997,26 +1010,23 @@ private fun HeroActions(
             if (registered) {
                 // The open padlock once the probe found an enabler and its FTP server: what Payloads needs.
                 val unlocked = (state.unlocks[hero.id] as? Unlock.Hen)?.ftpSilent == false
-                add(Action(stringResource(R.string.console_payloads), if (unlocked) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
-                if (onOpenNova != null) add(Action(stringResource(R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }))
+                add(Action(stringResource(R.string.console_payloads), if (unlocked && !tight) OrbisIcons.LockOpen else null, openers.requester(1), openers.open(1) { onOpenPayloads(hero) }))
+                if (onOpenNova != null) add(Action(stringResource(if (sends) R.string.nova_connect else R.string.console_nova), null, openers.requester(2), openers.open(2) { onOpenNova(hero) }, id = "nova"))
             }
             // Only while the last probe says the Store can do something there: gone when the console is no longer unlocked.
-            if (onOpenStore != null && storeOffered(hero, state.unlocks[hero.id])) {
-                add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
-            }
-            val trophies = onOpenTrophies?.takeIf { state.trophiesOffered(hero) }
+            if (store) add(Action(stringResource(R.string.console_store), null, openers.requester(4), openers.open(4) { onOpenStore(hero) }))
             if (trophies != null) add(Action(stringResource(R.string.console_trophies), null, openers.requester(5), openers.open(5) { trophies(hero) }))
             // With this many actions More's word would run past the screen's edge at Large: it stays its icon, focused too.
-            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, state.label(hero)), iconOnly = trophies != null))
+            add(Action(stringResource(R.string.hero_more), OrbisIcons.More, focus.more, { onOpenSheet(hero.id, focus.more) }, stringResource(R.string.hero_more_for, state.label(hero)), iconOnly = trophies != null || tight))
         }
     }
     // A row this long reaches past the left scrim, over the backdrop's bright part: opaque there, as the sheet.
     val fill = if (actions.size > 3) PanelColor else OrbisTheme.colors.glass
-    // The focused action, by label: a search that ends can turn it into another under the focus (Search again into
+    // The focused action: a search that ends can turn it into another under the focus (Search again into
     // Payloads) or take it away (Receive from PC). The focus then goes to the primary slot, not out of the screen.
     var focusedAction by remember { mutableStateOf<String?>(null) }
     val hadFocus = focusedAction // read while composing the change, before it removes anything
-    LaunchedEffect(actions.map { it.label }) { if (hadFocus != null && actions.none { it.label == hadFocus }) focus.primary.requestFocus() }
+    LaunchedEffect(actions.map { it.id }) { if (hadFocus != null && actions.none { it.id == hadFocus }) focus.primary.requestFocus() }
     val motion = remember { ValueAnimator.areAnimatorsEnabled() }
     // A launch that failed settles back to Play with a short shake; one the user cancelled does not.
     val nudge = remember { Animatable(0f) }
@@ -1041,9 +1051,8 @@ private fun HeroActions(
     }
     val busyT by animateFloatAsState(if (busy) 1f else 0f, if (motion) tween(150) else snap(), label = "busy")
     // Six actions at Large with the system's larger text would squeeze the last one out of the row (the English words,
-    // the longest, are 74 px too wide at 1.3): there the text is Large's own and hardly more. At Medium 1.3 fits.
-    val density = LocalDensity.current
-    val text = if (actions.size > 4 && OrbisTheme.uiSize == UiSize.Large) minOf(density.fontScale, 1.05f) else density.fontScale
+    // the longest, are 74 px too wide at 1.3): there the text is Large's own and hardly more (no more when tight). At Medium 1.3 fits.
+    val text = if (actions.size > 4 && OrbisTheme.uiSize == UiSize.Large) minOf(density.fontScale, if (tight) 1f else 1.05f) else density.fontScale
     CompositionLocalProvider(LocalDensity provides Density(density.density, text)) {
         Row(
             modifier.focusRestorer(focus.primary).focusGroup(),
@@ -1119,7 +1128,7 @@ private fun HeroActions(
             // While connecting the focus cannot reach them: they step back, so a press at them is not expected to work.
             val dim by animateFloatAsState(if (busy) 0.4f else 1f, if (motion) tween(150) else snap(), label = "actions")
             actions.forEach { action ->
-                ActionButton(action, fill, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.label else if (focusedAction == action.label) focusedAction = null }
+                ActionButton(action, fill, if (tight) 14.dp else 20.dp, Modifier.graphicsLayer { alpha = dim }) { focused -> if (focused) focusedAction = action.id else if (focusedAction == action.id) focusedAction = null }
             }
         }
     }
@@ -1155,7 +1164,7 @@ internal fun DrawScope.drawProgress(color: Color, left: Float, top: Float, width
 }
 
 @Composable
-private fun ActionButton(action: Action, resting: Color, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit) {
+private fun ActionButton(action: Action, resting: Color, side: Dp, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val folded = action.iconOnly || action.description != null && !focused
     OrbisButton(
@@ -1165,6 +1174,7 @@ private fun ActionButton(action: Action, resting: Color, modifier: Modifier = Mo
             .onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) }
             .then(if (action.description != null) Modifier.semantics { contentDescription = action.description } else Modifier),
         resting = resting,
+        side = side,
     ) {
         if (action.icon != null) Icon(action.icon, contentDescription = null, Modifier.size(20.dp))
         if (action.icon != null && !folded) Spacer(Modifier.width(10.dp))

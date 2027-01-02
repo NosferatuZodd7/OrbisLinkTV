@@ -81,15 +81,24 @@ parts in `ui/consoles/Billboard.kt` draws it; a new screen uses them and draws n
 The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaChoices`), `NovaConfig` and `LoaderSession`
 (`:remoteplay`) and `NovaViewModel`. The rules are the PC app's (its `docs/NOVA_INTEGRATION.md`).
 - **What is sent**: only the file of NOVA-HEN's newest official release for that console, over HTTPS, with its manifest,
-  size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The user accepts
-  each version once, before its first download; the same version with another hash is refused from that yes on.
+  size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The same
+  version with another hash is refused from its first download on.
+- **One press sends it**: "Send NOVA-HEN" on the console's page opens NOVA's page and, once that has looked for a NOVA
+  and found none, sends the newest, or the kept file without internet. Only that press does: not the page shown again or
+  made anew, nor a connection that comes back. When the last file went to the console and no NOVA was seen after it, and
+  nobody read that yet, the press says it and sends nothing: that NOVA may run unseen. The first time on each console
+  one question is asked (the origin, the licence, the connection that is not encrypted); after its yes the press is
+  enough, also for a newer version. The button says "NOVA", and sends nothing, while this TV knows that one runs there:
+  NOVA's page or a job had its answer in this run of the app, and the console was not seen asleep or gone, nor to lose
+  its jailbreak, since. No console is asked anything for it.
 - **Reconnect** sends the last good file kept on the TV, with its hash checked again, and needs no internet. Connect
   falls back on it when GitHub does not answer, and says so.
 - **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;
   one that does is used, never joined by a second. Only a port that takes no connection counts as no NOVA: whatever else
-  is there (full, slow, or not understood) gets nothing sent beside it. Pairing with it is by the code on the console's
-  screen. An older NOVA that cannot show one says to restart the console. Updating one that runs starts with that restart
-  too.
+  is there (full, slow, or not understood) gets nothing sent beside it, and the page's button is "Check again". A file
+  that went and finds a NOVA this TV does not see ends by itself (it prints so on the loader's connection): the page
+  says at once to restart the console. Pairing with it is by the code on the console's screen. An older NOVA that cannot
+  show one says to restart the console. Updating one that runs starts with that restart too.
 - **When none runs**, the file goes to the loader (9021) and the code comes back on that same connection. The code goes
   to the pairing and nowhere else; the pairing goes to the store under the Keystore key.
 - **`/data/nova/config.json`** is written for three things only: the access from the local network (without it no app can
@@ -108,8 +117,7 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
 - **Requests**: one login each time a NOVA answers, none after a refused one. Only the free space is on a timer: every
   5 s while the page is shown, 5, 10, 20, 40, 60 s while nobody answers, 60 s after a refusal; no number older than 15 s.
 - **The page** reads one state object (`NovaUiState.panel`): five states (Connected, Not connected, No answer, Working,
-  Failed), one main action and "or reconnect". Two are questions: the first use of a version (`offer`) and the access
-  from the network, which is not encrypted.
+  Failed), one main action and "or reconnect". One is a question, that of the first time (`confirms`).
 
 Different from the PC: the second look before sending; its own names for the temporary file and the backup (it reads the
 PC's backup if it has none); a job goes on when its page is left; no NOVA log and no automatic update.
@@ -157,7 +165,7 @@ wins. Contract: the design plan v2 (not in the repository); deviations are liste
   place and size in every state (176–240 dp, one width, centred, wider for Wake and play's words only while the console
   sleeps, as an awake one's row of six has no room for them; it grows from its left edge; Search
 again with Add by IP beside it after a failed search, under a 28 dp red alert), Payloads (an open padlock when
-unlocked) and NOVA when registered, and ⋯ (More); under it "Your consoles", a row of
+unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps the focus when its name changes), and ⋯ (More); under it "Your consoles", a row of
   16:9 tiles (atlas art cropped per console and graded by state; name, then a dot, the state and the address; the
   kind in a pill top right and, when unlocked, a padlock pill with the HEN's name top left) and the row's own tiles
   (Add by IP, Search again, Receive from PC when offered), peeking at the screen's bottom until it has the focus. The
@@ -437,7 +445,7 @@ contrast, the D-pad order unchanged.
     under it what it means, in one or two lines. What went wrong takes the place of the state's sentence, and one short line
     says what the three steps are for; good news goes after the state.
   - One row of buttons, all as wide as the widest label asks (at least 184 dp), 16 dp apart; a fourth is its icon alone,
-    named for TalkBack. The first is always there, whatever its label, and has the first focus: what to do (Connect NOVA,
+    named for TalkBack. The first is always there, whatever its label, and has the first focus: what to do (Send NOVA-HEN,
     Reconnect, Pair, Update, Check again), or Details when nothing is to be done. While the page asks the console something
     the row stays as it was and does nothing; while NOVA is being put on the console the first is Cancel, then Back once the
     console was touched, and the text says that it goes on, also when the page is left. Cancelled, it says that it is
@@ -472,12 +480,13 @@ contrast, the D-pad order unchanged.
     the left and the glow is under some of it: with less, white falls under 7:1 over the brightest frames at High.
   - Details (a side sheet): whether this TV is paired, the permissions by name, the Bridge's facts and the latest events,
     what the app can do through NOVA in plain words and, last, Forget on this TV. Close has the focus; Up reaches Forget.
-  - Questions are side sheets with the focus on the safe answer: the version (version, size, source, licence), the
-    unencrypted network, Forget (it goes back to Details). Closed, they give the focus back to what opened them.
+  - Questions are side sheets with the focus on the safe answer: sending NOVA the first time (source, licence, unencrypted
+    network; its Cancel ignores OK for half a second, as it may open after the press that sends), Forget (it goes back to
+    Details). Closed, they give the focus back to what opened them.
   - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Nothing else opens
     a connection while it is there. An unfinished code is kept and not sent; one sent says that it is being checked. Back
     cancels the pairing at once, answered or not, and stays in the page. A connection refused or closed while pairing means
-    that no NOVA is there any more: the page then offers Connect or Reconnect, not Pair.
+    that no NOVA is there any more: the page then offers Send NOVA-HEN or Reconnect, not Pair.
   Screenshots: `docs/screenshots/nova-status.png`, `docs/screenshots/nova-pair-code.png`.
 - Keypads (console registration's account and PIN, the sign-in passcode while connecting): the app's own 3×4 grid of
   compact 60 dp keys; they never open the system keyboard. Text fields (console address, PSN account, TV name) open
@@ -690,7 +699,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   confirmar** (`.elf`, then `.bin`, is taken).
 
 - **On the card.** Play, Payloads, NOVA, Store, Trophies, More; the last is an icon alone while Trophies is there. With all six at
-  Large the system's larger text counts up to 1.05, so that More keeps its width. A row of
+  Large the system's larger text counts up to 1.05, so that More keeps its width. While the button is
+  Send NOVA-HEN, a row without room for it (with the Store or Trophies at Large, with both at Medium with larger text) has More as
+  an icon alone, 14 dp of side in place of 20 and no padlock on Payloads, and the six at Large keep Large's own text. A row of
   more than three beside Play reaches past the scrim, so its buttons rest on the sheet's panel colour. A console that lost its
   unlock while the Store or the Trophy Vault was open sends the user back to its card, on Play, with one message in the hero.
 - **The page** (`ui/store/StoreScreen.kt`) is Payloads' page: "Store · <console>", one quiet line, then cards, three a row:

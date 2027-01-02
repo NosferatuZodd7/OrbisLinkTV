@@ -32,6 +32,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +102,8 @@ data class ConsolesUiState(
     val unlocks: Map<String, Unlock> = emptyMap(),
     /** The consoles whose trophies this build reads, as the last probe of each found; see [trophiesOffered]. */
     val trophies: Set<String> = emptySet(),
+    /** The consoles where NOVA is known to run; on another the hero sends it. */
+    val novaRuns: Set<String> = emptySet(),
     /** The first discovery or the stored registrations have not answered yet: the billboard shows placeholders. */
     val loading: Boolean = false,
     /** Only the stored registrations: the hero's text placeholders end then, while the row may still wait for discovery. */
@@ -143,6 +147,8 @@ class ConsolesViewModel(
     private val previews: PreviewStore? = null,
     // Whether an unlocked console has trophies to read; null when that cannot be told now. Blocking.
     private val trophiesReadable: (Console) -> Boolean? = { false },
+    // The consoles where NOVA is known to run, for the whole app.
+    private val novaRuns: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet()),
 ) : ViewModel(), ConsolesEvents {
     private val _state = MutableStateFlow(ConsolesUiState(loading = true, heroLoading = true))
     val state: StateFlow<ConsolesUiState> = _state.asStateFlow()
@@ -187,6 +193,11 @@ class ConsolesViewModel(
         search()
         loadRegistrations()
         loadAccounts()
+        viewModelScope.launch { novaRuns.collect { runs -> _state.update { it.copy(novaRuns = runs) } } }
+        // Only as one goes: a card may be older than what its NOVA page has just seen.
+        viewModelScope.launch {
+            _state.map { s -> s.consoles.filter { it.state != ConsoleState.Ready }.map { it.id }.toSet() }.distinctUntilChanged().collect { gone -> novaRuns.update { it - gone } }
+        }
     }
 
     /** Reads the saved accounts; a store failure leaves the list empty, so a fresh account can still be entered. */
@@ -361,7 +372,7 @@ class ConsolesViewModel(
     }
 
     private fun found(console: Console) {
-        if (console.state != ConsoleState.Ready) return
+        if (console.state != ConsoleState.Ready) return novaRuns.update { it - console.id } // also on a card that was already so
         untold.remove(console.id, ConsolesError.NeverWoke)
         _state.update { s -> s.onCard(console.id) { if (it.error == ConsolesError.NeverWoke) it.copy(error = null) else it } }
         if (console.id in waking) {
@@ -639,6 +650,7 @@ class ConsolesViewModel(
                 }
                 val found = withContext(ioDispatcher) { repository.unlock(console) }.getOrNull() ?: return
                 if (consoleId in enablerDue && ftpNotSeen(consoleId) && found !is Unlock.Hen) return
+                if (found !is Unlock.Hen && _state.value.unlocks[consoleId] is Unlock.Hen) novaRuns.update { it - consoleId } // it restarted
                 _state.update { it.copy(unlocks = it.unlocks + (consoleId to found), trophies = if (trophiesReachable(console, found)) it.trophies else it.trophies - consoleId) }
                 if (!trophiesReachable(console, found)) return
                 withContext(ioDispatcher) { trophiesReadable(console) }?.let { readable ->

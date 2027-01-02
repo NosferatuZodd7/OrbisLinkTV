@@ -1,6 +1,5 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.nova
 
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -60,7 +59,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -103,7 +101,6 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaOffer
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelAction
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
@@ -140,7 +137,8 @@ interface NovaEvents {
     fun start() {}
     fun connect(lanAccepted: Boolean = false) {}
     fun reconnect(lanAccepted: Boolean = false) {}
-    fun agree() {}
+
+    /** No to the question of [NovaUiState.confirms]; the yes is [connect]. */
     fun decline() {}
 
     /** Which of NOVA's settings stay ([NovaUiState.settingsDiffer]); Ask is neither, for now. */
@@ -167,8 +165,8 @@ fun NovaRoute(viewModel: NovaViewModel, console: Console, onDone: () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { NovaScreen(console, state, viewModel, onDone) }
 }
 
-/** The questions and the details over the page; the version's question comes from the state ([NovaUiState.offer]). The network's is one for each button that asks it. */
-private enum class NovaSheet { Offer, Settings, LanConnect, LanReconnect, Forget, Details, Update }
+/** The questions and the details over the page. The one before NOVA is sent for the first time is one for each button that asks it. */
+private enum class NovaSheet { Settings, LanConnect, LanReconnect, Forget, Details, Update }
 
 /** One of the buttons of the row. */
 private class NovaButton(val label: String, val onClick: () -> Unit)
@@ -183,7 +181,7 @@ private class NovaButton(val label: String, val onClick: () -> Unit)
 fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone: () -> Unit) {
     val typing = state.step == NovaStep.EnterCode
     var opened by remember { mutableStateOf<NovaSheet?>(null) }
-    val sheet = if (state.offer != null) NovaSheet.Offer else if (state.settingsDiffer) NovaSheet.Settings else opened
+    val sheet = if (state.confirms) NovaSheet.LanConnect else if (state.settingsDiffer) NovaSheet.Settings else opened
     val main = remember { FocusRequester() }
     val details = remember { FocusRequester() }
     // Where a closed sheet gives the focus back: to Details when that opened it, else to the first button.
@@ -232,10 +230,12 @@ fun NovaScreen(console: Console, state: NovaUiState, events: NovaEvents, onDone:
         }
         val leave = {
             when (sheet) {
-                NovaSheet.Offer -> events.decline()
                 NovaSheet.Settings -> events.answer(NovaConfigChoice.Ask)
                 NovaSheet.Forget -> opened = NovaSheet.Details // which asked it
-                else -> opened = null
+                else -> {
+                    if (state.confirms) events.decline()
+                    opened = null
+                }
             }
         }
         BackHandler(enabled = sheet != null, onBack = leave)
@@ -331,10 +331,10 @@ private fun Page(
     }
     held[0] = buttons
     // OK pressed twice does not do what the second label says: the first button waits a moment after its label changed,
-    // and when what was pressed was the keypad's.
+    // and when what was pressed was the keypad's, or the button that opened the page.
     val first = buttons.first().label
     val labels = remember { intArrayOf(0) }
-    var armed by remember(first) { mutableStateOf(labels[0]++ == 0 && !afterCode && first != cancel && first != leave) }
+    var armed by remember(first) { mutableStateOf(labels[0]++ == 0 && !afterCode && !live.busy && first != cancel && first != leave) }
     LaunchedEffect(first) {
         delay(PressAgainMs)
         armed = true
@@ -910,16 +910,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
     }
     SideSheet {
         when (sheet) {
-            NovaSheet.Offer -> state.offer?.let { offerQuestion(it, first, leave, events::agree) }.orEmpty()
-            NovaSheet.LanConnect, NovaSheet.LanReconnect -> sheetConfirm(
-                stringResource(R.string.nova_lan_question),
-                stringResource(R.string.nova_lan_explain),
-                stringResource(R.string.nova_lan_accept),
-                first,
-                leave,
-                { agreed(); if (sheet == NovaSheet.LanConnect) events.connect(lanAccepted = true) else events.reconnect(lanAccepted = true) },
-                danger = false,
-            )
+            NovaSheet.LanConnect, NovaSheet.LanReconnect -> offerQuestion(first, leave) { agreed(); if (sheet == NovaSheet.LanConnect) events.connect(lanAccepted = true) else events.reconnect(lanAccepted = true) }
             NovaSheet.Settings -> {
                 SheetTitle(stringResource(R.string.nova_settings_question))
                 Text(stringResource(R.string.nova_settings_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
@@ -949,18 +940,22 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
     }
 }
 
+/** All that is asked before NOVA is sent, once for each console: where it comes from, its licence and the connection that is not encrypted. */
 @Composable
-private fun offerQuestion(offer: NovaOffer, first: FocusRequester, onNo: () -> Unit, onYes: () -> Unit): List<SheetAction> {
-    val version = offer.tag.removePrefix("v")
-    SheetTitle(stringResource(R.string.nova_offer_question, version))
+private fun offerQuestion(first: FocusRequester, onNo: () -> Unit, onYes: () -> Unit): List<SheetAction> {
+    SheetTitle(stringResource(R.string.nova_offer_question))
     Column {
-        DetailLine(R.string.nova_offer_version, version)
-        DetailLine(R.string.nova_offer_size, Formatter.formatShortFileSize(LocalContext.current, offer.size.toLong()))
         DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"))
         DetailLine(R.string.nova_offer_licence, "GPL-3.0-or-later")
     }
-    Text(stringResource(R.string.nova_offer_explain), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first, onClick = onNo), SheetAction(stringResource(R.string.nova_download), onClick = onYes))
+    // It may open by itself a moment after the press that sends: that OK, bounced, is not a no.
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PressAgainMs)
+        armed = true
+    }
+    for (text in listOf(R.string.nova_lan_explain, R.string.nova_offer_explain)) Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
+    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first) { if (armed) onNo() }, SheetAction(stringResource(R.string.nova_lan_accept), onClick = onYes))
 }
 
 @Composable

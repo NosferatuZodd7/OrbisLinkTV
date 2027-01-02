@@ -27,15 +27,17 @@ import io.github.nosferatuzodd7.orbislinktv.novaEnabled
 import io.github.nosferatuzodd7.orbislinktv.novaReleasesFactory
 import io.github.nosferatuzodd7.orbislinktv.novaStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.novaTransportFactory
+import io.github.nosferatuzodd7.orbislinktv.novasetup.FakeNovaHen
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaReleases
+import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.sayInstalled
-import io.github.nosferatuzodd7.orbislinktv.store.FakeStoreWeb
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSizeStore
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,14 +93,16 @@ class NovaAppTest {
     private val defaultStore = novaStoreFactory
     private val defaultReleases = novaReleasesFactory
     private val transport = FakeNovaTransport()
+    private val hen = FakeNovaHen()
+    private val repository = FakeRemotePlayRepository(Result.success(listOf(Ps5.copy(address = "127.0.0.1")))).apply { registered += Ps5.id }
 
     // Before the rule below: the activity is created when the rule starts.
     init {
-        remotePlayRepositoryFactory = { FakeRemotePlayRepository(Result.success(listOf(Ps5))).apply { registered += Ps5.id } }
+        remotePlayRepositoryFactory = { repository }
         novaEnabled = true
         novaTransportFactory = { transport }
         novaStoreFactory = { _, _ -> FakeNovaStore() }
-        novaReleasesFactory = { NovaReleases(it.cacheDir, FakeStoreWeb().downloader) }
+        novaReleasesFactory = { NovaReleases(it.cacheDir, hen.web.downloader) }
     }
 
     @After fun tearDown() {
@@ -155,7 +159,7 @@ class NovaAppTest {
         // Play → Payloads → NOVA.
         rule.press(Key.DirectionRight)
         rule.press(Key.DirectionRight)
-        assertEquals(rule.string(R.string.console_nova), rule.focusedText())
+        assertEquals(rule.string(R.string.nova_connect), rule.focusedText())
         ok()
 
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
@@ -175,6 +179,93 @@ class NovaAppTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }
         assertTrue("auth.pair.begin" !in transport.methods) // nothing was paired: nothing happens until the user asks
+    }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    private fun shows(text: Int) = rule.onAllNodesWithText(rule.string(text), substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun ended() = rule.waitUntil(10_000) { shows(NovaSetupFailure.JailbreakInactive.message) }
+
+    // On this computer nothing listens where the console's FTP server would: the file is ready, and the jailbreak is off.
+    @Test
+    fun oneOkSendsAskedOnceAndNeverByItself() {
+        hen.publish("0.1.0", 3)
+        transport.down = IOException("connection refused")
+        rule.openConsolePage()
+        repeat(2) { rule.press(Key.DirectionRight) }
+        assertEquals(rule.string(R.string.nova_connect), rule.focusedText())
+        ok()
+        // The first time it asks, on the safe answer; a no sends nothing, and stays a no on the way back.
+        rule.waitUntil(5_000) { shows(R.string.nova_offer_question) }
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.consoles_add_cancel) }
+        rule.mainClock.advanceTimeBy(600) // a press that bounces is no answer
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) }
+        assertEquals(0, hen.elvesAsked)
+        back()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) }
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.consoles_add_cancel) }
+        rule.press(Key.DirectionRight)
+        ok()
+        ended()
+        assertEquals(1, hen.elvesAsked)
+
+        // The screen off and on, and the activity made anew: looked for again, not sent.
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        assertEquals(1, hen.elvesAsked)
+
+        // The next press is the yes, also when OK bounces.
+        back()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) }
+        ok()
+        ok()
+        ended()
+        rule.waitUntil(10_000) { hen.elvesAsked == 2 }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(2, hen.elvesAsked)
+    }
+
+    // The button says NOVA: it opens the page, also when that NOVA is gone by then.
+    @Test
+    fun theButtonOfAKnownNovaSendsNothing() {
+        hen.publish("0.1.0", 3)
+        novaChoices(rule.activity).save(Ps5.id, NovaChoices(lanAccepted = true))
+        rule.openConsolePage()
+        repeat(2) { rule.press(Key.DirectionRight) }
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
+        back()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }
+        transport.down = IOException("connection refused")
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) && shows(R.string.nova_experimental) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertFalse(shows(NovaSetupFailure.JailbreakInactive.message))
+        assertEquals(0, hen.elvesAsked)
+    }
+
+    // The system threw the page away and makes it again: the press that opened it is spent.
+    @Test
+    fun aPageMadeAnewByTheSystemSendsNothing() {
+        hen.publish("0.1.0", 3)
+        transport.down = IOException("connection refused")
+        novaChoices(rule.activity).save(Ps5.id, NovaChoices(lanAccepted = true))
+        rule.openConsolePage()
+        repeat(2) { rule.press(Key.DirectionRight) }
+        ok()
+        ended()
+        assertEquals(1, hen.elvesAsked)
+        rule.runOnUiThread { rule.activity.viewModelStore.clear() }
+        rule.activityRule.scenario.recreate()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) && shows(R.string.nova_state_off) } // it looked again
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(1, hen.elvesAsked)
     }
 
     @Test

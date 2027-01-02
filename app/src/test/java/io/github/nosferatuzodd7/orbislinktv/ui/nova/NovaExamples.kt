@@ -17,9 +17,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaChoices
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaConsole
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaFunction
-import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaOffer
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelFacts
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaSetupFailure
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaStage
@@ -94,6 +92,8 @@ internal object NovaExamples {
     val refused = connected.copy(step = NovaStep.Unpaired, note = NovaNote(R.string.nova_error_unpaired), facts = session.copy(session = false, failed = true, refused = true), space = null, notices = null, disks = emptyList())
     val failed = silent.copy(note = NovaNote(NovaSetupFailure.PortClosed.message), facts = paired.copy(failed = true))
     val notStarted = failed.copy(note = NovaNote(NovaSetupFailure.NotStartedPs5.message))
+    val runsUnseen = failed.copy(note = NovaNote(NovaSetupFailure.RunsUnseen.message))
+    val occupied = notConnected.copy(note = NovaNote(NovaSetupFailure.Occupied.message), facts = notConnected.facts.copy(failed = true, unsure = true))
     val full = silent.copy(note = NovaNote(R.string.nova_error_full, 60L), facts = silent.facts.copy(full = true), disks = emptyList())
     val fullUnpaired = notConnected.copy(note = full.note, facts = notConnected.facts.copy(full = true))
     val asking = connected.copy(acting = true)
@@ -107,7 +107,7 @@ internal object NovaExamples {
     val cancelled = silent.copy(note = NovaNote(NovaSetupFailure.Cancelled.message, error = false))
     val sending = notConnected.copy(note = null, stage = NovaStage.Sending)
     val settingsDiffer = waiting.copy(note = NovaNote(NovaSetupFailure.SettingsDiffer.message), settingsDiffer = true)
-    val offer = notConnected.copy(note = null, offer = NovaOffer(NovaConsole.Ps4, "v0.1.0-dev.5", "a".repeat(64), 1_840_000, "https://example.invalid/"))
+    val confirms = notConnected.copy(confirms = true)
     fun code(endsInMs: Long = 107_000) = unpaired.copy(step = NovaStep.EnterCode, code = NovaCode(endsAt = System.nanoTime() / 1_000_000 + endsInMs))
     fun wrongCode() = code().let { it.copy(note = NovaNote(R.string.nova_error_wrong_code), code = it.code.copy(triesLeft = 2)) }
     fun checkingCode() = code().copy(acting = true)
@@ -153,6 +153,8 @@ internal object NovaExamples {
             Triple("cancelled", cancelled, listOf(reconnect, details)),
             Triple("failed", failed, listOf(reconnect, details)),
             Triple("notStarted", notStarted, listOf(reconnect, details)),
+            Triple("runsUnseen", runsUnseen, listOf(reconnect, details)),
+            Triple("occupied", occupied, listOf(again, details)),
             Triple("full", full, listOf(again, details)),
             Triple("fullUnpaired", fullUnpaired, listOf(again, details)),
             Triple("notConnected", notConnected, listOf(R.string.nova_connect, details)),
