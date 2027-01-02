@@ -479,7 +479,8 @@ contrast, the D-pad order unchanged.
   - Details (a side sheet): whether this TV is paired, the permissions by name, the Bridge's facts and the latest events,
     what the app can do through NOVA in plain words and, last, Forget on this TV. Close has the focus; Up reaches Forget.
   - Questions are side sheets with the focus on the safe answer: sending NOVA the first time (source, licence, unencrypted
-    network), Forget (it goes back to Details). Closed, they give the focus back to what opened them.
+    network; its Cancel ignores OK for half a second, as it may open after the press that sends), Forget (it goes back to
+    Details). Closed, they give the focus back to what opened them.
   - The code has a page of its own: the keypad with large keys and boxes, the time and the tries left. Nothing else opens
     a connection while it is there. An unfinished code is kept and not sent; one sent says that it is being checked. Back
     cancels the pairing at once, answered or not, and stays in the page. A connection refused or closed while pairing means

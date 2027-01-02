@@ -948,8 +948,14 @@ private fun offerQuestion(first: FocusRequester, onNo: () -> Unit, onYes: () -> 
         DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"))
         DetailLine(R.string.nova_offer_licence, "GPL-3.0-or-later")
     }
+    // It may open by itself a moment after the press that sends: that OK, bounced, is not a no.
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PressAgainMs)
+        armed = true
+    }
     for (text in listOf(R.string.nova_lan_explain, R.string.nova_offer_explain)) Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first, onClick = onNo), SheetAction(stringResource(R.string.nova_lan_accept), onClick = onYes))
+    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first) { if (armed) onNo() }, SheetAction(stringResource(R.string.nova_lan_accept), onClick = onYes))
 }
 
 @Composable

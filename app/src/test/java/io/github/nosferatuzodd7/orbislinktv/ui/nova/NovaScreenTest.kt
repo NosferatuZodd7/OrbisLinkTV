@@ -533,17 +533,24 @@ class NovaScreenTest {
     @Test
     fun theOneQuestionSaysItAllOnTheSafeAnswer() {
         page(NovaExamples.confirms)
+        press(Key.DirectionCenter) // the press that opened the page, bounced: no answer
+        passPressAgain()
+        assertEquals(emptyList<String>(), asked)
         for (text in listOf("github.com/NosferatuZodd7/NOVA-HEN", "GPL-3.0-or-later", string(R.string.nova_lan_explain), string(R.string.nova_offer_explain))) rule.onNodeWithText(text).assertExists()
         assertFocused(R.string.consoles_add_cancel)
         back()
         assertEquals(listOf("decline"), asked)
         assertFocused(R.string.nova_connect)
         turnTo(NovaExamples.confirms)
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("decline", "decline"), asked)
+        turnTo(NovaExamples.confirms)
         press(Key.DirectionRight)
         assertFocused(R.string.nova_lan_accept)
         press(Key.DirectionCenter)
         rule.waitForIdle()
-        assertEquals(listOf("decline", "connect true"), asked)
+        assertEquals(listOf("decline", "decline", "connect true"), asked)
         assertFocused(R.string.nova_connect)
     }
 

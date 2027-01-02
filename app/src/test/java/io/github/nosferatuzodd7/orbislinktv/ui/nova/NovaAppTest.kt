@@ -197,6 +197,7 @@ class NovaAppTest {
         // The first time it asks, on the safe answer; a no sends nothing, and stays a no on the way back.
         rule.waitUntil(5_000) { shows(R.string.nova_offer_question) }
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.consoles_add_cancel) }
+        rule.mainClock.advanceTimeBy(600) // a press that bounces is no answer
         ok()
         rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) }
         assertEquals(0, hen.elvesAsked)
