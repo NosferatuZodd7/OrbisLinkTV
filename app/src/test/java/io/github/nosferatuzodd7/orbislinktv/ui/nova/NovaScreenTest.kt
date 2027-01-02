@@ -530,6 +530,23 @@ class NovaScreenTest {
         shown(string(R.string.nova_state_waiting))
     }
 
+    // The press that opened the page, bounced, does not open the Details of the NOVA it found.
+    @Test
+    fun theFirstButtonWaitsAMomentAfterThePageOpens() {
+        rule.mainClock.autoAdvance = false // the page's own animations would pass that moment
+        page(NovaExamples.opening)
+        turnTo(NovaExamples.connected)
+        rule.mainClock.advanceTimeBy(100)
+        assertFocused(R.string.nova_details)
+        press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(100)
+        assertFocused(R.string.nova_details)
+        rule.mainClock.autoAdvance = true
+        passPressAgain()
+        press(Key.DirectionCenter)
+        assertFocused(R.string.sheet_close)
+    }
+
     @Test
     fun theOneQuestionSaysItAllOnTheSafeAnswer() {
         page(NovaExamples.confirms)

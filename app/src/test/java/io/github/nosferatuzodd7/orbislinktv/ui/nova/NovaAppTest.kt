@@ -229,6 +229,45 @@ class NovaAppTest {
         assertEquals(2, hen.elvesAsked)
     }
 
+    // The button says NOVA: it opens the page, also when that NOVA is gone by then.
+    @Test
+    fun theButtonOfAKnownNovaSendsNothing() {
+        hen.publish("0.1.0", 3)
+        novaChoices(rule.activity).save(Ps5.id, NovaChoices(lanAccepted = true))
+        rule.openConsolePage()
+        repeat(2) { rule.press(Key.DirectionRight) }
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_pair) }
+        back()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.console_nova) }
+        transport.down = IOException("connection refused")
+        ok()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) && shows(R.string.nova_experimental) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertFalse(shows(NovaSetupFailure.JailbreakInactive.message))
+        assertEquals(0, hen.elvesAsked)
+    }
+
+    // The system threw the page away and makes it again: the press that opened it is spent.
+    @Test
+    fun aPageMadeAnewByTheSystemSendsNothing() {
+        hen.publish("0.1.0", 3)
+        transport.down = IOException("connection refused")
+        novaChoices(rule.activity).save(Ps5.id, NovaChoices(lanAccepted = true))
+        rule.openConsolePage()
+        repeat(2) { rule.press(Key.DirectionRight) }
+        ok()
+        ended()
+        assertEquals(1, hen.elvesAsked)
+        rule.runOnUiThread { rule.activity.viewModelStore.clear() }
+        rule.activityRule.scenario.recreate()
+        rule.waitUntil(5_000) { rule.focusedText() == rule.string(R.string.nova_connect) && shows(R.string.nova_state_off) } // it looked again
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(1, hen.elvesAsked)
+    }
+
     @Test
     fun aFinishedInstallIsSaidOnTheConsoleOnlyWithItsNoticesOnHere() {
         novaStoreFactory = { _, _ -> FakeNovaStore(DeviceCredential("dev-1", TEST_SECRET, emptySet())) }

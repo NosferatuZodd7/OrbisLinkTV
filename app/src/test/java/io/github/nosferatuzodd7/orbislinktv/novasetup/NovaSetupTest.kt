@@ -108,9 +108,12 @@ class NovaSetupTest {
 
     @After fun tearDown() { withoutNova(); scope.cancel(); loader.close() }
 
+    /** What a job teaches the console's button, with no page open: that a NOVA runs there. */
+    @Volatile private var known = false
+
     private fun setup(store: NovaCredentialStore = this.store, dir: File = temp.root, port: Int = loader.port, codeWaitMs: Long = 5_000, sendingMs: Long = 20_000, console: FakeConsole = disk, isStill: (sure: Boolean) -> Boolean = { true }, listens: (Console) -> Boolean? = { false }, transport: () -> NovaTransport = { bridge }) = NovaSetup(
         NovaReleases(dir, hen.web.downloader), store, scope, "0a1b2c3d", transport = { transport() }, isStill = { _, sure -> isStill(sure) }, files = { listOf(console) }, listens = listens,
-        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, sendingMs = sendingMs, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {},
+        io = Dispatchers.IO, loaderPort = port, probeMs = 1_000, sendingMs = sendingMs, bridgeWaitMs = 1_000, codeWaitMs = codeWaitMs, settle = {}, seen = { _, runs -> known = runs },
     )
 
     private fun NovaSetup.ended(start: NovaSetup.() -> Boolean): NovaJob.Ended = runBlocking {
@@ -138,6 +141,7 @@ class NovaSetupTest {
         assertFalse(bridge.params[0].has("requested_scopes"))
         assertEquals("dev-1", store.credential!!.deviceId)
         assertEquals(1, temp.root.novaFiles().size)
+        assertTrue(known)
     }
 
     // A download is long enough for the router to restart: what came is not for the console that has the address now.
@@ -252,6 +256,7 @@ class NovaSetupTest {
     fun aNovaThatAnswersIsUsedAndNeverSentASecondOne() {
         bridge.down = null
         assertEquals(StartedElsewhere, setup().connects().failure!!.failure)
+        assertTrue(known)
         pairedBefore(Scope.READ_SYSTEM)
         assertNull(setup().connects().failure) // the page logs in
         assertEquals(StillRunning, setup().connects(notices = true).failure!!.failure)
