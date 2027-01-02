@@ -2,6 +2,9 @@
 package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.R
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
@@ -50,7 +53,7 @@ class TvActivityTest {
 
     private fun read(path: String) = ConsoleActivity.read(own, console.files.getValue(path)) as ConsoleActivity
     private fun until(what: () -> Boolean) { val end = System.nanoTime() + 10_000_000_000; while (!what()) { assertTrue("$written", System.nanoTime() < end); Thread.sleep(5) } }
-    private fun ended(): StoreJob = runBlocking { withTimeout(10_000) { jobs.state.first { it != null && it !is StoreJob.Running }!! } }.also { jobs.taken(Ps5) }
+    private fun ended(withinMs: Long = 10_000): StoreJob = runBlocking { withTimeout(withinMs) { jobs.state.first { it != null && it !is StoreJob.Running }!! } }.also { jobs.taken(Ps5) }
     private fun states() = written.map { (it.jobs + it.history.take(1)).first().state }
 
     private val store by lazy {
@@ -218,6 +221,75 @@ class TvActivityTest {
         clock += 10_000
         until { written.isNotEmpty() && written.last().jobs.isEmpty() }
         assertEquals(listOf("Jogo de Exemplo", "3"), written.last().history.map { it.title })
+    }
+
+    // It was on its way from its other name.
+    @Test
+    fun theHistoryOfAnAppClosedBetweenTheDeleteAndTheRenameIsKept() {
+        console.file("/data/orbislink/activity/$own.new", ConsoleActivity.write(own, "c41b09e2", 7, emptyList(), listOf(ActivityJob("%016x".format(3), "store_app", "tv", "done", "3"))))
+        start { done }
+        ended()
+        until { written.last().jobs.isEmpty() }
+        assertEquals(listOf("Jogo de Exemplo", "3"), written.last().history.map { it.title })
+    }
+
+    // Another jailbreak since, with its FTP server on another port, and the one before again: one file, whoever gives it.
+    @Test
+    fun theHistoryIsOneWhereverTheConsoleAnswers() {
+        val down = object : ConsoleFiles by console {
+            override fun <T> asking(ask: () -> Unit, request: () -> T): T = throw FtpException("no answer")
+            override fun list(dir: String, maxBytes: Int) = throw FtpException("no answer")
+        }
+        var first: ConsoleFiles = console
+        fun job(port: Int, name: String, work: (JobControl) -> StoreOutcome = { done }) {
+            val activity = jobs.activity(Ps5, port, own) { if (port == 1337) first else console }
+            assertTrue(jobs.start(Ps5, name, said = StoreJobs.Said(activity) { ActivityJob(it, "store_app", "tv", "waiting", name) }, work = work))
+            assertTrue(ended() is StoreJob.Done)
+        }
+        job(1337, "1")
+        until { written.last().jobs.isEmpty() }
+        first = down
+        job(1337, "2")
+        job(2121, "3")
+        until { written.last().run { jobs.isEmpty() && history.size == 3 } }
+        first = console
+        clock += 20_000
+        job(1337, "4")
+        until { written.last().run { jobs.isEmpty() && history.first().title == "4" } }
+        assertEquals(listOf("4", "3", "2", "1"), written.last().history.map { it.title })
+        assertEquals((1L..written.size).toList(), written.map { it.count })
+    }
+
+    // ---- Through the real FTP client ----
+
+    private fun real(ftp: MiniFtp) = ConsoleStore(Ps5.copy(address = "127.0.0.1"), unlock.copy(port = ftp.port), jobs, temp.root, own)
+
+    // The job's files and what is said of it are connections of their own.
+    @Test
+    fun aServerThatTakesOneConnectionLosesNoJobToItsActivityFile() {
+        for (full in MiniFtp.Full.entries) MiniFtp(console, full).use { ftp ->
+            for (n in 1..25) console.file("${left.path}/$n.bin", "1")
+            written.clear()
+            val store = real(ftp)
+            assertTrue(store.removeLeftover(store.leftovers { true }.items.single()))
+            assertEquals("$full", R.string.storage_deleted, (ended(60_000) as? StoreJob.Done)?.outcome?.message) // many connections, on a machine that may be busy
+            if (full != MiniFtp.Full.DoesNotListen) assertTrue("$full", ftp.turnedAway.get() > 0) // they did meet
+            until { clock += 1_000; written.lastOrNull()?.jobs?.isEmpty() == true }
+            assertEquals("done", written.last().history.first().state)
+        }
+    }
+
+    @Test
+    fun aServerThatTakesAFileAndSaysNothingHoldsAJobUpForSecondsOnly() {
+        console.file("${left.path}/a.bin", "123")
+        MiniFtp(console, MiniFtp.Full.Says421).use { ftp ->
+            val store = real(ftp)
+            val one = store.leftovers { true }.items.single()
+            ftp.hangs = { it.endsWith(".new") }
+            fun ms(call: () -> Unit) = System.nanoTime().let { began -> call(); (System.nanoTime() - began) / 1_000_000 }
+            val first = ms { store.removeLeftover(one); assertTrue(ended(60_000) is StoreJob.Done) }
+            assertTrue("$first", first in 4_000..20_000) // not the half minute of an upload's
+        }
     }
 
     @Test
@@ -397,6 +469,83 @@ class TvActivityTest {
         assertEquals(setOf("a.bin"), console.under(left.path))
         assertTrue(question.goOn())
         assertEquals(R.string.storage_deleted, (ended() as StoreJob.Done).outcome.message)
+    }
+
+    // Nobody promised news of one that only waits: its device may have been closed for good, and it would refuse for ever. Nor does a file decide for /data.
+    @Test
+    fun whatOnlyWaitsOnAnotherDeviceIsAskedAboutAndRefusesNoDeletion() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        for (state in listOf("waiting", "paused", "handed", "asking")) for (path in listOf(left.path, "/data")) {
+            others(theirs.copy(titleId = "", state = state, paths = listOf(path)))
+            store.removeLeftover(left)
+            assertEquals(Stage.Deleting, asked().stage)
+        }
+        assertEquals(setOf("a.bin"), console.under(left.path))
+    }
+
+    // Each try of the person's may be the only reading there is.
+    @Test
+    fun aDeviceOffSinceTheLastTryIsNotUsingAnythingNow() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        others(theirs.copy(titleId = "", paths = listOf(left.path)))
+        store.removeLeftover(left)
+        assertEquals(StoreFailure.InUse, (ended() as StoreJob.Failed).error.failure)
+        clock += 24 * 3_600_000
+        store.removeLeftover(left)
+        assertEquals(listOf(true), asked().others.map { it.noNews })
+    }
+
+    // A server with no more room turns away whoever asks, and the device at work is who fills it.
+    @Test
+    fun readingsWithoutAnAnswerMakeNoDeviceSilentForADeletion() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        fun write() = others(theirs.copy(titleId = "", paths = listOf(left.path)))
+        fun outlivesATry() {
+            store.removeLeftover(left)
+            assertEquals(StoreFailure.InUse, (ended() as StoreJob.Failed).error.failure)
+        }
+        write()
+        store.others()
+        repeat(6) { clock += 10_000; write() } // on another page meanwhile
+        loses = { it == "list /data/orbislink/activity" }
+        outlivesATry()
+        repeat(9) { clock += 5_000; store.others() }
+        assertTrue(store.others()!!.devices.single().noNews) // for a page that shows it
+        outlivesATry()
+        loses = { false }
+        outlivesATry()
+    }
+
+    @Test
+    fun aDeviceThatHoldsTheOnlyConnectionIsNotSilent() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        others(theirs.copy(titleId = "", paths = listOf(left.path)))
+        MiniFtp(console, MiniFtp.Full.Says421).use { ftp ->
+            val store = real(ftp)
+            assertEquals(1, store.others()!!.devices.size)
+            clock += 60_000
+            val held = CountDownLatch(1)
+            val over = CountDownLatch(1)
+            val sender = kotlin.concurrent.thread {
+                FtpClient(FtpClient.Config("127.0.0.1", ftp.port, busyMs = 8_000)).upload("/data/orbislink/part") { it.write(1); it.flush(); held.countDown(); over.await() }
+            }
+            assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            store.removeLeftover(left)
+            val end = ended()
+            over.countDown()
+            sender.join()
+            assertEquals(StoreFailure.InUse, (end as? StoreJob.Failed)?.error?.failure)
+        }
+    }
+
+    @Test
+    fun theStoresLineOfADeviceAtWorkGoesWhenTheConsoleIsOff() {
+        others(theirs)
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        assertTrue("42%" in store.others()!!.atWork(context)!!)
+        console.gone = true
+        repeat(9) { clock += 5_000; store.others() }
+        assertEquals(null, store.others()!!.atWork(context))
     }
 
     @Test

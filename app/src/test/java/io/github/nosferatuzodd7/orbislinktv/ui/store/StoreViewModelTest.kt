@@ -51,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -760,6 +761,62 @@ class StoreViewModelTest {
         assertEquals(StoreFailure.UpdateCut, (until { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
         assertEquals(Ps4, jobs.state.value!!.console) // left to its own page
         assertNull(jobs.taken(Ps5))
+    }
+
+    // The console is asked about before it is said, which takes seconds on a slow one.
+    @Test
+    fun aFailureIsNotLostWithAPageThatClosesWhileTheConsoleIsAskedAndNoOtherJobIsAskedForMeanwhile() {
+        val probing = CountDownLatch(1)
+        var slow = false
+        fun page() = StoreViewModel(store(), jobs, tools, { if (slow) { probing.countDown(); kotlinx.coroutines.delay(60_000) }; running })
+        fun StoreViewModel.wait(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { state.first(what) } }
+        val first = page()
+        first.wait { it.contents != null }
+        jobs.start(Ps5, "Jogo de Exemplo") { gate.await(); throw StoreException(StoreFailure.NoSpace) }
+        first.wait { it.sheet?.step is StoreStep.Working }
+        first.back()
+        slow = true
+        gate.countDown()
+        assertTrue(probing.await(10, TimeUnit.SECONDS))
+        assertNull(first.state.value.sheet)
+        assertEquals("Jogo de Exemplo", first.state.value.here?.name) // another card opens this one's sheet
+        runBlocking { first.viewModelScope.coroutineContext.job.cancelAndJoin() }
+        slow = false
+        val second = page()
+        assertEquals(StoreFailure.NoSpace, (second.wait { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed).error.failure)
+        assertNull(jobs.taken(Ps5))
+        runBlocking { second.viewModelScope.coroutineContext.job.cancelAndJoin() }
+    }
+
+    // The console is still being asked about the older one when the newer is asked for: each is seen until the person closes it.
+    @Test
+    fun anOlderFailureTakesThePlaceOfNoQuestionNorOfAnotherEnd() {
+        updatable()
+        aPcIsAtIt()
+        jobs.start(Ps5, "Antigo") { throw StoreException(StoreFailure.NoSpace) }
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Failed } } }
+        web.body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000")
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "version" to "2.0", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val page = StoreViewModel(store(packages), jobs, tools, { withContext(Dispatchers.IO) { gate.await() }; running })
+        fun wait(what: (StoreUiState) -> Boolean) = runBlocking { withTimeout(10_000) { page.state.first(what) } }
+        page.open(wait { it.contents != null && !it.reading }.contents!!.rows.single())
+        page.askInstall(page.state.value.sheet!!.row!!.sources.single())
+        page.confirm()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Asks } } }
+        gate.countDown()
+        wait { it.sheet?.step is StoreStep.ConfirmOther }
+        Thread.sleep(500)
+        assertTrue("${page.state.value.sheet?.step}", page.state.value.sheet?.step is StoreStep.ConfirmOther)
+        page.confirm()
+        wait { it.sheet?.step is StoreStep.Done }
+        Thread.sleep(500)
+        assertTrue("${page.state.value.sheet?.step}", page.state.value.sheet?.step is StoreStep.Done)
+        page.back()
+        val failed = wait { it.sheet?.step is StoreStep.Failed }.sheet!!.step as StoreStep.Failed
+        assertEquals("Antigo" to false, failed.name to failed.canRetry) // Try again would repeat the other one
+        page.back()
+        assertNull(jobs.taken(Ps5))
+        runBlocking { page.viewModelScope.coroutineContext.job.cancelAndJoin() }
     }
 
     @Test

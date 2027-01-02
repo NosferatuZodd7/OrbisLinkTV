@@ -295,4 +295,66 @@ class OthersScreenTest {
         rule.waitUntil(5_000) { later(); shown(string(R.string.activity_cannot_know_others)) }
         assertTrue(shown("Outro Jogo"))
     }
+
+    // With more jobs than fit, the page looked live over a console that was off.
+    @Test
+    fun whatIsWrongWithTheReadingIsInSightWhereverTheListIs() {
+        for ((one, scale) in listOf(UiSize.Medium to 1f, UiSize.Large to 1.3f)) {
+            size = one; fontScale = scale
+            state = OthersUiState()
+            if (one == UiSize.Medium) show()
+            read(others(device("00000001", listOf(job("Um", percent = 42)), List(10) { job("fim$it", "done") })))
+            read(null)
+            fun seen() = rule.onAllNodesWithText(string(R.string.console_ftp_silent), useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot.run { height > 0 && width > 0 }
+            assertTrue("$one", seen())
+            repeat(10) { press(Key.DirectionDown) }
+            assertEquals("fim9", focused())
+            assertTrue("$one", seen())
+            // It takes the list's room as it comes, and the focused row stays whole.
+            read(others(device("00000001", emptyList(), listOf(job("Um", "done")) + List(9) { job("fim$it", "done") })))
+            val last = focused()
+            read(others(device("00000001", emptyList(), listOf(job("Um", "done")) + List(9) { job("fim$it", "done") }), unknown = true))
+            read(null)
+            rule.mainClock.advanceTimeBy(1_000)
+            assertEquals(last, focused())
+            assertTrue("$one: ${node().boundsInRoot} of ${node().size}", node().boundsInRoot.height >= node().size.height)
+        }
+    }
+
+    @Test
+    fun theFocusedJobStaysThoughItIsNoLongerOneOfTheNewest() {
+        show()
+        val ended = List(10) { job("fim$it", "done") }
+        read(others(device("00000001", listOf(job("Um")), ended)))
+        repeat(10) { press(Key.DirectionDown) }
+        assertEquals("fim9", focused())
+        read(others(device("00000001", emptyList(), listOf(job("Um", "done")) + ended)))
+        assertEquals("fim9", focused())
+    }
+
+    @Test
+    fun aConsoleSwitchedOffLeavesNoJobUnderWay() {
+        theirs(job("Jogo de Exemplo", percent = 42))
+        rule.setContent { OrbisLinkTvTheme { OthersRoute(store(), "Sala PS5", onDone = {}) } }
+        rule.waitUntil(5_000) { later(); shown("42%") }
+        console.gone = true
+        repeat(4) { later(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(20)) }
+        rule.waitUntil(5_000) { later(); shown(string(R.string.activity_state_no_news, string(R.string.activity_who_of_pc))) }
+        assertFalse(shown("42%"))
+        assertTrue(shown(string(R.string.activity_cannot_know_others)))
+    }
+
+    @Test
+    fun anotherConsoleAtTheAddressIsNotASilentOne() {
+        var still = true
+        val jobs = StoreJobs(scope, { _, _ -> still })
+        theirs(job("Jogo de Exemplo", percent = 42))
+        val store = ConsoleStore(Ps5, Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, "0a1b2c3d", { console }, FakeStoreWeb().downloader, FakeStoreWeb().downloader)
+        rule.setContent { OrbisLinkTvTheme { OthersRoute(store, "Sala PS5", onDone = {}) } }
+        rule.waitUntil(5_000) { later(); shown("42%") }
+        still = false
+        rule.waitUntil(5_000) { later(); shown(string(R.string.activity_another_console)) }
+        assertFalse(shown(string(R.string.console_ftp_silent)))
+        assertTrue(shown("Jogo de Exemplo"))
+    }
 }

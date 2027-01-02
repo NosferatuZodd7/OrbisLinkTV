@@ -581,9 +581,10 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   FTP server, and the speed of a file that crosses the network twice).
 - **Said to the others.** Each job of the Store's and of Storage's is in this TV's own file on that console, `/data/orbislink/activity/<installation>.json`, from
   just before its first step to its end, so that the other devices can tell. Nothing is written by looking, and a console without FTP has no such file.
+  It gives way to the job: it has an FTP client of its own that gives up in seconds, while a job that finds no room for one more connection asks again for up to 8 s.
 - **Asked before the same thing.** Between the yes and the work the others' files are read. When another device has an unfinished job with the same title ID, or with a path
   that is, holds or is inside one of this job's, the sheet says who, what and how far, or that it gave no news: "Let it finish" focused and "Install anyway" for what installs,
-  Cancel focused and the action in red for what removes. What a device at work is using is not deleted from Storage at all. With the answer kept, the files are read again once this TV's
+  Cancel focused and the action in red for what removes. What a device at work is using is not deleted from Storage at all; one that only waits, is paused or gave no news is asked about; that its file could not be read is not "no news" here. With the answer kept, the files are read again once this TV's
   own says it is waiting; only what the question did not have takes that back and asks anew. That the others cannot be known, or that one is sending something else
   to the same console, is told in the sheet of the work and stops nothing. A question nobody saw waits for the page to open. The sentences are the PC app's.
 - **Replacing** an installed package: after a confirmation that says so, and only once the new one is whole and verified
@@ -725,7 +726,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   it; the app loads no pictures of apps, so the tile is the name's first letter; no amount: the unlit tile, with dots crossing it. Stopping, the light goes down and
   stays still. With the animations or the app's motion off, or the page not in front, all three stand still and only change. Close (focused) and Back only close the sheet: the job goes on. "Stop" is beside Close while
   the job can be stopped, and asks first ("Keep installing" focused, "Stop" red).
-- **A job left running** is a line under the page's title, with its name, what it is doing and how far; OK there, or on any card, opens its sheet again.
+- **A job left running** is a line under the page's title, with its name, what it is doing and how far; OK there, or on any card, opens its sheet again, and closing it goes back to where it was opened.
   It goes on when the Store is left. Its end opens the sheet by itself, once: in the open Store, or the next time that console's Store opens
   (or Storage). One that was stopped as asked says nothing more.
 - **A job for another console** can be asked for while one runs: its sheet says that it begins when that one ends, and "Cancel" gives it up at once, with no
@@ -735,7 +736,9 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
   server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
   only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes
   over the focused row. The console is read every 5 s, light, while the page or the Store is in front and no other page of the app reads it; not during Remote
-  Play. In the Store a device at work is one line beside the title, which moves nothing; the other device's title comes last in it and is what is cut.
+  Play. A reading without an answer is one without news: on a console that is off, nobody is at work for ever. What is wrong with the reading stays in sight under the list.
+  In the Store a device at work is one line beside the title, which moves nothing: what it is doing and how far come first and always have room, a long console name
+  being cut in its middle, and the other device's title comes last and is what is cut.
 - **After any failure** the console is asked again once: still unlocked, the error with Try again; not, back to the card.
   An error that says where the user's app is, or that the installed version is gone, is shown all the same, and Close goes back to the card.
 

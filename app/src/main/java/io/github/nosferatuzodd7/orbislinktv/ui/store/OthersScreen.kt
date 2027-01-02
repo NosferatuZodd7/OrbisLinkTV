@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -44,6 +44,7 @@ import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
 import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
+import io.github.nosferatuzodd7.orbislinktv.store.capitalized
 import io.github.nosferatuzodd7.orbislinktv.store.doing
 import io.github.nosferatuzodd7.orbislinktv.store.how
 import io.github.nosferatuzodd7.orbislinktv.store.whoOf
@@ -69,6 +70,8 @@ data class OthersUiState(
     /** Someone may be doing what is not here; [newer]: with a newer app. */
     val unknown: Boolean = false,
     val newer: Boolean = false,
+    /** Another console has its address now. */
+    val elsewhere: Boolean = false,
 )
 
 private val OtherJob.key get() = device + job.id
@@ -81,13 +84,14 @@ internal fun OthersUiState.read(now: OtherDevices?, focused: String? = null): Ot
     if (now == null) return copy(silent = true)
     val under = now.devices.flatMap { other -> other.says.jobs.map { OtherJob(other.id, it, other.noNews && it.running) } }
     // They say no date: each device's newest first, in turn.
-    val ended = now.devices.flatMap { other -> other.says.history.mapIndexed { at, job -> at to OtherJob(other.id, job, noNews = false) } }.sortedBy { it.first }.take(ENDED_SHOWN).map { it.second }
+    val ended = now.devices.flatMap { other -> other.says.history.mapIndexed { at, job -> at to OtherJob(other.id, job, noNews = false) } }.sortedBy { it.first }.map { it.second }
+        .filterIndexed { at, job -> at < ENDED_SHOWN || job.key == focused }
     val all = (under + ended).associateBy { it.key }
     val before = jobs.orEmpty().mapNotNull { all[it.key] }
     val kept = before.mapTo(HashSet()) { it.key }
     val goOn = under.mapTo(HashSet()) { it.key }
     val at = maxOf(before.indexOfLast { it.key in goOn }, before.indexOfFirst { it.key == focused }) + 1
-    return OthersUiState(before.take(at) + under.filter { it.key !in kept } + before.drop(at) + ended.filter { it.key !in kept }, unknown = now.unknown, newer = now.newer)
+    return OthersUiState(before.take(at) + under.filter { it.key !in kept } + before.drop(at) + ended.filter { it.key !in kept }, unknown = now.unknown, newer = now.newer, elsewhere = now.elsewhere)
 }
 
 private const val ENDED_SHOWN = 10
@@ -139,6 +143,13 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
         if (key !in rows) withFrameNanos {} // the list is placed
         rows[key]?.requestFocus()
     }
+    // What is said under the list takes its room: the focused row stays whole.
+    LaunchedEffect(state.silent, state.newer, state.unknown, state.elsewhere) {
+        withFrameNanos {}
+        val list = listState.layoutInfo
+        val row = list.visibleItemsInfo.firstOrNull { it.key == focused } ?: return@LaunchedEffect
+        listState.scrollBy((row.offset + row.size + list.afterContentPadding - list.viewportEndOffset).coerceAtLeast(0).toFloat())
+    }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().focusProperties { onEnter = { if (open != null) cancelFocusChange() } }.focusGroup(),
@@ -147,9 +158,12 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
             Text(stringResource(R.string.others_title, consoleName), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             // Said under the rows when there are any: what comes and goes over them would move them.
             val notices = @Composable {
-                if (state.silent) ErrorText(stringResource(R.string.console_ftp_silent))
-                if (state.newer) Text(stringResource(R.string.activity_newer), Modifier.widthIn(max = TextWidth))
-                else if (state.unknown) Text(stringResource(R.string.activity_cannot_know_others), Modifier.widthIn(max = TextWidth))
+                if (state.elsewhere) ErrorText(stringResource(R.string.activity_another_console))
+                else {
+                    if (state.silent) ErrorText(stringResource(R.string.console_ftp_silent))
+                    if (state.newer) Text(stringResource(R.string.activity_newer), Modifier.widthIn(max = TextWidth))
+                    else if (state.unknown) Text(stringResource(R.string.activity_cannot_know_others), Modifier.widthIn(max = TextWidth))
+                }
             }
             if (jobs.isEmpty()) {
                 when {
@@ -158,7 +172,7 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
                 }
                 OrbisButton(onDone, Modifier.focusRequester(back)) { Text(stringResource(R.string.payloads_back)) }
             } else LazyColumn(
-                Modifier.bleed(RowGrows, 0.dp, top = Spacing.Small), // the rows line up with the page, and grow past it
+                Modifier.weight(1f, fill = false).bleed(RowGrows, 0.dp, top = Spacing.Small), // the rows line up with the page, and grow past it
                 listState,
                 contentPadding = PaddingValues(vertical = Spacing.Small),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Small),
@@ -178,8 +192,8 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
                         }
                     }
                 }
-                item(key = "notices") { Column(Modifier.padding(horizontal = RowGrows), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { notices() } }
             }
+            if (jobs.isNotEmpty()) notices() // in sight wherever the list is
         }
         open?.let { opened ->
             // As it is now; one that is gone from the console's files stays as it was.
@@ -205,8 +219,7 @@ private val OtherJob.moves get() = job.running && !noNews && job.percent >= 0
 @Composable
 private fun OtherJob.what(): String {
     val context = LocalContext.current
-    val locale = LocalConfiguration.current.locales[0]
-    return doing(context, job.op).replaceFirstChar { it.titlecase(locale) } + " · " + whoOf(context, job.from)
+    return doing(context, job.op).capitalized(context) + " · " + whoOf(context, job.from)
 }
 
 private val TextWidth = 640.dp

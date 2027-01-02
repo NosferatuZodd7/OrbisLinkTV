@@ -212,7 +212,7 @@ private val thisRun = hex(ByteArray(4).also(SecureRandom()::nextBytes))
  * Writes what [own], this installation, is doing on one console. Only after the person's yes: a question still open, or one
  * answered with no, leaves nothing there. [isStill] says for sure that it is that console, and is asked at each change with its connection open.
  */
-class ActivityWriter(private val files: ConsoleFiles, private val own: String, private val isStill: () -> Boolean, private val run: String = thisRun) {
+class ActivityWriter(@Volatile var files: ConsoleFiles, private val own: String, private val isStill: () -> Boolean, private val run: String = thisRun) {
     private var count = 0L
     private var hasFolder = false
 
@@ -244,9 +244,9 @@ data class OtherDevice(val id: String, val says: ConsoleActivity, val noNews: Bo
 
 /**
  * The other installations at work on a console. [unknown]: one may be doing what is not here (the table's `no_activity`).
- * [newer]: one has a newer app, which is a reason for it.
+ * [newer]: one has a newer app, which is a reason for it. [elsewhere]: another console has the address now, and nothing of it was read.
  */
-data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean)
+data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean, val elsewhere: Boolean = false)
 
 /** A job that [device] did not end, on the same thing as one of ours. */
 data class OtherJob(val device: String, val job: ActivityJob, val noNews: Boolean) {
@@ -270,7 +270,7 @@ private fun ActivityJob.meets(one: ActivityJob) =
  * Follows the activity files that the others keep on one console, [own] (this installation's) left out; never writes. Its
  * owner calls [turn] in turn with the other readings, from one thread at a time, through [files] that are still that console's.
  */
-class ActivityReader(private val files: PayloadTransport, private val own: String, private val now: () -> Long = SystemClock::elapsedRealtime) {
+class ActivityReader(@Volatile var files: PayloadTransport, private val own: String, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** One file. */
     private class Seen {
         var says: ConsoleActivity? = null
@@ -287,10 +287,11 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         /** The console did not give it the last time: what it says stays, and may be old. */
         var unread = false
 
-        /** When its count last went up; the readings since, and when the last of them was. */
+        /** When its count last went up; the readings since, when the last of them was, and the last that got an answer. */
         var newsAt = 0L
         var still = 0
         var stillAt = 0L
+        var sameAt = 0L
 
         /** The listings in a row without it, and when the first was. */
         var missed = 0
@@ -312,14 +313,28 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         val listed = try {
             files.list(DIR, LISTING_BYTES).mapNotNull { file -> device(file.name)?.let { it to file } }.toMap() - own
         } catch (e: FtpException) {
-            if (!e.final) return if (answered) state(everything, unknown = true) else null
+            if (!e.final) return unanswered(everything)
             if (e.missing) emptyMap() else null // too long, or refused: only the known names are followed
         }
         answered = true
         if (listed != null) notice(listed)
         val here = if (listed == null) known else known.filterKeys { it in listed }
-        for ((device, seen) in if (everything) here.entries.toList() else chosen(here, listed)) if (!read(device, seen, listed?.get(device))) break
+        for ((device, seen) in if (everything) here.entries.toList() else chosen(here, listed)) if (!read(device, seen, listed?.get(device))) return unanswered(everything)
         return state(everything, unknown = listed == null || listed.keys.any { it !in known })
+    }
+
+    /**
+     * A reading that got no answer is one without news too: a device would be at work for ever on a console that is off. Only to show, though: before
+     * the console is touched its count must have been read, as a server with no room turns away whoever asks while that device is at work.
+     */
+    fun unanswered(everything: Boolean = false): OtherDevices? {
+        for (seen in known.values) seen.isStill()
+        return if (answered) state(everything, unknown = true) else null
+    }
+
+    private fun Seen.isStill() {
+        still++
+        stillAt = now()
     }
 
     /** The known ones keep their places, so that thousands of false files cannot take them. */
@@ -354,8 +369,8 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
         val before = seen.says
         val says = reading as? ConsoleActivity
         if (says != null && before != null && says.run == before.run && says.count <= before.count) {
-            seen.still++
-            seen.stillAt = now()
+            seen.isStill()
+            seen.sameAt = seen.stillAt
         } else {
             seen.newsAt = now()
             seen.still = 0
@@ -367,7 +382,7 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
 
     private fun state(everything: Boolean, unknown: Boolean) = OtherDevices(
         known.mapNotNull { (device, seen) ->
-            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && seen.stillAt - seen.newsAt >= NO_NEWS_MS) }
+            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && (if (everything) seen.sameAt else seen.stillAt) - seen.newsAt >= NO_NEWS_MS) }
         },
         unknown = unknown || known.values.any { seen -> seen.says.let { it == null || it.more > 0 } || seen.unread || everything && seen.bad > 0 },
         newer = known.values.any { it.newer },
@@ -382,14 +397,14 @@ class ActivityReader(private val files: PayloadTransport, private val own: Strin
 }
 
 /**
- * What this TV says of its own jobs on one console, and what the others do there with the same things. One for the app's whole run
- * ([StoreJobs.activity]): its file's count must go on, and a device's silence is of many readings.
+ * What this TV says of its own jobs on one console, and what the others do there with the same things. One a console for the app's whole run
+ * ([StoreJobs.activity]), wherever it answers ([at]): its file's count and history must go on, and a device's silence is of many readings.
  * What ended is only in that file, read before a job is added to it: nothing of it is kept on the TV.
  */
 internal class TvActivity(
-    private val files: ConsoleFiles,
+    files: ConsoleFiles,
     private val own: String,
-    private val isStill: (sure: Boolean) -> Boolean,
+    @Volatile private var isStill: (sure: Boolean) -> Boolean,
     private val isOnItsWay: (titleId: String) -> Boolean,
     private val now: () -> Long,
 ) {
@@ -404,6 +419,13 @@ internal class TvActivity(
     private var said = emptyList<ActivityJob>()
     private var written = true
     private var triedAt = 0L
+
+    /** The console may have another address by now, or another jailbreak's port. Never waits for what is under way. */
+    fun at(files: ConsoleFiles, isStill: (sure: Boolean) -> Boolean) = apply {
+        writer.files = files
+        reader.files = files
+        this.isStill = isStill
+    }
 
     private val ActivityJob.goesOn get() = running || state == "waiting"
     private fun all() = jobs.value + past.orEmpty()
@@ -422,7 +444,8 @@ internal class TvActivity(
             past = null
             said = emptyList()
         }
-        val before = others()
+        // The last reading may be of long ago: a second one now tells whether those on the same thing still give news.
+        val before = others()?.let { if (it.stop()) others() ?: it else it }
         if (before?.stop() == true) return before
         jobs.update { listOf(one) + it }
         if (before == null) return null // each try more is a wait of many seconds: [follow] says it, if it can be said
@@ -438,7 +461,7 @@ internal class TvActivity(
     private fun others() = if (isStill(false)) reader.turn(everything = true) else null
 
     /** What the others are doing, for a page that shows it: a light reading, and a job that begins meanwhile waits for it. */
-    @Synchronized fun look(): OtherDevices? = if (isStill(false)) reader.turn() else null
+    @Synchronized fun look(): OtherDevices? = if (isStill(false)) reader.turn() else (reader.unanswered() ?: OtherDevices(emptyList(), unknown = true, newer = false)).copy(elsewhere = true)
 
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }
@@ -464,9 +487,10 @@ internal class TvActivity(
 
     /** What the file says now. What an earlier run did not see the end of may have gone either way. Null: no answer, and its history would be lost. */
     private fun before(): List<ActivityJob>? {
+        fun read(name: String) = writer.files.run { asking({ if (!isStill(true)) throw FtpException("the console did not say that it is still there") }) { fetch("$DIR/$own.$name", READ_BYTES) } }
         val mine = try {
-            val name = "$DIR/$own.json"
-            ConsoleActivity.read(own, files.asking({ if (!isStill(true)) throw FtpException("the console did not say that it is still there") }) { files.fetch(name, READ_BYTES) }) as? ConsoleActivity
+            val bytes = try { read("json") } catch (e: FtpException) { if (e.missing) read("new") else throw e } // closed between the delete and the rename
+            ConsoleActivity.read(own, bytes) as? ConsoleActivity
         } catch (e: FtpException) {
             if (!e.final || e.passing) return null
             null

@@ -443,6 +443,32 @@ class StorageScreenTest {
         assertEquals(2, viewModel.state.value.left!!.items.size)
     }
 
+    // A question of the Store's is answered here too, once its page is closed.
+    @Test
+    fun aYesToAnInstallBeginsAfterAnotherConsolesJob() {
+        page(Ps5 to first)
+        settled()
+        val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Outro", "PPSA99998")
+        first.file("/data/orbislink/activity/3f9a1c07.json", ConsoleActivity.write("3f9a1c07", "c41b09e2", 1, listOf(theirs), emptyList()))
+        val said = StoreJobs.Said(jobs.activity(Ps5, 1337, "0a1b2c3d") { first }) { ActivityJob(it, "store_app", "tv", "waiting", "Outro", "PPSA99998") }
+        var installed = false
+        jobs.start(Ps5, "Outro", said = said) { installed = true; StoreOutcome(R.string.hbstore_installed) }
+        rule.waitUntil(10_000) { jobs.state.value is StoreJob.Asks }
+        viewModel.lookAgain()
+        until { it.other != null }
+        val gate = CountDownLatch(1)
+        assertTrue(jobs.start(other, "Segundo") { gate.await(); StoreOutcome(R.string.hbstore_installed) })
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(string(R.string.storage_waits)).assertIsDisplayed()
+        assertEquals(listOf("Outro"), jobs.waiting.value.map { it.name })
+        gate.countDown()
+        settled()
+        assertTrue(installed)
+        assertEquals(R.string.hbstore_installed, (viewModel.state.value.note as StoreJob.Done).outcome.message)
+        assertEquals(2, viewModel.state.value.left!!.items.size)
+    }
+
     @Test
     fun aReadingThatBreaksInAnUnforeseenWayIsAnError() {
         first.loses = { throw IllegalStateException() }

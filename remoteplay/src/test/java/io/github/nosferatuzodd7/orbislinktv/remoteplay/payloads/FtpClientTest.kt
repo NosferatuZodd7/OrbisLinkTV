@@ -486,6 +486,53 @@ class FtpClientTest {
         assertTrue(System.currentTimeMillis() - started < 3_000)
     }
 
+    // Another app's connection, or this one's own on its way out: nothing was sent yet, so asking again changes nothing twice.
+    @Test
+    fun aServerWithNoRoomIsAskedAgainForAFewSecondsAndNothingIsSentTwice() {
+        client()
+        val s = server!!
+        val c = FtpClient(FtpClient.Config("127.0.0.1", s.port, readTimeoutMs = 4_000, busyMs = 8_000))
+        for (reply in listOf("421 Too many connections", null)) {
+            s.full = reply
+            s.file("/data/a", byteArrayOf(1))
+            s.turnsAway.set(3)
+            c.delete("/data/a")
+            assertEquals(listOf("DELE /data/a"), s.commands)
+            s.commands.clear()
+        }
+        s.file("/data/a", byteArrayOf(1))
+        s.mutes = { it.startsWith("DELE") }
+        assertThrows(FtpException::class.java) { c.delete("/data/a") }
+        assertEquals(listOf("DELE /data/a"), s.commands)
+        s.turnsAway.set(Int.MAX_VALUE)
+        val hasty = FtpClient(FtpClient.Config("127.0.0.1", s.port, busyMs = 500))
+        val started = System.nanoTime()
+        assertFalse(assertThrows(FtpException::class.java) { hasty.size("/data/a") }.final)
+        assertTrue((System.nanoTime() - started) / 1_000_000 in 500..3_000)
+    }
+
+    // A page asks for folder after folder, and a wait for each would be a minute.
+    @Test
+    fun onlyAClientThatIsToldToWaitAsksAServerWithNoRoomAgain() {
+        val c = client()
+        server!!.turnsAway.set(100)
+        assertEquals(7, PayloadCatalog.load(PayloadLayout.Kind.PS5, c).unreachableFolders.size)
+        assertEquals(93, server!!.turnsAway.get())
+    }
+
+    // One that does not listen while it has a connection; one that was not there a moment ago is off, and nobody waits for it.
+    @Test
+    fun aServerThatWasThereAMomentAgoIsAskedAgainWhenItRefuses() {
+        fun ms(call: () -> Unit) = System.nanoTime().let { started -> call(); (System.nanoTime() - started) / 1_000_000 }
+        val off = java.net.ServerSocket(0).use { it.localPort }
+        assertTrue(ms { assertThrows(FtpException::class.java) { FtpClient(FtpClient.Config("127.0.0.1", off, busyMs = 8_000)).size("/data/a") } } < 250)
+        client().size("/data/a")
+        val port = server!!.port
+        server!!.close()
+        kotlin.concurrent.thread { Thread.sleep(600); server = MockFtp(mlsd = false).also { it.file("/data/a", byteArrayOf(1)); it.start(port) } }
+        assertEquals(1L, FtpClient(FtpClient.Config("127.0.0.1", port, busyMs = 8_000)).size("/data/a")) // another client, as the job's is not its activity file's
+    }
+
     // ── pure parser tests (no socket) ───────────────────────────────────────────
 
     @Test

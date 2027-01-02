@@ -346,7 +346,7 @@ class StoreAppTest {
         waitForFocus("") // More has no words: it is an icon, or not, by the room there is
         rule.onNodeWithText(string(R.string.console_store)).performSemanticsAction(SemanticsActions.OnClick)
         waitForFocus("Exemplo 0")
-        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(1_000); shown(string(R.string.activity_at_work, string(R.string.activity_op_store) + ", 42%", "Jogo de Exemplo")) }
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(1_000); shown(string(R.string.activity_at_work, string(R.string.activity_op_store).replaceFirstChar(Char::titlecase) + ", 42%", "Jogo de Exemplo")) }
         assertTrue(focused(), focused()!!.startsWith("Exemplo 0"))
     }
 

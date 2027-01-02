@@ -8,7 +8,7 @@ import io.github.nosferatuzodd7.orbislinktv.R
 
 private const val TITLE_SHOWN = 60
 
-/** Who works from [from], one of the activity file's words, as a sentence on this TV begins. */
+/** Who works from [from], one of the activity file's words, to begin a sentence. */
 internal fun who(context: Context, from: String): String = context.getString(
     when (from) {
         "pc" -> R.string.activity_who_pc
@@ -16,7 +16,7 @@ internal fun who(context: Context, from: String): String = context.getString(
         "phone-pc" -> R.string.activity_who_phone_pc
         else -> R.string.activity_who_phone_tv
     },
-).replaceFirstChar { it.titlecase(context.resources.configuration.locales[0]) }
+).capitalized(context)
 
 /** From where that is: "from the PC". */
 internal fun whoOf(context: Context, from: String): String = context.getString(
@@ -31,7 +31,7 @@ internal fun whoOf(context: Context, from: String): String = context.getString(
 /** How it goes, and how far it is when that is known. */
 internal fun OtherJob.how(context: Context): String {
     if (noNews) return context.getString(R.string.activity_state_no_news, whoOf(context, job.from))
-    val percent = if (job.percent < 0) "" else ", ${job.percent}%"
+    val percent = job.percentText
     return when (job.state) {
         "waiting" -> context.getString(R.string.activity_state_waiting, whoOf(context, job.from))
         "paused" -> context.getString(R.string.activity_state_paused)
@@ -78,13 +78,18 @@ internal fun doing(context: Context, op: String): String = context.getString(
 private fun OtherJob.text(context: Context): String {
     val title = if (job.title.length > TITLE_SHOWN) job.title.take(TITLE_SHOWN).dropLastWhile(Char::isHighSurrogate).trimEnd() + "…" else job.title
     if (noNews) return context.getString(R.string.activity_other_no_news, who(context, job.from), title)
-    return context.getString(R.string.activity_other, who(context, job.from), title, doing(context, job.op) + if (job.percent < 0) "" else ", ${job.percent}%")
+    return context.getString(R.string.activity_other, who(context, job.from), title, doing(context, job.op) + job.percentText)
 }
 
-/** The Store's line of a device at work on its console, the title last: it is what is cut where room is short. Null: none is. */
-internal fun OtherDevices.atWork(context: Context): String? = devices.filterNot { it.noNews }.firstNotNullOfOrNull { other -> other.says.jobs.firstOrNull { it.running }?.let { OtherJob(other.id, it, noNews = false) } }?.run {
-    context.getString(R.string.activity_at_work, doing(context, job.op) + if (job.percent < 0) "" else ", ${job.percent}%", job.title)
+/** The Store's line of a device at work on its console, what changes first and the title last: it is what is cut where room is short. Null: none is. */
+internal fun OtherDevices.atWork(context: Context): String? = devices.filterNot { it.noNews }.firstNotNullOfOrNull { other -> other.says.jobs.firstOrNull { it.running } }?.run {
+    context.getString(R.string.activity_at_work, doing(context, op).capitalized(context) + percentText, title)
 }
+
+private val ActivityJob.percentText get() = if (percent < 0) "" else ", $percent%"
+
+/** As a sentence on this TV begins. */
+internal fun String.capitalized(context: Context) = replaceFirstChar { it.titlecase(context.resources.configuration.locales[0]) }
 
 /** The question's words: a sentence a device, those at work first. */
 internal fun StoreJob.Asks.text(context: Context): String =

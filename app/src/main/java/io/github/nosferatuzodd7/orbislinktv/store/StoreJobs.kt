@@ -119,11 +119,13 @@ class StoreJobs(
      */
     internal fun isOnItsWay(console: Console, titleId: String) = handed[console.id to titleId]?.let { now() - it < ON_ITS_WAY_MS } == true
 
-    private val activities = ConcurrentHashMap<List<Any>, TvActivity>()
+    private val activities = ConcurrentHashMap<String, TvActivity>()
 
     /** What [own], this installation, says on [console], through its FTP server at [port]. */
-    internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles) = activities.getOrPut(listOf(console.id, console.address, port)) {
-        TvActivity(files(port), own, { sure -> runBlocking { isStill(console, sure) } }, { isOnItsWay(console, it) }, now)
+    internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles): TvActivity {
+        val at = files(port)
+        val still = { sure: Boolean -> runBlocking { isStill(console, sure) } }
+        return activities.getOrPut(console.id) { TvActivity(at, own, still, { isOnItsWay(console, it) }, now) }.at(at, still)
     }
 
     /** Where a job is said, and what it is there by its name ([JobControl.id]). */
@@ -155,8 +157,8 @@ class StoreJobs(
                     val told = others?.told(one) ?: Told()
                     updateRunning { it.copy(told = told) }
                     control.check() // the reading may have taken long
-                    // What a device at work is using is never deleted, whatever is answered.
-                    if (stage == Stage.Deleting) same.firstOrNull { !it.noNews }?.let { throw StoreException(StoreFailure.InUse, it.job.from) }
+                    // What a device at work is using is never deleted, whatever is answered. One that only waits may be closed for good: nobody promised news of it.
+                    if (stage == Stage.Deleting) same.firstOrNull { it.job.running && !it.noNews }?.let { throw StoreException(StoreFailure.InUse, it.job.from) }
                     if (same.any { it.isNewTo(known) }) StoreJob.Asks(console, name, stage, same, told) { start(console, name, stage, titleId, said, same, work) } else null
                 }
                 asks ?: StoreJob.Done(console, name, foreseen { work(control) })
@@ -202,11 +204,11 @@ class StoreJobs(
     /** The one on [console]. Takes effect between two blocks; a job past that point (see [StoreJob.Running.stoppable]) goes on to its end. */
     fun cancel(console: Console) = updateRunning { if (it.stoppable && it.console.id == console.id) it.copy(cancelling = true) else it }
 
+    /** What [taken] gives next. */
+    internal fun ended(console: Console): StoreJob? = _state.value?.takeIf { it !is StoreJob.Running && it.console.id == console.id } ?: untold[console.id]
+
     /** How the job on [console] ended, for the one who tells the user: it is given once. */
-    internal fun taken(console: Console): StoreJob? {
-        val ended = _state.value?.takeIf { it !is StoreJob.Running && it.console.id == console.id }
-        return if (ended != null && _state.compareAndSet(ended, null)) ended else untold.remove(console.id)
-    }
+    internal fun taken(console: Console): StoreJob? = ended(console)?.takeIf { _state.compareAndSet(it, null) || untold.remove(console.id, it) }
 
     private fun updateRunning(change: (StoreJob.Running) -> StoreJob.Running) {
         while (true) {
