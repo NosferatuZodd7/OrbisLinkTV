@@ -153,7 +153,7 @@ class SeveralConsolesTest {
     }
 
     private fun page(of: Box = sala) = StoreViewModel(
-        store(of), jobs, OfficialTools(temp.root, web.downloader, enabled = true), { hen }, saved = { boxes.map { it.console } },
+        store(of), jobs, OfficialTools(temp.root, web.downloader, enabled = true), { hen.takeIf { of !in locked } }, saved = { boxes.map { it.console } },
         storeOf = { one -> asked += one.name; boxes.single { it.console.id == one.id }.takeIf { it !in locked && one.state == ConsoleState.Ready }?.let(::store) },
     ).also { pages += it }
 
@@ -555,6 +555,24 @@ class SeveralConsolesTest {
         page.readAgain()
         page.until { it.error != null }
         assertFalse(page.state.value.open!!.of(sala).unseen)
+    }
+
+    /** Nobody looks at it any more: its row goes back to what was last known. */
+    @Test
+    fun thisConsoleLostWhileItsListIsReadIsNotLeftToBeLookedAt() {
+        val page = page()
+        page.open()
+        page.install(sala)
+        page.several { it.of(sala).job is StoreJob.Done }
+        val reads = CountDownLatch(1); val gate = CountDownLatch(1)
+        sala.disk.loses = { reads.countDown(); gate.await(10, TimeUnit.SECONDS); sala.disk.gone = true; true }
+        page.choose(sala.console)
+        page.back()
+        assertTrue(reads.await(10, TimeUnit.SECONDS))
+        assertTrue(page.state.value.open!!.of(sala).unseen)
+        locked += sala
+        gate.countDown()
+        assertFalse(page.until { it.lost }.open!!.of(sala).unseen)
     }
 
     private companion object {

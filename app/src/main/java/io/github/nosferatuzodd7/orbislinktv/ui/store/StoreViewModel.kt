@@ -142,7 +142,7 @@ class StoreViewModel(
         val now = stillOffered()
         now?.let { store.unlock = it }
         // How a job ended may be said nowhere else: it stays until the user closes it. Other consoles' page is not about this one.
-        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = it.sheet?.takeIf { s -> s.step is StoreStep.Done || s.step is StoreStep.Failed || s.step is StoreStep.Several }) }
+        _state.update { if (now != null) it.asProbed() else it.copy(lost = true, sheet = it.sheet?.takeIf { s -> s.step is StoreStep.Done || s.step is StoreStep.Failed || s.step is StoreStep.Several }).followed() }
         return now == null
     }
 
