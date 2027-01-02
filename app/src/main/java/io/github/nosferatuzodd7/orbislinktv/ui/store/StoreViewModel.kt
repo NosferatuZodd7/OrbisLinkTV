@@ -269,7 +269,7 @@ class StoreViewModel(
 
     override fun stop() {
         val job = (_state.value.sheet?.step as? StoreStep.Working)?.job ?: return
-        if (jobs.giveUp(store.console)) stopped() else if (job.canBeStopped) show(StoreStep.ConfirmStop(job))
+        if (jobs.giveUp(job)) stopped() else if (job.canBeStopped) show(StoreStep.ConfirmStop(job))
     }
 
     override fun retry() {

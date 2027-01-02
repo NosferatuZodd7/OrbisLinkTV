@@ -90,10 +90,10 @@ class ConsoleStore internal constructor(
 
     /** Starts a job that its activity file on the console tells of, if its FTP server answers: [op] and [paths], what it touches there, as the table of operations has them. */
     private fun start(
-        op: String, name: String, titleId: String, paths: (id: String) -> List<String>, stage: Stage = Stage.Checking, work: (JobControl) -> StoreOutcome,
+        op: String, name: String, titleId: String, paths: (id: String) -> List<String>, stage: Stage = Stage.Checking, several: Boolean = false, work: (JobControl) -> StoreOutcome,
     ): Boolean {
         val said = if (unlock.ftpSilent) null else StoreJobs.Said(activity) { ActivityJob(it, op, "tv", "waiting", name, titleId, paths = paths(it)) }
-        return jobs.start(console, name, stage, titleId, said, work = work)
+        return jobs.start(console, name, stage, titleId, said, several = several, work = work)
     }
 
     private val activity get() = jobs.activity(console, unlock.port, installation, activityFiles)
@@ -129,17 +129,27 @@ class ConsoleStore internal constructor(
     /** What a catalogue app's own signed file says about it. Blocking. */
     fun detail(app: CatalogueApp): CatalogueDetail = foreseen { catalogue.detail(app.titleId) }
 
-    /** [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified, or that what is there may be another app ([StoreRow.mayReplaceAnother]). */
-    fun install(source: StoreSource, agreedToReplace: Boolean): Boolean {
+    /** [row], of another console's list, as this one has it: one reading, of this title alone. Blocking; a [StoreException] is the console's. */
+    fun look(row: StoreRow): StoreRow = foreseen {
+        val installed = readInstalled(files(unlock.port), console.isPs5, setOf(row.titleId))
+        if (!installed?.packages?.get(row.titleId).isNullOrEmpty()) jobs.arrived(console, row.titleId)
+        storeRows(row.sources.mapNotNull { it.folder }, row.sources.mapNotNull { it.pkg }, installed, console.isPs5, onItsWay = { jobs.isOnItsWay(console, it) }).single()
+    }
+
+    /**
+     * [agreedToReplace]: the user confirmed that the installed version is removed once the new one is verified, or that what is there may be another app ([StoreRow.mayReplaceAnother]).
+     * [lists]: the Store whose list [source] is of. [several]: asked for on other consoles too.
+     */
+    fun install(source: StoreSource, agreedToReplace: Boolean, lists: ConsoleStore = this, several: Boolean = false): Boolean {
         val name = source.folder?.name ?: source.pkg!!.name
         val titleId = source.folder?.titleId ?: source.pkg!!.titleId
         val paths = { id: String -> listOfNotNull(staged(id), if (source.folder != null) "$HOMEBREW/$titleId" else null) }
-        return start(if (source.folder != null) "store_app" else "store_pkg", name, titleId, paths) { control ->
+        return start(if (source.folder != null) "store_app" else "store_pkg", name, titleId, paths, several = several) { control ->
             if (!source.installable) throw StoreException(StoreFailure.PackageKind)
             if (jobs.isOnItsWay(console, titleId)) throw StoreException(StoreFailure.AlreadyDownloading)
             val work = work(control)
             val outcome = if (source.folder != null) {
-                work.installFolder(source.folder, catalogue.detail(source.folder.titleId), folderWeb, agreedToReplace)
+                work.installFolder(source.folder, lists.catalogue.detail(source.folder.titleId), folderWeb, agreedToReplace)
             } else {
                 val address = try {
                     InetAddress.getByName(console.address)
