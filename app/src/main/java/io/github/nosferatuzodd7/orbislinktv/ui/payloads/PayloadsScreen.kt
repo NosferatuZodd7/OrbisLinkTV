@@ -292,6 +292,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
         icon = if (item.onBoot) OrbisIcons.Power else null,
         onClick = onClick,
         modifier = modifier,
+        tagLines = if (item.leftOf == null) 1 else 2, // cut before the other jailbreak's name, it would say that it starts by itself
         file = true,
         copied = item.port?.toString().orEmpty(),
     )

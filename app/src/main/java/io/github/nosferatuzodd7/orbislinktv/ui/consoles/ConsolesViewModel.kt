@@ -700,6 +700,9 @@ class ConsolesViewModel(
         }
     }
 
+    /** Whether the last answer to [answeringHen] is known, and not only the likeliest. */
+    fun isSureOfHen(consoleId: String): Boolean = (_state.value.unlocks[consoleId] as? Unlock.Hen)?.sure == true
+
     private suspend fun stillOffered(console: Console, @StringRes closed: Int, offered: (Console, Unlock?) -> Boolean): Boolean {
         val consoleId = console.id
         probe(consoleId)

@@ -267,6 +267,7 @@ class ConsolesViewModelTest {
             repository.unlocks[Ps5.id] = now
             assertEquals(name, viewModel.answeringHen(Ps5.id))
             assertEquals(now, viewModel.state.value.unlocks[Ps5.id])
+            assertEquals("$now", now is Unlock.Hen && now.installer != null, viewModel.isSureOfHen(Ps5.id)) // what a folder or nobody names is a guess: no note on it
         }
     }
 

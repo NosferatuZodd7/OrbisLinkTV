@@ -25,9 +25,11 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.IntSize
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
@@ -125,6 +127,15 @@ class PayloadsScreenTest {
         rule.waitForIdle()
         assertTrue(!dialogOpen())
         assertCardFocused(Elf)
+    }
+
+    /** Cut before the other jailbreak's name, it would read as if the payload started by itself: two lines hold it. */
+    @Test
+    fun aPayloadThatStartsUnderAnotherJailbreakSaysWhich() {
+        show(listOf(Elf, Elf.copy(path = "/data/x/other.elf", folderId = "onionhen-payloads", bootMechanism = AutoStart.MARKER, onBoot = true, leftOf = "OnionHEN")))
+        rule.onNodeWithText(rule.activity.getString(R.string.payloads_left_switches, "nexHEN", "OnionHEN")).assertExists()
+        fun lines(tag: String) = mutableListOf<TextLayoutResult>().also { rule.onNodeWithText(tag, substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single().layoutInput.maxLines
+        assertEquals(2, lines(rule.activity.getString(R.string.payloads_on_boot_left, "OnionHEN")))
     }
 
     @Test
