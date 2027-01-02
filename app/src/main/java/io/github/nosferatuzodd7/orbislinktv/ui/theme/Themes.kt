@@ -314,10 +314,10 @@ private val Counted = Regex("""\d+([.,]\d+)*[ \u00A0]?(%|[kKMGT]?B\b)|\d+(\.\d+)
 /** For the app's own name, a console's on its tile and a card's of another app. */
 internal fun TextStyle.display() = if (tactical) copy(fontFamily = Barlow, fontWeight = FontWeight.Bold) else copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold)
 
-/** [text] in this style, and the [name] in it as its owner wrote it; where the title has a colour, that is a place's and the name is in the text's. */
+/** [text] in this style, and the [name] in it as its owner wrote it; where the title has a colour, that is a place's and the name is in the text's. A name comes last, also where the page is called the same. */
 internal fun TextStyle.naming(text: String, name: String): AnnotatedString = buildAnnotatedString {
     append(text)
-    val at = text.indexOf(name)
+    val at = text.lastIndexOf(name)
     if (fontFamily == BarlowCapitals && name.isNotEmpty() && at >= 0) addStyle(SpanStyle(fontFamily = Barlow, letterSpacing = 0.sp, color = if (color.isUnspecified) color else TacticalColors.text), at, at + name.length)
 }
 

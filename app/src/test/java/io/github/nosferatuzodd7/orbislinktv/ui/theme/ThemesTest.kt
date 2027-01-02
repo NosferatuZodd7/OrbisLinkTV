@@ -216,6 +216,7 @@ class ThemesTest {
         val title = type.headlineMedium.naming("Payloads · Sala", "Sala")
         assertEquals("Payloads · Sala", title.text)
         assertEquals(listOf(11 to 15), title.spanStyles.map { it.start to it.end })
+        assertEquals("the page's own word is not the name", listOf(7 to 11), type.headlineMedium.naming("Loja · Loja", "Loja").spanStyles.map { it.start to it.end })
         assertNotEquals(type.headlineMedium.fontFamily, type.headlineMedium.asWritten().fontFamily)
         assertEquals("the app's own look has one face for both", emptyList<Any>(), typography(UiSize.Medium).headlineMedium.naming("Payloads · Sala", "Sala").spanStyles)
     }
@@ -334,12 +335,14 @@ class ThemesTest {
         }
     }
 
-    /** Its face is taller than the app's own: a title's line is as high as its letters, and only that keeps what is under it where it was. */
+    /** Its face is its own, and taller than the app's: a title's line is as high as its letters, and only that keeps what is under it where it was. */
     @Test
-    fun aTitleOfAThemeHasALineOfItsLetters() {
+    fun aTitleOfAThemeHasItsFaceAndALineOfItsLetters() {
+        val plain = with(typography(UiSize.Medium)) { listOf(displayMedium, displaySmall, headlineLarge, headlineMedium, bodyMedium).map { it.fontFamily } }
         for ((theme, _) in themes) with(typography(UiSize.Medium, theme)) {
             val leading = if (theme == Theme.Tactical) 1.11f else 1.14f
             for (style in listOf(displayMedium, displaySmall, headlineLarge, headlineMedium)) {
+                assertTrue("$theme", style.fontFamily !in plain)
                 assertEquals("$theme", leading, style.lineHeight.value / style.fontSize.value, 0.001f)
                 assertEquals("$theme", LineHeightStyle.Mode.Tight, style.lineHeightStyle?.mode)
             }

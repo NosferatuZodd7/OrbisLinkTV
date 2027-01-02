@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
@@ -242,11 +243,13 @@ internal fun NovaHorizon(cable: Cable, readings: Int, covered: Boolean, name: St
 /** The line of an end's circle; it changes as the news gets there. */
 @Composable
 private fun ring(cable: Cable, tv: Boolean, moves: Boolean, after: Int): Color {
+    val c = OrbisTheme.colors
+    val (bright, quiet) = if (c.own) Color.White to Quiet else c.text to c.textMuted
     val color = when (cable.state) {
-        NovaPanelState.Connected -> OrbisTheme.colors.ok
-        NovaPanelState.Working -> Color.White
-        NovaPanelState.NotConnected -> Quiet
-        NovaPanelState.NoAnswer, NovaPanelState.Failed -> if (tv) Color.White.copy(alpha = 0.86f) else Quiet
+        NovaPanelState.Connected -> c.ok
+        NovaPanelState.Working -> bright
+        NovaPanelState.NotConnected -> quiet
+        NovaPanelState.NoAnswer, NovaPanelState.Failed -> if (tv) bright.copy(alpha = 0.86f) else quiet
     }
     return animateColorAsState(color, if (moves) tween(300, after, LinearEasing) else snap(), label = "ring").value
 }
@@ -365,7 +368,7 @@ private fun Lights(passage: Passage, reach: Float, time: () -> Float) {
                 val around = spot(tint, 26f, 0f to 0.75f, 0.4f to 0.28f, 1f to 0f)
                 return Picture(null) {
                     drawCircle(around, 26 * dp, top, it)
-                    mark(square, EndFill, 9 * dp, top, it)
+                    mark(square, c.endFill, 9 * dp, top, it)
                     mark(square, color, 6 * dp, top, it)
                 }
             }
@@ -432,12 +435,14 @@ private fun EndName(name: String, align: TextAlign, address: String? = null) {
     val own = name.removeSuffix(" ($address)")
     Column {
         Text(own, Modifier.widthIn(max = 140.dp), style = style, textAlign = align, maxLines = if (own == name) 2 else 1, overflow = TextOverflow.Ellipsis)
-        if (own != name) Text("($address)", style = style, maxLines = 1)
+        if (own != name) Text("($address)", style = style.copied(), maxLines = 1)
     }
 }
 
-private val EndFill = Color(0xFF0B0C0E)
+private val OrbisColors.endFill get() = if (own) Color(0xFF0B0C0E) else panel
 
 @Composable
-private fun End(ring: Color, content: @Composable () -> Unit) =
-    Box(Modifier.size(EndSize).semantics { this[Underlay] = listOf(EndFill) }.background(EndFill, DotShape).border(2.dp, ring, DotShape), contentAlignment = Alignment.Center) { content() }
+private fun End(ring: Color, content: @Composable () -> Unit) {
+    val fill = OrbisTheme.colors.endFill
+    Box(Modifier.size(EndSize).semantics { this[Underlay] = listOf(fill) }.background(fill, DotShape).border(2.dp, ring, DotShape), contentAlignment = Alignment.Center) { content() }
+}

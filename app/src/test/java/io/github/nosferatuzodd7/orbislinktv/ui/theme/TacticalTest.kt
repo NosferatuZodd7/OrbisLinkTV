@@ -17,7 +17,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -30,6 +32,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.OtherDevice
 import io.github.nosferatuzodd7.orbislinktv.store.OtherDevices
 import io.github.nosferatuzodd7.orbislinktv.store.OtherJob
 import io.github.nosferatuzodd7.orbislinktv.store.Told
+import io.github.nosferatuzodd7.orbislinktv.ui.session.StreamMenu
 import io.github.nosferatuzodd7.orbislinktv.ui.store.OthersScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.store.OthersUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.store.SeveralRow
@@ -100,7 +103,7 @@ class TacticalTest {
     private val job = StoreJob.Running(ps4, app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
     private val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", app.name, app.titleId, percent = 42)
     private val asks = StoreJob.Asks(ps4, app.name, StoreStep.Stage.Checking, listOf(OtherJob("3f9a1c07", theirs, noNews = false)), Told()) { true }
-    private val others = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, listOf(theirs), emptyList()), noNews = false)), unknown = false, newer = false)
+    private val others = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, listOf(theirs, theirs.copy(id = "8f2b7d1e5a904c64", op = "install_pkg", title = "example.pkg")), emptyList()), noNews = false)), unknown = false, newer = false)
     /** One of two of the same name, told apart by its address. */
     private val named = ps4.copy(name = "${ps4.name} (${ps4.address})")
     private val several = StoreStep.Several(
@@ -114,7 +117,8 @@ class TacticalTest {
         name = name, path = "/data/$name", folderId = "data", size = 1, version = "", description = "", source = "", port = 9021,
         critical = critical, bootMechanism = AutoStart.NONE, configPath = "", onBoot = false,
     )
-    private val files = PayloadsState.Ready(listOf(payload("ftpsrv.elf"), payload("loader.bin", critical = true)), emptyList())
+    private val nexhens = payload("kstuff.elf").copy(folderId = "nexhen-payloads")
+    private val files = PayloadsState.Ready(listOf(payload("ftpsrv.elf"), payload("loader.bin", critical = true), nexhens), emptyList())
 
     private fun consoles(selected: SelectedConsole, registered: Set<String> = setOf(ps4.id)) = ConsolesUiState(listOf(ps4, ps5, resting), registeredIds = registered, selected = selected)
 
@@ -152,11 +156,14 @@ class TacticalTest {
         Shown("settings", open = string(R.string.settings_appearance)) { SettingsScreen(appearance = Appearance(theme = Theme.Tactical)) },
         Shown("about") { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) },
         Shown("nova") { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
+        Shown("nova, one of two") { NovaScreen(named, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
         Shown("nova details", open = string(R.string.nova_details)) { NovaScreen(ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) },
         Shown("nova to send", asks = true) { NovaScreen(ps4, NovaExamples.confirms, object : NovaEvents {}, onDone = {}) },
         Shown("nova settings question", asks = true) { NovaScreen(ps4, NovaExamples.settingsDiffer, object : NovaEvents {}, onDone = {}) },
         Shown("transfer code") { ReceiveTransferScreen(ReceiveState.EnterCode("123 456", "Office-PC", 3, lastWrong = false), {}, {}, {}, {}) },
     )
+
+    private val rest = Shown("rest mode", asks = true, open = string(R.string.stream_rest)) { StreamMenu(null, emptyList(), muted = false, {}, {}, {}, {}, {}, null, { true }) }
 
     @Composable
     private fun Sheet(selected: SelectedConsole) {
@@ -171,7 +178,7 @@ class TacticalTest {
     /** The navigation, the rows of a list and the labels beside a value or a field: never in capitals either. */
     private val labels = listOf(R.string.settings_ui_size, R.string.session_settings, R.string.sheet_address, R.string.hbstore_size, R.string.nova_choice_space, R.string.nova_choice_notices, R.string.consoles_add_by_address).map(::string)
 
-    private fun each(theme: Theme = Theme.Tactical, check: (Shown) -> Unit) {
+    private fun each(theme: Theme = Theme.Tactical, shown: List<Shown> = this.shown, check: (Shown) -> Unit) {
         var now by mutableStateOf(shown.first())
         rule.setContent {
             OrbisLinkTvTheme(appearance = Appearance(theme = theme)) { Box(Modifier.fillMaxSize().padding(top = 72.dp)) { key(now) { now.content() } } }
@@ -181,7 +188,7 @@ class TacticalTest {
             rule.mainClock.advanceTimeBy(1_000)
             rule.waitForIdle()
             if (each.open != null) {
-                val opens = rule.onNode(hasText(each.open, substring = true) and hasClickAction())
+                val opens = rule.onNode((hasText(each.open, substring = true) or hasContentDescription(each.open)) and hasClickAction())
                 opens.performSemanticsAction(SemanticsActions.RequestFocus)
                 opens.performSemanticsAction(SemanticsActions.OnClick)
                 rule.waitForIdle()
@@ -199,7 +206,7 @@ class TacticalTest {
         }
     }
 
-    /** An address is copied or compared, so it is in the fixed-width type wherever it stands; Tactical's figures already are, Ember's are not. */
+    /** An address, a path or a file's name is copied or compared, so it is in the fixed-width type wherever it stands but in a page's title; Tactical's figures already are, Ember's are not. */
     @Test fun anAddressIsInTheFixedWidthType() = addresses(Theme.Tactical)
     @Test fun anAddressIsInTheFixedWidthTypeInEmberToo() = addresses(Theme.Ember)
 
@@ -209,10 +216,10 @@ class TacticalTest {
         val failures = mutableSetOf<String>()
         each(theme) { on ->
             faces { text, at, face ->
-                if (Regex("""192\.0\.2\.\d+""").findAll(text).any { at in it.range }) { seen += on.name; if (face != mono) failures += "${on.name}: \"$text\"" }
+                if (Regex("""192\.0\.2\.\d+|/data/nexHEN/payloads|^example\.pkg""").findAll(text).any { at in it.range }) { seen += on.name; if (face != mono) failures += "${on.name}: \"$text\"" }
             }
         }
-        assertTrue("$seen", seen.containsAll(listOf("consoles", "a console's details", "several consoles", "several consoles, stop", "store, several consoles' line")))
+        assertTrue("$seen", seen.containsAll(listOf("consoles", "a console's details", "several consoles", "several consoles, stop", "store, several consoles' line", "nova, one of two", "payloads", "others")))
         assertEquals(emptySet<String>(), failures)
     }
 
@@ -236,11 +243,11 @@ class TacticalTest {
     @Test
     fun theCautionBandIsOnlyOverAWarningOrAQuestionThatChangesSomething() {
         val wrong = mutableListOf<String>()
-        each { on -> if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(Cautioned), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() != on.asks) wrong += on.name }
+        each(shown = shown + rest) { on -> if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(Cautioned), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() != on.asks) wrong += on.name }
         assertEquals(emptyList<String>(), wrong)
     }
 
-    /** A page or a question has one filled button, and one that only asks first is not filled. */
+    /** A page or a question has one filled button, and one that only asks first is not filled; a ticked console has the fill of what is chosen. */
     @Test
     fun noPageHasTwoFilledButtons() {
         val c = Theme.Tactical.colors!!
@@ -249,9 +256,23 @@ class TacticalTest {
             val filled = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.config.getOrNull(Underlay)?.single() in listOf(c.main, c.delete) && !it.config.contains(SemanticsProperties.Selected) }
             // Under a question, at the right, the page keeps its own.
             val asking = filled.filter { !on.asks || it.boundsInRoot.left > 600 }
+            if (on.name == "store transfer" && filled.any { it.config[Underlay] == listOf(c.delete) }) wrong += "stopping is asked about first"
+            if (on.name == "several consoles") {
+                if (asking.size != 1) wrong += "${asking.size} for the chosen consoles"
+                if (rule.onNode(isOn()).fetchSemanticsNode().config[Underlay] != listOf(c.chosen)) wrong += "the ticked console"
+            }
             if (asking.size > 1) wrong += "${on.name}: ${asking.map { it.config.getOrNull(SemanticsProperties.Text) }}"
         }
         assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** What goes on past a sheet's edge fades into the sheet. */
+    @Test
+    fun aSheetsTextFadesIntoItsPanel() {
+        val fades = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and SemanticsMatcher.keyIsDefined(Underlay)
+        each(Theme.Ember, shown.filter { it.name == "a console's details" || it.name == "store details" }) { on ->
+            assertEquals(on.name, listOf(listOf(Theme.Ember.colors!!.panel)), rule.onAllNodes(fades).fetchSemanticsNodes().map { it.config[Underlay] })
+        }
     }
 
     /** Ember and Bloom are round, and so is the app's own look. */

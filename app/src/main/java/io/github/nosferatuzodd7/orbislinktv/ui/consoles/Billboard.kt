@@ -1832,7 +1832,7 @@ private val SheetButtonPadding = 12.dp
  * Fades text into [color], at an edge it goes on past: there is more that way. No deeper than what is hidden there. Null: over
  * whatever is behind it, in a layer that cuts what is drawn past its sides (the glow of the Store's progress).
  */
-internal fun Modifier.fadeCutText(scroll: ScrollState, color: Color?) = (if (color == null) graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else this).drawWithContent {
+internal fun Modifier.fadeCutText(scroll: ScrollState, color: Color?) = (if (color == null) graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else semantics { this[Underlay] = listOf(color) }).drawWithContent {
     drawContent()
     val edge = color ?: Color.Transparent
     val inside = color?.copy(alpha = 0f) ?: Color.Black

@@ -219,16 +219,17 @@ fun OrbisChip(
 /**
  * A row of a list that opens a page (Settings): glass at rest, the white fill with black content while focused, like a
  * button. Its content reads LocalContentColor, so it turns black with the fill. [chosen]: the one whose choices are open.
+ * Not [usable], it only looks so: it takes the focus, to be read.
  */
 @Composable
-fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, usable: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
     val resting = if (chosen) c.chosen else c.glass
     val shape = MaterialTheme.shapes.medium
     Surface(
         onClick = onClick,
-        modifier = modifier.focusLook(focused, 1.05f, resting = resting).outlined({ focused.value }, shape, c.edge),
+        modifier = modifier.focusLook(focused, 1.05f, resting = resting).outlined({ focused.value }, shape, if (usable) c.edge else c.divider),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (focused.value) c.focus.takeOrElse { resting } else resting,

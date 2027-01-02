@@ -235,12 +235,14 @@ private class Below(private val room: Float) : BringIntoViewResponder {
 @Composable
 private fun ConsoleRow(one: SeveralRow, ticked: Boolean, says: String, onClick: () -> Unit, modifier: Modifier) {
     val can = one.source != null
+    val usable = can || one.job != null
     OrbisRow(
         onClick,
         modifier.fillMaxWidth().semantics {
-            if (can) { role = Role.Checkbox; toggleableState = ToggleableState(ticked) } else if (one.job == null) disabled()
+            if (can) { role = Role.Checkbox; toggleableState = ToggleableState(ticked) } else if (!usable) disabled()
         },
         chosen = ticked,
+        usable = usable,
     ) {
         val ink = LocalContentColor.current
         val quiet = ink.copy(alpha = OrbisTheme.colors.second)
@@ -251,7 +253,7 @@ private fun ConsoleRow(one: SeveralRow, ticked: Boolean, says: String, onClick: 
             if (can) TickBox(ticked)
             Column(Modifier.weight(1f)) {
                 // Its type first to keep its room: two of one name are told apart by the address at the name's end.
-                Text(name.addressed("${one.console.name} · ${if (one.console.isPs5) "PS5" else "PS4"}"), style = name, color = if (can || one.job != null) ink else quiet)
+                Text(name.addressed("${one.console.name} · ${if (one.console.isPs5) "PS5" else "PS4"}"), style = name, color = if (usable) ink else quiet)
                 Text(line.counting(says), style = line.copy(fontFeatureSettings = "tnum"), color = quiet)
             }
         }

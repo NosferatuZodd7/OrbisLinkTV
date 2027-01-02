@@ -336,7 +336,7 @@ change colours, faces, shapes and the backdrop, never a size, a place or a step;
   green, yellow and red for a state; blue or lilac for information, a console at rest included; GoldHEN's padlock is
   neutral. A message's words are ink, its tone is in the mark before them (`ToneText`, `ErrorText`).
 - Addresses, paths, file names, ports, versions and sizes are in the fixed-width type (`copied`, `copying`), Share Tech Mono
-  in Tactical: an address also inside a sentence or a button, where it tells two consoles of one name apart (`addressed`), and in
+  in Tactical: an address also inside a sentence or a button, where it tells two consoles of one name apart (`addressed`), but not in a page's title or a tile's or the hero's name, which have one face, and in
   Tactical the percentage of a job in its line (`counting`). In an app's card of the Store and in a question's words, numbers are text.
 - What scrolls in a side sheet fades into the theme's own panel (`fadeCutText`).
 - The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
