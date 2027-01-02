@@ -141,10 +141,10 @@ class TacticalTest {
     /** The navigation, the rows of a list and the labels beside a value or a field: never in capitals either. */
     private val labels = listOf(R.string.settings_ui_size, R.string.session_settings, R.string.sheet_address, R.string.hbstore_size, R.string.nova_choice_space, R.string.nova_choice_notices, R.string.consoles_add_by_address).map(::string)
 
-    private fun each(check: (Shown) -> Unit) {
+    private fun each(theme: Theme = Theme.Tactical, check: (Shown) -> Unit) {
         var now by mutableStateOf(shown.first())
         rule.setContent {
-            OrbisLinkTvTheme(appearance = Appearance(theme = Theme.Tactical)) { Box(Modifier.fillMaxSize().padding(top = 72.dp)) { key(now) { now.content() } } }
+            OrbisLinkTvTheme(appearance = Appearance(theme = theme)) { Box(Modifier.fillMaxSize().padding(top = 72.dp)) { key(now) { now.content() } } }
         }
         for (each in shown) {
             now = each
@@ -169,13 +169,15 @@ class TacticalTest {
         }
     }
 
-    /** An address is copied or compared, so it is in the fixed-width type wherever it stands. */
-    @Test
-    fun anAddressIsInTheFixedWidthType() {
-        val mono = typography(UiSize.Medium, Theme.Tactical).bodyMedium.mono().fontFamily
+    /** An address is copied or compared, so it is in the fixed-width type wherever it stands; Tactical's figures already are, Ember's are not. */
+    @Test fun anAddressIsInTheFixedWidthType() = addresses(Theme.Tactical)
+    @Test fun anAddressIsInTheFixedWidthTypeInEmberToo() = addresses(Theme.Ember)
+
+    private fun addresses(theme: Theme) {
+        val mono = typography(UiSize.Medium, theme).bodyMedium.mono().fontFamily
         val seen = mutableSetOf<String>()
         val failures = mutableSetOf<String>()
-        each { on ->
+        each(theme) { on ->
             faces { text, at, face ->
                 if (Regex("""192\.0\.2\.\d+""").findAll(text).any { at in it.range }) { seen += on.name; if (face != mono) failures += "${on.name}: \"$text\"" }
             }
