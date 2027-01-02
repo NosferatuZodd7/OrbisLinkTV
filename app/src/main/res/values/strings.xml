@@ -105,7 +105,7 @@
     <string name="hbstore_error_onionhen_page">OnionHEN\'s package installer is on, but it takes packages from a browser only. On a PC or phone, open the console\'s IP address with :12800 at the end, and drop the .pkg there. Or run Prospero Manager in Payloads, if the console has it, and try again.</string>
     <string name="hbstore_error_prospero_silent">Prospero Manager stopped answering. Run it again in Payloads, then try again.</string>
     <string name="hbstore_error_no_installer_ps4">The console\'s package installer does not answer. With GoldHEN, open Remote Package Installer and leave it on the screen. With nexHEN, turn on its package server (port 12800). Then try again.</string>
-    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. In etaHEN, turn on DPI v2 in its toolbox, under Services. With nexHEN, turn on its package server (port 9090). With any jailbreak, Prospero Manager will do too: run it in Payloads, if the console has it. Then try again.</string>
+    <string name="hbstore_error_no_installer_ps5">The console\'s package installer does not answer. In etaHEN, turn on DPI v2 in its toolbox, under Services. In nexHEN, its package server (port 9090). Or run Prospero Manager in Payloads, if the console has it. Then try again.</string>
     <string name="hbstore_silent_brief">Package installer not answering. Open a PKG-Zone app to see what to do.</string>
     <string name="hbstore_error_installer_changed">The console\'s package installer answered in a way this app does not know. It may be a newer version.</string>
     <string name="hbstore_error_delete_first">%1$s is already installed, and this console\'s installer cannot replace it. Delete it on the console first.</string>
