@@ -743,7 +743,7 @@ come from OrbisLink's `docs/PROVIDERS.md` and the upstream commits it pins, and 
     device is using. One that fails, stops or asks stops no other. Its row says how it goes; OK opens its question or its error in full.
   - With the page closed, a line under the Store's title says it of each, what asks and what failed first, and OK opens the page again. A failure or a question
     stays until it is told, there or in that console's own Store or Storage; one that went well goes with the page that showed it.
-  - Stopping one asks "only on" it or "on all" while more than one goes on or waits, also one asked for alone; it says on which of those that can still be stopped the installed version is already gone. What ended stays. The app's file is downloaded again for each console.
+  - Stopping one asks "only on" it or "on all" while more than one goes on or waits, also one asked for alone, but never a removal; it says on which of those that can still be stopped the installed version is already gone. What ended stays. The app's file is downloaded again for each console.
 - **On another device** (`ui/store/OthersScreen.kt`): what the other devices say they are doing on a console, from the console's More while its FTP
   server answers. A row a job, as Storage's: the title, what and from where, and how far or how it ended; those under way first, then the newest 10 that ended. It is
   only to be seen: OK opens a sheet that says where it can be stopped, with Close. Each job keeps its place from one reading to the next, and a new one never goes

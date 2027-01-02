@@ -449,7 +449,7 @@ class StoreViewModel(
             }
             is StoreStep.Several.Stop -> {
                 jobs.stop(step.titleId)
-                step.rows.forEach { if (it.job is StoreJob.Running) jobs.stop(step.titleId, it.console) } // one begun alone is on the page too
+                step.rows.forEach { if ((it.job as? StoreJob.Running)?.stoppable == true) jobs.stop(step.titleId, it.console) } // one begun alone is on the page too; a removal is not what was asked about
             }
             is StoreStep.Several.End -> (over.job as? StoreJob.Asks)?.takeIf(jobs::took)?.let { jobs.queue(StoreJob.Running(it.console, it.name, it.stage, titleId = it.titleId, several = it.several), it.goOn) }
             null -> Unit

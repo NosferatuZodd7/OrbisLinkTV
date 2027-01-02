@@ -388,6 +388,30 @@ class SeveralConsolesTest {
         assertEquals(listOf(null, null, null, null), boxes.map { it.version })
     }
 
+    /** "Stop installing" is not about it, and nobody would know that the app stays there. */
+    @Test
+    fun aRemovalThatWaitsIsNotStoppedWithTheInstalls() {
+        cave.has(1)
+        val gate = CountDownLatch(1)
+        val sending = quarto.holdsUploads(gate)
+        val page = page()
+        page.open()
+        page.install(quarto, sotao)
+        assertTrue(sending.await(10, TimeUnit.SECONDS))
+        val own = page(cave)
+        own.details()
+        own.askRemove()
+        own.confirm()
+        page.several { it.of(cave).waits }
+        page.choose(quarto.console)
+        page.confirm()
+        page.several { it.of(sotao).job == null && (it.of(quarto).job as StoreJob.Running).cancelling }
+        assertTrue(page.state.value.open!!.of(cave).waits)
+        gate.countDown()
+        page.several { it.of(cave).job is StoreJob.Done }
+        assertEquals(listOf(null, null, null, null), boxes.map { it.version })
+    }
+
     /** Past the point of stopping its yes would do nothing. */
     @Test
     fun theQuestionToStopGoesWithWhatCanBeStopped() {
