@@ -287,10 +287,11 @@ class ActivityReader(@Volatile var files: PayloadTransport, private val own: Str
         /** The console did not give it the last time: what it says stays, and may be old. */
         var unread = false
 
-        /** When its count last went up; the readings since, and when the last of them was. */
+        /** When its count last went up; the readings since, when the last of them was, and the last that got an answer. */
         var newsAt = 0L
         var still = 0
         var stillAt = 0L
+        var sameAt = 0L
 
         /** The listings in a row without it, and when the first was. */
         var missed = 0
@@ -322,7 +323,10 @@ class ActivityReader(@Volatile var files: PayloadTransport, private val own: Str
         return state(everything, unknown = listed == null || listed.keys.any { it !in known })
     }
 
-    /** A reading that got no answer is one without news too: a device would be at work for ever on a console that is off. */
+    /**
+     * A reading that got no answer is one without news too: a device would be at work for ever on a console that is off. Only to show, though: before
+     * the console is touched its count must have been read, as a server with no room turns away whoever asks while that device is at work.
+     */
     fun unanswered(everything: Boolean = false): OtherDevices? {
         for (seen in known.values) seen.isStill()
         return if (answered) state(everything, unknown = true) else null
@@ -366,6 +370,7 @@ class ActivityReader(@Volatile var files: PayloadTransport, private val own: Str
         val says = reading as? ConsoleActivity
         if (says != null && before != null && says.run == before.run && says.count <= before.count) {
             seen.isStill()
+            seen.sameAt = seen.stillAt
         } else {
             seen.newsAt = now()
             seen.still = 0
@@ -377,7 +382,7 @@ class ActivityReader(@Volatile var files: PayloadTransport, private val own: Str
 
     private fun state(everything: Boolean, unknown: Boolean) = OtherDevices(
         known.mapNotNull { (device, seen) ->
-            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && seen.stillAt - seen.newsAt >= NO_NEWS_MS) }
+            seen.says?.let { OtherDevice(device, it, noNews = seen.running && seen.still >= NO_NEWS_READINGS && (if (everything) seen.sameAt else seen.stillAt) - seen.newsAt >= NO_NEWS_MS) }
         },
         unknown = unknown || known.values.any { seen -> seen.says.let { it == null || it.more > 0 } || seen.unread || everything && seen.bad > 0 },
         newer = known.values.any { it.newer },

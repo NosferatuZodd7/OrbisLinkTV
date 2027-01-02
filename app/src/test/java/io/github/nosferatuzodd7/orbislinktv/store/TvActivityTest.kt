@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.ConsoleFiles
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
@@ -492,6 +493,49 @@ class TvActivityTest {
         clock += 24 * 3_600_000
         store.removeLeftover(left)
         assertEquals(listOf(true), asked().others.map { it.noNews })
+    }
+
+    // A server with no more room turns away whoever asks, and the device at work is who fills it.
+    @Test
+    fun readingsWithoutAnAnswerMakeNoDeviceSilentForADeletion() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        fun write() = others(theirs.copy(titleId = "", paths = listOf(left.path)))
+        fun outlivesATry() {
+            store.removeLeftover(left)
+            assertEquals(StoreFailure.InUse, (ended() as StoreJob.Failed).error.failure)
+        }
+        write()
+        store.others()
+        repeat(6) { clock += 10_000; write() } // on another page meanwhile
+        loses = { it == "list /data/orbislink/activity" }
+        outlivesATry()
+        repeat(9) { clock += 5_000; store.others() }
+        assertTrue(store.others()!!.devices.single().noNews) // for a page that shows it
+        outlivesATry()
+        loses = { false }
+        outlivesATry()
+    }
+
+    @Test
+    fun aDeviceThatHoldsTheOnlyConnectionIsNotSilent() {
+        console.file("${left.path}/a.bin", "123").folder("/data/homebrew/PPSA99999")
+        others(theirs.copy(titleId = "", paths = listOf(left.path)))
+        MiniFtp(console, MiniFtp.Full.Says421).use { ftp ->
+            val store = real(ftp)
+            assertEquals(1, store.others()!!.devices.size)
+            clock += 60_000
+            val held = CountDownLatch(1)
+            val over = CountDownLatch(1)
+            val sender = kotlin.concurrent.thread {
+                FtpClient(FtpClient.Config("127.0.0.1", ftp.port, busyMs = 8_000)).upload("/data/orbislink/part") { it.write(1); it.flush(); held.countDown(); over.await() }
+            }
+            assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            store.removeLeftover(left)
+            val end = ended()
+            over.countDown()
+            sender.join()
+            assertEquals(StoreFailure.InUse, (end as? StoreJob.Failed)?.error?.failure)
+        }
     }
 
     @Test
