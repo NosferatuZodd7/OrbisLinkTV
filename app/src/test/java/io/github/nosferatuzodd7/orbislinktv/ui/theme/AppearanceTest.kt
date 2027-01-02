@@ -56,6 +56,44 @@ class AppearanceTest {
     }
 
     @Test
+    fun aThemeIsKeptByTheNameEveryOrbisLinkAppGivesItAndAnUnknownOneIsTheAppsOwnLook() {
+        val store = AppearanceStore(prefs)
+        assertEquals(Theme.Premiere, store.load().theme)
+        for ((name, theme) in listOf("tactical" to Theme.Tactical, "ember" to Theme.Ember, "bloom" to Theme.Bloom)) {
+            store.save(Appearance(accent = Accent.Nova, theme = theme, scene = false))
+            assertEquals(name, prefs.getString("theme", null))
+            assertEquals(Appearance(accent = Accent.Nova, theme = theme, scene = false), store.load())
+        }
+        prefs.edit().putString("theme", "Ember").commit()
+        assertEquals(Theme.Premiere, store.load().theme)
+    }
+
+    @Test
+    fun aThemeHidesTheChoicesItHasNoUseForAndKeepsThem() {
+        var appearance by mutableStateOf(Appearance(Accent.Nova, Backdrop.Aurora, motion = Motion.Off))
+        var colors = PremiereColors
+        var shown = Appearance()
+        rule.setContent { OrbisLinkTvTheme(appearance = appearance) { colors = OrbisTheme.colors; shown = OrbisTheme.appearance; SettingsScreen(appearance = appearance, onAppearanceChange = { appearance = it }) } }
+        focusAppearance()
+        val own = listOf("Colour", "Background", "Background intensity")
+        own.forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithText("Scene on the Consoles page").assertDoesNotExist()
+        rule.onNodeWithText("Ember").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        own.forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+        rule.onNodeWithText("Scene on the Consoles page").assertExists()
+        assertEquals(Color(0xFFD88A32), colors.main)
+        assertEquals("a hidden choice does nothing", Backdrop.Solid to Motion.Video, shown.backdrop to shown.motion)
+        rule.onNodeWithText("Tactical").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithText("Scene on the Consoles page").assertDoesNotExist()
+        rule.onNodeWithText("OrbisLink TV").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(Appearance(Accent.Nova, Backdrop.Aurora, motion = Motion.Off), appearance)
+        assertEquals(orbisColors(Accent.Nova), colors)
+    }
+
+    @Test
     fun theInterfaceSizeIsKeptBesideTheAppearance() {
         AppearanceStore(prefs).save(Appearance(Accent.Sdk))
         UiSizeStore(prefs).save(UiSize.Small)

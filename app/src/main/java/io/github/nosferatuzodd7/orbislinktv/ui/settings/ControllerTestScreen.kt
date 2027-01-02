@@ -27,9 +27,11 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.InputNormalizer
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.PadButton
 import io.github.nosferatuzodd7.orbislinktv.session.CapturePointer
 import io.github.nosferatuzodd7.orbislinktv.session.ControllerTestInput
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import kotlinx.coroutines.delay
 
 private data class KeyReading(val device: String, val keyCode: Int, val scanCode: Int, val layout: ButtonLayout, val button: PadButton?)
@@ -83,7 +85,7 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
 
     val done = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().testTag(CONTROLLER_TEST_TAG), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.controller_test_title), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.controller_test_title), Sign.Settings)
         Text(stringResource(R.string.controller_test_hint), style = MaterialTheme.typography.bodySmall)
         val key = reading
         if (key == null) {
@@ -103,7 +105,7 @@ fun ControllerTestScreen(controllers: ControllerManager, onDone: () -> Unit) {
         val pressed = PadButton.entries.filter { it.bit != 0 && sent.isPressed(it.bit) }
             .map { if (it == PadButton.Touchpad && touchSide != null) touchSide else padButtonLabel(it) }
         val line = (pressed + "L2 ${sent.l2}" + "R2 ${sent.r2}" + "L (${sent.leftX}, ${sent.leftY})" + "R (${sent.rightX}, ${sent.rightY})").joinToString(" · ")
-        Text(stringResource(R.string.controller_test_sends, line), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFamily))
+        Text(stringResource(R.string.controller_test_sends, line), style = MaterialTheme.typography.bodyMedium.mono())
         OrbisButton(onClick = onDone, modifier = Modifier.focusRequester(done)) { Text(stringResource(R.string.controllers_done)) }
     }
     LaunchedEffect(Unit) { done.requestFocus() }

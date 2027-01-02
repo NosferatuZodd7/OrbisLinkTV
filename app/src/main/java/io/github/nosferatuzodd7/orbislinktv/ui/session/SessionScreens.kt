@@ -5,6 +5,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.session.mayKeepFrame
 import io.github.nosferatuzodd7.orbislinktv.session.copyFrame
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
@@ -26,7 +28,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,9 +100,15 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.edged
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
@@ -347,7 +355,7 @@ private const val WARNING_LATE_MS = 2_000L
  * until it ends ([BlockedNotice]); the picture stays visible under it.
  */
 @Composable
-private fun BlockedBanner(blocked: Boolean) {
+internal fun BlockedBanner(blocked: Boolean) {
     val notice = remember { BlockedNotice() }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(blocked) {
@@ -364,10 +372,10 @@ private fun BlockedBanner(blocked: Boolean) {
     val colors = OrbisTheme.colors
     Box(Modifier.fillMaxSize().padding(top = 32.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.widthIn(max = 560.dp).background(colors.glassRaised, MaterialTheme.shapes.large).edged(colors, MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(OrbisIcons.Info, contentDescription = null, Modifier.size(22.dp), tint = colors.textMuted)
+            Icon(OrbisIcons.themed(OrbisIcons.Info), contentDescription = null, Modifier.size(22.dp), tint = colors.info.takeOrElse { colors.textMuted })
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.session_content_blocked), color = colors.text, style = MaterialTheme.typography.bodyLarge)
         }
@@ -375,9 +383,9 @@ private fun BlockedBanner(blocked: Boolean) {
 }
 
 @Composable
-private fun Status(text: String) {
+internal fun Status(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Text(text, color = OrbisTheme.colors.text, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -429,9 +437,9 @@ internal fun StreamMenu(
         Column(Modifier.align(Alignment.BottomStart).padding(overscan), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             if (restFailed) Text(stringResource(R.string.stream_rest_failed), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(if (onPsButton) R.string.stream_ps_hint else R.string.stream_controller_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), // room for the focused one to grow
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) 8.dp else 12.dp, vertical = 4.dp), // room for the focused one to grow, and for a theme's ring
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus))
+                OverlayButton(OrbisIcons.Play, R.string.stream_resume, onResume, Modifier.focusRequester(resumeFocus), main = true)
                 // PS2 classics on the PS4 read the left half as Select and the right half as Start.
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_left, { onTouchpad(true) })
                 OverlayButton(OrbisIcons.Touchpad, R.string.stream_touchpad_right, { onTouchpad(false) })
@@ -449,12 +457,12 @@ internal fun StreamMenu(
 }
 
 @Composable
-private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
+private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier, main: Boolean = false, onLongClick: (() -> Unit)? = null) {
     // Icons only, the focused one with its word too, so the whole row fits one line in every language and size.
     var focused by remember { mutableStateOf(false) }
     val text = stringResource(label)
-    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, onLongClick = onLongClick) {
-        Icon(icon, contentDescription = if (focused) null else text, Modifier.size(20.dp))
+    OrbisButton(onClick = onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, main = main, onLongClick = onLongClick) {
+        Icon(OrbisIcons.themed(icon), contentDescription = if (focused) null else text, Modifier.size(20.dp))
         if (focused) {
             Spacer(Modifier.width(10.dp))
             Text(text, maxLines = 1)
@@ -466,7 +474,7 @@ private fun OverlayButton(icon: ImageVector, @StringRes label: Int, onClick: () 
 @Composable
 private fun StreamStatsPanel(stats: StreamStats?, pads: List<GamepadInfo>, modifier: Modifier = Modifier) {
     val unavailable = stringResource(R.string.stat_unavailable)
-    val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    val style = MaterialTheme.typography.bodySmall.figures()
     @Composable fun Stat(text: String) = Text(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Column(
         modifier.widthIn(max = 280.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(Spacing.Large).testTag(STREAM_STATS_TAG),
@@ -509,16 +517,16 @@ private fun PictureAdjust(picture: PictureOffset, resizing: Boolean, onMove: (In
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(380.dp).background(OrbisTheme.colors.panelAlt.copy(alpha = 0.94f), MaterialTheme.shapes.large)
+            Modifier.width(380.dp).background(OrbisTheme.colors.run { if (own) panelAlt.copy(alpha = 0.94f) else panelAlt }, MaterialTheme.shapes.large).edged(OrbisTheme.colors, MaterialTheme.shapes.large)
                 .padding(Spacing.XLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
             if (resizing) {
-                Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture_size), style = MaterialTheme.typography.titleMedium.asTitle())
                 Text(stringResource(R.string.stream_picture_size_hint))
                 Text(stringResource(R.string.stream_picture_size_value, "${picture.size / 10} %"))
             } else {
-                Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stream_picture), style = MaterialTheme.typography.titleMedium.asTitle())
                 Text(stringResource(R.string.stream_picture_hint))
                 Text(stringResource(R.string.stream_picture_values, "%+.1f %%".format(picture.x / 10f), "%+.1f %%".format(picture.y / 10f)))
             }
@@ -539,11 +547,11 @@ private fun RestConfirmation(isPs5: Boolean, mayTurnOff: Boolean, onCancel: () -
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().padding(overscanPadding()), contentAlignment = Alignment.Center) {
         TextOverButtons(
-            Modifier.width(if (mayTurnOff) 720.dp else 460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true)
+            Modifier.width(if (mayTurnOff) 720.dp else 460.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large, raised = true).cautioned()
                 .padding(Spacing.XLarge).testTag(REST_CONFIRM_TAG),
             Spacing.Medium,
             text = {
-                Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.stream_rest_title), style = MaterialTheme.typography.headlineSmall.asTitle())
                 Text(stringResource(R.string.stream_rest_body))
                 if (isPs5) Text(stringResource(R.string.stream_rest_ps5))
                 if (mayTurnOff) Text(stringResource(R.string.stream_rest_ps5_14))
@@ -553,7 +561,7 @@ private fun RestConfirmation(isPs5: Boolean, mayTurnOff: Boolean, onCancel: () -
                 OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                     Text(stringResource(R.string.stream_rest_cancel))
                 }
-                OrbisButton(onClick = onConfirm) { Text(stringResource(R.string.stream_rest)) }
+                OrbisButton(onClick = onConfirm, main = true) { Text(stringResource(R.string.stream_rest)) }
             }
         }
     }
@@ -576,11 +584,8 @@ internal fun LoginPinPrompt(retry: Boolean, onSubmit: (CharArray) -> Unit, onCan
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                stringResource(if (retry) R.string.session_login_pin_retry else R.string.session_login_pin_body),
-                color = if (retry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
+            Text(stringResource(R.string.session_login_pin_title), style = MaterialTheme.typography.headlineSmall.asTitle())
+            if (retry) ToneText(stringResource(R.string.session_login_pin_retry), OrbisTheme.colors.error) else Text(stringResource(R.string.session_login_pin_body), color = OrbisTheme.colors.text)
             NumericKeypad(
                 value = digits,
                 onValueChange = { digits = it },
@@ -607,7 +612,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
         Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        Text(stringResource(R.string.controllers_title), style = type.headlineMedium)
+        PageTitle(stringResource(R.string.controllers_title), Sign.Settings)
         // Under the title, not a footer: how the stream menu opens is the one thing to know before the cards.
         Text(stringResource(R.string.controllers_menu_hint), Modifier.widthIn(max = 720.dp), style = type.bodyLarge, color = colors.textMuted)
         if (pads.isEmpty()) Text(stringResource(R.string.controllers_none))
@@ -618,7 +623,7 @@ fun ControllersScreen(pads: List<GamepadInfo>, layouts: Map<Int, ButtonLayout>, 
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val buttons = layouts[pad.id] ?: ButtonLayout.Android
                     Text("${pad.name} · ${stringResource(pad.profile.family.labelRes())}", style = type.titleSmall, color = colors.text)
-                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelSmall.copy(fontFamily = MonoFamily), color = colors.textMuted)
+                    Text("%04X:%04X".format(pad.profile.vendorId, pad.profile.productId), style = type.labelSmall.mono(), color = colors.textMuted)
                     Text(stringResource(R.string.capability_sent_as_ds4), Modifier.padding(top = 6.dp), style = type.bodySmall)
                     Text(stringResource(R.string.capability_buttons, stringResource(buttons.labelRes())), style = type.bodySmall)
                     Text(stringResource(R.string.capability_rumble, yesNo(pad.hasRumble)), style = type.bodySmall)

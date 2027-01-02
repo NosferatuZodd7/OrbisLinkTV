@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui.about
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copying
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
@@ -70,23 +78,25 @@ import io.github.nosferatuzodd7.orbislinktv.ui.settings.labelRes
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PrimaryRoom
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.updater.Channel
 
-private val Pill = PillShape
 
 /**
  * About (ADR-0002), lean: the logo, the name, the version, the channel, Check for updates in the first slot, the
@@ -184,23 +194,23 @@ private fun Hero(
             Modifier.size(80.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(stringResource(R.string.app_name), style = type.displayMedium, color = colors.text)
+            Text(stringResource(R.string.app_name), style = type.displayMedium.asWritten(), color = colors.title.takeOrElse { colors.text })
             Text(stringResource(R.string.about_tagline), Modifier.widthIn(max = 560.dp), style = type.bodyMedium, color = colors.textMuted)
             // A debug or locally built APK has no updater: its buttons still answer, with why.
             var askedWhileDisabled by rememberSaveable { mutableStateOf(false) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 Tag("v$version", colors.textMuted, mono = true)
                 // The channel tag switches it, as Settings > Updates does: Up from the buttons below reaches it.
                 val tagFocused = rememberFocused()
                 Surface(
                     onClick = { if (updates.enabled) onToggleChannel() else askedWhileDisabled = true },
                     // Alone on its line: Left and Right stay, never down a line to the buttons.
-                    modifier = Modifier.focusLook(tagFocused, 1.05f).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
-                    shape = ClickableSurfaceDefaults.shape(Pill),
+                    modifier = Modifier.focusLook(tagFocused, 1.05f).outlined({ tagFocused.value }, PillShape, colors.outlineSmall).focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
+                    shape = ClickableSurfaceDefaults.shape(PillShape),
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (tagFocused.value) colors.focus else Color.Transparent,
-                        focusedContainerColor = colors.focus,
-                        pressedContainerColor = colors.focus,
+                        containerColor = if (tagFocused.value) colors.focus.takeOrElse { Color.Transparent } else Color.Transparent,
+                        focusedContainerColor = colors.focus.takeOrElse { Color.Transparent },
+                        pressedContainerColor = colors.focus.takeOrElse { Color.Transparent },
                     ),
                     glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
                     scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
@@ -208,7 +218,7 @@ private fun Hero(
                     val beta = updates.channel == Channel.BETA
                     Tag(
                         stringResource(if (beta) R.string.about_channel_beta else R.string.about_channel_stable),
-                        if (tagFocused.value) colors.onFocus else if (beta) colors.warn else colors.textMuted,
+                        if (!colors.own) colors.control else if (tagFocused.value) colors.onFocus else if (beta) colors.warn else colors.textMuted,
                         pill = true,
                     )
                 }
@@ -222,6 +232,7 @@ private fun Hero(
                 OrbisButton(onClick = { if (updates.enabled) onCheck() else askedWhileDisabled = true }, Modifier.focusRequester(checkFocus), primary = true) {
                     Text(stringResource(R.string.updates_check))
                 }
+                if (!colors.own) PrimaryRoom()
                 OrbisButton(onClick = onOpenLicense, modifier = Modifier.focusRequester(openers.requester(0))) { Text(stringResource(R.string.about_full_license)) }
                 OrbisButton(onClick = onOpenNotices, modifier = Modifier.focusRequester(openers.requester(1))) { Text(stringResource(R.string.about_notices)) }
                 OrbisButton(onClick = onOpenCredits, modifier = Modifier.focusRequester(openers.requester(2))) { Text(stringResource(R.string.about_credits_open)) }
@@ -237,9 +248,10 @@ private fun Hero(
                     else -> null
                 }
             }
-            status?.let { (text, color) -> Text(text, style = type.bodySmall, color = color) }
+            status?.let { (text, tone) -> ToneText(text, tone, style = type.bodySmall) }
+            val source = stringResource(R.string.source_url).removePrefix("https://")
             Text(
-                stringResource(R.string.about_source, stringResource(R.string.source_url).removePrefix("https://")),
+                type.bodySmall.copying(stringResource(R.string.about_source, source), source),
                 Modifier.padding(top = Spacing.Small),
                 style = type.bodySmall,
                 color = colors.textMuted,
@@ -260,7 +272,7 @@ private fun MadeBy() {
             .padding(horizontal = Spacing.XLarge, vertical = Spacing.Large),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
-        Text(stringResource(R.string.about_made_by), style = type.labelLarge, color = colors.textMuted)
+        Text(stringResource(R.string.about_made_by), style = type.labelLarge.copy(color = colors.textMuted).asGroup())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
@@ -268,15 +280,15 @@ private fun MadeBy() {
                     contentDescription = "NosferatuZodd7",
                     Modifier.size(width = 200.dp, height = 92.dp),
                     contentScale = ContentScale.Fit,
-                    // Its cream graded to the cool white of the text: black stays black, light turns blue-white.
-                    colorFilter = CoolWhite,
+                    // Its cream graded to the cool white of the text: black stays black, light turns blue-white; a theme keeps the cream.
+                    colorFilter = CoolWhite.takeIf { OrbisTheme.appearance.theme == Theme.Premiere },
                 )
                 Text(stringResource(R.string.about_creator_role), style = type.bodySmall, color = colors.textMuted)
             }
             Text("×", style = type.headlineMedium.copy(fontWeight = FontWeight.Normal), color = colors.textMuted)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // Claude in words only: Anthropic's logo is theirs to place.
-                Text("Claude", style = type.displaySmall, color = colors.text)
+                Text("Claude", style = type.displaySmall.display(), color = colors.text)
                 Text("Anthropic", style = type.labelMedium, color = colors.textMuted)
                 Text(stringResource(R.string.about_claude_role), Modifier.padding(top = 4.dp), style = type.bodySmall, color = colors.textMuted)
             }
@@ -291,7 +303,7 @@ private fun Credits(firstRow: Modifier = Modifier) {
     // Each card spans 4 of the 12 columns: three a row at every interface size.
     val columns = 3
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.about_credits_title), style = type.headlineSmall, color = colors.text)
+        Text(stringResource(R.string.about_credits_title), style = type.headlineSmall.asGroup())
         credits.chunked(columns).forEachIndexed { i, row ->
             Row((if (i == 0) firstRow else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 row.forEach { CreditCard(it, Modifier.weight(1f).fillMaxHeight()) }
@@ -314,7 +326,7 @@ private fun CreditCard(credit: Credit, modifier: Modifier = Modifier) {
             Text(
                 buildAnnotatedString {
                     append(credit.license)
-                    if (credit.version.isNotEmpty()) withStyle(SpanStyle(fontFamily = MonoFamily)) { append("  " + credit.version) }
+                    if (credit.version.isNotEmpty()) withStyle(SpanStyle(fontFamily = type.bodySmall.mono().fontFamily)) { append("  " + credit.version) }
                 },
                 Modifier.padding(top = 4.dp),
                 style = type.labelSmall,
@@ -337,7 +349,7 @@ private fun Footer() {
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .border(FocusBorderWidth, if (focused) colors.focus else Color.Transparent, shape)
+            .border(FocusBorderWidth, if (focused) colors.ring else Color.Transparent, shape)
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
@@ -346,7 +358,7 @@ private fun Footer() {
             stringResource(R.string.about_copyright) + " · " + stringResource(R.string.about_no_warranty),
             stringResource(R.string.about_trademarks),
             stringResource(R.string.about_source, source),
-        ).forEach { Text(it, Modifier.fillMaxWidth(), style = style, color = colors.textMuted) }
+        ).forEach { Text(style.copying(it, source), Modifier.fillMaxWidth(), style = style, color = colors.textMuted) }
     }
 }
 
@@ -366,9 +378,9 @@ private val CoolWhite = ColorFilter.colorMatrix(
 private fun Tag(text: String, tone: Color, mono: Boolean = false, pill: Boolean = false) = Text(
     text,
     Modifier
-        .then(if (pill) Modifier.background(tone.copy(alpha = 0.14f), Pill) else Modifier)
+        .then(if (pill) Modifier.background(OrbisTheme.colors.tag.takeOrElse { tone.copy(alpha = 0.14f) }, PillShape) else Modifier)
         .padding(horizontal = if (pill) 12.dp else 0.dp, vertical = 4.dp),
-    style = MaterialTheme.typography.labelMedium.let { if (mono) it.copy(fontFamily = MonoFamily) else it },
+    style = MaterialTheme.typography.labelMedium.let { if (mono) it.mono() else it },
     color = tone,
 )
 

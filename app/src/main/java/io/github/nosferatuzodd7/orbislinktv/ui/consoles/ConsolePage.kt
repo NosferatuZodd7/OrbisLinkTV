@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -39,9 +40,12 @@ import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.ReportScroll
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.accountLabel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 
 private enum class RegStep { Account, Pin }
@@ -81,13 +85,7 @@ internal fun RegistrationPage(
     ) {
         Column(Modifier.weight(1f).padding(top = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             HeroMeta(console, isRegistered = false, unlock = null)
-            Text(
-                console.name,
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            PageTitle(console.name, Sign.Consoles, Modifier.semantics { heading() }, name = console.name, maxLines = 3)
             Text(stringResource(R.string.register_title), style = MaterialTheme.typography.titleMedium, color = colors.textMuted)
             when {
                 selected.error == ConsolesError.NoAnswer -> ErrorText(stringResource(R.string.register_no_answer))
@@ -208,7 +206,7 @@ private fun AccountStep(
                 onClick = { onUse(account.accountId) },
                 enabled = !isBusy,
                 modifier = if (i == 0) Modifier.focusRequester(primaryFocus).showsPageTop(page) else Modifier,
-            ) { Text(accountLabel(account)) }
+            ) { Text(accountLabel(account), style = LocalTextStyle.current.asWritten()) }
         }
         Row(if (savedAccounts.isEmpty()) Modifier.showsPageTop(page) else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(

@@ -1,5 +1,8 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.consoles
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.session.PreviewStore
 import io.github.nosferatuzodd7.orbislinktv.session.StreamSettingsStore
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.SessionState
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Devices
@@ -69,6 +72,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
@@ -77,9 +81,12 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import io.github.nosferatuzodd7.orbislinktv.session.LastSession
 import io.github.nosferatuzodd7.orbislinktv.session.LastSessionStore
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusBorderWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import androidx.compose.ui.unit.LayoutDirection
@@ -491,7 +498,7 @@ private fun StoreBanner(
 @Composable
 private fun AddConsolePage(form: AddConsoleForm, fieldFocus: FocusRequester, onSubmit: (String) -> Unit, onCancel: () -> Unit) {
     Column(Modifier.padding(top = LocalTopInset.current), verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-        Text(stringResource(R.string.consoles_add_by_address), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.consoles_add_by_address), Sign.Consoles)
         AddConsoleFormContent(form, fieldFocus, onSubmit, onCancel)
     }
 }
@@ -529,7 +536,7 @@ private fun AddConsoleFormContent(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             // Stays enabled while adding: a disabled button would drop the focus; the view model ignores a second submit.
-            OrbisButton(onClick = submit, modifier = Modifier.focusRequester(confirmFocus)) { Text(stringResource(R.string.consoles_add_confirm)) }
+            OrbisButton(onClick = submit, modifier = Modifier.focusRequester(confirmFocus), main = true) { Text(stringResource(R.string.consoles_add_confirm)) }
             OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
         when {
@@ -553,6 +560,7 @@ internal fun RemoteTextField(
     onSubmit: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val colors = OrbisTheme.colors
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
@@ -602,8 +610,8 @@ internal fun RemoteTextField(
         decorator = { inner ->
             Box(
                 Modifier
-                    .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-                    .border(FocusBorderWidth, if (focused) MaterialTheme.colorScheme.border else Color.Transparent, shape)
+                    .background(colors.field, shape)
+                    .then(if (colors.own) Modifier.border(FocusBorderWidth, if (focused) colors.ring else Color.Transparent, shape) else Modifier.outlined({ focused }, shape, colors.fieldEdge))
                     .padding(Spacing.Medium),
             ) { inner() }
         },
@@ -614,20 +622,26 @@ private val TextFieldWidth = 360.dp
 
 @Composable
 internal fun Message(text: String, isError: Boolean = false) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
-    )
+    if (isError) ToneText(text, OrbisTheme.colors.error, style = MaterialTheme.typography.titleMedium)
+    else Text(text, style = MaterialTheme.typography.titleMedium)
+}
+
+/** A message whose words the app's own look writes in [tone]; in a theme they keep the normal ink, and only the mark before them has it. */
+@Composable
+internal fun ToneText(text: String, tone: Color, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, maxLines: Int = Int.MAX_VALUE) {
+    if (OrbisTheme.colors.own) Text(text, modifier, style = style, color = tone, maxLines = maxLines) else MarkedText(text, tone, modifier, style, maxLines)
 }
 
 /** An error: a red dot and the message in white (a state colour marks the state, it does not carry the text). */
 @Composable
-internal fun ErrorText(text: String, modifier: Modifier = Modifier) {
+internal fun ErrorText(text: String, modifier: Modifier = Modifier) = MarkedText(text, OrbisTheme.colors.error, modifier, LocalTextStyle.current)
+
+@Composable
+private fun MarkedText(text: String, tone: Color, modifier: Modifier, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
     Row(modifier, verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 8.dp).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+        Box(Modifier.padding(top = 8.dp).size(10.dp).background(tone, DotShape))
         Spacer(Modifier.width(10.dp))
-        Text(text)
+        Text(text, style = style, maxLines = maxLines)
     }
 }
 

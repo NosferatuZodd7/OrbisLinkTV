@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RemoteTextField
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisLinkTvTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
 import androidx.compose.foundation.text.input.rememberTextFieldState
 
 @Composable
@@ -119,7 +122,7 @@ fun PsnAccountsScreen(
     val scroll = rememberScrollState()
     val formOpen = !confirming && state.error == null && state.form != null
     Column(modifier.fillMaxSize().then(if (formOpen) Modifier.verticalScroll(scroll) else Modifier), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.headlineMedium)
+        PageTitle(stringResource(R.string.accounts_title), Sign.Settings)
         // About 64 characters a line at 17 sp.
         Text(stringResource(R.string.accounts_help), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
         when {
@@ -142,7 +145,7 @@ private fun Banner(error: PsnAccountsError, retryFocus: FocusRequester, onRetry:
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         ErrorText(stringResource(message))
-        OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text(stringResource(R.string.store_retry)) }
+        OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus), main = true) { Text(stringResource(R.string.store_retry)) }
         // Only an unreadable store can be reset; an unavailable one may recover on retry.
         if (error == PsnAccountsError.Unreadable) {
             OrbisButton(onClick = onAskClear) { Text(stringResource(R.string.accounts_clear)) }
@@ -157,7 +160,7 @@ private fun Confirm(question: Int, action: Int, cancelFocus: FocusRequester, onC
         Text(stringResource(question), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.consoles_add_cancel)) }
-            OrbisButton(onClick = onConfirm, danger = true) { Text(stringResource(action)) }
+            OrbisButton(onClick = onConfirm, main = true, danger = true) { Text(stringResource(action)) }
         }
     }
 }
@@ -194,7 +197,7 @@ private fun AccountList(
         }
         // Only registrations that hold a passcode get a row, so the control is hidden otherwise. The passcode is never shown.
         if (state.passcodes.isNotEmpty()) {
-            item { Text(stringResource(R.string.accounts_passcodes_title), Modifier.padding(top = Spacing.Medium), style = MaterialTheme.typography.titleMedium) }
+            item { Text(stringResource(R.string.accounts_passcodes_title), Modifier.padding(top = Spacing.Medium), style = MaterialTheme.typography.titleMedium.asGroup()) }
         }
         items(state.passcodes, key = { "passcode:" + it.hostId + "/" + it.accountId }) { saved ->
             val account = accountLabel(accounts.firstOrNull { it.accountId == saved.accountId } ?: PsnAccount(saved.accountId))
@@ -271,7 +274,7 @@ private fun AccountFormView(
             ErrorText(stringResource(it.messageRes()), Modifier.bringIntoViewRequester(shown))
         }
         Row(Modifier.padding(bottom = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) { // room for a focused one to grow
-            OrbisButton(onClick = submit) { Text(stringResource(R.string.accounts_save)) }
+            OrbisButton(onClick = submit, main = true) { Text(stringResource(R.string.accounts_save)) }
             OrbisButton(onClick = onCancel) { Text(stringResource(R.string.consoles_add_cancel)) }
         }
     }

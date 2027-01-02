@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +61,13 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.addressed
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.counting
+import androidx.compose.ui.graphics.takeOrElse
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.store.Doubt
@@ -93,10 +101,14 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferLook
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.TransferMeter
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.percent
 import java.text.DecimalFormatSymbols
@@ -261,9 +273,10 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
                 val atWork = state.others?.atWork(LocalContext.current)
                 // One line, always: cut for the other's, it would move the page as that comes and goes. A name's end may be all that tells two consoles apart.
-                Text(stringResource(R.string.hbstore_title, consoleName), Modifier.atMost(if (atWork == null) 1f else 0.62f).alignByBaseline(), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Box(Modifier.atMost(if (atWork == null) 1f else 0.62f).alignByBaseline()) { PageTitle(stringResource(R.string.hbstore_title, consoleName), Sign.Store, name = consoleName, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
                 atWork?.let {
-                    Text(it, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                    Text(style.counting(it), Modifier.weight(1f).alignByBaseline(), style = style, color = OrbisTheme.colors.textMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             // An installer that does not answer matters again once something can be installed here.
@@ -276,7 +289,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             if (state.hasLine) OrbisButton({ fromLine[0] = true; events.openJob() }, Modifier.focusRequester(line).onFocusChanged { onJob[0] = it.hasFocus }) {
                 if (state.several.isNotEmpty()) SeveralLine(state.several) else JobLine(state.here!!, state.waits)
             }
-            else state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
+            else state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(MaterialTheme.typography.bodySmall.addressed(it.elsewhere()), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control, also when the job's line goes with it: with none, focus falls to the tab row.
             val idle = !state.hasLine
             when {
@@ -320,13 +333,13 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                         else -> {
                             if (errors.size == 2 && errors.all { it.second.silent }) ErrorText(stringResource(R.string.hbstore_unreachable))
                             else errors.forEach { (origin, error) -> ErrorText(error.ofSource(origin)) }
-                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents to idle, takesFocus = sheet == null)
+                            FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), contents to idle, main = true, takesFocus = sheet == null)
                         }
                     }
                 }
                 state.error != null -> {
                     ErrorText(state.error.text(LocalContext.current, consoleName))
-                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error to idle, takesFocus = sheet == null)
+                    FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error to idle, main = true, takesFocus = sheet == null)
                 }
                 else -> {
                     if (state.here == null || state.reading) Text(stringResource(R.string.hbstore_reading)) // else it is read once the job here ends
@@ -347,8 +360,9 @@ private fun Modifier.atMost(part: Float) = layout { one, room ->
 /** The job on this console while its sheet is closed: how far it is, and OK opens the sheet again. */
 @Composable
 private fun RowScope.JobLine(job: StoreJob.Running, waits: Boolean) {
-    Text(job.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(" · ${job.how(waits)}", style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+    val style = LocalTextStyle.current.asWritten()
+    Text(job.name, Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(style.counting(" · ${job.how(waits)}"), style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
 }
 
 /** What the job is doing, and how far it is when that is known. */
@@ -461,7 +475,7 @@ private fun StoreList(
         kept.isNotEmpty() -> kept.joinToString("\n")
         unread.isNotEmpty() -> null // their line says more
         else -> stringResource(R.string.hbstore_hint).takeIf { state.elsewhere == null }
-    }?.let { Text(it, style = small, color = muted, maxLines = if (state.elsewhere != null && tight) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
+    }?.let { Text(small.addressed(it), style = small, color = muted, maxLines = if (state.elsewhere != null && tight) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
 
     val filters = buildList {
         add(ALL)
@@ -483,8 +497,8 @@ private fun StoreList(
     }
     val chipLine = Modifier.onFocusChanged { onFilters = it.hasFocus }.focusRestorer(chosen).focusGroup()
     // One line of them scrolls, with room inside for a focused end, which grows. Never by what the page says: changing over drops the focus.
-    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.horizontalScroll(rememberScrollState()).padding(horizontal = ChipGrowth), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
-    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+    if (tight || LocalDensity.current.fontScale > 1f) Row(chipLine.offset(x = if (OrbisTheme.colors.own) 0.dp else -ChipGrowth * 2).horizontalScroll(rememberScrollState()).padding(horizontal = if (OrbisTheme.colors.own) ChipGrowth else ChipGrowth * 2), horizontalArrangement = Arrangement.spacedBy(ChipGap)) { chips() }
+    else FlowRow(chipLine, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
 
     val rows = contents.rows.filter { it.passes(filter) }
     var focused by remember { mutableStateOf(false) }
@@ -553,11 +567,11 @@ private fun StoreList(
         }
         if (shownTools.isNotEmpty()) {
             item(key = "tools") {
-                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium, color = muted)
+                Text(stringResource(R.string.hbstore_tools), Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.copy(color = muted).asGroup())
             }
             items(shownTools.chunked(COLUMNS), key = { it.first().label }) { line ->
                 CardRow(line) { tool, modifier ->
-                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label), tagLines = 2) { ToolPicture(state.toolPictures[tool]) }
+                    InfoCard(tool.label, stringResource(R.string.hbstore_tool_card), listOf(tool.repository), muted, null, { onOpenTool(tool) }, focusable(modifier, tool.label), tagLines = 2, copied = tool.repository) { ToolPicture(state.toolPictures[tool]) }
                 }
             }
         }
@@ -566,7 +580,7 @@ private fun StoreList(
 
 private const val COLUMNS = 3
 
-/** What a wide filter grows by at each end with the focus. */
+/** What a wide filter grows by at each end with the focus; a theme's ring takes as much again. */
 private val ChipGrowth = 4.dp
 
 /** Whether the list shown is the last good copy kept. */
@@ -612,7 +626,7 @@ private val StoreRow.comparableVersion get() = if (installedAs == InstalledAs.Fo
 @Composable
 private fun ToolPicture(picture: ImageBitmap?) = Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
     if (picture != null) Image(picture, contentDescription = null, Modifier.fillMaxSize())
-    else Icon(OrbisIcons.LockOpen, contentDescription = null, Modifier.size(24.dp), tint = OrbisTheme.colors.textMuted)
+    else Icon(OrbisIcons.themed(OrbisIcons.LockOpen), contentDescription = null, Modifier.size(24.dp), tint = OrbisTheme.colors.hen.takeOrElse { OrbisTheme.colors.textMuted })
 }
 
 /** Why none of its stores can put it on this console, in a word or two; null when one can. */
@@ -695,7 +709,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 val job = step.job
                 Title(job.name)
                 // With another console's under way this one only waits for it.
-                Text(state.elsewhere?.waits() ?: stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label), style = type.bodyLarge)
+                Text(type.bodyLarge.addressed(state.elsewhere?.waits() ?: stringResource(if (job.cancelling) R.string.hbstore_stopping else job.stage.label)), style = type.bodyLarge)
                 // How much is only known while bytes move.
                 val known = job.totalBytes > 0 && (job.stage == StoreStep.Stage.Sending || job.doneBytes > 0)
                 val look = OrbisTheme.appearance.transfer
@@ -708,7 +722,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 if (known) {
                     Text(
                         stringResource(R.string.hbstore_progress, size(job.doneBytes), size(job.totalBytes), size(job.bytesPerSecond)),
-                        style = type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        style = type.bodySmall.figures().copied(),
                         color = muted,
                     )
                 }
@@ -717,7 +731,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                     SheetAction(stringResource(R.string.sheet_close), first, onClick = events::back),
                     when {
                         state.waits -> SheetAction(stringResource(R.string.consoles_add_cancel), onClick = events::stop)
-                        job.canBeStopped -> SheetAction(stringResource(R.string.hbstore_stop), danger = true, onClick = events::stop)
+                        job.canBeStopped -> SheetAction(stringResource(R.string.hbstore_stop), danger = true, changes = false, onClick = events::stop)
                         else -> null
                     },
                 )
@@ -745,7 +759,7 @@ private fun StoreSheetPanel(sheet: StoreSheet, consoleName: String, state: Store
                 Title(step.name)
                 ErrorText(step.error.text(context, step.name))
                 listOfNotNull(
-                    if (step.canRetry) SheetAction(stringResource(R.string.payloads_retry), first, onClick = events::retry) else null,
+                    if (step.canRetry) SheetAction(stringResource(R.string.payloads_retry), first, main = true, onClick = events::retry) else null,
                     SheetAction(stringResource(R.string.sheet_close), first.takeUnless { step.canRetry }, onClick = events::back),
                 )
             }
@@ -783,8 +797,8 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     Column {
         if (row.author.isNotBlank()) DetailLine(R.string.hbstore_author, row.author)
         DetailLine(R.string.hbstore_source, row.sources.joinToString("\n") { it.origin.label })
-        source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it) }
-        DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version })
+        source.size().takeIf { it.isNotBlank() }?.let { DetailLine(R.string.hbstore_size, it, mono = !OrbisTheme.colors.own) }
+        DetailLine(R.string.hbstore_version, source.version.ifBlank { row.version }, mono = !OrbisTheme.colors.own)
         val installed = when {
             row.doubt != null -> stringResource(row.doubt.brief)
             row.installedAs == null -> stringResource(R.string.hbstore_not_installed)
@@ -808,7 +822,7 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val removes = row.installedAs == InstalledAs.Folder
     // One that no console takes is for none of them.
     val several = state.severalOffered && row.sources.any { it.folder?.installable != false }
-    listOfNotNull(why, state.elsewhere?.takeIf { ready.isNotEmpty() || removes }?.waits()).forEach { Text(it, style = type.bodyMedium, color = muted) }
+    listOfNotNull(why, state.elsewhere?.takeIf { ready.isNotEmpty() || removes }?.waits()).forEach { Text(type.bodyMedium.addressed(it), style = type.bodyMedium, color = muted) }
     val installs = ready.map { each ->
         when {
             ready.size > 1 -> stringResource(R.string.hbstore_install_from, each.origin.label)
@@ -819,14 +833,14 @@ private fun details(row: StoreRow, description: String?, state: StoreUiState, co
     val others = ready.zip(installs).drop(1)
     val last = remember { FocusRequester() }
     Column {
-        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || several || each != others.last().first) Modifier else Modifier.focusRequester(last)) }
+        others.forEach { (each, label) -> SheetButton(label, { events.askInstall(each) }, if (removes || several || each != others.last().first) Modifier else Modifier.focusRequester(last), name = each.origin.label) }
         if (several) SheetButton(stringResource(R.string.hbstore_several), events::openSeveral, if (removes || row.repairable != null) Modifier else Modifier.focusRequester(last))
         if (row.repairable != null) SheetButton(stringResource(R.string.hbstore_repair), events::repair)
         if (removes) SheetButton(stringResource(R.string.hbstore_remove), events::askRemove, Modifier.focusRequester(last), look = SheetLook.DangerLine)
     }
     val up = last.takeIf { removes || several || others.isNotEmpty() }
     return listOfNotNull(
-        ready.firstOrNull()?.let { SheetAction(installs.first(), first, up = up) { events.askInstall(it) } },
+        ready.firstOrNull()?.let { SheetAction(installs.first(), first, main = true, name = it.origin.label, up = up) { events.askInstall(it) } },
         SheetAction(stringResource(R.string.sheet_close), first.takeIf { ready.isEmpty() }, up = up, onClick = events::back),
     )
 }

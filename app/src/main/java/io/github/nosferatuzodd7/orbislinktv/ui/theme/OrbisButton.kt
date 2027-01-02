@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.selected
@@ -37,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -99,9 +99,6 @@ private val GrowFromStart = TransformOrigin(0f, 0.5f)
 /** A primary button's least width, so the first slot keeps its size whatever its label says. */
 val PrimaryMinWidth = 176.dp
 
-/** The error red lightened for text: #FF5D6C reaches 7:1 only on pure black. */
-val DangerText = Color(0xFFFF8A95)
-
 private val DisabledFill = Color.White.copy(alpha = 0.10f)
 
 /**
@@ -117,10 +114,12 @@ fun OrbisButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     primary: Boolean = false,
+    main: Boolean = primary, // the action the screen or the question is for, wherever it stands: a theme fills it
     compact: Boolean = false,
     danger: Boolean = false,
     resting: Color = OrbisTheme.colors.glass,
-    grow: Float = 1.05f, // 1 for a full row of a sheet: it keeps the sheet's edges
+    grow: Float = 1.05f,
+    row: Boolean = false, // a full row of a list or a sheet: it keeps their edges, and its words are the text's in every look
     side: Dp = if (compact) 14.dp else 20.dp,
     onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
@@ -129,11 +128,18 @@ fun OrbisButton(
     val shape = MaterialTheme.shapes.small
     val focused = rememberFocused()
     val on = focused.value && enabled
+    val rest = (if (!main) Color.Unspecified else if (danger) c.delete else c.main).takeOrElse { if (danger) Color.Transparent else resting }
+    val words = if (danger) (if (main) c.onDelete else c.danger) else if (main) c.onMain else if (row) c.text else c.control
+    val fill = if (on) c.focus.takeOrElse { rest } else rest
+    val ink = if (on) c.onFocus.takeOrElse { words } else words
+    val off = if (c.own) DisabledFill else resting
+    val edge = if (!enabled) c.divider else if (main) Color.Transparent else if (danger) c.dangerEdge else if (row) c.edge else if (compact) c.outlineSmall else c.outline
     Button(
         onClick = onClick,
         onLongClick = onLongClick,
         // A primary button opens a row at the page's keyline: it grows from its left edge, so it keeps that line.
-        modifier = modifier.focusLook(focused, grow, resting = if (!enabled) DisabledFill else if (danger) Color.Transparent else resting, origin = if (primary) GrowFromStart else TransformOrigin.Center).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
+        modifier = modifier.focusLook(focused, if (row) NoScale else grow, resting = if (enabled) rest else off, origin = if (primary) GrowFromStart else TransformOrigin.Center)
+            .outlined({ on }, shape, edge).then(if (primary && !compact) Modifier.widthIn(min = PrimaryMinWidth) else Modifier),
         enabled = enabled,
         scale = ButtonDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale, disabledScale = NoScale, focusedDisabledScale = NoScale),
         glow = ButtonDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -142,23 +148,24 @@ fun OrbisButton(
         colors = ButtonDefaults.colors(
             // A destructive action is red text on no fill at rest (a lighter red, for 7:1 on a dark panel); focused it is
             // the one white fill like any other.
-            containerColor = if (on) c.focus else if (danger) Color.Transparent else resting,
-            contentColor = if (on) c.onFocus else if (danger) DangerText else c.text,
-            focusedContainerColor = c.focus,
-            focusedContentColor = c.onFocus,
-            pressedContainerColor = c.focus,
-            pressedContentColor = c.onFocus,
-            disabledContainerColor = DisabledFill,
+            containerColor = fill,
+            contentColor = ink,
+            focusedContainerColor = c.focus.takeOrElse { rest },
+            focusedContentColor = c.onFocus.takeOrElse { words },
+            pressedContainerColor = c.focus.takeOrElse { rest },
+            pressedContentColor = c.onFocus.takeOrElse { words },
+            disabledContainerColor = off,
             disabledContentColor = c.textMuted,
         ),
         border = ButtonDefaults.border(border = Border.None, focusedBorder = Border.None, pressedBorder = Border.None),
         contentPadding = PaddingValues(horizontal = side),
     ) {
         // The height goes on the content: on the button itself the label would sit at its top.
-        val row = @Composable {
+        val content = @Composable {
             Row(Modifier.heightIn(min = if (compact) CompactTargetHeight else FocusTargetHeight), verticalAlignment = Alignment.CenterVertically, content = content)
         }
-        ProvideTextStyle(if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, row)
+        val style = if (compact) MaterialTheme.typography.labelMedium.asButton() else MaterialTheme.typography.labelLarge
+        ProvideTextStyle(if (row) style.asWritten() else style, content)
     }
 }
 
@@ -173,20 +180,24 @@ fun OrbisChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     swatch: Brush? = null,
+    name: String = "", // in the label: never in capitals
 ) {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
+    val resting = if (selected) c.pick else c.glass
+    val words = if (selected) c.onPick else c.control
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { this.selected = selected }.heightIn(min = FocusTargetHeight).focusLook(focused, 1.05f, resting = c.glass),
+        modifier = modifier.semantics { this.selected = selected }.heightIn(min = FocusTargetHeight).focusLook(focused, 1.05f, resting = resting)
+            .outlined({ focused.value }, PillShape, if (selected) c.pickEdge else c.outlineSmall, if (selected) EdgeWidth * 2 else EdgeWidth),
         shape = ClickableSurfaceDefaults.shape(PillShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (focused.value) c.focus else c.glass,
-            contentColor = if (focused.value) c.onFocus else c.text,
-            focusedContainerColor = c.focus,
-            focusedContentColor = c.onFocus,
-            pressedContainerColor = c.focus,
-            pressedContentColor = c.onFocus,
+            containerColor = if (focused.value) c.focus.takeOrElse { resting } else resting,
+            contentColor = if (focused.value) c.onFocus.takeOrElse { words } else words,
+            focusedContainerColor = c.focus.takeOrElse { resting },
+            focusedContentColor = c.onFocus.takeOrElse { words },
+            pressedContainerColor = c.focus.takeOrElse { resting },
+            pressedContentColor = c.onFocus.takeOrElse { words },
         ),
         scale = ClickableSurfaceDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -197,33 +208,35 @@ fun OrbisChip(
                 Spacer(Modifier.width(8.dp))
             }
             if (swatch != null) {
-                Box(Modifier.size(16.dp).background(swatch, CircleShape))
+                Box(Modifier.size(16.dp).background(swatch, DotShape))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(MaterialTheme.typography.labelLarge.run { addressed(naming(label, name)) }, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
 /**
  * A row of a list that opens a page (Settings): glass at rest, the white fill with black content while focused, like a
- * button. Its content reads LocalContentColor, so it turns black with the fill.
+ * button. Its content reads LocalContentColor, so it turns black with the fill. [chosen]: the one whose choices are open.
  */
 @Composable
-fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val c = OrbisTheme.colors
     val focused = rememberFocused()
+    val resting = if (chosen) c.chosen else c.glass
+    val shape = MaterialTheme.shapes.medium
     Surface(
         onClick = onClick,
-        modifier = modifier.focusLook(focused, 1.05f, resting = c.glass),
-        shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
+        modifier = modifier.focusLook(focused, 1.05f, resting = resting).outlined({ focused.value }, shape, c.edge),
+        shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (focused.value) c.focus else c.glass,
-            contentColor = if (focused.value) c.onFocus else c.text,
-            focusedContainerColor = c.focus,
-            focusedContentColor = c.onFocus,
-            pressedContainerColor = c.focus,
-            pressedContentColor = c.onFocus,
+            containerColor = if (focused.value) c.focus.takeOrElse { resting } else resting,
+            contentColor = if (focused.value) c.onFocus.takeOrElse { c.text } else c.text,
+            focusedContainerColor = c.focus.takeOrElse { resting },
+            focusedContentColor = c.onFocus.takeOrElse { c.text },
+            pressedContainerColor = c.focus.takeOrElse { resting },
+            pressedContentColor = c.onFocus.takeOrElse { c.text },
         ),
         scale = ClickableSurfaceDefaults.scale(scale = NoScale, focusedScale = NoScale, pressedScale = NoScale),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -231,20 +244,35 @@ fun OrbisRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Compo
     )
 }
 
-/** A tile's focus: a 3 dp white ring 2 dp outside its 12 dp-cornered edge, while [focused]. */
+/** At the start of the [chosen][OrbisRow] row of a list. */
+@Composable
+internal fun BoxScope.ChosenBar() = Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
+
+/** In a row 12 dp apart, after its [primary][OrbisButton] button: room for its 5% growth to the right, and a theme's ring outside that. */
+@Composable
+internal fun PrimaryRoom() = Spacer(Modifier.width(0.dp))
+
+/** Between a control and the ring outside it. */
+internal val FocusRingGap = 2.dp
+
+/** Between the chips and the small buttons of a line: more in a theme, whose ring is outside them. Between two lines they grow less, and [Spacing.Small] does. */
+internal val ChipGap @Composable @ReadOnlyComposable get() = if (OrbisTheme.colors.own) Spacing.Small else Spacing.Medium
+
+/** A tile's focus: a 3 dp ring, white or the theme's, 2 dp outside its 12 dp-cornered edge, while [focused]. */
 @Composable
 internal fun Modifier.tileFocusRing(focused: MutableState<Boolean>): Modifier {
-    val color = OrbisTheme.colors.focus
+    val color = OrbisTheme.colors.ring
+    val corner = corner(12.dp)
     return drawWithContent {
         drawContent()
         if (!focused.value) return@drawWithContent
         val width = FocusBorderWidth.toPx()
-        val out = 2.dp.toPx() + width / 2 // the stroke is centred on its path
+        val out = FocusRingGap.toPx() + width / 2 // the stroke is centred on its path
         drawRoundRect(
             color,
             topLeft = Offset(-out, -out),
             size = Size(size.width + 2 * out, size.height + 2 * out),
-            cornerRadius = CornerRadius(12.dp.toPx() + out),
+            cornerRadius = CornerRadius(if (corner == 0.dp) 0f else corner.toPx() + out),
             style = Stroke(width),
         )
     }
@@ -267,7 +295,7 @@ fun OrbisCard(
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.focusLook(focused, 1.06f, resting = color).tileFocusRing(focused),
+        modifier = modifier.focusLook(focused, 1.06f, resting = color).edged(c, MaterialTheme.shapes.medium).tileFocusRing(focused),
         shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.medium),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = color,

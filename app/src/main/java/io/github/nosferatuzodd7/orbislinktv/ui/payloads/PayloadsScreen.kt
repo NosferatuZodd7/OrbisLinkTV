@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copying
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
@@ -40,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -56,6 +62,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -69,11 +76,16 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PendingAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.TextOverButtons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.cautioned
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
 
@@ -142,10 +154,10 @@ fun PayloadsScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
             Column {
-                Text(stringResource(R.string.payloads_title, consoleName), style = MaterialTheme.typography.headlineMedium)
+                PageTitle(stringResource(R.string.payloads_title, consoleName), Sign.Payloads, name = consoleName)
                 // Here before there is a result: TalkBack says what changes in it, with the focus elsewhere.
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    message?.let { Text(it.text(ps5 != null), Modifier.padding(top = Spacing.Medium), color = it.color()) }
+                    message?.let { ToneText(it.text(ps5 != null), it.tone(), Modifier.padding(top = Spacing.Medium)) }
                 }
             }
 
@@ -161,8 +173,8 @@ fun PayloadsScreen(
                     FocusedButton(onDone, stringResource(R.string.payloads_back), shown)
                 }
                 is PayloadsState.Error -> {
-                    Text(stringResource(R.string.payloads_error), color = MaterialTheme.colorScheme.error)
-                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), shown)
+                    ToneText(stringResource(R.string.payloads_error), OrbisTheme.colors.error)
+                    FocusedButton(onRefresh, stringResource(R.string.payloads_retry), shown, main = true)
                 }
                 is PayloadsState.Ready -> ReadyList(shown, listState, returnTo, onOpen = { if (state is PayloadsState.Ready) open = it }, onFocusReturned = { returnTo = null }, onDone)
             }
@@ -249,7 +261,7 @@ private fun FolderHeading(folderId: String, note: String?) {
     val path = (PayloadLayout.folders(PayloadLayout.Kind.PS5) + PayloadLayout.folders(PayloadLayout.Kind.PS4))
         .firstOrNull { it.id == folderId }?.path ?: folderId
     Column(Modifier.padding(top = Spacing.Small)) {
-        Text(path, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily), color = OrbisTheme.colors.textMuted)
+        Text(path, style = MaterialTheme.typography.labelMedium.mono(), color = OrbisTheme.colors.textMuted)
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
     }
 }
@@ -280,6 +292,8 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
         icon = if (item.onBoot) OrbisIcons.Power else null,
         onClick = onClick,
         modifier = modifier,
+        file = true,
+        copied = item.port?.toString().orEmpty(),
     )
 }
 
@@ -288,7 +302,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
  * [tone] after an optional [icon]; only the focus has a ring.
  */
 @Composable
-internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, tagLines: Int = 1, lead: (@Composable () -> Unit)? = null) {
+internal fun InfoCard(title: String, description: String, tags: List<String>, tone: Color, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, tagLines: Int = 1, file: Boolean = false, copied: String = "", lead: (@Composable () -> Unit)? = null) {
     val colors = OrbisTheme.colors
     val type = MaterialTheme.typography
     OrbisCard(onClick, modifier.heightIn(min = FocusTargetHeight)) {
@@ -296,15 +310,15 @@ internal fun InfoCard(title: String, description: String, tags: List<String>, to
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 lead?.invoke()
                 Column {
-                    Text(title, style = type.titleSmall, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = type.titleSmall.let { if (file) it.copied() else it }, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(description, style = type.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
-                    Text(tags.joinToString("  ·  "), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
+                    if (icon != null) Icon(OrbisIcons.themed(icon), contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = tone)
+                    Text(type.labelMedium.copying(tags.joinToString("  ·  "), copied), style = type.labelMedium, color = tone, maxLines = tagLines, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -332,24 +346,27 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
     var qrShown by remember(item) { mutableStateOf<Boolean?>(null) }
     BackHandler(enabled = qrShown == true) { qrShown = false }
     LaunchedEffect(qrShown) { if (qrShown == false) qrButton.requestFocus() }
-    Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+    val veil = colors.background.copy(alpha = 0.72f)
+    // Past the page's margins in a theme: on its lit backdrop the veil's edges would show.
+    val dark = if (colors.own) Modifier.background(veil) else Modifier.drawBehind { drawRect(veil, Offset(-size.width, -size.height), size * 3f) }
+    Box(Modifier.fillMaxSize().then(dark), contentAlignment = Alignment.Center) {
         if (qr != null && qrShown == true) {
             PayloadQrPanel(item, qr, onClose = { qrShown = false })
             return@Box
         }
         Column(
             Modifier.widthIn(max = if (largest()) 720.dp else 560.dp)
-                .panel(colors, MaterialTheme.shapes.large, raised = true)
+                .panel(colors, MaterialTheme.shapes.large, raised = true).cautioned(item.critical)
                 .padding(Spacing.XLarge)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
                 .testTag(PAYLOAD_DIALOG_TAG),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(heading(item), style = type.headlineSmall, color = colors.text)
+            Text(type.headlineSmall.asTitle().copying(heading(item), item.name), style = type.headlineSmall.asTitle(), color = colors.text)
             // Laid out after the rest: were there no room for all of it, the warnings and the buttons still have theirs.
             Text(item.description.ifEmpty { stringResource(R.string.payloads_no_description) }, Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.textMuted, overflow = TextOverflow.Ellipsis)
-            if (item.critical) Text(stringResource(R.string.payloads_critical), style = type.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (item.critical) ToneText(stringResource(R.string.payloads_critical), colors.error, style = type.bodySmall)
             if (!item.sendable && PayloadLayout.lowerExtension(item.name) in LOADER_FILES) {
                 Text(stringResource(R.string.payloads_no_loader), style = type.bodySmall, color = colors.textMuted)
             }
@@ -357,12 +374,12 @@ private fun PayloadDialog(item: PayloadItem, ps5: String?, onExecute: () -> Unit
                 Text(stringResource(R.string.payloads_boot_elsewhere, ps5), style = type.bodySmall, color = colors.textMuted)
             }
             if (item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins), style = type.bodySmall, color = colors.textMuted)
-            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            FlowRow(Modifier.padding(top = Spacing.Small), horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 // The first button there is takes the focus: Run, else the boot switch, else Cancel.
                 val firstButton = when { item.sendable -> 0; item.bootMechanism != AutoStart.NONE -> 1; else -> 2 }
                 val firstOnce = { i: Int -> if (i == firstButton) Modifier.focusRequester(firstFocus) else Modifier }
                 if (item.sendable) {
-                    OrbisButton(onClick = onExecute, modifier = firstOnce(0), compact = true) { Text(stringResource(R.string.payloads_run)) }
+                    OrbisButton(onClick = onExecute, modifier = firstOnce(0), main = true, compact = true) { Text(stringResource(R.string.payloads_run)) }
                 }
                 if (item.bootMechanism != AutoStart.NONE) {
                     OrbisButton(onClick = onBoot, modifier = firstOnce(1), compact = true) {
@@ -407,10 +424,10 @@ private fun PayloadQrPanel(item: PayloadItem, @DrawableRes qr: Int, onClose: () 
                 Modifier.weight(1f, fill = false).qrSize(code, PayloadQrSize),
                 filterQuality = FilterQuality.None,
             )
-            Text(item.source.removePrefix("https://"), style = type.bodyMedium.copy(fontFamily = MonoFamily), color = colors.text)
+            Text(item.source.removePrefix("https://"), style = type.bodyMedium.mono(), color = colors.text)
         }
         Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
-            Text(heading(item), style = type.headlineSmall, color = colors.text)
+            Text(type.headlineSmall.asTitle().copying(heading(item), item.name), style = type.headlineSmall.asTitle(), color = colors.text)
             Text(stringResource(R.string.payloads_qr_hint), style = type.bodyMedium, color = colors.textMuted)
             OrbisButton(onClick = onClose, modifier = Modifier.padding(top = Spacing.Small).focusRequester(closeFocus), compact = true) {
                 Text(stringResource(R.string.sheet_close))
@@ -467,8 +484,8 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, running: Act
         if (note != null) Modifier.semantics { paneTitle = texts.joinToString(" ") } else Modifier,
         Spacing.Small,
         text = {
-            texts.forEach { Text(it) }
-            if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
+            texts.forEach { Text(LocalTextStyle.current.copying(it, pending.item.name)) }
+            if (pending.item.critical) ToneText(stringResource(R.string.payloads_critical), OrbisTheme.colors.error)
             if (bootOn) leftNote(pending.item, running)?.let { Text(it) }
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
         },
@@ -477,7 +494,7 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, running: Act
             OrbisButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) {
                 Text(stringResource(R.string.payloads_cancel))
             }
-            OrbisButton(onClick = onConfirm) {
+            OrbisButton(onClick = onConfirm, main = true) {
                 Text(stringResource(if (note == null) R.string.payloads_confirm else if (bootOn) R.string.payloads_boot_on_anyway else R.string.payloads_run_anyway))
             }
         }
@@ -502,16 +519,13 @@ private fun PayloadOutcome.text(isPs5: Boolean): String = when (this) {
 }
 
 @Composable
-private fun PayloadOutcome.color() = when (this) {
-    is PayloadOutcome.Executed, is PayloadOutcome.BootChanged -> MaterialTheme.colorScheme.onSurface
-    else -> MaterialTheme.colorScheme.error
-}
+private fun PayloadOutcome.tone() = with(OrbisTheme.colors) { if (this@tone is PayloadOutcome.Executed || this@tone is PayloadOutcome.BootChanged) (if (own) text else ok) else error }
 
 @Composable
-internal fun FocusedButton(onClick: () -> Unit, label: String, key: Any, takesFocus: Boolean = true) {
+internal fun FocusedButton(onClick: () -> Unit, label: String, key: Any, main: Boolean = false, takesFocus: Boolean = true) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(key, takesFocus) { if (takesFocus) focus.requestFocus() }
-    OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus)) { Text(label) }
+    OrbisButton(onClick = onClick, modifier = Modifier.focusRequester(focus), main = main) { Text(label) }
 }
 
 // The files some loader could run, so a missing Run button on one of them gets a reason.

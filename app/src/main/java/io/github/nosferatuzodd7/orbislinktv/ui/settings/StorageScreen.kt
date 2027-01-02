@@ -50,6 +50,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
@@ -71,7 +73,10 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisChip
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -228,7 +233,7 @@ fun StorageScreen(
             Modifier.fillMaxSize().focusProperties { onEnter = { if (asks) cancelFocusChange() } }.focusGroup(),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            Text(stringResource(R.string.settings_storage), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            PageTitle(stringResource(R.string.settings_storage), Sign.Settings, Modifier.semantics { heading() })
             Text(stringResource(R.string.storage_explain), Modifier.widthIn(max = TextWidth), style = MaterialTheme.typography.bodyMedium, color = muted)
             if (state.consoles.isEmpty()) {
                 Text(stringResource(R.string.storage_none_unlocked), Modifier.widthIn(max = TextWidth).focusRequester(again), style = MaterialTheme.typography.bodyLarge)
@@ -238,18 +243,19 @@ fun StorageScreen(
             // Scrolled to with room for that: twice at the right, as Compose takes its size at rest from its grown left edge.
             val grows = with(LocalDensity.current) { RowGrows.toPx() }
             if (chips.isNotEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides remember(grows) { MarginBringIntoView(grows, grows * 2) }) {
-                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+                Row(Modifier.offset(x = -RowGrows).horizontalScroll(rememberScrollState()).padding(horizontal = RowGrows), horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
                     chips.forEach { console ->
                         key(console.id) {
                             OrbisChip(
                                 console.name, console == state.chosen, { onChoose(console) },
                                 Modifier.onFocusChanged { if (it.isFocused) focusedChip = console.id else if (focusedChip == console.id) focusedChip = null },
+                                name = console.name,
                             )
                         }
                     }
                 }
             }
-            OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again)) { Text(stringResource(R.string.storage_look_again)) }
+            OrbisButton(onClick = onLookAgain, modifier = Modifier.focusRequester(again), main = true) { Text(stringResource(R.string.storage_look_again)) }
             Column(Modifier.widthIn(max = TextWidth).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 when (val end = state.note) {
                     is StoreJob.Done -> Text(end.outcome.text(context, end.name), style = MaterialTheme.typography.bodyMedium)
@@ -281,7 +287,7 @@ fun StorageScreen(
                         modifier = Modifier.widthIn(max = 720.dp + RowGrows * 2).fillMaxWidth().padding(horizontal = RowGrows).focusRequester(focus),
                     ) {
                         Column(Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium)) {
-                            Text(one.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(one.name, style = MaterialTheme.typography.titleSmall.copied(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(stringResource(one.kind.row, size(context, one.size), date(context, one.modified)).removeSuffix(" · "), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -296,9 +302,9 @@ fun StorageScreen(
                 if (asked == null) return@SideSheet confirmOther(state.other!!, cancel, onDecline, onAgree)
                 Text(stringResource(R.string.storage_question), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                 Column {
-                    DetailLine(R.string.storage_name, asked.name)
+                    DetailLine(R.string.storage_name, asked.name, mono = !OrbisTheme.colors.own)
                     state.chosen?.let { DetailLine(R.string.storage_console, it.name) }
-                    DetailLine(R.string.storage_size, size(context, asked.size))
+                    DetailLine(R.string.storage_size, size(context, asked.size), mono = !OrbisTheme.colors.own)
                     date(context, asked.modified).takeIf(String::isNotEmpty)?.let { DetailLine(R.string.storage_date, it) }
                 }
                 Text(stringResource(asked.kind.question), style = MaterialTheme.typography.bodyMedium, color = muted)

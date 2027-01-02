@@ -236,7 +236,8 @@ class FocusNavigationTest {
         go("L"); expectText(controllers)
         burst("DDDDDDDDDDDD") // held: to the last category, never out of the list
         assertTrue(where(), text()!!.startsWith(string(R.string.settings_appearance)))
-        go("R"); expect(R.string.accent_aurora)
+        go("R"); expect(R.string.theme_own)
+        go("D"); expect(R.string.accent_aurora)
         burst("RRRRRRRRRRRR") // held along the colours: stays in the pane
         assertTrue(where(), text() in accents)
         burst("LLLLLLLLLLLL")

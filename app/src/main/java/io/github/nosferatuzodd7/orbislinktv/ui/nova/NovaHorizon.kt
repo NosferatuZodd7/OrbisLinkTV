@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,12 +66,16 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.novasetup.NovaPanelState
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Motion
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisColors
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mark
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
@@ -107,8 +110,8 @@ internal class Arc(val width: Float, sag: Float) {
 
 internal fun NovaPanelState.tint(c: OrbisColors) = when (this) {
     NovaPanelState.Connected -> c.ok
-    NovaPanelState.NotConnected -> Color(0xFFC9CDD6)
-    NovaPanelState.Working -> Color(0xFFDDE6FF)
+    NovaPanelState.NotConnected -> if (c.own) Color(0xFFC9CDD6) else c.textMuted
+    NovaPanelState.Working -> if (c.own) Color(0xFFDDE6FF) else c.text
     NovaPanelState.NoAnswer -> c.warn
     NovaPanelState.Failed -> c.error
 }
@@ -268,6 +271,7 @@ private fun Glow(state: NovaPanelState, reach: Float, alpha: () -> Float) {
 @Composable
 private fun Line(state: NovaPanelState, reach: Float, passage: Passage, time: () -> Float) {
     val tint = state.tint(OrbisTheme.colors)
+    val cap = if (square) StrokeCap.Square else StrokeCap.Round
     Spacer(
         Modifier
             .padding(top = AirHeight - LineAir)
@@ -288,7 +292,7 @@ private fun Line(state: NovaPanelState, reach: Float, passage: Passage, time: ()
                 val from = reach + EndSize.toPx() / 2 - dp
                 val to = size.width - from
                 val cut = from + (to - from) * CUT
-                fun DrawScope.line(start: Float, end: Float, color: Color, width: Float, effect: PathEffect? = null) = line(arc, peak, start, end, SolidColor(color), Stroke(width, cap = StrokeCap.Round, pathEffect = effect))
+                fun DrawScope.line(start: Float, end: Float, color: Color, width: Float, effect: PathEffect? = null) = line(arc, peak, start, end, SolidColor(color), Stroke(width, cap = cap, pathEffect = effect))
                 fun DrawScope.whole(start: Float) {
                     line(start, to, tint.copy(alpha = 0.05f), 11 * dp)
                     line(start, to, tint.copy(alpha = 0.12f), 7 * dp)
@@ -301,7 +305,7 @@ private fun Line(state: NovaPanelState, reach: Float, passage: Passage, time: ()
                     line(start, end, color, 4 * dp, PathEffect.dashPathEffect(floatArrayOf(10 * dp, (end - start - 10 * dp) / gaps - 10 * dp)))
                 }
                 fun DrawScope.slash(x: Float, lean: Float, high: Float) = with(peak + arc.drop(x)) {
-                    drawLine(tint, Offset(x - lean * dp, this + high * dp), Offset(x + lean * dp, this - high * dp), 3 * dp, StrokeCap.Round)
+                    drawLine(tint, Offset(x - lean * dp, this + high * dp), Offset(x + lean * dp, this - high * dp), 3 * dp, cap)
                 }
                 onDrawBehind {
                     when (state) {
@@ -325,6 +329,7 @@ private val AirDepth = 80.dp
 @Composable
 private fun Lights(passage: Passage, reach: Float, time: () -> Float) {
     val c = OrbisTheme.colors
+    val square = square
     val sent = NovaPanelState.Working.tint(c)
     val now by rememberUpdatedState(passage)
     val clock by rememberUpdatedState(time)
@@ -360,8 +365,8 @@ private fun Lights(passage: Passage, reach: Float, time: () -> Float) {
                 val around = spot(tint, 26f, 0f to 0.75f, 0.4f to 0.28f, 1f to 0f)
                 return Picture(null) {
                     drawCircle(around, 26 * dp, top, it)
-                    drawCircle(EndFill, 9 * dp, top, it)
-                    drawCircle(color, 6 * dp, top, it)
+                    mark(square, EndFill, 9 * dp, top, it)
+                    mark(square, color, 6 * dp, top, it)
                 }
             }
             fun sending(): Picture {
@@ -372,7 +377,7 @@ private fun Lights(passage: Passage, reach: Float, time: () -> Float) {
                 return Picture(halo(sent, SentAir)) {
                     stroke(fade, top.x + trail, top.x, line, it)
                     drawCircle(around, 30 * dp, top, it)
-                    drawCircle(Color.White, 4 * dp, top, it)
+                    mark(square, Color.White, 4 * dp, top, it)
                 }
             }
             val pictures = Glint.entries.associateWith {
@@ -406,7 +411,7 @@ private fun Lights(passage: Passage, reach: Float, time: () -> Float) {
                     val u = now.ring(tv, t)
                     if (u <= 0f || u >= 1f) continue
                     val x = if (tv) size.width - reach else reach
-                    drawCircle(c.ok.copy(alpha = 0.8f * (1f - u)), (20 + 7 * Land.transform(u)) * dp, Offset(x, top.y + arc.drop(x)), style = ringed)
+                    mark(square, c.ok.copy(alpha = 0.8f * (1f - u)), (20 + 7 * Land.transform(u)) * dp, Offset(x, top.y + arc.drop(x)), style = ringed)
                 }
             }
         },
@@ -435,4 +440,4 @@ private val EndFill = Color(0xFF0B0C0E)
 
 @Composable
 private fun End(ring: Color, content: @Composable () -> Unit) =
-    Box(Modifier.size(EndSize).semantics { this[Underlay] = listOf(EndFill) }.background(EndFill, CircleShape).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) { content() }
+    Box(Modifier.size(EndSize).semantics { this[Underlay] = listOf(EndFill) }.background(EndFill, DotShape).border(2.dp, ring, DotShape), contentAlignment = Alignment.Center) { content() }

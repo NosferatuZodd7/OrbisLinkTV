@@ -1,8 +1,15 @@
 package io.github.nosferatuzodd7.orbislinktv.ui.settings
 
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChipGap
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChosenBar
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeBottomEdge
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.fadeTopEdge
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
@@ -153,14 +160,14 @@ fun SettingsScreen(
                 .padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            Text(stringResource(R.string.nav_settings), Modifier.padding(bottom = Spacing.Small), style = MaterialTheme.typography.headlineMedium)
+            PageTitle(stringResource(R.string.nav_settings), Sign.Settings, Modifier.padding(bottom = Spacing.Small))
             Category.entries.forEach { category ->
                 val page = pages[category]
                 if (category == Category.TvName && page == null) return@forEach
                 val value = when (category) {
                     Category.Size -> stringResource(uiSize.labelRes())
                     Category.Controllers -> stringResource(padLayout.labelRes())
-                    Category.Look -> stringResource(appearance.accent.labelRes())
+                    Category.Look -> stringResource(if (appearance.theme == Theme.Premiere) appearance.accent.labelRes() else appearance.theme.labelRes())
                     Category.Microphone -> stringResource(
                         if (!microphoneAvailable) R.string.microphone_unavailable else if (microphone) R.string.choice_on else R.string.choice_off,
                     )
@@ -187,7 +194,7 @@ fun SettingsScreen(
             Modifier.weight(1f).fillMaxHeight().fadeBottomEdge().focusRestorer(firstChoice).focusGroup().verticalScroll(paneScroll).padding(top = PaneTop, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
-            Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(current.label), style = MaterialTheme.typography.headlineSmall.asPlace())
             Text(stringResource(current.description), Modifier.widthIn(max = 560.dp), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted)
             when (current) {
                 Category.Size -> Choices(null, firstChoice, paneScroll) {
@@ -249,13 +256,14 @@ private fun CategoryRow(
             .focusRequester(focus)
             .then(if (opener != null) Modifier.focusRequester(opener) else Modifier)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() },
+        chosen = open,
     ) {
-        // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab.
-        if (open && !focused) Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(3.dp, 20.dp).background(OrbisTheme.colors.accent, PillShape))
+        // The open category while the focus is on its choices: a short accent bar, as the top bar marks its open tab. In a theme always: the focus is outside it.
+        if (open && !(focused && OrbisTheme.colors.own)) ChosenBar()
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-                if (value != null) Text(value, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.72f))
+                if (value != null) Text(value, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = OrbisTheme.colors.second))
             }
             if (value == null) Icon(OrbisIcons.Chevron, contentDescription = null, Modifier.size(20.dp))
         }
@@ -264,7 +272,34 @@ private fun CategoryRow(
 
 @Composable
 private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit, first: FocusRequester, page: ScrollState) {
-    Choices(R.string.appearance_accent, first, page) {
+    Choices(R.string.appearance_theme, first, page) {
+        Theme.entries.forEach { theme -> OrbisChip(stringResource(theme.labelRes()), theme == appearance.theme, { onAppearanceChange(appearance.copy(theme = theme)) }, name = stringResource(R.string.theme_own)) }
+    }
+    if (appearance.theme == Theme.Premiere) OwnLookChoices(appearance, onAppearanceChange)
+    if (appearance.theme.scene != null) Choices(R.string.appearance_scene) {
+        listOf(true to R.string.choice_on, false to R.string.choice_off).forEach { (on, label) ->
+            OrbisChip(stringResource(label), appearance.scene == on, { onAppearanceChange(appearance.copy(scene = on)) })
+        }
+    }
+    TransferChoices(appearance, onAppearanceChange, page)
+    // The tiles' pictures: off deletes every console's last screen (MainActivity, PreviewStore).
+    Choices(R.string.appearance_last_screen) {
+        listOf(true to R.string.choice_on, false to R.string.choice_off).forEach { (on, label) ->
+            OrbisChip(stringResource(label), appearance.saveLastScreen == on, { onAppearanceChange(appearance.copy(saveLastScreen = on)) })
+        }
+    }
+    // The Consoles card about the PC app: "Don't show again" turns it off, this is the one way back.
+    Choices(R.string.appearance_sibling_tip) {
+        listOf(true to R.string.sibling_tip_show, false to R.string.sibling_tip_hide).forEach { (on, label) ->
+            OrbisChip(stringResource(label), appearance.siblingTip == on, { onAppearanceChange(appearance.copy(siblingTip = on)) })
+        }
+    }
+}
+
+/** The colours and the background of the app's own look: a theme brings its own, so these are not there with one. */
+@Composable
+private fun OwnLookChoices(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
+    Choices(R.string.appearance_accent, group = true) { // Right from the last background does not go up into the colours
         Accent.entries.forEach { accent ->
             OrbisChip(
                 stringResource(accent.labelRes()),
@@ -302,19 +337,6 @@ private fun AppearanceChoices(appearance: Appearance, onAppearanceChange: (Appea
             OrbisChip(stringResource(intensity.labelRes()), intensity == appearance.intensity, { onAppearanceChange(appearance.copy(intensity = intensity)) })
         }
     }
-    TransferChoices(appearance, onAppearanceChange, page)
-    // The tiles' pictures: off deletes every console's last screen (MainActivity, PreviewStore).
-    Choices(R.string.appearance_last_screen) {
-        listOf(true to R.string.choice_on, false to R.string.choice_off).forEach { (on, label) ->
-            OrbisChip(stringResource(label), appearance.saveLastScreen == on, { onAppearanceChange(appearance.copy(saveLastScreen = on)) })
-        }
-    }
-    // The Consoles card about the PC app: "Don't show again" turns it off, this is the one way back.
-    Choices(R.string.appearance_sibling_tip) {
-        listOf(true to R.string.sibling_tip_show, false to R.string.sibling_tip_hide).forEach { (on, label) ->
-            OrbisChip(stringResource(label), appearance.siblingTip == on, { onAppearanceChange(appearance.copy(siblingTip = on)) })
-        }
-    }
 }
 
 /** The transfers' looks and, under them, the chosen one at work: the focus coming in brings all of it into view, and going along the chips moves nothing. */
@@ -337,7 +359,7 @@ private fun TransferChoices(appearance: Appearance, onAppearanceChange: (Appeara
         }
         // Only a picture: nothing is on its way. Lower at Large, whose two lines of chips leave it less room over the page's end.
         val tall = if (OrbisTheme.uiSize == UiSize.Large) 140.dp else 200.dp
-        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(tall).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(horizontal = Spacing.XLarge, vertical = Spacing.Small).clearAndSetSemantics {}, Alignment.Center) {
+        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(tall).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(corner(12.dp))).padding(horizontal = Spacing.XLarge, vertical = Spacing.Small).clearAndSetSemantics {}, Alignment.Center) {
             TransferMeter(appearance.transfer, 0.62f, stopping = false, "E") // a letter that is itself with its right side unlit
         }
         Text(stringResource(R.string.appearance_transfers_desc), Modifier.widthIn(max = 420.dp), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
@@ -346,12 +368,12 @@ private fun TransferChoices(appearance: Appearance, onAppearanceChange: (Appeara
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, page: ScrollState? = null, chips: @Composable () -> Unit) {
+private fun Choices(@StringRes label: Int?, first: FocusRequester? = null, page: ScrollState? = null, group: Boolean = first != null, chips: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
         if (label != null) Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
         // [first]: the pane's first choices, under its heading and description, so they bring [page] back to its top.
-        val top = if (first != null) Modifier.focusRequester(first).then(if (page != null) Modifier.showsPageTop(page) else Modifier).focusGroup() else Modifier
-        FlowRow(top, horizontalArrangement = Arrangement.spacedBy(Spacing.Small), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
+        val top = (if (first != null) Modifier.focusRequester(first).then(if (page != null) Modifier.showsPageTop(page) else Modifier) else Modifier).then(if (group) Modifier.focusGroup() else Modifier)
+        FlowRow(top, horizontalArrangement = Arrangement.spacedBy(ChipGap), verticalArrangement = Arrangement.spacedBy(Spacing.Small)) { chips() }
     }
 }
 
@@ -368,6 +390,13 @@ private fun LayoutChoice.labelRes() = when (this) {
     LayoutChoice.Auto -> R.string.pad_layout_auto
     LayoutChoice.Android -> R.string.pad_layout_android
     LayoutChoice.Generic -> R.string.pad_layout_generic
+}
+
+private fun Theme.labelRes() = when (this) {
+    Theme.Premiere -> R.string.theme_own
+    Theme.Tactical -> R.string.theme_tactical
+    Theme.Ember -> R.string.theme_ember
+    Theme.Bloom -> R.string.theme_bloom
 }
 
 private fun Accent.labelRes() = when (this) {

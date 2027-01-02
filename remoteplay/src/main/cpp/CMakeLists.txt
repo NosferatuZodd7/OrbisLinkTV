@@ -158,3 +158,8 @@ set_target_properties(chiakijni PROPERTIES C_VISIBILITY_PRESET hidden)
 # VERBOSE/DEBUG chiaki logs only in Debug builds; any other build type is a release.
 target_compile_definitions(chiakijni PRIVATE $<$<CONFIG:Debug>:OLTV_DEBUG_LOG>)
 target_link_options(chiakijni PRIVATE -Wl,--exclude-libs,ALL)
+
+##################
+# Scenes
+##################
+add_subdirectory(scenes)

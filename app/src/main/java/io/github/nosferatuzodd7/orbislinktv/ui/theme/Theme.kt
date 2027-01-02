@@ -2,6 +2,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -53,7 +56,7 @@ data class OrbisColors(
     val glass: Color,
     /** A raised panel or sheet over a dimmed screen: white at 26%. */
     val glassRaised: Color,
-    /** The one white fill: whatever has the focus. Its content is [onFocus]. */
+    /** The one white fill: whatever has the focus. Its content is [onFocus]. Unspecified in a theme, whose [ring] alone is the focus. */
     val focus: Color,
     val onFocus: Color,
     val text: Color,
@@ -61,12 +64,58 @@ data class OrbisColors(
     val textMuted: Color,
     /** Decoration only (the current tab's underline, progress, small detail): never focus, never a large fill. */
     val accent: Color,
-    /** The accent gradient's second stop. */
+    /** The accent gradient's second stop; in a theme, the accent for words: a group's name. */
     val accent2: Color,
     val ok: Color,
     val warn: Color,
     val error: Color,
+    // What only a theme changes ([Theme]); these are the app's own look. Unspecified: it has no colour of its own for that.
+    /** The line around a card with the focus, and around a theme's every control with it. */
+    val ring: Color = focus,
+    /** The line around a card, a panel or a row. */
+    val edge: Color = Color.Transparent,
+    /** The line around a button at rest, its words, and the line around a small one or a chip. */
+    val outline: Color = Color.Transparent,
+    val control: Color = text,
+    val outlineSmall: Color = outline,
+    /** The page's or the question's one main action, and its words. */
+    val main: Color = Color.Unspecified,
+    val onMain: Color = control,
+    /** What can be typed in, and its line. */
+    val field: Color = panelAlt,
+    val fieldEdge: Color = Color.Transparent,
+    /** The open one of a list. */
+    val chosen: Color = glass,
+    /** The chosen one of a few, its words and its line. */
+    val pick: Color = chosen,
+    val onPick: Color = text,
+    val pickEdge: Color = Color.Transparent,
+    /** The line between two rows. */
+    val divider: Color = Color.White.copy(alpha = 0.12f),
+    /** The error red for words: #FF5D6C reaches 7:1 only on pure black. */
+    val danger: Color = Color(0xFFFF8A95),
+    /** The line around a button that deletes; filled, the yes to deleting, and its words. */
+    val dangerEdge: Color = error,
+    val delete: Color = Color.Unspecified,
+    val onDelete: Color = danger,
+    /** Neither good nor wrong: the sign of a piece of information, a console in rest mode. */
+    val info: Color = Color.Unspecified,
+    /** The open padlock of a jailbreak. */
+    val hen: Color = Color.Unspecified,
+    /** A fact's fill. */
+    val tag: Color = Color.Unspecified,
+    /** How strong a second line is in its control's own colour. */
+    val second: Float = 0.72f,
+    /** A page's title. */
+    val title: Color = Color.Unspecified,
+    /** What the consoles' grey pictures are tinted with. */
+    val cover: Color = Color.Unspecified,
+    /** The foot of a side sheet, under its buttons. */
+    val foot: Color = Color(0xFF111114),
 )
+
+/** Whether these are the app's own look's: a theme never fills what has the focus. */
+internal val OrbisColors.own get() = focus.isSpecified
 
 /** The accent presets, named after the ecosystem's logos: [start] → [end]. */
 enum class Accent(val start: Color, val end: Color) {
@@ -95,9 +144,18 @@ enum class Intensity(val alpha: Float) { Low(0.55f), Medium(1f), High(1.45f) }
 /** How a transfer shows how far it is: the bar, large figures over two rows of dots, a figure in an orbit, or a tile that lights up dot by dot. */
 enum class TransferLook { Original, Letters, Orbit, Cover }
 
+/**
+ * A whole look: the app's own, or one of the three OrbisLink has on every device (docs/design.md, "Themes"; Themes.kt).
+ * [key]: its saved name. [scene]: what burns or flowers on the billboard, at [pictures] a second at most.
+ */
+enum class Theme(val key: String, val scene: String? = null, val pictures: Int = 0) {
+    Premiere("premiere"), Tactical("tactical"), Ember("ember", "bonfire", 30), Bloom("bloom", "bloom", 24)
+}
+
 /** The viewer's look, from Settings > Appearance; [AppearanceStore] keeps it. */
 @Immutable
 data class Appearance(
+    // Down to [motion]: of the app's own look only ([shown]).
     val accent: Accent = Accent.Aurora,
     val backdrop: Backdrop = Backdrop.Orbit,
     val intensity: Intensity = Intensity.Medium,
@@ -108,7 +166,13 @@ data class Appearance(
     val siblingTip: Boolean = true,
     /** Keep the last screen of each console's stream as its picture (PreviewStore); off deletes them all. */
     val saveLastScreen: Boolean = true,
-)
+    val theme: Theme = Theme.Premiere,
+    /** The [theme]'s scene on the billboard, where it has one. */
+    val scene: Boolean = true,
+) {
+    /** As it is drawn: a theme brings its own colours and backdrop, and the choices it hides in Settings do nothing. */
+    internal fun shown() = if (theme == Theme.Premiere) this else Appearance(backdrop = Backdrop.Solid, transfer = transfer, siblingTip = siblingTip, saveLastScreen = saveLastScreen, theme = theme, scene = scene)
+}
 
 fun orbisColors(accent: Accent) = OrbisColors(
     background = Color.Black,
@@ -152,7 +216,7 @@ object OrbisTheme {
     val uiSize: UiSize @Composable @ReadOnlyComposable get() = LocalUiSize.current
 }
 
-private val Figtree = FontFamily(
+internal val Figtree = FontFamily(
     Font(R.font.figtree_regular, FontWeight.Normal),
     Font(R.font.figtree_medium, FontWeight.Medium),
     Font(R.font.figtree_semibold, FontWeight.SemiBold),
@@ -169,7 +233,7 @@ val MonoFamily = FontFamily(Font(R.font.jetbrains_mono_regular, FontWeight.Norma
  * At Medium (1.0): hero 56 and page titles 40 in Archivo; row titles 24, buttons 18, body 17, captions 14 in Figtree.
  * A style under [MIN_TEXT_SP] after [size] stops there (captions are 12 on screen at Small).
  */
-internal fun typography(size: UiSize): Typography {
+internal fun typography(size: UiSize, theme: Theme = Theme.Premiere, title: Color = Color.Unspecified): Typography {
     fun style(sp: Float, weight: FontWeight, leading: Float = 1.3f, family: FontFamily = Figtree): TextStyle {
         val fontSize = maxOf(sp, MIN_TEXT_SP / size.factor)
         return TextStyle(
@@ -181,7 +245,7 @@ internal fun typography(size: UiSize): Typography {
         )
     }
     fun display(sp: Float) = style(sp, FontWeight.ExtraBold, 1.08f, DisplayFamily)
-    return Typography(
+    val own = Typography(
         displayLarge = display(56f), // the hero's name
         displayMedium = display(40f), // page titles
         displaySmall = display(32f),
@@ -198,7 +262,16 @@ internal fun typography(size: UiSize): Typography {
         labelMedium = style(16f, FontWeight.Medium),
         labelSmall = style(14f, FontWeight.Normal), // the caption floor
     )
+    return own.of(theme, title)
 }
+
+/** [radius], or none in Tactical, where everything is square. */
+@Composable
+@ReadOnlyComposable
+internal fun corner(radius: Dp) = if (square) 0.dp else radius
+
+/** Whether nothing is round: Tactical. */
+internal val square: Boolean @Composable @ReadOnlyComposable get() = LocalAppearance.current.theme == Theme.Tactical
 
 /** Radius follows hierarchy: buttons and fields 12, tiles and rows 12, sheets and dialogs 20; chips and tabs are pills. */
 private val AppShapes = Shapes(
@@ -209,11 +282,18 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-val PillShape = RoundedCornerShape(percent = 50)
+private val SquareShapes = RoundedCornerShape(0.dp).let { Shapes(it, it, it, it, it) }
+
+private val Pill = RoundedCornerShape(percent = 50)
+
+val PillShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareShapes.small else Pill
+
+/** A state's dot, a ring around a number or a sign. */
+internal val DotShape: Shape @Composable @ReadOnlyComposable get() = if (square) SquareShapes.small else CircleShape
 
 private fun colorScheme(c: OrbisColors) = darkColorScheme(
-    primary = c.focus,
-    onPrimary = c.onFocus,
+    primary = c.focus.takeOrElse { c.main },
+    onPrimary = c.onFocus.takeOrElse { c.onMain },
     secondary = c.accent,
     background = c.background,
     onBackground = c.text,
@@ -221,9 +301,9 @@ private fun colorScheme(c: OrbisColors) = darkColorScheme(
     onSurface = c.text,
     surfaceVariant = c.panelAlt,
     onSurfaceVariant = c.textMuted,
-    inverseSurface = c.focus,
-    inverseOnSurface = c.onFocus,
-    border = c.focus, // the focus ring
+    inverseSurface = c.focus.takeOrElse { c.main },
+    inverseOnSurface = c.onFocus.takeOrElse { c.onMain },
+    border = c.ring, // the focus ring
     borderVariant = Color.Transparent,
     error = c.error,
 )
@@ -297,22 +377,22 @@ private fun DrawScope.glow(color: Color, alpha: Float, x: Float, y: Float, radiu
     drawRect(Brush.radialGradient(listOf(tone, tone.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.width * radius))
 }
 
-/** A quiet opaque surface on the backdrop, with no edge. [raised] for dialogs and menus. */
-fun Modifier.panel(c: OrbisColors, shape: Shape, raised: Boolean = false) = background(if (raised) c.panelAlt else c.panel, shape)
+/** A quiet opaque surface on the backdrop, with no edge but a theme's. [raised] for dialogs and menus. */
+fun Modifier.panel(c: OrbisColors, shape: Shape, raised: Boolean = false) = background(if (raised) c.panelAlt else c.panel, shape).edged(c, shape)
 
 /** The app's theme at the interface size [size] and the viewer's [appearance] (the defaults unless they chose others). */
 @Composable
 fun OrbisLinkTvTheme(size: UiSize = UiSize.Medium, appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
     val unscaled = LocalUnscaledDensity.current ?: LocalDensity.current
-    val colors = orbisColors(appearance.accent)
+    val colors = appearance.theme.colors ?: orbisColors(appearance.accent)
     // fontScale stays the system's: the viewer's text size and the interface size multiply once, not twice.
     CompositionLocalProvider(
         LocalUnscaledDensity provides unscaled,
         LocalDensity provides Density(unscaled.density * size.factor, unscaled.fontScale),
         LocalUiSize provides size,
-        LocalAppearance provides appearance,
+        LocalAppearance provides appearance.shown(),
         LocalOrbisColors provides colors,
     ) {
-        MaterialTheme(colorScheme = colorScheme(colors), shapes = AppShapes, typography = typography(size), content = content)
+        MaterialTheme(colorScheme(colors), if (appearance.theme == Theme.Tactical) SquareShapes else AppShapes, typography(size, appearance.theme, colors.title), content = content)
     }
 }

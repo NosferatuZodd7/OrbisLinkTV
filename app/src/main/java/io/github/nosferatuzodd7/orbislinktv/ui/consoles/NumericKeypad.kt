@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.edged
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
@@ -125,7 +127,9 @@ private fun Slots(filled: Int, count: Int, mask: Boolean, value: String, large: 
     ) {
         repeat(count) { i ->
             Box(
-                (if (large) Modifier.size(40.dp, 52.dp) else Modifier.size(28.dp, 40.dp)).background(if (i < filled) colors.glassRaised else colors.glass, MaterialTheme.shapes.extraSmall),
+                (if (large) Modifier.size(40.dp, 52.dp) else Modifier.size(28.dp, 40.dp))
+                    .background(if (!colors.own) colors.field else if (i < filled) colors.glassRaised else colors.glass, MaterialTheme.shapes.extraSmall)
+                    .edged(colors, MaterialTheme.shapes.extraSmall, colors.fieldEdge),
                 contentAlignment = Alignment.Center,
             ) {
                 if (i < filled) Text(if (mask) "•" else value[i].toString(), style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,6 +97,11 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asGroup
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.nova.DiskSpace
 import io.github.nosferatuzodd7.orbislinktv.nova.Scope
@@ -121,13 +126,21 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.keepFocusIn
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.kind
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
 import io.github.nosferatuzodd7.orbislinktv.ui.showsPageTop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.DotShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusTargetHeight
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mark
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import java.util.Locale
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
@@ -259,11 +272,13 @@ private fun PageTitle(console: Console) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
         val address = " (${console.address})"
         val own = console.name.removeSuffix(address)
+        val style = MaterialTheme.typography.headlineMedium
+        PageSign(Sign.Nova)
         Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) { heading() }) {
-            Text(stringResource(R.string.nova_title, own), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (own != console.name) Text(address, style = MaterialTheme.typography.headlineMedium, maxLines = 1) // it tells two of one name apart: never shortened
+            Text(style.naming(stringResource(R.string.nova_title, own), own), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (own != console.name) Text(style.naming(address, address), style = style, maxLines = 1) // it tells two of one name apart: never shortened
         }
-        Text(stringResource(R.string.nova_experimental), style = MaterialTheme.typography.labelMedium, color = OrbisTheme.colors.warn)
+        ToneText(stringResource(R.string.nova_experimental), OrbisTheme.colors.warn, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -475,7 +490,8 @@ private fun Actions(buttons: List<NovaButton>, wide: Dp, armed: Boolean, each: (
                 OrbisButton(
                     onClick = { if (armed || i > 0) button.onClick() },
                     modifier = each(i).then(if (icon) Modifier.width(FocusTargetHeight).semantics { contentDescription = button.label } else Modifier.width(width)),
-                    resting = OrbisTheme.colors.panel,
+                    resting = OrbisTheme.colors.run { if (own) panel else glass },
+                    main = i == 0,
                     grow = 1f, // it would eat the gap at one side only
                     side = inside,
                 ) {
@@ -498,7 +514,10 @@ private fun Panel(modifier: Modifier, above: Dp = Spacing.Large, content: @Compo
     Column(modifier.panel(OrbisTheme.colors, MaterialTheme.shapes.medium).padding(Spacing.Large, above), verticalArrangement = Arrangement.spacedBy(Spacing.Small), content = content)
 
 @Composable
-private fun PanelTitle(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+private fun PanelTitle(text: Int) {
+    val style = MaterialTheme.typography.titleSmall.asGroup()
+    Text(style.naming(stringResource(text), stringResource(R.string.theme_own)), Modifier.semantics { heading() }, style = style)
+}
 
 @Composable
 private fun Small(text: Int, modifier: Modifier = Modifier, low: Boolean = false) =
@@ -541,8 +560,8 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
             if (tight < 2) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val style = type.bodyLarge.copy(lineHeight = 24.sp)
                 Text(stringResource(R.string.nova_title, console.name), Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, maxLines = 1) }
-                Text(stringResource(R.string.nova_experimental), style = style, color = OrbisTheme.colors.warn, maxLines = 1)
+                if (settled.facts.answers) version(settled)?.let { Text(it, style = style.figures().copied(), color = OrbisTheme.colors.textMuted, maxLines = 1) }
+                ToneText(stringResource(R.string.nova_experimental), OrbisTheme.colors.warn, style = style, maxLines = 1)
             }
             val size = if (tight > 0) 36 else if (low) 46 else 56
             Text(stringResource(word), Modifier.padding(top = if (low) 1.dp else 3.dp), style = type.displayLarge.copy(fontSize = size.sp, lineHeight = 1.08.em), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -555,7 +574,7 @@ private fun Say(console: Console, live: NovaUiState, settled: NovaUiState, steps
         ProvideTextStyle(style) {
             Column(Modifier.padding(top = if (low) 3.dp else 5.dp).widthIn(max = if (low) Dp.Unspecified else 690.dp).heightIn(min = if (shown) 0.dp else two).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 if (offered) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(OrbisIcons.Newer, contentDescription = null, Modifier.size(20.dp))
+                    Icon(OrbisIcons.themed(OrbisIcons.Newer), contentDescription = null, Modifier.size(20.dp))
                     Text(stringResource(R.string.nova_update_available, settled.newest.orEmpty().removePrefix("v")), fontWeight = FontWeight.SemiBold)
                 }
                 sentences(live, settled, steps, wantsNewest).forEach { (text, error) -> if (error) ErrorText(text) else Text(text) }
@@ -615,7 +634,7 @@ private fun Steps(action: String, low: Boolean) {
     val size = if (low) 15.sp else 17.sp
     FlowRow(Modifier.padding(top = if (low) 5.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(if (low) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(stringResource(R.string.nova_step_restart), stringResource(R.string.nova_step_jailbreak), stringResource(R.string.nova_step_action, action)).forEachIndexed { i, step ->
-            Step(i + 1, step, OrbisTheme.colors.warn, size, low)
+            Step(i + 1, step, OrbisTheme.colors.run { if (own) warn else accent }, size, low)
         }
     }
 }
@@ -623,7 +642,7 @@ private fun Steps(action: String, low: Boolean) {
 @Composable
 private fun Step(number: Int, text: String, ring: Color, size: TextUnit, low: Boolean = false) =
     Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(if (low) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (low) 26.dp else 30.dp).border(2.dp, ring, DotShape), contentAlignment = Alignment.Center) {
             Text("$number", style = MaterialTheme.typography.labelSmall.copy(fontSize = if (low) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold))
         }
         Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = 1.3.em))
@@ -742,7 +761,7 @@ private fun HalfDisks(disks: List<Pair<String, DiskSpace?>>, none: String) = Box
 @Composable
 private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: Boolean) = BoxWithConstraints(Modifier.padding(bottom = 4.dp)) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp, fontFeatureSettings = "tnum").open()
+    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = if (low) 21.sp else 23.sp).figures().open()
     val ink = OrbisTheme.colors.text
     val muted = OrbisTheme.colors.textMuted
     val texts = disks.map { (name, space) -> Triple(name, space?.let { gigabytes(it.freeBytes) }, space?.let { " " + stringResource(R.string.nova_disk_of, gigabytes(it.totalBytes)) }.orEmpty()) }
@@ -761,7 +780,7 @@ private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: 
         texts.forEachIndexed { i, (name, free, total) ->
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(name, Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), maxLines = 1)
+                    Text(name, Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp, fontFamily = MaterialTheme.typography.bodySmall.fontFamily), maxLines = 1) // a label, not a figure
                     Text(number(free, total, size), Modifier.alignByBaseline(), style = style.copy(fontSize = size.sp), color = muted, maxLines = 1)
                 }
                 UsedBar(disks[i].second, 4.dp, Modifier.padding(bottom = if (low) 4.dp else 6.dp))
@@ -774,16 +793,18 @@ private fun DiskLines(disks: List<Pair<String, DiskSpace?>>, none: String, low: 
 private fun NoNumber(word: String) = Text(word, style = MaterialTheme.typography.headlineSmall, color = OrbisTheme.colors.textMuted)
 
 @Composable
-private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.displayLarge.copy(fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum").open()
+private fun numberStyle(size: Int, line: Int) = MaterialTheme.typography.displayLarge.copy(fontSize = size.sp, lineHeight = line.sp).figures().open()
 
 /** How full a disk is. */
 @Composable
 private fun UsedBar(space: DiskSpace?, height: Dp, modifier: Modifier) {
-    val full = OrbisTheme.colors.text
+    val full = OrbisTheme.colors.run { if (own) text else accent }
+    val track = OrbisTheme.colors.run { if (own) BarTone else divider }
+    val square = square
     Spacer(
         modifier.fillMaxWidth().height(height).drawBehind {
-            val corner = CornerRadius(size.height / 2)
-            drawRoundRect(BarTone, cornerRadius = corner)
+            val corner = CornerRadius(if (square) 0f else size.height / 2)
+            drawRoundRect(track, cornerRadius = corner)
             val used = space?.takeIf { it.totalBytes > 0 }?.let { 1f - it.freeBytes.toFloat() / it.totalBytes } ?: 0f
             if (used > 0f) drawRoundRect(full, size = Size(maxOf(size.width * used.coerceAtMost(1f), size.height), size.height), cornerRadius = corner)
         },
@@ -801,7 +822,7 @@ private fun gigabytes(bytes: Long): String = stringResource(R.string.nova_disk_g
 /** A choice this NOVA does not have: no switch that could do nothing. */
 @Composable
 private fun Missing(choice: Int) = Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
-    Text(stringResource(choice), style = MaterialTheme.typography.labelLarge)
+    Text(stringResource(choice), style = MaterialTheme.typography.labelLarge.asWritten())
     Small(R.string.nova_choice_missing, Modifier.padding(top = 2.dp))
 }
 
@@ -814,25 +835,28 @@ private fun NovaSwitch(label: Int, what: Int?, on: Boolean, low: Boolean, onChan
             role = Role.Switch
             toggleableState = ToggleableState(on)
         },
-        resting = ChoiceFill,
-        grow = 1f,
+        resting = OrbisTheme.colors.run { if (own) ChoiceFill else glass },
+        row = true,
         side = 16.dp,
     ) {
         val ink = LocalContentColor.current
         Column(Modifier.weight(1f).padding(vertical = if (low) 9.dp else 10.dp)) {
             Text(stringResource(label))
-            if (what != null) Text(stringResource(what), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall.low(low), color = ink.copy(alpha = 0.72f))
+            if (what != null) Text(stringResource(what), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall.low(low), color = ink.copy(alpha = OrbisTheme.colors.second))
         }
-        val focused = ink == OrbisTheme.colors.onFocus
-        val fill = if (focused) ink else OrbisTheme.colors.ok
-        val knob = if (focused) OrbisTheme.colors.focus else OrbisTheme.colors.onFocus
+        val colors = OrbisTheme.colors
+        val focused = ink == colors.onFocus
+        val fill = if (focused) ink else colors.main.takeOrElse { colors.ok }
+        val square = square
+        val knob = if (focused) colors.focus else colors.onFocus.takeOrElse { colors.onMain }
+        val off = if (colors.own) ink else colors.textMuted
         Spacer(
             Modifier.padding(start = Spacing.Large).size(44.dp, 26.dp).drawBehind {
                 val line = 2.dp.toPx()
-                val corner = CornerRadius(size.height / 2)
+                val corner = CornerRadius(if (square) 0f else size.height / 2)
                 if (on) drawRoundRect(fill, cornerRadius = corner)
-                else drawRoundRect(ink, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-                drawCircle(if (on) knob else ink, size.height / 2 - 6.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, center.y))
+                else drawRoundRect(off, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
+                mark(square, if (on) knob else off, size.height / 2 - 6.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, center.y))
             },
         )
     }
@@ -917,7 +941,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
                 SheetButton(stringResource(R.string.nova_settings_not_now), leave)
                 listOf(
                     SheetAction(stringResource(R.string.nova_settings_keep), first) { events.answer(NovaConfigChoice.KeepThere) },
-                    SheetAction(stringResource(R.string.nova_settings_bring_back)) { events.answer(NovaConfigChoice.BringBack) },
+                    SheetAction(stringResource(R.string.nova_settings_bring_back), changes = true) { events.answer(NovaConfigChoice.BringBack) },
                 )
             }
             NovaSheet.Forget -> sheetConfirm(
@@ -945,7 +969,7 @@ private fun NovaSheetPanel(sheet: NovaSheet, state: NovaUiState, events: NovaEve
 private fun offerQuestion(first: FocusRequester, onNo: () -> Unit, onYes: () -> Unit): List<SheetAction> {
     SheetTitle(stringResource(R.string.nova_offer_question))
     Column {
-        DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"))
+        DetailLine(R.string.nova_offer_from, NovaReleases.REPOSITORY.removePrefix("https://"), mono = !OrbisTheme.colors.own)
         DetailLine(R.string.nova_offer_licence, "GPL-3.0-or-later")
     }
     // It may open by itself a moment after the press that sends: that OK, bounced, is not a no.
@@ -955,7 +979,7 @@ private fun offerQuestion(first: FocusRequester, onNo: () -> Unit, onYes: () -> 
         armed = true
     }
     for (text in listOf(R.string.nova_lan_explain, R.string.nova_offer_explain)) Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = OrbisTheme.colors.textMuted)
-    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first) { if (armed) onNo() }, SheetAction(stringResource(R.string.nova_lan_accept), onClick = onYes))
+    return listOf(SheetAction(stringResource(R.string.consoles_add_cancel), first) { if (armed) onNo() }, SheetAction(stringResource(R.string.nova_lan_accept), changes = true, onClick = onYes))
 }
 
 @Composable
@@ -986,7 +1010,7 @@ private fun ColumnScope.Details(state: NovaUiState, forget: FocusRequester, onFo
     PanelTitle(R.string.nova_details_permissions)
     val granted = if (state.facts.paired) state.granted else emptySet()
     if (granted.isEmpty()) Small(R.string.nova_details_none)
-    Column { SCOPES.forEach { (scope, what) -> if (scope in granted) DetailLine(scope.name, stringResource(what)) } }
+    Column { SCOPES.forEach { (scope, what) -> if (scope in granted) DetailLine(scope.name, stringResource(what), MaterialTheme.typography.bodySmall.copied()) } }
     (granted - SCOPES.keys).takeIf { it.isNotEmpty() }?.let { unused ->
         Text(stringResource(R.string.nova_details_unused, unused.joinToString { it.name }), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted)
     }

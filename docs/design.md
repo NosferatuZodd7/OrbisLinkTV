@@ -305,6 +305,60 @@ unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps
 - Screenshots: `docs/screenshots/` (fictitious data); `ScreenshotTest` checks each shows its screen's title, and
   `ScreenshotFilesTest` fails when two are the same image.
 
+## Themes (2027-01-01)
+
+Settings > Appearance > Theme: the app's own look (the default, everything else in this file) and three that OrbisLink has
+on every device: Tactical (old instrument panels), Ember (a bonfire) and Bloom (a rose). Kept as `theme` in the "appearance"
+preferences by the names every OrbisLink uses (`tactical`, `ember`, `bloom`); an unknown one is the app's own look. They
+change colours, faces, shapes and the backdrop, never a size, a place or a step; where this section is silent, Premiere holds.
+
+- Values: `ui/theme/Themes.kt`, over the tokens of `OrbisColors`, which hold the app's own values where a theme gives none
+  (`OrbisColors.own`: the app's own look). The colours are the table every OrbisLink shares: `ThemesTest` compares the
+  three palettes with it, and measures every text on the surfaces it stands on, the brightest point of the backdrop
+  included: 4.5:1, and 3:1 for what is only a sign.
+- With a theme on, Colour, Background, its palette, motion and strength are hidden and do nothing; they come back as they
+  were with the app's own look. Transfers, last screens, the tip and the interface size stay as chosen.
+  The billboard's grade by the console's state (darker and amber at rest) is the app's own look only; its dot and its word say it.
+- One face for each level of title. A page's name is `PageTitle`; a side sheet's, a question's and a window of the
+  stream's are `displaySmall` (`asTitle` where the size is another); a part of the settings is `asPlace`, a group
+  `asGroup`, in the accent. What a person, a game or a file brought is ink, as written. A title's line is as high as its
+  letters (`tight`: 1.11 or 1.14 of their size, 1.08 in the app's own look), not as its taller face, so what is under it hardly
+  moves, and under a page's name not at all; any less would cut them, as the TV's `Text` is cut at its edges. A card that names another app has the
+  display face of a console's tile (`display`).
+- Focus is a ring and nothing else: 3 dp, `FocusRingGap` (2 dp) outside the item, over the usual growth. It never fills,
+  so it is never taken for what is chosen. Chips of a line stand further apart (`ChipGap`) to leave it room, and so does what
+  follows a page's first button (`PrimaryRoom`), which grows to the right.
+- One button of a page or a question is filled, the main one (`OrbisButton(main = true)`, `SheetLook.Main`): also
+  "Try again" where it is the only way on, and the yes of a question; deleting and stopping have the delete colour, filled
+  where the press does it and as a line where a question follows (`SheetLook.DangerAsked`). What is chosen is filled in Tactical, and tinted with an edge of 2 dp in Ember and Bloom; in a list it
+  is tinted, with a bar at the start (`ChosenBar`), and so are the consoles ticked for an app of the Store, beside their box. Every other line is 1 dp (`EdgeWidth`). Off is grey.
+- Colours have one job: accent for the main action, what is chosen, groups and progress (also the light of a transfer);
+  green, yellow and red for a state; blue or lilac for information, a console at rest included; GoldHEN's padlock is
+  neutral. A message's words are ink, its tone is in the mark before them (`ToneText`, `ErrorText`).
+- Addresses, paths, file names, ports, versions and sizes are in the fixed-width type (`copied`, `copying`), Share Tech Mono
+  in Tactical: an address also inside a sentence or a button, where it tells two consoles of one name apart (`addressed`), and in
+  Tactical the percentage of a job in its line (`counting`). In an app's card of the Store and in a question's words, numbers are text.
+- What scrolls in a side sheet fades into the theme's own panel (`fadeCutText`).
+- The consoles' grey pictures take the theme's own tint (`OrbisColors.cover`, `coverTint`), and so do NOVA's lights that
+  say no state; the colours that say one stay. Where a tile has no room for all, it leaves out the address, which the hero
+  has too.
+- Tactical: nothing round (`PillShape`, `DotShape`, `corner`, `mark`, `OrbisIcons.themed`: dots, pills, switches, the
+  "i", the ends and lights of NOVA's line); amber lines, dimmer on frames and small buttons (`outline`, `outlineSmall`,
+  `edge`); Barlow Condensed, its page titles, groups and buttons in capitals that are only drawn
+  (`scripts/make-caps-fonts.py`: the text, and what a screen reader says, stays as written); rows, tabs, labels of fields
+  and names never are, in a button or a question too (`asWritten`, `naming`; checked by `TacticalTest`); a sign beside each
+  page's name and in the tabs, which is not read; a caution band only over a warning or a question that changes something
+  (`cautioned`, `SheetAction.changes`); a still field of hexagons behind.
+- Ember and Bloom: EB Garamond in the names of places, a light at the bottom right corner, and a scene on the Consoles
+  page, right of the hero, at least 200 dp tall. A console's name stays in its dots of light in both; in Tactical it is in type.
+- The scene (`ui/theme/SceneView.kt`) is OrbisLink's letter engine, copied byte for byte (`remoteplay/src/main/cpp/scenes`,
+  checked by `SceneSourcesTest`; correct it there and copy it again), in a library of its own: without it the theme has no
+  scene and nothing else changes. At most 96 x 54 letters, 30 pictures a second (Bloom 24), on its own thread, one at a
+  time. Above a third of the interval for 40 pictures it goes to 20 a second, then 12, then one still picture
+  (`SceneCeiling`), until the app starts again. It is a still picture too with the system's animations off. It stops under a
+  sheet, while Remote Play connects or runs, out of view and behind another app, and is not there with a last screen or a
+  Store message in its place, beside something that failed, or with "Scene on the Consoles page" off. How long a picture takes on a TV is not known yet.
+
 ## Night aurora redesign (2026-12-13)
 
 Replaces the Graphite look (brass, cream and warm lights are gone). The owner's brief: minimalist and modern, smaller
@@ -329,7 +383,7 @@ contrast, the D-pad order unchanged.
   accent and accent2 at opposite corners, a faint third), Gradient (one diagonal accent wash), Solid (night only); and
   Background intensity Low / Medium / High (0.55×, 1×, 1.45× the glows' alpha; hidden with Solid). Gradients only: no
   image, no live blur (Orbit, below, is the one exception). Kept in the "appearance" SharedPreferences next to the
-  interface size (`AppearanceStore`: `accent`, `background`, `background_intensity`, `orbit_palette`,
+  interface size (`AppearanceStore`: `theme`, `theme_scene`, `accent`, `background`, `background_intensity`, `orbit_palette`,
   `background_motion`, `transfer_look`; an unknown value is its default) and applied at once, app-wide.
 - Orbit (Settings > Appearance > Background > Orbit, `ui/theme/OrbitBackground.kt`): an original looping video behind
   the interface, made from the `orbit.html` prototype by the owner's `make_tv_video.py` (1280×720, 30 fps, 16 s,
@@ -381,7 +435,7 @@ contrast, the D-pad order unchanged.
   connected controllers and one to Test controller), Microphone in Remote Play (On / Off chips, Off by default; a refusal
   of the permission, or a microphone that cannot be opened, leaves it Off with a line saying why; "Unavailable" with no
   chips on a TV with no built-in microphone and no USB or Bluetooth one plugged in, read again each time Settings opens),
-  Interface size, and Appearance (Colour, Background, with Orbit its
+  Interface size, and Appearance (Theme, Colour, Background, with Orbit its
   palette and Animated background, Background intensity, and Transfers, with the chosen look at work under its chips). Screenshots:
   `docs/screenshots/settings-controllers-medium-1080p.png`, `docs/screenshots/settings-appearance-medium-1080p.png`.
   Settings > PSN accounts: Add account first, then one opaque panel row per account, its name over "ID ending in

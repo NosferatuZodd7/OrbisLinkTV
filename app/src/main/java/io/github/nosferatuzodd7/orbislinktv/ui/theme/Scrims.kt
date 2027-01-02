@@ -12,7 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -61,18 +65,31 @@ fun Scrims(modifier: Modifier = Modifier) {
 /**
  * Fades the bottom [height] of a scrolling page into black, so a line cut by the edge of the screen never shows cut
  * mid-glyph. A black overlay, not a mask: below it the bottom scrim is already near black, and a mask would need an
- * offscreen layer that clips a focused control's ring at the sides.
+ * offscreen layer that clips a focused control's ring at the sides. In a theme, whose backdrop has light there, it is a mask all the same.
  */
-fun Modifier.fadeBottomEdge(height: Dp = 48.dp) = drawWithContent {
-    drawContent()
-    val h = height.toPx()
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h))
+@Composable
+fun Modifier.fadeBottomEdge(height: Dp = 48.dp): Modifier {
+    val mask = OrbisTheme.appearance.theme != Theme.Premiere
+    return drawWithContent {
+        val h = height.toPx()
+        edge(mask, { true }, Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = size.height - h, endY = size.height), size.height - h, h)
+    }
 }
 
-/** The same black fade, 32 dp at the top, while [shown] (read when drawing): a list scrolled under its top edge. */
-fun Modifier.fadeTopEdge(height: Dp = 32.dp, shown: () -> Boolean) = drawWithContent {
+/** The same fade, 32 dp at the top, while [shown] (read when drawing): a list scrolled under its top edge. */
+@Composable
+fun Modifier.fadeTopEdge(height: Dp = 32.dp, shown: () -> Boolean): Modifier {
+    val mask = OrbisTheme.appearance.theme != Theme.Premiere
+    return drawWithContent { edge(mask, shown, Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = height.toPx()), 0f, height.toPx()) }
+}
+
+private fun ContentDrawScope.edge(mask: Boolean, shown: () -> Boolean, fade: Brush, top: Float, height: Float) {
+    if (!shown()) return drawContent()
+    val side = if (mask) 24.dp.toPx() else 0f // for a focused control's ring and growth
+    if (mask) drawContext.canvas.saveLayer(Rect(-side, -side, size.width + side, size.height), Paint())
     drawContent()
-    if (shown()) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = height.toPx()), size = Size(size.width, height.toPx()))
+    drawRect(fade, Offset(-side, top), Size(size.width + 2 * side, height), blendMode = if (mask) BlendMode.DstOut else BlendMode.SrcOver)
+    if (mask) drawContext.canvas.restore()
 }
 
 private fun tile(image: ImageBitmap, scaleX: Float, scaleY: Float, offsetY: Float, horizontal: Boolean): ShaderBrush {

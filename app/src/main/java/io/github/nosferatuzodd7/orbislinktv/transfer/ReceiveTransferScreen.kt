@@ -22,14 +22,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ToneText
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ErrorText
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Message
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.NumericKeypad
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.MonoFamily
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.panel
 import kotlinx.coroutines.delay
 
@@ -52,11 +56,7 @@ internal fun ReceiveTransferScreen(
 ) {
     Column(Modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         // In every step: this is not yet tested end to end with a real TV and console (debug builds only).
-        Text(
-            stringResource(R.string.receive_experimental),
-            style = MaterialTheme.typography.labelMedium,
-            color = OrbisTheme.colors.warn,
-        )
+        ToneText(stringResource(R.string.receive_experimental), OrbisTheme.colors.warn, style = MaterialTheme.typography.labelMedium)
         when (state) {
             // Every state keeps a focused control: with none, focus falls to the tab row, which opens that tab.
             ReceiveState.Opening -> {
@@ -66,7 +66,7 @@ internal fun ReceiveTransferScreen(
             is ReceiveState.Waiting -> Waiting(state, onCancel)
             is ReceiveState.ShowSas -> {
                 OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
-                Text(state.sas, style = MaterialTheme.typography.displayMedium.copy(fontFamily = MonoFamily))
+                Text(state.sas, style = MaterialTheme.typography.displayMedium.mono())
                 Text(stringResource(R.string.receive_sas_title))
                 FocusedCancel(onCancel, state)
             }
@@ -86,10 +86,10 @@ internal fun ReceiveTransferScreen(
 private fun Waiting(state: ReceiveState.Waiting, onCancel: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
-    Text(stringResource(R.string.receive_waiting_title), style = MaterialTheme.typography.headlineMedium)
+    PageTitle(stringResource(R.string.receive_waiting_title), Sign.Transfers)
     OneLine(stringResource(R.string.receive_waiting_tv_name, iso(state.tvName)))
     Text(stringResource(R.string.receive_waiting_body))
-    state.addresses.forEach { Text(stringResource(R.string.receive_address, it, state.port), style = MaterialTheme.typography.titleMedium) }
+    state.addresses.forEach { Text(stringResource(R.string.receive_address, it, state.port), style = MaterialTheme.typography.titleMedium.copied()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     val secondsLeft = ((state.deadlineMillis - now) / 1000).coerceAtLeast(0)
@@ -103,10 +103,10 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     // A fresh EnterCode (a wrong or malformed re-ask makes a new one) clears the entry and re-focuses Cancelar (§6.1).
     val code = remember(state) { mutableStateOf("") }
     LaunchedEffect(state) { cancelFocus.requestFocus() }
-    OneLine(stringResource(R.string.receive_code_title, iso(state.pcName)), style = MaterialTheme.typography.headlineMedium)
+    PageTitle(stringResource(R.string.receive_code_title, iso(state.pcName)), Sign.Transfers, name = iso(state.pcName), maxLines = 1)
     Text(stringResource(R.string.receive_code_warning))
     Text(stringResource(R.string.receive_code_hint))
-    Text(state.sas, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFamily))
+    Text(state.sas, style = MaterialTheme.typography.headlineSmall.mono())
     if (state.lastWrong) ErrorText(stringResource(R.string.receive_code_wrong, state.triesLeft))
     NumericKeypad(
         value = code.value,
@@ -117,7 +117,7 @@ private fun EnterCode(state: ReceiveState.EnterCode, onSubmitCode: (String) -> U
     )
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        OrbisButton(onClick = { onSubmitCode(code.value) }) { Text(stringResource(R.string.receive_continue)) }
+        OrbisButton(onClick = { onSubmitCode(code.value) }, main = true) { Text(stringResource(R.string.receive_continue)) }
     }
 }
 
@@ -126,7 +126,8 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
     // §7: each name on its own line, clipped and isolated, never wrapped into a sentence.
-    Text(stringResource(R.string.receive_save_question), style = MaterialTheme.typography.headlineMedium)
+    val question = stringResource(R.string.receive_save_question)
+    PageTitle(question, Sign.Transfers, name = question) // a question is as written
     Column(
         Modifier.widthIn(max = 960.dp).panel(OrbisTheme.colors, MaterialTheme.shapes.large).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.Small),
@@ -135,13 +136,13 @@ private fun Confirm(state: ReceiveState.Confirm, onSave: () -> Unit, onCancel: (
         OneLine(stringResource(R.string.receive_save_account, iso(state.accountName)))
         OneLine(stringResource(R.string.receive_sas_from, iso(state.pcName)))
         state.replacesNickname?.let { OneLine(stringResource(R.string.receive_replaces, iso(it), iso(state.accountName))) }
-        Text(state.sas, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFamily))
+        Text(state.sas, style = MaterialTheme.typography.titleMedium.mono())
     }
     // REGISTRATION_TRANSFER.md §10.3: the registration is shared, so revoking it on the console cuts both devices.
     Text(stringResource(R.string.receive_shared_warning), Modifier.widthIn(max = 960.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         CancelButton(onCancel, cancelFocus)
-        OrbisButton(onClick = onSave) { Text(stringResource(R.string.receive_save)) }
+        OrbisButton(onClick = onSave, main = true) { Text(stringResource(R.string.receive_save)) }
     }
 }
 

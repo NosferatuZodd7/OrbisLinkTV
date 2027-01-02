@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nosferatuzodd7.orbislinktv.ui
 
+import io.github.nosferatuzodd7.orbislinktv.ui.settings.UpdatesUiState
+import io.github.nosferatuzodd7.orbislinktv.updater.Channel
+import io.github.nosferatuzodd7.orbislinktv.ui.about.AboutScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.RegistrationPage
 import android.view.MotionEvent
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.AxisRange
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.input.ButtonLayout
@@ -29,6 +33,14 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.tv.material3.Surface
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asTitle
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asPlace
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.mono
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageTitle
+import androidx.tv.material3.Text
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.width
 import androidx.tv.material3.SurfaceDefaults
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
@@ -77,6 +89,9 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.novaContrast
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesError
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesEvents
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesScreen
+import io.github.nosferatuzodd7.orbislinktv.ui.session.labelRes
+import io.github.nosferatuzodd7.orbislinktv.ui.session.Status
+import io.github.nosferatuzodd7.orbislinktv.ui.session.BlockedBanner
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.ConsolesUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Launching
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.light
@@ -99,6 +114,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.store.failed
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps4Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
+import io.github.nosferatuzodd7.orbislinktv.ui.store.SeveralRow
 import io.github.nosferatuzodd7.orbislinktv.ui.store.severalRows
 import io.github.nosferatuzodd7.orbislinktv.ui.store.read
 import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
@@ -112,7 +128,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.dp
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
@@ -141,6 +156,11 @@ import io.github.nosferatuzodd7.orbislinktv.store.Told
 import io.github.nosferatuzodd7.orbislinktv.store.ToolOffer
 import io.github.nosferatuzodd7.orbislinktv.store.hexOf
 import io.github.nosferatuzodd7.orbislinktv.store.storeRows
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import androidx.compose.ui.test.onAllNodesWithTag
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ThemeBackdrop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.SCENE_TAG
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyRead
 import io.github.nosferatuzodd7.orbislinktv.trophies.TrophyStep
 import io.github.nosferatuzodd7.orbislinktv.trophies.Unsupported
@@ -154,7 +174,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.nova.assertNovaPage
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.PsnAccountsUiState
 import io.github.nosferatuzodd7.orbislinktv.ui.settings.SavedPasscode
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.FakePictures
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesScreen
 import io.github.nosferatuzodd7.orbislinktv.ui.trophies.TrophiesState
@@ -202,6 +221,9 @@ class ScreenshotTest {
 
     private val dir: String = checkNotNull(System.getProperty("orbislinktv.screenshots")) { "run with -PscreenshotDir" }
 
+    /** What [app] is drawn in. */
+    private var look by mutableStateOf(Appearance())
+
     // A fake session behind Play, and one gamepad: the billboard as on a TV with a controller paired.
     private val backend = FakeBackend()
 
@@ -245,6 +267,8 @@ class ScreenshotTest {
             Thread.sleep(200)
             rule.waitForIdle()
         }
+        // And a scene on its own, which comes in late.
+        if (rule.onAllNodesWithTag(SCENE_TAG).fetchSemanticsNodes().isNotEmpty()) repeat(5) { Thread.sleep(100); rule.mainClock.advanceTimeBy(200); rule.waitForIdle() }
         assertTrue("$name: no \"$title\" on screen", rule.onAllNodesWithText(title, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir).mkdirs()
@@ -252,9 +276,10 @@ class ScreenshotTest {
         return bitmap
     }
 
-    /** Saves the screen and checks the focus shows: exactly one control-sized near-white region, the focused control. */
+    /** Saves the screen and checks the focus shows: exactly one control-sized near-white region, the focused control (a theme's fill is not white). */
     private fun saveFocused(name: String, title: String) {
         val regions = whiteControls(save(name, title))
+        if (look.theme != Theme.Premiere) return
         assertEquals("$name: control-sized near-white regions", 1, regions)
     }
 
@@ -303,7 +328,7 @@ class ScreenshotTest {
         val previous = remotePlayRepositoryFactory
         remotePlayRepositoryFactory = { repository }
         try {
-            rule.setContent { OrbisLinkTvTheme(size) { OrbisLinkTvApp(uiSize = size) } }
+            rule.setContent { OrbisLinkTvTheme(size, look) { OrbisLinkTvApp(uiSize = size, appearance = look, onAppearanceChange = { look = it }) } }
             rule.waitUntil(5_000) { ready() }
             rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
             shots()
@@ -311,6 +336,213 @@ class ScreenshotTest {
             remotePlayRepositoryFactory = previous
         }
     }
+
+    /** Tactical, Ember and Bloom on the app's main screens: theme-<theme>-<what>-<tag>.png, with its scene where this machine has it (-PscreenshotScenes). */
+    private fun themeInApp(theme: Theme, size: UiSize, text: Float, tag: String) {
+        RuntimeEnvironment.setFontScale(text)
+        look = Appearance(theme = theme)
+        val name = "theme-${theme.key}"
+        app(Result.success(SampleConsoles), SampleConsoles.take(2).map { it.id }.toSet(), size, ready = listed(SampleConsoles[0].name)) {
+            save("$name-play-$tag", SampleConsoles[0].name)
+            // Here the top bar is over the page and the text has its real width: the scene touches none of it.
+            val scene = rule.onAllNodesWithTag(SCENE_TAG).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+            assertEquals(theme.scene != null, scene != null)
+            if (scene != null) assertEquals(emptyList<Any>(), rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.overlaps(scene) }.map { it.config[SemanticsProperties.Text] })
+            openTab(R.string.nav_settings)
+            press(Key.DirectionDown)
+            repeat(10) { if (focusedText()?.startsWith(string(R.string.settings_appearance)) != true) press(Key.DirectionDown) }
+            press(Key.DirectionRight)
+            save("$name-settings-$tag", string(R.string.appearance_theme))
+            press(Key.DirectionLeft)
+            repeat(12) { if (focusedText() != string(R.string.nav_settings)) press(Key.DirectionUp) }
+            press(Key.DirectionLeft)
+            rule.mainClock.advanceTimeBy(400)
+            press(Key.DirectionDown)
+            openTile(1)
+            save("$name-rest-$tag", SampleConsoles[1].name)
+            press(Key.DirectionDown)
+            rule.mainClock.advanceTimeBy(400)
+            save("$name-row-$tag", SampleConsoles[1].name)
+            press(Key.DirectionUp)
+            openTile(0)
+            press(Key.Menu)
+            rule.mainClock.advanceTimeBy(1_000)
+            save("$name-sheet-$tag", string(R.string.session_settings))
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeTactical1080p() = themeInApp(Theme.Tactical, UiSize.Medium, 1f, "medium")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeEmber1080p() = themeInApp(Theme.Ember, UiSize.Medium, 1f, "medium")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeBloom1080p() = themeInApp(Theme.Bloom, UiSize.Medium, 1f, "medium")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeTacticalLarge1080p() = themeInApp(Theme.Tactical, UiSize.Large, 1.3f, "large-text130")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeEmberLarge1080p() = themeInApp(Theme.Ember, UiSize.Large, 1.3f, "large-text130")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themeBloomLarge1080p() = themeInApp(Theme.Bloom, UiSize.Large, 1.3f, "large-text130")
+
+    /** The themes' other screens, each in the room the app gives it: the stream's menu and its question, the Store's list, a transfer under way, NOVA, Payloads and one of them, the PIN's page, Storage and About. */
+    private fun themesElsewhere(size: UiSize, tag: String) {
+        val app = ps4Contents().rows[0]
+        val sending = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443)
+        val list = StoreUiState(ps4Contents(), replacesPackages = true)
+        val video = Brush.linearGradient(listOf(Color(0xFF1F3B57), Color(0xFF3E5E4A)))
+        val pad = GamepadInfo(3, "DualSense Wireless Controller", ControllerProfile.detect(0x054C, 0x0CE6), emptyMap(), hasRumble = true)
+        var theme by mutableStateOf(Theme.Tactical)
+        var store by mutableStateOf<StoreUiState?>(list)
+        var page by mutableStateOf<(@Composable () -> Unit)?>(null)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                Surface(Modifier.fillMaxSize().background(video), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    val shown = store
+                    val other = page
+                    if (other != null) {
+                        ThemeBackdrop(theme)
+                        CompositionLocalProvider(LocalTopInset provides 72.dp) { Box(Modifier.padding(overscanPadding())) { other() } }
+                    } else if (shown == null) StreamMenu(StreamStats(1920, 1080, fps = 59.6, bitrateMbps = 14.8, packetLoss = 0.002, connectRttMs = 6.0), listOf(pad), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true })
+                    else {
+                        ThemeBackdrop(theme)
+                        Box(Modifier.padding(overscanPadding()).padding(top = 72.dp)) { StoreScreen(SampleConsoles[0].name, shown, object : StoreEvents {}, onDone = {}) }
+                    }
+                }
+            }
+        }
+        for (each in Theme.entries - Theme.Premiere) {
+            store = null
+            theme = each
+            look = Appearance(theme = each)
+            val name = "theme-${each.key}"
+            save("$name-stream-menu-$tag", string(R.string.stream_resume))
+            repeat(12) { if (focusedText() != string(R.string.stream_rest)) press(Key.DirectionRight) }
+            press(Key.DirectionCenter)
+            save("$name-question-$tag", string(R.string.stream_rest_title))
+            store = list
+            save("$name-store-$tag", "de Exemplo")
+            store = list.copy(sheet = StoreSheet(app, StoreStep.ConfirmInstall(app.sources[0])))
+            rule.mainClock.advanceTimeBy(1_000)
+            save("$name-dialog-$tag", string(R.string.hbstore_confirm_replace_explain))
+            store = list
+            rule.waitForIdle()
+            store = list.copy(sheet = StoreSheet(app, StoreStep.Working(sending)))
+            rule.mainClock.advanceTimeBy(1_000)
+            Thread.sleep(300)
+            save("$name-transfer-$tag", string(R.string.hbstore_stage_sending))
+            page = { NovaScreen(NovaExamples.ps4, NovaExamples.connected, object : NovaEvents {}, onDone = {}) }
+            save("$name-nova-$tag", "NOVA")
+            page = { Box(Modifier.padding(top = 72.dp)) { Payloads(examplePayloads) } }
+            save("$name-payloads-$tag", "ftpsrv.elf")
+            rule.onNode(androidx.compose.ui.test.hasText("ftpsrv.elf", substring = true) and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            saveFocused("$name-payload-$tag", "ftpsrv.elf")
+            page = { Box(Modifier.padding(top = 72.dp)) { RegistrationPage(SampleConsoles[0], SelectedConsole(SampleConsoles[0].id), listOf(PsnAccount("AQIDBAUGBwg=", "PlayerOne")), remember { FocusRequester() }, remember { FocusRequester() }, object : ConsolesEvents {}) } }
+            save("$name-pin-$tag", "PlayerOne")
+            page = { Box(Modifier.padding(top = 72.dp)) { StorageScreen(StorageUiState(SampleConsoles.take(2), left = Leftovers(listOf(Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")), whole = true))) } }
+            save("$name-storage-$tag", "Jogo de Exemplo.pkg")
+            page = { Box(Modifier.padding(top = 72.dp)) { AboutScreen("0.1.0", UpdatesUiState(enabled = true, channel = Channel.BETA), {}, {}, {}, {}) } }
+            save("$name-about-$tag", "0.1.0")
+            page = null
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themesElsewhere1080p() = themesElsewhere(UiSize.Medium, "medium")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themesElsewhereLarge1080p() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        themesElsewhere(UiSize.Large, "large-text130")
+    }
+
+    /** What the app gained after the themes, in each: one app on several consoles, what other devices do, the Store's job under way, the question before NOVA is sent, its button among six, rest mode's whole warning. theme-<theme>-<what>-<tag>.png. */
+    private fun themesSince(size: UiSize, tag: String) {
+        val rows = severalRows().let { all -> all.toMutableList().also { it[1] = all[1].copy(console = all[1].console.copy(name = "Quarto (192.0.2.32)")) } }
+        val app = rows[1].app!!
+        fun running(one: SeveralRow, waits: Boolean = false) = one.copy(job = StoreJob.Running(one.console, app.name, if (waits) StoreStep.Stage.Checking else StoreStep.Stage.Sending, 42, 100, titleId = app.titleId, several = true), waits = waits)
+        val theirs = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Jogo de Exemplo", app.titleId, percent = 42)
+        val asks = StoreJob.Asks(rows[2].console, app.name, StoreStep.Stage.Checking, listOf(OtherJob("3f9a1c07", theirs, noNews = false)), Told(), app.titleId) { true }
+        val step = StoreStep.Several(app.name, app.titleId, rows, setOf(rows[1].console.id, rows[2].console.id))
+        val jobs = step.copy(rows = listOf(rows[0].copy(job = StoreJob.Failed(rows[0].console, app.name, StoreException(StoreFailure.ConsoleLost), app.titleId, several = true)), rows[2].copy(job = asks), running(rows[1]), running(rows[6], waits = true)), chosen = emptySet())
+        val others = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, listOf(theirs, theirs.copy(id = "8f2b7d1e5a904c64", op = "install_pkg", from = "phone-pc", state = "waiting", title = "exemplo.pkg", percent = -1)), listOf(theirs.copy(id = "8f2b7d1e5a904c65", op = "delete_pkg", state = "done", title = "extra.pkg"))), noNews = false)), unknown = false, newer = false)
+        val sending = StoreJob.Running(SampleConsoles[0], app.name, StoreStep.Stage.Sending, 12_897_485, 27_262_976, 3_355_443, told = Told(unknown = true))
+        val list = StoreUiState(ps5Contents(), isPs5 = true, severalOffered = true)
+        fun store(state: StoreUiState) = @Composable { StoreScreen("Sala", state, object : StoreEvents {}, onDone = {}) }
+        fun sheet(step: StoreStep) = store(list.copy(sheet = StoreSheet(app, step, "Instala outras apps.")))
+        val card = SampleConsoles[0].let { ConsolesUiState(SampleConsoles, registeredIds = setOf(it.id), selected = SelectedConsole(it.id), unlocks = mapOf(it.id to Unlock.Hen("GoldHEN", null)), trophies = setOf(it.id)) }
+        var theme by mutableStateOf(Theme.Tactical)
+        var bare by mutableStateOf(false) // the billboard and the stream have the whole screen
+        var page by mutableStateOf(store(list))
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = Color.Transparent, contentColor = OrbisTheme.colors.text)) {
+                    ThemeBackdrop(theme)
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) { Box(if (bare) Modifier else Modifier.padding(overscanPadding()).padding(top = 72.dp)) { androidx.compose.runtime.key(page) { page() } } }
+                }
+            }
+        }
+        for (each in Theme.entries - Theme.Premiere) {
+            theme = each
+            look = Appearance(theme = each)
+            fun shot(what: String, title: String, whole: Boolean = false, next: (@Composable () -> Unit)? = null) {
+                if (next != null) { bare = whole; page = next }
+                rule.waitForIdle()
+                rule.mainClock.advanceTimeBy(1_000)
+                save("theme-${each.key}-$what-$tag", title)
+            }
+            shot("store-app", app.name, next = sheet(StoreStep.Details))
+            shot("several", string(R.string.hbstore_several_title), next = sheet(step))
+            repeat(2) { press(Key.DirectionUp) }
+            shot("several-top", "Sala")
+            repeat(7) { press(Key.DirectionDown) }
+            press(Key.DirectionRight)
+            shot("several-end", string(R.string.sheet_close))
+            shot("several-confirm", string(R.string.hbstore_confirm_install, app.name), next = sheet(step.copy(over = StoreStep.Several.Install)))
+            shot("several-jobs", string(R.string.hbstore_several_title), next = sheet(jobs))
+            shot("several-stop", string(R.string.hbstore_several_cancel_all), next = sheet(jobs.copy(over = StoreStep.Several.Stop(jobs.rows[2].console))))
+            shot("several-line", app.name, next = store(list.copy(several = jobs.rows)))
+            shot("job-line", app.name, next = store(list.copy(here = sending, others = others)))
+            press(Key.DirectionUp)
+            shot("job-line-focused", app.name)
+            shot("job-sheet", string(R.string.hbstore_stop), next = store(list.copy(here = sending, sheet = StoreSheet(app, StoreStep.Working(sending), ""))))
+            shot("store-other", string(R.string.activity_install_anyway), next = sheet(StoreStep.ConfirmOther(asks)))
+            shot("tools", "Jogo de Exemplo", next = store(list.copy(toolFolder = "/data/etaHEN/payloads", tools = OfficialTool.entries, toolPictures = listOf(OfficialTool.TitanCore, OfficialTool.NexHen).associateWith { drawnTrophyPicture(TrophyArt(it.label, 1))!! })))
+            repeat(5) { press(Key.DirectionDown) }
+            shot("tools", "GitHub")
+            shot("others", "Jogo de Exemplo", next = { OthersScreen(SampleConsoles[0].name, OthersUiState().read(others), onDone = {}) })
+            press(Key.DirectionCenter)
+            shot("others-sheet", string(R.string.activity_where_it_was_started, string(R.string.activity_who_of_pc)))
+            shot("others-none", string(R.string.others_none), next = { OthersScreen(SampleConsoles[0].name, OthersUiState().read(others.copy(devices = emptyList())), onDone = {}) })
+            shot("storage-other", "42%", next = { StorageScreen(StorageUiState(SampleConsoles.take(2), left = Leftovers(listOf(Leftover(Leftover.Kind.Other, "/a", "Jogo de Exemplo.pkg", true, 18_400_000_000, "20261223213000")), whole = true), other = asks.copy(stage = StoreStep.Stage.Deleting))) })
+            shot("nova-ask", string(R.string.nova_offer_question), next = { NovaScreen(NovaExamples.ps4, NovaExamples.confirms, object : NovaEvents {}, onDone = {}) })
+            shot("nova-unseen", "NOVA", next = { NovaScreen(NovaExamples.ps4, NovaExamples.runsUnseen, object : NovaEvents {}, onDone = {}) })
+            shot("nova-again", string(R.string.nova_check_again), next = { NovaScreen(NovaExamples.ps4, NovaExamples.waiting, object : NovaEvents {}, onDone = {}) })
+            shot("send", string(R.string.nova_connect), next = { ConsolesScreen(card, object : ConsolesEvents {}, onOpenNova = {}, onOpenStore = {}, onOpenTrophies = {}, onOpenOthers = {}) })
+            rule.onNodeWithContentDescription(string(R.string.hero_more_for, SampleConsoles[0].name)).performSemanticsAction(SemanticsActions.OnClick)
+            shot("send-sheet", string(R.string.others_open))
+            val asleep = SampleConsoles[0].copy(state = ConsoleState.Standby)
+            val (wake, tries) = listOf(card.copy(consoles = listOf(asleep) + SampleConsoles.drop(1)), card.copy(selected = SelectedConsole(asleep.id, ended = SessionState.Failed(SampleConsoles[0], SessionError.entries.first { it.retryable }))))
+            shot("wake", string(R.string.hero_wake_and_play), next = { ConsolesScreen(wake, object : ConsolesEvents {}) })
+            shot("session-failed", string(tries.selected!!.ended.let { (it as SessionState.Failed).error.labelRes() }), next = { ConsolesScreen(tries, object : ConsolesEvents {}) })
+            shot("session-connecting", string(R.string.session_connect_no_controller), next = { ConsolesScreen(card, object : ConsolesEvents {}, launching = Launching(asleep.id), noController = true) })
+            shot("stream-lines", string(R.string.session_content_blocked), whole = true, next = { Status(string(R.string.session_reconnecting, 2)); BlockedBanner(true) })
+            shot("stream-menu", string(R.string.stream_resume), whole = true, next = { StreamMenu(StreamStats(1920, 1080, fps = 59.6, bitrateMbps = 14.8, packetLoss = 0.002, connectRttMs = 6.0), emptyList(), muted = false, {}, {}, {}, {}, onResizePicture = {}, onResetPicture = {}, onRest = { true }, isPs5 = true, restMayTurnOff = true) })
+            repeat(12) { if (focusedText() != string(R.string.stream_rest)) press(Key.DirectionRight) }
+            press(Key.DirectionCenter)
+            shot("rest-ps5", string(R.string.stream_rest_title))
+        }
+    }
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
+    fun themesSince1080p() = themesSince(UiSize.Medium, "medium")
+
+    @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi", fontScale = 1.3f)
+    fun themesSinceLarge1080p() = themesSince(UiSize.Large, "large-text130")
 
     private fun listed(name: String) = { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
 
@@ -547,7 +779,9 @@ class ScreenshotTest {
             press(Key.DirectionLeft)
             val look = string(R.string.settings_appearance)
             repeat(10) { if (focusedText()?.startsWith(look) != true) press(Key.DirectionDown) }
-            press(Key.DirectionRight) // into its choices, on the first: the chosen Aurora
+            press(Key.DirectionRight) // into its choices, on the first: the theme, then the chosen Aurora
+            assertEquals(string(R.string.theme_own), focusedText())
+            press(Key.DirectionDown)
             assertEquals("Aurora", focusedText())
             press(Key.DirectionRight)
             assertEquals("Orbis", focusedText())
@@ -2153,6 +2387,73 @@ class ScreenshotTest {
 
     @Test fun storeStatesEn() = storeStates("en")
 
+    /** A theme's page has the room of the app's own: every ring stays whole above the bottom. */
+    @Test fun storeStatesEmberEn() { look = Appearance(theme = Theme.Ember); storeStates("en-ember") }
+    @Test fun storeStatesTacticalEn() { look = Appearance(theme = Theme.Tactical); storeStates("en-tactical") }
+
+    /** With the fonts' real heights, which only this machine's graphics know: a page's title, a dialog's and a place's, in one line and in two, no more than 6% taller than the app's own. */
+    @Test
+    fun aTitleIsHardlyTallerInATheme() {
+        var theme by mutableStateOf(Theme.Premiere)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(400.dp)) {
+                    val type = androidx.tv.material3.MaterialTheme.typography
+                    for (text in listOf("Loja", "Loja\nSala")) {
+                        Box(Modifier.testTag("title")) { PageTitle(text, Sign.Store) }
+                        for (style in listOf(type.displaySmall, type.headlineSmall.asPlace(), type.titleMedium.asTitle())) Text(text, Modifier.testTag("title"), style = style)
+                    }
+                }
+            }
+        }
+        fun heights() = rule.onAllNodesWithTag("title").fetchSemanticsNodes().map { it.size.height }
+        for (each in UiSize.entries) {
+            size = each
+            theme = Theme.Premiere
+            rule.waitForIdle()
+            val own = heights()
+            for (other in Theme.entries - Theme.Premiere) {
+                theme = other
+                rule.waitForIdle()
+                assertTrue("$other, $each: $own, ${heights()}", own.zip(heights()).all { (a, b) -> b >= a - 2 && b <= a * 1.06f + 2 })
+                // A page's name, the first of each four, is as tall as the app's own: what is under it fills the screen to its bottom.
+                for (i in 0..4 step 4) assertEquals("$other, $each", own[i].toFloat(), heights()[i].toFloat(), 1f)
+            }
+        }
+    }
+
+    /** A text is cut at its edges, so a theme's short lines must still hold an accent over a capital and the tail of a letter. */
+    @Test
+    fun noLetterOfATitleIsCut() {
+        var theme by mutableStateOf(Theme.Tactical)
+        var size by mutableStateOf(UiSize.Medium)
+        rule.setContent {
+            OrbisLinkTvTheme(size, Appearance(theme = theme)) {
+                androidx.compose.foundation.layout.Column(Modifier.background(Color.Black)) {
+                    val type = androidx.tv.material3.MaterialTheme.typography
+                    for (style in listOf(type.displayLarge, type.headlineMedium, type.displaySmall, type.headlineSmall, type.headlineSmall.asPlace(), type.headlineSmall.asTitle(), type.titleMedium.asTitle(), type.headlineSmall.asTitle().mono()))
+                        for (whole in listOf(false, true)) Box(Modifier.testTag("line").padding(8.dp)) {
+                            val roomy = if (whole) style.copy(lineHeight = style.fontSize * 2, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)) else style
+                            Text("ÁÊÕÇgjpqy(", style = roomy, color = Color.White, maxLines = 1)
+                        }
+                }
+            }
+        }
+        val cut = mutableListOf<String>()
+        for (each in UiSize.entries) for (other in Theme.entries - Theme.Premiere) {
+            size = each
+            theme = other
+            rule.waitForIdle()
+            val all = rule.onRoot().captureToImage().asAndroidBitmap()
+            val ink = rule.onAllNodesWithTag("line").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.bottom < all.height }.map { at ->
+                (at.top.toInt() until at.bottom.toInt()).count { y -> (at.left.toInt() until minOf(at.right.toInt(), all.width)).any { x -> all.getPixel(x, y) and 255 > 100 } }
+            }
+            ink.chunked(2).filter { it.size == 2 }.forEachIndexed { i, (drawn, whole) -> if (drawn < whole - 1) cut += "$other, $each, $i: $drawn of $whole" }
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
     @Test @Config(qualifiers = "pt-rPT-w960dp-h540dp-land-television-xhdpi")
     fun storeStatesPt() = storeStates("pt")
 
@@ -2379,7 +2680,7 @@ class ScreenshotTest {
         var name by mutableStateOf(console)
         var state by mutableStateOf(StoreUiState(replacesPackages = true))
         shoot("store-loading-$language", string(R.string.hbstore_reading)) {
-            OrbisLinkTvTheme(size) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
+            OrbisLinkTvTheme(size, look) { CompositionLocalProvider(LocalBringIntoViewSpec provides PivotBringIntoView) {
                 Box(Modifier.padding(top = 72.dp)) { StoreScreen(name, state, object : StoreEvents {}, onDone = {}) }
             } }
         }

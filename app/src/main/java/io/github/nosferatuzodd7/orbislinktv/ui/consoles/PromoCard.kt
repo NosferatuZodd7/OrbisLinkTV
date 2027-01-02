@@ -38,11 +38,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.copied
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopBar
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Underlay
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.qrSize
@@ -58,7 +61,7 @@ internal fun PcTipCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.orbislink_pc_mark_112dp), contentDescription = null, Modifier.size(112.dp))
             Column(Modifier.padding(start = 32.dp)) {
-                Text(stringResource(R.string.promo_pc_name), style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.promo_pc_name), style = MaterialTheme.typography.displaySmall.display(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.promo_pc_card_line), style = MaterialTheme.typography.bodyLarge, color = OrbisTheme.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -94,7 +97,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(TipSheetWidth)
-                .raisedPanel(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
+                .raisedPanel(RoundedCornerShape(topStart = corner(20.dp), bottomStart = corner(20.dp)))
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
         ) {
@@ -125,7 +128,7 @@ internal fun PcTipSheet(closeFocus: FocusRequester, onClose: () -> Unit, onDontS
                         filterQuality = FilterQuality.None,
                     )
                 }
-                Text(stringResource(R.string.promo_pc_url), style = type.labelSmall, color = colors.textMuted)
+                Text(stringResource(R.string.promo_pc_url), style = type.labelSmall.copied(), color = colors.textMuted)
             }
             SheetFoot(listOf(SheetAction(stringResource(R.string.sheet_close), closeFocus, onClick = onClose), SheetAction(stringResource(R.string.promo_dont_show), onClick = onDontShow)), TipSheetWidth)
         }

@@ -47,12 +47,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.pageTitleHeight
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.trophies.Grade
 import io.github.nosferatuzodd7.orbislinktv.trophies.GradeCount
@@ -74,9 +77,14 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisButton
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisCard
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.figures
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.largest
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.naming
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import java.text.DateFormat
 import java.util.Date
 
@@ -100,7 +108,7 @@ fun TrophiesRoute(viewModel: TrophiesViewModel, consoleName: String, onDone: () 
  */
 @Composable
 internal fun TrophiesScreen(consoleName: String, isPs5: Boolean, state: TrophiesState, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
-    val title = stringResource(R.string.trophies_title, consoleName)
+    val title = MaterialTheme.typography.headlineMedium.naming(stringResource(R.string.trophies_title, consoleName), consoleName)
     val reading = state as? TrophiesState.Reading
     val done = state as? TrophiesState.Done ?: reading?.kept
     when {
@@ -155,7 +163,7 @@ private class Place {
 }
 
 @Composable
-private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, reading: TrophiesState.Reading?, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
+private fun Users(title: AnnotatedString, isPs5: Boolean, users: List<UserTrophies>, reading: TrophiesState.Reading?, pictures: TrophyPictures, onRetry: () -> Unit, onDone: () -> Unit) {
     val several = users.size > 1
     var user by remember { mutableStateOf(if (several) null else 0) }
     var game by remember { mutableStateOf<TrophyGame?>(null) } // itself, not its position: more games may come while it is open
@@ -202,10 +210,13 @@ private fun Users(title: String, isPs5: Boolean, users: List<UserTrophies>, read
 
 /** A page as the Payloads one: the title, with Try again beside it when it can help (its quiet lines need the whole width), those lines, then [content]. */
 @Composable
-private fun Page(title: String, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun Page(title: AnnotatedString, lines: List<String> = emptyList(), titleLines: Int = 2, gap: Dp = Spacing.Medium, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.XLarge), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f, fill = false).pageTitleHeight(), horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+                PageSign(Sign.Trophies)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            }
             if (onRetry != null) OrbisButton(onClick = onRetry, compact = true) { Text(stringResource(R.string.payloads_retry)) }
         }
         if (lines.isNotEmpty()) Column {
@@ -221,7 +232,7 @@ private fun Buttons(onRetry: (() -> Unit)?, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(onRetry == null) { first.requestFocus() }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        if (onRetry != null) OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.payloads_retry)) }
+        if (onRetry != null) OrbisButton(onClick = onRetry, modifier = Modifier.focusRequester(first), main = true) { Text(stringResource(R.string.payloads_retry)) }
         OrbisButton(onClick = onBack, modifier = if (onRetry == null) Modifier.focusRequester(first) else Modifier) { Text(stringResource(R.string.payloads_back)) }
     }
 }
@@ -294,11 +305,12 @@ private fun PictureCard(title: String, picture: @Composable () -> Unit, onClick:
 @Composable
 private fun GameCard(game: TrophyGame, pictures: TrophyPictures, onClick: () -> Unit, modifier: Modifier) {
     val colors = OrbisTheme.colors
-    val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val style = MaterialTheme.typography.labelMedium.figures()
     PictureCard(game.label(), { Picture(TrophyArt(game.npCommId), pictures, if (OrbisTheme.uiSize == UiSize.Large) GamePictureLarge else GamePicture, Grade.PLATINUM, dim = true) }, onClick, modifier, titleLines = if (largest()) 3 else 2) {
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Medium), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(colors.text, 0f, 0f, size.width, 0f, fraction = game.progress.coerceIn(0, 100) / 100f) })
+            val square = square
+            Spacer(Modifier.weight(1f).height(3.dp).drawBehind { drawProgress(if (colors.own) colors.text else colors.accent, 0f, 0f, size.width, 0f, square, fraction = game.progress.coerceIn(0, 100) / 100f) })
             Text(stringResource(R.string.trophies_percent, game.progress), style = style)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
@@ -323,7 +335,7 @@ private fun GamePage(game: TrophyGame, user: TrophyUser, pictures: TrophyPicture
     BackHandler(enabled = open != null, onBack = close)
     Box(Modifier.fillMaxSize()) {
         Page(
-            game.label(),
+            game.label().let { MaterialTheme.typography.headlineMedium.naming(it, it) },
             listOf(listOf(user.label(), stringResource(R.string.trophies_percent, game.progress), pluralStringResource(R.plurals.trophies_of, game.total, game.earned, game.total)).joinToString(SEPARATOR)),
             // Two lines would leave the list less room than one card takes: the game's own card has the name in three.
             titleLines = if (largest()) 1 else 2,

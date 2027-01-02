@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -82,6 +83,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Sign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.PageSign
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 import io.github.nosferatuzodd7.orbislinktv.BuildConfig
 import io.github.nosferatuzodd7.orbislinktv.R
 import io.github.nosferatuzodd7.orbislinktv.RemotePlaySession
@@ -152,10 +156,12 @@ import io.github.nosferatuzodd7.orbislinktv.updates.updatesFactory
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.PillShape
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Scrims
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.Theme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ThemeBackdrop
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.display
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.focusLook
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.DisplayFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.outlined
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.rememberFocused
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
@@ -164,6 +170,7 @@ import io.github.nosferatuzodd7.orbislinktv.ui.theme.UiSize
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbitBackground
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.ambientBackground
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.overscanPadding
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
@@ -380,7 +387,8 @@ fun OrbisLinkTvApp(
         // Nor under a last screen played, which covers it whole.
         val videoAllowed = (!(session is SessionState.Streaming || session is SessionState.Reconnecting) || launch != null) && !topBar.hidesBackdrop
         if (OrbisTheme.appearance.backdrop == Backdrop.Orbit && !fullScreen) OrbitBackground(OrbisTheme.appearance, videoAllowed = videoAllowed, billboard = route == TopLevel.Consoles.route || route == NOVA_ROUTE)
-        if (!fullScreen) Scrims()
+        val theme = OrbisTheme.appearance.theme
+        if (!fullScreen) { if (theme == Theme.Premiere) Scrims() else ThemeBackdrop(theme) }
         // One padding modifier whose value changes, not a different modifier chain: swapping the chain left the stream
         // placed at the old margins' offset at full size, so the picture showed shifted right and down, cut off.
         Box(Modifier.fillMaxSize().padding(if (fullScreen) PaddingValues(0.dp) else overscanPadding())) {
@@ -729,7 +737,7 @@ private val TabHeight = 44.dp
 
 /**
  * The logo and the sections across the top: Consoles and Settings as words, About as an icon at the right that shows
- * its name while focused. The focused tab is the white fill; the open one, unfocused, has white text over a short bar
+ * its name while focused. The focused tab is the white fill, or has a theme's ring; the open one, unfocused, has white text over a short bar
  * in the accent; the others are muted. Entering the bar lands on the open section (focusRestorer). While [hidden] it
  * slides up and fades out, and its tabs still take the focus from Up and Back.
  */
@@ -764,7 +772,7 @@ private fun TopBar(
         Text(
             "OrbisLink",
             Modifier.padding(start = Spacing.Medium, end = 64.dp),
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
+            style = MaterialTheme.typography.titleMedium.display().copy(fontSize = 20.sp),
         )
         TopLevel.entries.forEach { destination ->
             if (destination == TopLevel.About) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(Spacing.Small))
@@ -797,17 +805,19 @@ private fun TopTab(destination: TopLevel, current: Boolean, modifier: Modifier, 
     val focusedState = rememberFocused()
     val focused = focusedState.value
     val iconOnly = destination == TopLevel.About
+    val fill = colors.focus.takeOrElse { Color.Transparent }
+    val ink = colors.onFocus.takeOrElse { colors.text }
     Surface(
         onClick = onClick,
-        modifier = modifier.height(TabHeight).focusLook(focusedState, 1.05f),
+        modifier = modifier.height(TabHeight).focusLook(focusedState, 1.05f).outlined({ focusedState.value }, PillShape, Color.Transparent),
         shape = ClickableSurfaceDefaults.shape(PillShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (focused) colors.focus else Color.Transparent,
-            contentColor = if (focused) colors.onFocus else if (current) colors.text else colors.textMuted,
-            focusedContainerColor = colors.focus,
-            focusedContentColor = colors.onFocus,
-            pressedContainerColor = colors.focus,
-            pressedContentColor = colors.onFocus,
+            containerColor = if (focused) fill else Color.Transparent,
+            contentColor = if (focused) ink else if (current) colors.text else colors.textMuted,
+            focusedContainerColor = fill,
+            focusedContentColor = ink,
+            pressedContainerColor = fill,
+            pressedContentColor = ink,
         ),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
@@ -818,10 +828,11 @@ private fun TopTab(destination: TopLevel, current: Boolean, modifier: Modifier, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Folded, the icon is all there is: it carries the name for TalkBack.
-            if (iconOnly) Icon(destination.icon, contentDescription = if (focused) null else label, Modifier.size(28.dp))
-            if (!iconOnly || focused) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (iconOnly) Icon(OrbisIcons.themed(destination.icon), contentDescription = if (focused) null else label, Modifier.size(28.dp))
+            if (!iconOnly || focused) Text(label, style = MaterialTheme.typography.labelLarge.asWritten(), maxLines = 1)
+            if (!iconOnly) PageSign(if (destination == TopLevel.Settings) Sign.Settings else Sign.Consoles, MaterialTheme.typography.labelLarge)
         }
-        if (current && !focused) {
+        if (current && !(focused && colors.own)) {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(16.dp, 3.dp).background(colors.accent, PillShape))
         }
     }

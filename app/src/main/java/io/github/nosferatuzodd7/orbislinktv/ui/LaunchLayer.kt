@@ -42,6 +42,8 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.tileArt
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.tileAtlas
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusEasing
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.square
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -140,7 +142,9 @@ internal fun LaunchLayer(
     if (launched != null) {
         val atlas = tileAtlas()
         val scrim = ImageBitmap.imageResource(R.drawable.scrim_bottom)
-        val amber = OrbisTheme.colors.warn
+        val colors = OrbisTheme.colors
+        val square = square
+        val corner = corner(12.dp)
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * dim.value * shown.value) })
         Box(
             Modifier
@@ -157,11 +161,11 @@ internal fun LaunchLayer(
                     transformOrigin = TransformOrigin(0f, 0f)
                     alpha = shown.value
                     // The radius in the layer's own space, so it reads 12 dp at the tile's size.
-                    shape = RoundedCornerShape(lerp(12.dp.toPx(), 0f, t) / scaleX)
+                    shape = RoundedCornerShape(lerp(corner.toPx(), 0f, t) / scaleX)
                     clip = true
                 }
                 .testTag(LAUNCH_COVER_TAG)
-                .tileArt(atlas, scrim, launched.art, launched.console.id, launched.console.state, amber)
+                .tileArt(atlas, scrim, launched.art, launched.console.id, launched.console.state, colors)
                 .drawBehind { drawRect(Color.Black, alpha = 0.5f * smoothstep(0.4f, 1f, grow.value)) },
         )
         if (motion) {
@@ -169,7 +173,7 @@ internal fun LaunchLayer(
             Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = bar.value * shown.value }.drawBehind {
                     val width = 240.dp.toPx()
-                    drawProgress(Color.White, (size.width - width) / 2, size.height - 56.dp.toPx() - 3.dp.toPx(), width, sweep.value)
+                    drawProgress(Color.White, (size.width - width) / 2, size.height - 56.dp.toPx() - 3.dp.toPx(), width, sweep.value, square)
                 },
             )
         }

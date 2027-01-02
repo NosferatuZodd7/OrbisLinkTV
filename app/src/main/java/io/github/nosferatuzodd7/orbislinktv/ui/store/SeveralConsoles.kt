@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +60,16 @@ import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetAction
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SheetButton
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.SideSheet
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.sheetConfirm
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.ChosenBar
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.EdgeWidth
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisIcons
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisRow
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.OrbisTheme
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.asWritten
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.addressed
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.corner
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.counting
+import io.github.nosferatuzodd7.orbislinktv.ui.theme.own
 
 /** One console of the page that installs an app on several. */
 data class SeveralRow(
@@ -124,10 +132,11 @@ private fun StoreRow.saysOn(one: SeveralRow): String {
 /** The app on its way to several consoles, on one line: what asks or failed first, as the end is what is cut, and never for the sake of a long name. */
 @Composable
 internal fun RowScope.SeveralLine(rows: List<SeveralRow>) {
-    Text(rows.first().job!!.name, Modifier.widthIn(max = 280.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val style = LocalTextStyle.current.asWritten()
+    Text(rows.first().job!!.name, Modifier.widthIn(max = 280.dp), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
-        rows.map { " · ${it.console.name}: ${it.says()}" }.joinToString(""),
-        Modifier.weight(1f, fill = false), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style.addressed(style.counting(rows.map { " · ${it.console.name}: ${it.says()}" }.joinToString(""))),
+        Modifier.weight(1f, fill = false), style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -209,7 +218,7 @@ private fun consoles(step: StoreStep.Several, at: Array<String?>, focused: Boole
     val last = rows[step.rows.last().console.id]
     return listOfNotNull(
         if (asks) SheetAction(
-            if (count == 0) stringResource(R.string.hbstore_several_none) else pluralStringResource(R.plurals.hbstore_several_install, count, count), up = last, enabled = count > 0, onClick = events::askSeveral,
+            if (count == 0) stringResource(R.string.hbstore_several_none) else pluralStringResource(R.plurals.hbstore_several_install, count, count), main = true, up = last, enabled = count > 0, onClick = events::askSeveral,
         ) else null,
         SheetAction(stringResource(R.string.sheet_close), up = last, onClick = events::back),
     )
@@ -231,18 +240,33 @@ private fun ConsoleRow(one: SeveralRow, ticked: Boolean, says: String, onClick: 
         modifier.fillMaxWidth().semantics {
             if (can) { role = Role.Checkbox; toggleableState = ToggleableState(ticked) } else if (one.job == null) disabled()
         },
+        chosen = ticked,
     ) {
         val ink = LocalContentColor.current
+        val quiet = ink.copy(alpha = OrbisTheme.colors.second)
+        val name = MaterialTheme.typography.titleSmall
+        val line = MaterialTheme.typography.bodyMedium
+        if (ticked && !OrbisTheme.colors.own) ChosenBar()
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (can) Box(Modifier.size(22.dp).border(2.dp, ink, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                if (ticked) Icon(OrbisIcons.Check, contentDescription = null, Modifier.size(16.dp))
-            }
+            if (can) TickBox(ticked)
             Column(Modifier.weight(1f)) {
                 // Its type first to keep its room: two of one name are told apart by the address at the name's end.
-                Text("${one.console.name} · ${if (one.console.isPs5) "PS5" else "PS4"}", style = MaterialTheme.typography.titleSmall, color = if (can || one.job != null) ink else ink.copy(alpha = 0.72f))
-                Text(says, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = ink.copy(alpha = 0.72f))
+                Text(name.addressed("${one.console.name} · ${if (one.console.isPs5) "PS5" else "PS4"}"), style = name, color = if (can || one.job != null) ink else quiet)
+                Text(line.counting(says), style = line.copy(fontFeatureSettings = "tnum"), color = quiet)
             }
         }
+    }
+}
+
+/** In a theme, what is chosen has the main button's fill and what is not a grey line, as a switch's. */
+@Composable
+private fun TickBox(ticked: Boolean) {
+    val c = OrbisTheme.colors
+    val ink = LocalContentColor.current
+    val shape = RoundedCornerShape(corner(5.dp))
+    val box = if (c.own) Modifier.border(2.dp, ink, shape) else if (ticked) Modifier.background(c.main, shape) else Modifier.border(EdgeWidth, c.textMuted, shape)
+    Box(Modifier.size(22.dp).then(box), contentAlignment = Alignment.Center) {
+        if (ticked) Icon(OrbisIcons.Check, contentDescription = null, Modifier.size(16.dp), tint = if (c.own) ink else c.onMain)
     }
 }
 
@@ -290,8 +314,8 @@ internal fun stopSeveral(name: String, only: String?, rows: List<SeveralRow>, fi
     )
     val line = remember { FocusRequester() }
     if (only == null) return actions
-    SheetButton(stringResource(R.string.hbstore_several_cancel_one, only), events::stopHere, Modifier.focusRequester(line))
-    return actions.map { SheetAction(it.label, it.focus, it.danger, up = line, onClick = it.onClick) }
+    SheetButton(stringResource(R.string.hbstore_several_cancel_one, only), events::stopHere, Modifier.focusRequester(line), name = only)
+    return actions.map { it.copy(up = line) }
 }
 
 /** How it ended on one console, in full, or what it asks. */

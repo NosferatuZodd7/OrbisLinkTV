@@ -81,7 +81,6 @@ import io.github.nosferatuzodd7.orbislinktv.ui.store.ps5Contents
 import io.github.nosferatuzodd7.orbislinktv.ui.LocalTopInset
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Appearance
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Backdrop
-import io.github.nosferatuzodd7.orbislinktv.ui.theme.DangerText
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.FocusShown
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.Intensity
 import io.github.nosferatuzodd7.orbislinktv.ui.theme.LitBy
@@ -223,7 +222,7 @@ class ContrastTest {
             rule.waitForIdle()
             val billboard = scene.first.startsWith("console")
             val over = backdrops.filterIndexed { i, _ -> i > 3 || (i < 2) == billboard }
-            val red = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { style(it)?.color == DangerText }
+            val red = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { style(it)?.color == PremiereColors.danger }
             assertEquals("${scene.first} at $each: red texts", scene.second, red.size)
             for (id in red.map { it.id }) {
                 val node = { rule.onNode(SemanticsMatcher("node $id") { it.id == id }, useUnmergedTree = true).fetchSemanticsNode() }
