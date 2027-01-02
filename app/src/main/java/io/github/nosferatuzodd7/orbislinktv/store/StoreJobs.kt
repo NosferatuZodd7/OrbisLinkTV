@@ -123,9 +123,13 @@ class StoreJobs(
     /** [console] was given [titleId] to install, and how that goes cannot be followed. */
     internal fun handedOver(console: Console, titleId: String) { handed[console.id to titleId] = now() }
 
+    /** What a console was last read to have, since the last job here with the same title. */
+    private val there = ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
     /** [console] has it [installed], or no longer has what it was given. */
     internal fun arrived(console: Console, titleId: String, installed: Boolean = true) {
-        if (handed.remove(console.id to titleId) != null && installed) activities[console.id]?.arrived(titleId)
+        handed.remove(console.id to titleId)
+        if (installed) there += console.id to titleId
     }
 
     /**
@@ -140,7 +144,7 @@ class StoreJobs(
     internal fun activity(console: Console, port: Int, own: String, files: (Int) -> ConsoleFiles): TvActivity {
         val at = files(port)
         val still = { sure: Boolean -> runBlocking { isStill(console, sure) } }
-        return activities.getOrPut(console.id) { TvActivity(at, own, still, { isOnItsWay(console, it) }, now) }.at(at, still)
+        return activities.getOrPut(console.id) { TvActivity(at, own, still, { isOnItsWay(console, it) }, { console.id to it in there }, replaces = !console.isPs5, now) }.at(at, still)
     }
 
     /** Where a job is said, and what it is there by its name ([JobControl.id]). */
@@ -182,6 +186,7 @@ class StoreJobs(
             } catch (e: StoreException) {
                 StoreJob.Failed(console, name, e, titleId, several)
             }
+            there -= console.id to titleId
             said?.activity?.change(id) { now(it).ended(end) } // before the next job can begin
             _state.value = end
         }.invokeOnCompletion { end ->

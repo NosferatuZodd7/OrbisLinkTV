@@ -7,6 +7,7 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpClient
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpException
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps4
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
 import io.github.nosferatuzodd7.orbislinktv.ui.store.StoreStep.Stage
 import java.util.concurrent.CopyOnWriteArrayList
@@ -187,6 +188,8 @@ class TvActivityTest {
         until { written.last().jobs.singleOrNull()?.state == "handed" }
     }
 
+    private fun itArrives() { console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00")) }
+
     // The TV read its version on the console: the next file says so, and looking alone writes none.
     @Test
     fun aHandedPackageThatTheConsoleHasIsSaidToBeDone() {
@@ -197,7 +200,7 @@ class TvActivityTest {
                 ended()
                 until { written.last().history.firstOrNull()?.title == "Outro Jogo" }
             }
-            console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+            itArrives()
             val before = written.size
             store.refresh()
             Thread.sleep(1_200)
@@ -222,8 +225,56 @@ class TvActivityTest {
             until { written.last().jobs.isEmpty() }
             return written.last().history.first().state
         }
-        assertEquals("unconfirmed", end(StoreFailure.DpiOff))
         assertEquals("failed", end(StoreFailure.NoSpace))
+        assertEquals("unconfirmed", end(StoreFailure.DpiOff))
+        itArrives()
+        store.refresh()
+        start("Outro Jogo") { done }
+        ended()
+        until { written.last().run { jobs.isEmpty() && history.size == 3 } }
+        assertEquals(listOf("done", "done", "failed"), written.last().history.map { it.state })
+    }
+
+    // Only the last one that was given: of an earlier one, and of another operation, it says nothing.
+    @Test
+    fun aPackageGivenBeforeTheAppWasClosedIsDoneOnceTheConsoleHasIt() {
+        fun old(n: Int, state: String, op: String = "store_pkg", titleId: String = "LAPY00000") = ActivityJob("%016x".format(n), op, "tv", state, "$n", titleId)
+        val history = listOf(old(3, "unconfirmed"), old(4, "unconfirmed", "store_app_remove"), old(5, "unconfirmed", titleId = "LAPY00001"))
+        for ((given, before) in listOf(old(1, "handed") to emptyList(), old(1, "installing") to emptyList(), null to listOf(old(2, "unconfirmed")), null to listOf(old(1, "failed"), old(2, "unconfirmed")), null to listOf(old(2, "done")))) {
+            console.file(file, ConsoleActivity.write(own, "c41b09e2", 7, listOfNotNull(given), before + history))
+            itArrives()
+            store.refresh()
+            written.clear()
+            start { done }
+            ended()
+            until { written.last().jobs.isEmpty() }
+            assertEquals("$given $before", (listOfNotNull(given) + before).map { if (it.state == "failed") "failed" else "done" } + history.map { "unconfirmed" }, written.last().history.drop(1).map { it.state })
+        }
+    }
+
+    // There the version before it may be what the console has: only one that was handed over, which goes where none is, is known.
+    @Test
+    fun onAPs4WhatNobodySawTheEndOfMayBeTheVersionBefore() {
+        for ((state, end) in listOf("installing" to "unconfirmed", "handed" to "done")) {
+            console.file(file, ConsoleActivity.write(own, "c41b09e2", 7, listOf(ActivityJob("%016x".format(1), "store_pkg", "tv", state, "1", "LAPY00000")), emptyList()))
+            jobs.arrived(Ps4, "LAPY00000")
+            written.clear()
+            assertTrue(jobs.start(Ps4, "2", said = StoreJobs.Said(jobs.activity(Ps4, 2121, own) { console }) { ActivityJob(it, "store_app", "tv", "waiting", "2") }) { done })
+            runBlocking { withTimeout(10_000) { jobs.state.first { it is StoreJob.Done } } }
+            until { written.lastOrNull()?.jobs?.isEmpty() == true }
+            assertEquals(listOf("done", end), written.last().history.map { it.state })
+        }
+    }
+
+    @Test
+    fun aHandedPackageWhoseCopyWasDeletedHereIsNotSaidToBeDone() {
+        handOver()
+        assertTrue(store.removeLeftover(store.leftovers { true }.items.single { it.kind == Leftover.Kind.Handed }))
+        assertTrue(ended() is StoreJob.Done)
+        start("Outro Jogo") { done }
+        ended()
+        until { written.last().history.firstOrNull()?.title == "Outro Jogo" }
+        assertTrue(written.last().run { jobs + history }.single { it.title == "Jogo de Exemplo" }.state != "done")
     }
 
     @Test

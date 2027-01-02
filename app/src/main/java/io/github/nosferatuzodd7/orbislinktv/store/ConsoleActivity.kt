@@ -426,6 +426,9 @@ internal class TvActivity(
     private val own: String,
     @Volatile private var isStill: (sure: Boolean) -> Boolean,
     private val isOnItsWay: (titleId: String) -> Boolean,
+    private val isThere: (titleId: String) -> Boolean,
+    /** Its installer may remove the version there for the new one: after an end that nobody saw, what is there may be the old one. */
+    private val replaces: Boolean,
     private val now: () -> Long,
 ) {
     private val writer = ActivityWriter(files, own, { isStill(true) }, run = randomHex(4))
@@ -486,9 +489,11 @@ internal class TvActivity(
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }
 
-    /** The console has [titleId], that it was given: done, as the next write says. */
-    @Synchronized fun arrived(titleId: String) {
-        fun List<ActivityJob>.told() = map { if (it.state == "handed" && it.titleId == titleId) it.copy(state = "done") else it }
+    /** The last package that the console was given of a title, and nobody saw the end of, is done once the console has it. */
+    private fun tellArrived() {
+        val arrived = all().filter { it.op == "store_pkg" && isThere(it.titleId) }.groupBy { it.titleId }.values
+            .mapNotNull { given -> given.takeWhile { it.state != "done" }.firstOrNull { it.state == "handed" || it.state == "unconfirmed" && !replaces }?.id }
+        fun List<ActivityJob>.told() = map { if (it.id in arrived) it.copy(state = "done") else it }
         jobs.update { it.told() }
         past = past?.told()
     }
@@ -505,8 +510,10 @@ internal class TvActivity(
     }
 
     @Synchronized private fun write() {
+        tellArrived()
         if (!activityDue(said, all(), written, now() - triedAt)) return
         if (past == null) past = before()
+        tellArrived()
         said = all()
         written = past != null && said.map(ActivityJob::nameless).partition { it.state in ENDED }.let { (ended, unfinished) -> writer.write(unfinished, ended) }
         triedAt = now()
@@ -522,7 +529,7 @@ internal class TvActivity(
             if (!e.final || e.passing) return null
             null
         } ?: return emptyList()
-        return mine.jobs.map { if (it.state == "handed" && isOnItsWay(it.titleId)) it else it.copy(state = "unconfirmed") } + mine.history
+        return mine.jobs.map { if (it.state == "handed" && (isOnItsWay(it.titleId) || isThere(it.titleId))) it else it.copy(state = "unconfirmed") } + mine.history
     }
 
     private companion object {
