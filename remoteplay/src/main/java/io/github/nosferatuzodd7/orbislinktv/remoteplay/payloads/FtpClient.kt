@@ -170,7 +170,7 @@ class FirstAnsweringTransport(private val candidates: List<PayloadTransport>) : 
  * (the Trophy Vault reads through it too, never writing: `:trophies`' TrophyFtp). A subset ported from OrbisLink's `FtpClient` (which is libcurl-based) so the TV adds no dependency. One operation opens, runs and closes
  * its own control connection: HEN servers dislike parallel connections, and the menu never needs two at once.
  */
-class FtpClient(private val config: Config) : ConsoleFiles {
+class FtpClient(internal val config: Config) : ConsoleFiles {
     /** The server's 220 greeting from the last connection that got one (it may name the HEN and its version). */
     @Volatile var greeting: String? = null
         private set
@@ -189,12 +189,16 @@ class FtpClient(private val config: Config) : ConsoleFiles {
         val user: String = "anonymous",
         val password: String = "anonymous@orbislinktv",
         val connectTimeoutMs: Int = 10_000,
+        /** The same until it has answered once, for one of several ports being tried. */
+        val firstConnectMs: Int = connectTimeoutMs,
         val readTimeoutMs: Int = 15_000,
         /** A console that takes nothing of an upload for this long is gone (sockets have no write timeout of their own). */
         val writeTimeoutMs: Int = 30_000,
         /** How long a server that has no room for one more connection now is asked again, at each operation: for a job, not for a page that reads. */
         val busyMs: Int = 0,
     )
+
+    internal val connectMs get() = if (greeting == null) config.firstConnectMs else config.connectTimeoutMs
 
     private val server = "${config.host}:${config.port}"
 
@@ -273,7 +277,7 @@ class FtpClient(private val config: Config) : ConsoleFiles {
             val control = Socket()
             var greeted = false
             try {
-                control.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
+                control.connect(InetSocketAddress(config.host, config.port), connectMs)
                 control.soTimeout = config.readTimeoutMs
                 val s = Session(control, config)
                 if (s.greeting.startsWith("421")) throw FtpException("server said: ${s.greeting.trim()}")

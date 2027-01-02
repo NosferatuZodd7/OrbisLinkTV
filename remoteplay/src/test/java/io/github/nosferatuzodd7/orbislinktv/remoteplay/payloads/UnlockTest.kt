@@ -120,6 +120,24 @@ class UnlockTest {
         UnlockProbe({ _, _ -> installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
     }
 
+    /** Where Payloads, Trophies and NOVA's setup look. A port not found yet is not waited for long; the one that answered is, when the console pauses. */
+    @Test
+    fun aServerThatAnsweredIsWaitedForLongerThanAPortBeingTried() {
+        fun tried(isPs5: Boolean) = UnlockProbe.servers("192.0.2.10", isPs5).map { it.config.port to it.connectMs }
+        assertEquals(listOf(1337, 2121, 21, 2120).map { it to 1_200 }, tried(isPs5 = true))
+        assertEquals(listOf(2121 to 10_000), tried(isPs5 = false))
+        val ftp = MockFtp(mlsd = false)
+        ftp.start()
+        try {
+            val found = UnlockProbe.servers("127.0.0.1", isPs5 = true).first().config
+            val client = FtpClient(found.copy(port = ftp.port))
+            runCatching { client.list("/data") }
+            assertEquals(10_000, client.connectMs)
+        } finally {
+            ftp.close()
+        }
+    }
+
     /** All of a PS5's at once, so that those that swallow a connection add no wait to each other's; the first in order that answers counts. */
     @Test
     fun aPs5sPortsAreAskedAtOnceEtahensCountsFirstAndNothingAnsweringIsRemotePlayOnly() {

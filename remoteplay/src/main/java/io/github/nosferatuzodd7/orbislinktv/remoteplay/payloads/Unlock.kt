@@ -121,11 +121,12 @@ object UnlockDetect {
             PackageInstaller.Rpi -> greeted.takeIf { it == "GoldHEN" }
             PackageInstaller.Prospero, null -> greeted ?: "etaHEN".takeIf { port == 1337 && "OnionHEN" !in folders }
         }
-        val left = folders.singleOrNull().takeIf { name == null && (installer == null || installer == PackageInstaller.Prospero || it == "GoldHEN") }
+        val unnamed = installer == null || installer == PackageInstaller.Prospero
+        val left = folders.singleOrNull().takeIf { name == null && (unnamed || it == "GoldHEN") }
         val version = greeted?.takeIf { it == name }?.let { versionInGreeting(greeting, it) }
         val maybeOnionhen = name == "etaHEN" && greeted != name && (data == null || "OnionHEN" in folders)
         val onionhenAlone = "OnionHEN" in folders && "etaHEN" !in folders && (maybeOnionhen || name == null && port == 1337)
-        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer.takeIf { it != PackageInstaller.OnionhenPage }, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone, byPort = name == "etaHEN" && greeted != name && installer == null)
+        return Unlock.Hen(name ?: left ?: OTHER, version, port, installer.takeIf { it != PackageInstaller.OnionhenPage }, folderOnly = left != null, etahenLeft = name == null && "etaHEN" in folders, maybeOnionhen = maybeOnionhen, onionhenAlone = onionhenAlone, byPort = name == "etaHEN" && greeted != name && unnamed)
     }
 }
 
@@ -161,8 +162,8 @@ class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -
         fun ports(console: Console) = ports(console.isPs5)
         fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121, 21, 2120) else listOf(2121)
 
-        /** A client for each of [ports], for who tries them in turn: a PS5's with the look's limit to connect, or each that swallows it is a long wait. */
-        fun servers(host: String, isPs5: Boolean) = ports(isPs5).map { FtpClient(FtpClient.Config(host = host, port = it, connectTimeoutMs = if (isPs5) CONNECT_MS else 10_000)) }
+        /** A client for each of [ports], for who tries them in turn: a PS5's with the look's limit to connect until one answers, or each that swallows it is a long wait. */
+        fun servers(host: String, isPs5: Boolean) = ports(isPs5).map { FtpClient.Config(host = host, port = it).let { to -> FtpClient(if (isPs5) to.copy(firstConnectMs = CONNECT_MS) else to) } }
 
         private const val CONNECT_MS = 1_200
 

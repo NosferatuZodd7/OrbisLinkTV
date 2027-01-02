@@ -440,8 +440,8 @@ class InstallersTest {
 }
 
 /** A console's installer: [answer] gives (status, body) for "METHOD /path" and the request's body. Keeps what it was asked. */
-class FakeInstallerPort(private val answer: (String, String) -> Pair<Int, String>) : AutoCloseable {
-    private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+class FakeInstallerPort(host: String = "127.0.0.1", port: Int = 0, private val answer: (String, String) -> Pair<Int, String>) : AutoCloseable {
+    private val socket = ServerSocket(port, 8, InetAddress.getByName(host))
     val port get() = socket.localPort
     val asked = CopyOnWriteArrayList<Pair<String, String>>()
     val heads = CopyOnWriteArrayList<String>()

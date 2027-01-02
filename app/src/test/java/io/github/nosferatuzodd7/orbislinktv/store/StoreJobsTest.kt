@@ -156,6 +156,24 @@ class StoreJobsTest {
         scope.cancel()
     }
 
+    // Looked at while nexHEN's package server was off, and known only by a port that etaHEN shares: turned on since, it is found.
+    @Test
+    fun anInstallAsksWhoAnswersNowWhateverTheLookFound() {
+        val web = FakeStoreWeb().body("${PackageStore.BASE}/store.db", "SQLite format 3\u0000").body("https://api.pkg-zone.com/x", "\u007FCNT and the rest")
+        val packages = PackageStore(temp.root, web.downloader) { listOf(mapOf("id" to "LAPY00000", "name" to "Jogo de Exemplo", "package" to "https://api.pkg-zone.com/x", "pv" to "ps5")) }
+        val disk = FakeConsole()
+        // Its real port, on an address of this machine that nothing else uses.
+        FakeInstallerPort("127.0.0.77", PackageInstaller.NexhenPs5.port) { call, _ ->
+            200 to if (call == "GET /state") """{"items":[]}""" else """{"status":"fail","error":"example words"}"""
+        }.use {
+            val store = ConsoleStore(Ps5.copy(address = "127.0.0.77"), Unlock.Hen("etaHEN", null, port = 1337), jobs, temp.root, "0a1b2c3d", { disk }, web.downloader, web.downloader, packages = packages)
+            assertTrue(store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false))
+            val error = ended(StoreJob.Failed::class.java).error
+            assertEquals("${error.failure} ${it.asked}", "example words", error.detail)
+        }
+        scope.cancel()
+    }
+
     // Reaching the thread's handler ends the app on Android.
     @Test
     fun aJobThatBreaksInAnUnforeseenWayIsAFailure() {
