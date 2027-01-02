@@ -103,8 +103,11 @@ data class ActivityJob(
 ) {
     val running: Boolean get() = state in RUNNING
 
+    /** What to call it on the screen: a title with somebody's number in it is not in the file. */
+    val name: String get() = title.ifEmpty { titleId }.ifEmpty { paths.firstOrNull().orEmpty() }
+
     /** Without what has the number of an account or of one of the console's users in it, as the PC app writes it: every device can read the file. */
-    fun nameless() = copy(title = if (namesSomebody(title)) "" else title, paths = paths.filterNot(::namesSomebody))
+    fun nameless() = copy(title = if (namesSomebody(plain(title))) "" else title, paths = paths.filterNot(::namesSomebody))
 }
 
 private val SOMEBODY = Regex("(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{16})(?=[. ]|$)") // SAVEDATA/<account>/…, /user/home/<user>/…, "0011223344556677 (1).tar.gz"

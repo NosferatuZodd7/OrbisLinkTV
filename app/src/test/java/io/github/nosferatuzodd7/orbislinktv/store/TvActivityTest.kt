@@ -340,15 +340,17 @@ class TvActivityTest {
         val game = "Jogo de Exemplo"
         for (path in listOf(
             "/data/SAVEDATA/0123456789abcdef/CUSA00000", "/data/SAVEDATA/0123456789abcdef", "/user/home/1000ab0c/game.pkg", "/user/home/20240101/game.pkg", "/mnt/usb0/PS4/SAVEDATA/0011223344556677.zip",
-            "/data/orbislink/staging/3f9a1c07/0123456789abcdef/8899aabbccddeeff", "/data/orbislink/staging/3f9a1c07/0123456789abcdef/a/1000ab0c",
+            "/data/orbislink/staging/3f9a1c07/0123456789abcdef/8899aabbccddeeff", "/data/orbislink/staging/3f9a1c07/0123456789abcdef/a/1000ab0c", "/mnt/usb0/staging/1000ab0c", "/data/SAVEDATA/0123456789ABCDEF",
         )) assertEquals(path, true to false, kept(game, path))
-        for (title in listOf("1000ab0c", "0011223344556677", "0011223344556677.zip", "1000ab0c.pkg", "0011223344556677.tar.gz", "0011223344556677 (1).zip")) assertEquals(title, false to true, kept(title, "/data/pkg/a.pkg"))
+        for (title in listOf("1000ab0c", "0011223344556677", "0011223344556677.zip", "1000ab0c.pkg", "0011223344556677.tar.gz", "0011223344556677 (1).zip", "1000AB0C.zip", "\u200B0011223344556677.zip")) assertEquals(title, false to true, kept(title, "/data/pkg/a.pkg"))
         for (path in listOf("/mnt/usb0/20240101/Jogo de Exemplo", "/data/orbislink/staging/3f9a1c07/0123456789abcdef/PPSA00000-app", "/data/orbislink/staging/3f9a1c07/0123456789abcdef")) assertEquals(path, true to true, kept(game, path))
         assertEquals(true to true, kept("20240101", "/data/pkg/a.pkg"))
         start("0011223344556677.zip", "", listOf("/data/SAVEDATA/0011223344556677")) { done }
         ended()
         until { states().contains("done") }
-        assertTrue(console.files.getValue(file).decodeToString().let { "0011223344556677" !in it })
+        assertTrue("$written", written.any { it.jobs.isNotEmpty() } && written.all { all -> (all.jobs + all.history).all { it.title.isEmpty() && it.paths.isEmpty() } })
+        val nameless = written.last().history.first()
+        assertEquals(listOf("PPSA00000", "/data/pkg/a.pkg", ""), listOf(nameless.copy(titleId = "PPSA00000"), nameless.copy(paths = listOf("/data/pkg/a.pkg")), nameless).map { it.name })
     }
 
     private fun asked(): StoreJob.Asks = ended().let { it as? StoreJob.Asks ?: throw AssertionError("$it") }

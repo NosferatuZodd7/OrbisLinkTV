@@ -129,7 +129,7 @@
     <string name="hbstore_error_tool_hash">The download of %1$s is not the file its release lists (its SHA-256 differs). Nothing was put on the console.</string>
     <string name="hbstore_error_tool_changed">This release of %1$s now gives another file than the one checked before under the same version. It was not downloaded.</string>
     <string name="hbstore_error_tool_not_kept">This TV could not keep the check for %1$s, so nothing was put on the console. The TV may be out of space.</string>
-    <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN, turn on DPI v2. With nexHEN, turn on its package server. Then try again. With OnionHEN, it cannot be told while etaHEN\'s folder is in /data.</string>
+    <string name="hbstore_error_tool_no_folder">It is not known which jailbreak is running on the console, so nothing was written. With etaHEN, turn on DPI v2. With nexHEN, turn on its package server. With OnionHEN, turn on its package installer. Then try again.</string>
     <string name="hbstore_error_tool_is_folder">There is a folder on the console with the tool\'s name, %2$s. Nothing was changed.</string>
     <string name="hbstore_error_tool_cut">%1$s may be missing from the console now: the one that was there could not be put back. Put it on the console again to repair it.</string>
     <string name="hbstore_note_soon">Coming soon</string>
