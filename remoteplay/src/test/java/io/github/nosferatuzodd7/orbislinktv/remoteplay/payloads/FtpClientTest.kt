@@ -516,8 +516,8 @@ class FtpClientTest {
     fun onlyAClientThatIsToldToWaitAsksAServerWithNoRoomAgain() {
         val c = client()
         server!!.turnsAway.set(100)
-        assertEquals(7, PayloadCatalog.load(PayloadLayout.Kind.PS5, c).unreachableFolders.size)
-        assertEquals(93, server!!.turnsAway.get())
+        assertEquals(8, PayloadCatalog.load(PayloadLayout.Kind.PS5, c).unreachableFolders.size)
+        assertEquals(92, server!!.turnsAway.get())
     }
 
     // One that does not listen while it has a connection; one that was not there a moment ago is off, and nobody waits for it.

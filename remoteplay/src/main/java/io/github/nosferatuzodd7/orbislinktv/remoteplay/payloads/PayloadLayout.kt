@@ -41,6 +41,7 @@ object PayloadLayout {
         )
         Kind.PS5 -> listOf(
             Folder(NEXHEN_PAYLOADS, "/data/nexHEN/payloads", listOf(".elf", ".self")),
+            Folder("nexhen-plugins", "/data/nexHEN/plugins", listOf(".prx", ".sprx", ".elf", ".self")), // its toolbox says which load
             Folder("etahen-payloads", "/data/etaHEN/payloads", listOf(".elf", ".bin"), AutoStart.MARKER),
             Folder("etahen-plugins", "/data/etaHEN/plugins", listOf(".plugin", ".elf"), AutoStart.MARKER),
             Folder("onionhen-payloads", "/data/OnionHEN/payloads", listOf(".elf"), AutoStart.MARKER),

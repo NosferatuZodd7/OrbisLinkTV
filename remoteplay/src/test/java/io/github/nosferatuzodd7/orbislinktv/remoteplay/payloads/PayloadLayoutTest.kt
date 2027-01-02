@@ -24,14 +24,15 @@ class PayloadLayoutTest {
         val ps5 = PayloadLayout.folders(Kind.PS5)
         assertEquals("/data/nexHEN/payloads", ps5[0].path)
         assertEquals(AutoStart.NONE, ps5[0].autoStart) // nexHEN's own payloads.ini is never edited
-        assertEquals("/data/etaHEN/payloads", ps5[1].path)
-        assertEquals(AutoStart.MARKER, ps5[1].autoStart)
-        assertEquals(listOf("/data/OnionHEN/payloads", "/data/OnionHEN/plugins"), ps5.subList(3, 5).map { it.path })
-        for (onion in ps5.subList(3, 5)) assertEquals(listOf(".elf") to AutoStart.MARKER, onion.extensions to onion.autoStart)
-        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[5].configPath)
-        assertEquals(7, ps5.size)
-        assertTrue(ps5[6].nested)
-        assertEquals("/data/pldmgr/autoload.txt", ps5[6].configPath)
+        assertEquals(PayloadLayout.Folder("nexhen-plugins", "/data/nexHEN/plugins", listOf(".prx", ".sprx", ".elf", ".self")), ps5[1])
+        assertEquals("/data/etaHEN/payloads", ps5[2].path)
+        assertEquals(AutoStart.MARKER, ps5[2].autoStart)
+        assertEquals(listOf("/data/OnionHEN/payloads", "/data/OnionHEN/plugins"), ps5.subList(4, 6).map { it.path })
+        for (onion in ps5.subList(4, 6)) assertEquals(listOf(".elf") to AutoStart.MARKER, onion.extensions to onion.autoStart)
+        assertEquals("/data/ps5_autoloader/autoload.txt", ps5[6].configPath)
+        assertEquals(8, ps5.size)
+        assertTrue(ps5[7].nested)
+        assertEquals("/data/pldmgr/autoload.txt", ps5[7].configPath)
 
         val eta = Activator.ETAHEN
         assertEquals(9090, PayloadLayout.loaderPort(Kind.PS4, Activator.GOLDHEN, "goldhen.bin"))
