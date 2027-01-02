@@ -110,16 +110,17 @@ data class ActivityJob(
     fun nameless() = copy(title = if (namesSomebody(plain(title))) "" else title, paths = paths.filterNot(::namesSomebody))
 }
 
-private val SOMEBODY = Regex("(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{16})(?=[. ]|$)") // SAVEDATA/<account>/…, /user/home/<user>/…, "0011223344556677 (1).tar.gz"
+private val ACCOUNT = Regex("(?<![0-9a-zA-Z])[0-9a-fA-F]{16}(?![0-9a-zA-Z])") // SAVEDATA/<account>/…, and wherever it is in a name: "0011223344556677_save.zip"
+private val USER = Regex("[0-9a-fA-F]{8}(?=\\.| \\(|\\z)") // /user/home/<user>/…, as the whole name: "1000ab0c (1).zip", not "12345678 Game"
 private val DATE = Regex("(?:19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])")
 
 private fun namesSomebody(path: String): Boolean {
     val names = path.split('/')
     return names.withIndex().any { (i, name) ->
-        val who = SOMEBODY.matchAt(name, 0)?.value ?: return@any false
+        val user = USER.matchAt(name, 0)?.value
         // In the folder for what is on its way, the names of the installation and of the job.
         val ours = (1..2).any { names.getOrNull(i - it) == "staging" && names.getOrNull(i - it - 1) == "orbislink" }
-        !ours && (!DATE.matches(who) || names.getOrNull(i - 1) in setOf("home", "SAVEDATA"))
+        !ours && (ACCOUNT.containsMatchIn(name) || user != null && (!DATE.matches(user) || names.getOrNull(i - 1) in setOf("home", "SAVEDATA")))
     }
 }
 
