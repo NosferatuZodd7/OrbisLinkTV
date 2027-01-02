@@ -244,9 +244,9 @@ data class OtherDevice(val id: String, val says: ConsoleActivity, val noNews: Bo
 
 /**
  * The other installations at work on a console. [unknown]: one may be doing what is not here (the table's `no_activity`).
- * [newer]: one has a newer app, which is a reason for it.
+ * [newer]: one has a newer app, which is a reason for it. [elsewhere]: another console has the address now, and nothing of it was read.
  */
-data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean)
+data class OtherDevices(val devices: List<OtherDevice>, val unknown: Boolean, val newer: Boolean, val elsewhere: Boolean = false)
 
 /** A job that [device] did not end, on the same thing as one of ours. */
 data class OtherJob(val device: String, val job: ActivityJob, val noNews: Boolean) {
@@ -456,7 +456,7 @@ internal class TvActivity(
     private fun others() = if (isStill(false)) reader.turn(everything = true) else null
 
     /** What the others are doing, for a page that shows it: a light reading, and a job that begins meanwhile waits for it. */
-    @Synchronized fun look(): OtherDevices? = if (isStill(false)) reader.turn() else null
+    @Synchronized fun look(): OtherDevices? = if (isStill(false)) reader.turn() else (reader.unanswered() ?: OtherDevices(emptyList(), unknown = true, newer = false)).copy(elsewhere = true)
 
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }

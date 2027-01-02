@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -200,9 +201,17 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
     val lastCard = remember { arrayOf("") }
     val under = remember { arrayOfNulls<String>(1) }
     var returnTo by remember { mutableStateOf<String?>(null) }
+    val line = remember { FocusRequester() }
+    val fromLine = remember { booleanArrayOf(false) } // the open sheet is the job's, from its line
     LaunchedEffect(sheet == null) {
-        if (sheet == null) under[0]?.let { returnTo = it }
+        val from = under[0]
         under[0] = if (sheet == null) null else lastCard[0]
+        if (sheet != null) return@LaunchedEffect
+        if (fromLine[0] && state.here != null) {
+            withFrameNanos {} // after the page's button, where there is no list
+            line.requestFocus()
+        } else if (from != null) returnTo = from
+        fromLine[0] = false
     }
     BackHandler(enabled = sheet != null, onBack = events::back)
     Box(Modifier.fillMaxSize()) {
@@ -217,8 +226,10 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
         ) {
             // A device at work here is said beside the title: it comes and goes, and moves nothing under the focus.
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
-                Text(stringResource(R.string.hbstore_title, consoleName), Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineMedium)
-                state.others?.atWork(LocalContext.current)?.let {
+                val atWork = state.others?.atWork(LocalContext.current)
+                // One line, always: cut for the other's, it would move the page as that comes and goes. A name's end may be all that tells two consoles apart.
+                Text(stringResource(R.string.hbstore_title, consoleName), Modifier.atMost(if (atWork == null) 1f else 0.62f).alignByBaseline(), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                atWork?.let {
                     Text(it, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = OrbisTheme.colors.textMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -229,7 +240,7 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
             val onJob = remember { booleanArrayOf(false) }
             val hadJob = onJob[0] // read while composing the change, before it removes it
             LaunchedEffect(state.here == null) { if (state.here == null && hadJob) returnTo = lastCard[0] }
-            if (state.here != null) JobButton(state.here, state.waits, events::openJob, Modifier.onFocusChanged { onJob[0] = it.hasFocus })
+            if (state.here != null) JobButton(state.here, state.waits, { fromLine[0] = true; events.openJob() }, Modifier.focusRequester(line).onFocusChanged { onJob[0] = it.hasFocus })
             else state.elsewhere?.takeUnless { tight() && contents?.rows?.isNotEmpty() == true }?.let { Text(it.elsewhere(), style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
             // Every state keeps a focused control, also when the job's line goes with it: with none, focus falls to the tab row.
             val idle = state.here == null
@@ -283,13 +294,19 @@ fun StoreScreen(consoleName: String, state: StoreUiState, events: StoreEvents, o
                     FocusedButton(events::readAgain, stringResource(R.string.payloads_retry), state.error to idle, takesFocus = sheet == null)
                 }
                 else -> {
-                    Text(stringResource(R.string.hbstore_reading))
+                    if (idle || state.reading) Text(stringResource(R.string.hbstore_reading)) // else it is read once the job here ends
                     FocusedButton(onDone, stringResource(R.string.payloads_back), idle, takesFocus = sheet == null)
                 }
             }
         }
         sheet?.let { StoreSheetPanel(it, consoleName, state, events) }
     }
+}
+
+/** As wide as it is, up to [part] of the room. */
+private fun Modifier.atMost(part: Float) = layout { one, room ->
+    val placed = one.measure(room.copy(maxWidth = (room.maxWidth * part).toInt()))
+    layout(placed.width, placed.height) { placed.place(0, 0) }
 }
 
 /** The job on this console while its sheet is closed: how far it is, and OK opens the sheet again. */

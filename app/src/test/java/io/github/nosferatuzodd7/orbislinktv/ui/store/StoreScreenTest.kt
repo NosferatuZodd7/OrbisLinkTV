@@ -1166,7 +1166,7 @@ class StoreScreenTest {
         val at = rule.onNode(isFocused()).fetchSemanticsNode().positionInRoot
         val one = ActivityJob("8f2b7d1e5a904c63", "store_app", "pc", "sending", "Um nome muito comprido ".repeat(5), percent = 42)
         fun others(jobs: List<ActivityJob>, noNews: Boolean = false) = OtherDevices(listOf(OtherDevice("3f9a1c07", ConsoleActivity("c41b09e2", 1, 0, jobs, listOf(one.copy(state = "done"))), noNews)), unknown = false, newer = false)
-        val line = string(R.string.activity_at_work, string(R.string.activity_op_store) + ", 42%", one.title)
+        val line = string(R.string.activity_at_work, string(R.string.activity_op_store).replaceFirstChar(Char::titlecase) + ", 42%", one.title)
         for ((others, said) in listOf(others(listOf(one)) to true, others(listOf(one), noNews = true) to false, others(emptyList()) to false, others(listOf(one.copy(state = "waiting"))) to false, null to false)) {
             state = state.copy(others = others)
             rule.waitForIdle()
@@ -1215,5 +1215,31 @@ class StoreScreenTest {
         state = state.copy(sheet = StoreSheet(state.contents!!.rows.first { it.titleId == "LAPY00001" }))
         assertTrue(shown(string(R.string.hbstore_note_ps4)))
         assertTrue(rule.onAllNodesWithText(string(R.string.hbstore_install), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun theSheetOpenedFromTheJobsLineGivesItTheFocusBack() {
+        val job = StoreJob.Running(Ps4, "Trabalho", StoreStep.Stage.Sending, 42, 100)
+        for (contents in listOf(ps4Contents(), null)) {
+            if (contents != null) show(contents) else state = StoreUiState()
+            state = state.copy(here = job)
+            rule.waitForIdle()
+            while (!focused().startsWith("Trabalho")) press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            assertEquals(string(R.string.sheet_close), focused())
+            press(Key.DirectionCenter)
+            focusedOn("Trabalho")
+        }
+    }
+
+    // The list comes once the job ends; until then nothing is being read.
+    @Test
+    fun aPageWithoutItsListDoesNotSayThatItReadsWhileItsJobRuns() {
+        show(null)
+        assertTrue(shown(string(R.string.hbstore_reading)))
+        state = StoreUiState(here = StoreJob.Running(Ps4, "Trabalho", StoreStep.Stage.Sending, 42, 100))
+        rule.waitForIdle()
+        assertFalse(shown(string(R.string.hbstore_reading)))
+        assertEquals(string(R.string.payloads_back), focused())
     }
 }
