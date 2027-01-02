@@ -272,6 +272,41 @@ class PayloadsScreenTest {
         }
     }
 
+    /** A console whose folders all have x.elf, which starts at boot where its folder can say so. */
+    private val everywhere = object : PayloadTransport {
+        override fun list(dir: String, maxBytes: Int) = if (dir.endsWith("/payloads")) listOf("x.elf", "x.elf.auto_start").map { FtpEntry(it, "$dir/$it", 5) } else emptyList()
+        override fun fetch(path: String, maxBytes: Int) = ByteArray(5)
+        override fun store(path: String, bytes: ByteArray) = Unit
+        override fun delete(path: String) = Unit
+        override fun rename(from: String, to: String) = Unit
+    }
+
+    // Another jailbreak's marks start nothing under the one that runs.
+    @Test
+    fun whatAnotherJailbreakLeftOnAPs5IsSaidAndComesAfterTheRunningOnes() {
+        fun on(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
+        val model = PayloadsViewModel(Ps5, { _, _ -> true }, everywhere, hen = { "OnionHEN" })
+        rule.setContent { OrbisLinkTvTheme { PayloadsRoute(model, "") {} } }
+        fun items() = (model.state.value as? PayloadsState.Ready)?.items
+        rule.waitUntil(5_000) { rule.waitForIdle(); items() != null }
+        assertEquals("onionhen-payloads", items()!!.first().folderId)
+        rule.onNode(isFocused()).assert(hasText(string(R.string.payloads_on_boot), substring = true))
+        val note = "This console runs OnionHEN, not etaHEN: these switches count only when etaHEN loads."
+        assertEquals(1, on(note))
+        assertEquals(1, on("This console runs OnionHEN, not nexHEN: nothing here starts by itself until nexHEN loads."))
+        assertEquals(1, on("Starts when etaHEN loads"))
+        for (folder in listOf("etahen-payloads", "onionhen-payloads")) {
+            val left = folder == "etahen-payloads"
+            rule.runOnUiThread { model.askBoot(items()!!.first { it.folderId == folder }, true) }
+            rule.waitForIdle()
+            assertEquals(folder, if (left) 1 else 0, on(note))
+            rule.runOnUiThread { model.confirm() }
+            rule.waitUntil(5_000) { rule.waitForIdle(); model.message.value != null && items() != null }
+            assertEquals(folder, if (left) 1 else 0, on("x.elf will now start when etaHEN loads."))
+            assertEquals(folder, if (left) 0 else 1, on("x.elf will now start at boot."))
+        }
+    }
+
     // Its guide: every plugin there starts, marked or not. Only of that folder, and no "will no longer start at boot" after.
     @Test
     fun aPluginOfOnionhenIsNotSaidToStayOffAtBoot() {

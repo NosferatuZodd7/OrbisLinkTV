@@ -262,6 +262,9 @@
     <string name="payloads_boot_off">Stop starting at boot</string>
     <string name="payloads_on_boot">Starts at boot</string>
     <string name="payloads_boot_elsewhere">What starts at boot is chosen on Payload Manager\'s own page: http://%1$s:8084</string>
+    <string name="payloads_on_boot_left">Starts when %1$s loads</string>
+    <string name="payloads_left_switches">This console runs %1$s, not %2$s: these switches count only when %2$s loads.</string>
+    <string name="payloads_left_folder">This console runs %1$s, not %2$s: nothing here starts by itself until %2$s loads.</string>
     <string name="payloads_boot_onionhen_plugins">OnionHEN\'s guide says that it starts every plugin in this folder, even with Start at boot off.</string>
     <string name="payloads_confirm">Confirm</string>
     <string name="payloads_cancel">Cancel</string>
@@ -281,6 +284,7 @@
     <string name="payloads_run_failed">Could not read %1$s from the console.</string>
     <string name="payloads_boot_changed_on">%1$s will now start at boot.</string>
     <string name="payloads_boot_changed_off">%1$s will no longer start at boot.</string>
+    <string name="payloads_boot_changed_on_left">%1$s will now start when %2$s loads.</string>
 
     <!-- NOVA (experimental, -dev.N builds only): the console's NOVA, connected from here, its status, functions and events -->
     <string name="console_nova">NOVA</string>

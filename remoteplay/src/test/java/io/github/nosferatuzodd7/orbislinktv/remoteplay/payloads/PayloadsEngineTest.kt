@@ -165,6 +165,19 @@ class PayloadsEngineTest {
         for (unknown in listOf("HEN", null)) assertEquals(PayloadLayout.Activator.NEXHEN to 9021, rules(Kind.PS4, unknown)) // the strictest
     }
 
+    // Only on a PS5, and only when what runs is known: a guess of the loaders' rules says nothing of what was left.
+    @Test
+    fun whatAnotherEnablerLeftComesLastOnlyOnAPs5WhoseEnablerIsKnown() {
+        fun left(kind: Kind, hen: String?, sure: Boolean = true): List<Pair<String, String?>> {
+            val t = FakeTransport()
+            for (folder in PayloadLayout.folders(kind)) t.dir(folder.path, entry(folder.path, if (folder.id == "nexhen-payloads") "z.elf" else "a.elf"))
+            return PayloadsEngine(kind, host, t, FakeLoader(true)).loadCatalog(hen, sure).items.filter { PayloadLayout.owner(it.folderId) != null && "payloads" in it.folderId }.map { it.folderId to it.leftOf }
+        }
+        assertEquals(listOf("nexhen-payloads" to null, "etahen-payloads" to "etaHEN", "onionhen-payloads" to "OnionHEN"), left(Kind.PS5, "nexHEN"))
+        for (none in listOf(left(Kind.PS5, "nexHEN", sure = false), left(Kind.PS5, "HEN"), left(Kind.PS5, null))) assertEquals(listOf("etahen-payloads" to null, "onionhen-payloads" to null, "nexhen-payloads" to null), none)
+        for (hen in listOf("nexHEN", "GoldHEN", null)) assertEquals(listOf("nexhen-payloads" to null), left(Kind.PS4, hen))
+    }
+
     // A PS5's FTP server is on 1337 (etaHEN) or 2121 (nexHEN): the first that answers is used and kept.
     @Test
     fun theFirstFtpServerThatAnswersIsUsedAndKept() {

@@ -425,7 +425,8 @@ contrast, the D-pad order unchanged.
 - Payloads: the loader rules in one small line, then cards grouped under each folder's path (small, muted, mono). A
   card shows the name, two lines of description ("No description." when there is none) and a small tag: Run with its
   loader port, Start at boot / Starts at boot. A payload that starts at boot shows a power icon and "Starts at boot" in
-  white; only the focus has a ring. OK opens a dialog (raised panel, 22 dp) with the full name
+  white; only the focus has a ring. On a PS5 whose jailbreak is known, its own folders come first, and one that another left says so under its
+  path, in the tag of what its marks start, and when a start at boot is asked for and done. OK opens a dialog (raised panel, 22 dp) with the full name
   and description, the warnings, exactly that payload's actions (Run, Start or stop at boot) and Cancel; the focus
   stays inside it, Back closes it onto its card. Each action still arms the confirmation with Cancel focused; Cancel
   returns to the card, scrolled as it was. An account activator, known by its whole name alone (OffAct, AIO-Activator, ps5-account-activator,

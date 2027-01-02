@@ -51,6 +51,9 @@ object PayloadLayout {
         )
     }
 
+    /** The enabler a folder is of, by its [Folder.id]; null for one that is nobody's. */
+    fun owner(folderId: String): Activator? = Activator.entries.firstOrNull { folderId.startsWith("${it.label.lowercase()}-") }
+
     const val PAYLOAD_MANAGER = "pldmgr"
 
     /** OnionHEN's guide: it starts every plugin in this folder, marked or not. */

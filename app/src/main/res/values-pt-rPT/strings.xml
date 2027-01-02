@@ -260,6 +260,9 @@
     <string name="payloads_boot_off">Deixar de arrancar no boot</string>
     <string name="payloads_on_boot">Arranca no boot</string>
     <string name="payloads_boot_elsewhere">O que arranca no boot escolhe-se na página do próprio Payload Manager: http://%1$s:8084</string>
+    <string name="payloads_on_boot_left">Arranca quando o %1$s carrega</string>
+    <string name="payloads_left_switches">Esta consola corre o %1$s, não o %2$s: estes interruptores só contam quando o %2$s carrega.</string>
+    <string name="payloads_left_folder">Esta consola corre o %1$s, não o %2$s: nada do que está aqui arranca sozinho enquanto o %2$s não carregar.</string>
     <string name="payloads_boot_onionhen_plugins">O guia do OnionHEN diz que ele arranca todos os plugins desta pasta, mesmo com o arranque no boot desligado.</string>
     <string name="payloads_confirm">Confirmar</string>
     <string name="payloads_cancel">Cancelar</string>
@@ -279,6 +282,7 @@
     <string name="payloads_run_failed">Não foi possível obter %1$s da consola.</string>
     <string name="payloads_boot_changed_on">%1$s vai passar a arrancar no boot.</string>
     <string name="payloads_boot_changed_off">%1$s deixou de arrancar no boot.</string>
+    <string name="payloads_boot_changed_on_left">%1$s vai arrancar quando o %2$s carregar.</string>
 
     <!-- NOVA (experimental, só em versões -dev.N): a NOVA da consola, ligada a partir daqui, o estado, as funções e os eventos -->
     <string name="console_nova">NOVA</string>

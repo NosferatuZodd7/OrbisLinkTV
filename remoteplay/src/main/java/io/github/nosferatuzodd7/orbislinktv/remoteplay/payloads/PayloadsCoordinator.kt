@@ -45,8 +45,8 @@ sealed interface PayloadOutcome {
     data class ExecuteFailed(override val name: String) : PayloadOutcome
     /** The console did not say who it is, or is another one: nothing was sent nor changed. */
     data class NoAnswer(override val name: String) : PayloadOutcome
-    /** [startsAnyway]: in [PayloadLayout.ONIONHEN_PLUGINS], where being off promises nothing. */
-    data class BootChanged(override val name: String, val on: Boolean, val startsAnyway: Boolean = false) : PayloadOutcome
+    /** [startsAnyway]: in [PayloadLayout.ONIONHEN_PLUGINS], where being off promises nothing. [leftOf]: the item's. */
+    data class BootChanged(override val name: String, val on: Boolean, val startsAnyway: Boolean = false, val leftOf: String? = null) : PayloadOutcome
     data class BootNotSupported(override val name: String) : PayloadOutcome
     data class BootFailed(override val name: String) : PayloadOutcome
 }
@@ -64,6 +64,8 @@ class PayloadsCoordinator(
     private val isStill: suspend () -> Boolean,
     /** For the blocking FTP/loader calls. */
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
+    /** Whether what [hen] said last is known, and not only the likeliest. */
+    private val sure: () -> Boolean = { true },
     /** Asks the console, before each reading and each run, which enabler runs: it may have restarted under another ([PayloadsEngine.loadCatalog]). */
     private val hen: suspend () -> String? = { null },
 ) {
@@ -84,7 +86,7 @@ class PayloadsCoordinator(
         _state.value = try {
             val name = ask()
             readUnder = name
-            val catalog = withContext(blocking) { engine.loadCatalog(name) }
+            val catalog = withContext(blocking) { engine.loadCatalog(name, sure()) }
             // No folder answered: the console's FTP server is off or out of reach, not "no payloads".
             if (catalog.searchedFolders.isNotEmpty() && catalog.unreachableFolders.size == catalog.searchedFolders.size) PayloadsState.Error
             else PayloadsState.Ready(catalog.items, catalog.unreachableFolders, catalog.searchedFolders, catalog.missingFolders, catalog.activator)
@@ -138,7 +140,7 @@ class PayloadsCoordinator(
                 // Also after a failure: the console may have made the change, or part of it, all the same.
                 if (result !is BootResult.NotSupported) refresh()
                 when (result) {
-                    is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on, action.item.folderId == PayloadLayout.ONIONHEN_PLUGINS)
+                    is BootResult.Changed -> PayloadOutcome.BootChanged(action.item.name, result.on, action.item.folderId == PayloadLayout.ONIONHEN_PLUGINS, action.item.leftOf)
                     is BootResult.NotSupported -> PayloadOutcome.BootNotSupported(action.item.name)
                     is BootResult.Failed -> PayloadOutcome.BootFailed(action.item.name)
                 }

@@ -28,6 +28,8 @@ data class PayloadItem(
     val configPath: String,
     /** Whether it starts at boot now. */
     val onBoot: Boolean,
+    /** On a PS5 that runs another enabler, the one whose folder this is in: only that one starts it at boot. */
+    val leftOf: String? = null,
 ) {
     /** Can be sent to a loader port to run now. */
     val sendable: Boolean get() = port != null
@@ -50,10 +52,10 @@ data class Catalog(
  * Lists the payloads already on a console (catalog decision 5(a): nothing is downloaded, no outside source). For each
  * fixed folder of the console's kind it lists the files, reads any boot-config file once, and works out each file's
  * current boot state with [PayloadLayout]'s ported rules. A folder whose listing fails (absent, server refuses) is
- * reported in [Catalog.unreachableFolders] rather than failing the whole scan.
+ * reported in [Catalog.unreachableFolders] rather than failing the whole scan. On a PS5 whose enabler is known ([sure]), its own folders' come first.
  */
 object PayloadCatalog {
-    fun load(kind: Kind, transport: PayloadTransport, maxConfigBytes: Int = 1 shl 20, hen: String? = null): Catalog {
+    fun load(kind: Kind, transport: PayloadTransport, maxConfigBytes: Int = 1 shl 20, hen: String? = null, sure: Boolean = true): Catalog {
         val items = mutableListOf<PayloadItem>()
         val unreachable = mutableListOf<String>()
         val missing = mutableListOf<String>()
@@ -67,6 +69,7 @@ object PayloadCatalog {
             }
         }
         val activator = PayloadLayout.activator(kind, listed.map { it.first.id }.toSet(), hen)
+        val running = activator.takeIf { kind == Kind.PS5 && sure && it.label == hen }
         fun inside(dir: FtpEntry) = runCatching { transport.list(dir.path) }.getOrDefault(emptyList())
         for ((from, top) in listed) {
             // PLDMGR keeps each payload in its own sub-folder, a level down, or two in its newer versions; everything else is flat.
@@ -109,11 +112,12 @@ object PayloadCatalog {
                         bootMechanism = folder.autoStart,
                         configPath = folder.configPath,
                         onBoot = onBoot,
+                        leftOf = PayloadLayout.owner(folder.id)?.takeIf { running != null && it != running }?.label,
                     ),
                 )
             }
         }
-        return Catalog(items.sortedBy { it.name.lowercase() }, unreachable, PayloadLayout.folders(kind).map { it.path }, missing, activator)
+        return Catalog(items.sortedWith(compareBy({ running != null && PayloadLayout.owner(it.folderId) != running }, { it.name.lowercase() })), unreachable, PayloadLayout.folders(kind).map { it.path }, missing, activator)
     }
 
     /** A name as a boot list has it, one character a byte: a line in any encoding is told, and goes back, as it came. */

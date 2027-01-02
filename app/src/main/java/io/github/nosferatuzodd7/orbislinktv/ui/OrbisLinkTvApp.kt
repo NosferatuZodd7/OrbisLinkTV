@@ -505,7 +505,7 @@ fun OrbisLinkTvApp(
                             // The billboard's, below this page: it asks which jailbreak answers, for the card's name and the loader rules.
                             val consoles = viewModel<ConsolesViewModel>(remember(entry) { navController.getBackStackEntry(TopLevel.Consoles.route) })
                             PayloadsRoute(
-                                viewModel { PayloadsViewModel(console, remotePlayRepository(context)::isStill, hen = { consoles.answeringHen(console.id) }) },
+                                viewModel { PayloadsViewModel(console, remotePlayRepository(context)::isStill, hen = { consoles.answeringHen(console.id) }, sure = { (consoles.state.value.unlocks[console.id] as? Unlock.Hen)?.sure == true }) },
                                 consoleName = console.name,
                                 onDone = { navController.popBackStack() },
                             )

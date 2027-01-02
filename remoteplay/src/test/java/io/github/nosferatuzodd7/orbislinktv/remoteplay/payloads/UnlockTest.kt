@@ -151,6 +151,18 @@ class UnlockTest {
     }
 
     @Test
+    fun whatIsKnownToRunIsNotWhatIsOnlyLikely() {
+        fun of(data: List<FtpEntry>?, port: Int = 2121, installer: PackageInstaller? = null, greeting: String = "220 ftp") = UnlockDetect.detect(greeting, data, port, installer, ps5 = true).let { it.sure to it.mayBeNexhen }
+        assertEquals(true to true, of(dir("etaHEN", "nexHEN"), installer = PackageInstaller.NexhenPs5))
+        assertEquals(true to true, of(dir("etaHEN", "nexHEN"), 1337, PackageInstaller.NexhenPs5))
+        assertEquals(true to false, of(dir("etaHEN", "nexHEN"), 1337))
+        assertEquals(true to false, of(null, greeting = "220 etaHEN FTP"))
+        assertEquals(false to false, of(null, 1337))
+        assertEquals(false to false, of(dir("etaHEN", "OnionHEN"), 1337))
+        for (data in listOf(null, dir("etaHEN"), dir("nexHEN"), dir("etaHEN", "nexHEN"))) assertEquals(false to true, of(data)) // the folders alone
+    }
+
+    @Test
     fun theClientKeepsTheGreetingItReads() {
         val s = MockFtp(mlsd = false).also { server = it; it.start() }
         s.dir("/data", listOf(MockFtp.Node("GoldHEN", isDir = true)))

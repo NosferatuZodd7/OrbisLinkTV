@@ -27,6 +27,9 @@ sealed interface Unlock {
         val maybeOnionhen: Boolean = false,
         val onionhenAlone: Boolean = false,
     ) : Unlock {
+        /** Whether [name] is known to be what runs, and not only the likeliest. */
+        val sure get() = !folderOnly && !maybeOnionhen && name != UnlockDetect.OTHER
+
         /** As [UnlockDetect.mayBeNexhen], of what was found. */
         val mayBeNexhen get() = installer == PackageInstaller.NexhenPs5 || port != 1337 && (folderOnly || name != "etaHEN" && name != "GoldHEN")
     }

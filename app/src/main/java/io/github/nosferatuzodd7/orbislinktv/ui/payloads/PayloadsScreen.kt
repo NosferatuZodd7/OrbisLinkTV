@@ -150,7 +150,7 @@ fun PayloadsScreen(
             }
 
             if (pending != null) {
-                ConfirmBlock(pending, knownPs4, onConfirm, onCancel)
+                ConfirmBlock(pending, knownPs4, (shown as? PayloadsState.Ready)?.activator, onConfirm, onCancel)
                 return@Column
             }
 
@@ -220,7 +220,7 @@ private fun ReadyList(
     LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
         // Grouped by the folder they sit in, which decides both actions: its loader rules and how it starts at boot.
         state.items.groupBy { it.folderId }.forEach { (folderId, items) ->
-            item(key = folderId) { FolderHeading(folderId) }
+            item(key = folderId) { FolderHeading(folderId, leftNote(items.first(), state.activator)) }
             items(items.chunked(columns), key = { it.first().path }) { row ->
                 // The first row, under the first folder's heading: back on it, the heading is shown again.
                 Row((if (row.first().path == first) Modifier.showsPageTop(listState) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.Large)) {
@@ -237,12 +237,21 @@ private fun ReadyList(
     }
 }
 
-/** The folder's path on the console, as a quiet heading over its cards. */
+/** That another jailbreak than the one that runs, [running], reads [item]'s folder; null when it is not so. */
 @Composable
-private fun FolderHeading(folderId: String) {
+private fun leftNote(item: PayloadItem, running: Activator?): String? = item.leftOf?.let {
+    stringResource(if (item.bootMechanism == AutoStart.NONE) R.string.payloads_left_folder else R.string.payloads_left_switches, running?.label.orEmpty(), it)
+}
+
+/** The folder's path on the console, as a quiet heading over its cards, with [note] under it. */
+@Composable
+private fun FolderHeading(folderId: String, note: String?) {
     val path = (PayloadLayout.folders(PayloadLayout.Kind.PS5) + PayloadLayout.folders(PayloadLayout.Kind.PS4))
         .firstOrNull { it.id == folderId }?.path ?: folderId
-    Text(path, Modifier.padding(top = Spacing.Small), style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily), color = OrbisTheme.colors.textMuted)
+    Column(Modifier.padding(top = Spacing.Small)) {
+        Text(path, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily), color = OrbisTheme.colors.textMuted)
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OrbisTheme.colors.textMuted) }
+    }
 }
 
 /**
@@ -259,7 +268,7 @@ private fun PayloadCard(item: PayloadItem, onClick: () -> Unit, modifier: Modifi
             item.port?.let { "${stringResource(R.string.payloads_run)} $it" },
             when {
                 item.bootMechanism == AutoStart.NONE -> null
-                item.onBoot -> stringResource(R.string.payloads_on_boot)
+                item.onBoot -> item.leftOf?.let { stringResource(R.string.payloads_on_boot_left, it) } ?: stringResource(R.string.payloads_on_boot)
                 else -> stringResource(R.string.payloads_boot_on)
             },
         ),
@@ -441,7 +450,7 @@ internal fun accountActivatorNote(fileName: String): Int? = when (PayloadLayout.
  * says what it changes.
  */
 @Composable
-private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
+private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, running: Activator?, onConfirm: () -> Unit, onCancel: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(pending) { cancelFocus.requestFocus() }
     val bootOn = pending is PendingAction.Boot && pending.on
@@ -460,6 +469,7 @@ private fun ConfirmBlock(pending: PendingAction, knownPs4: Boolean, onConfirm: (
         text = {
             texts.forEach { Text(it) }
             if (pending.item.critical) Text(stringResource(R.string.payloads_critical), color = MaterialTheme.colorScheme.error)
+            if (bootOn) leftNote(pending.item, running)?.let { Text(it) }
             if (pending is PendingAction.Boot && pending.item.folderId == PayloadLayout.ONIONHEN_PLUGINS) Text(stringResource(R.string.payloads_boot_onionhen_plugins))
         },
     ) {
@@ -483,7 +493,7 @@ private fun PayloadOutcome.text(isPs5: Boolean): String = when (this) {
     is PayloadOutcome.ExecuteFailed -> stringResource(R.string.payloads_run_failed, name)
     is PayloadOutcome.NoAnswer -> stringResource(R.string.session_error_unreachable)
     is PayloadOutcome.BootChanged -> when {
-        on -> stringResource(R.string.payloads_boot_changed_on, name)
+        on -> leftOf?.let { stringResource(R.string.payloads_boot_changed_on_left, name, it) } ?: stringResource(R.string.payloads_boot_changed_on, name)
         startsAnyway -> stringResource(R.string.payloads_boot_onionhen_plugins)
         else -> stringResource(R.string.payloads_boot_changed_off, name)
     }

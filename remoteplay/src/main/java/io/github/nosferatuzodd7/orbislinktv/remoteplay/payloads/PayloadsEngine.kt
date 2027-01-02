@@ -57,8 +57,8 @@ class PayloadsEngine(
 ) {
     private val transport: PayloadTransport = SureChanges(transport, isStill)
 
-    /** [hen]: the enabler that answers on the console now ([Unlock.Hen.name]); null when none said its name. */
-    fun loadCatalog(hen: String? = null): Catalog = PayloadCatalog.load(kind, transport, maxConfigBytes, hen)
+    /** [hen]: the enabler that answers on the console now ([Unlock.Hen.name]); null when none said its name. [sure]: that is no guess. */
+    fun loadCatalog(hen: String? = null, sure: Boolean = true): Catalog = PayloadCatalog.load(kind, transport, maxConfigBytes, hen, sure)
 
     /** Fetches the file over FTP and sends it to its loader port. */
     fun execute(item: PayloadItem): ExecuteResult {
