@@ -53,10 +53,10 @@ class ChiakiRemotePlayRepository internal constructor(
     private val native: DiscoveryNative,
     private val registration: RegistrationNative,
     private val store: CredentialStore,
-    private val answeringInstaller: (Console) -> PackageInstaller? = { null },
+    private val answeringInstaller: (Console, mayBeNexhen: () -> Boolean) -> PackageInstaller? = { _, _ -> null },
 ) : RemotePlayRepository {
-    /** [answeringInstaller]: which of a console's package installers answers now; blocking. */
-    constructor(context: Context, answeringInstaller: (Console) -> PackageInstaller?) :
+    /** [answeringInstaller]: which of a console's package installers answers now, as [UnlockProbe] asks it; blocking. */
+    constructor(context: Context, answeringInstaller: (Console, mayBeNexhen: () -> Boolean) -> PackageInstaller?) :
         this(ChiakiDiscoveryNative, ChiakiRegistrationNative, CredentialStore.create(context.applicationContext), answeringInstaller)
 
     override suspend fun unlock(console: Console): Result<Unlock> =

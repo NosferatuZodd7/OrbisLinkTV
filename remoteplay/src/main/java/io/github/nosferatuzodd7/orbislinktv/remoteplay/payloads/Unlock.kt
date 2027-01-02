@@ -26,7 +26,10 @@ sealed interface Unlock {
         val ftpSilent: Boolean = false,
         val maybeOnionhen: Boolean = false,
         val onionhenAlone: Boolean = false,
-    ) : Unlock
+    ) : Unlock {
+        /** As [UnlockDetect.mayBeNexhen], of what was found. */
+        val mayBeNexhen get() = installer == PackageInstaller.NexhenPs5 || port != 1337 && (folderOnly || name != "etaHEN" && name != "GoldHEN")
+    }
 
     /** Neither an FTP server nor a package installer answered on the enabler's ports: only Remote Play. */
     data object RemotePlayOnly : Unlock
@@ -87,6 +90,14 @@ object UnlockDetect {
     }
 
     /**
+     * Whether nexHEN may run on a PS5 whose FTP server at [port] said this, so that it is asked on 9090: etaHEN's other installer, which may
+     * listen there, shows a notification on the console at each connection. nexHEN's own server is on 2121 and names nobody; where 1337 answers,
+     * etaHEN's port and OnionHEN's, only when its folder is the one there, as on the PC.
+     */
+    fun mayBeNexhen(greeting: String, data: List<FtpEntry>?, port: Int): Boolean =
+        henInGreeting(greeting) == null && (port != 1337 || data != null && henFolders(data, ps5 = true) == listOf("nexHEN"))
+
+    /**
      * The one decision for the name, the version, the installer and the folder tools go to. In this order: the package
      * [installer] that answered, the FTP server's [greeting] (or its [port]: 1337 is etaHEN's, unless OnionHEN's folder is there: its FTP plugin uses it too), and only then the folders in
      * [data] (null when it could not be listed), which name one only when there is one.
@@ -116,26 +127,28 @@ fun interface FtpProbe {
 }
 
 /**
- * Asks a console's FTP ports, in order, which enabler it runs: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), then 2121
- * (nexHEN), as the payload menu does; and [answering], which of its package installers answers. Blocking, with short
- * timeouts: call it off the main thread, once per console per discovery.
+ * Asks a console's FTP [ports], in order, which enabler it runs, as the payload menu does; and [answering], which of its package installers answers. Blocking, with short
+ * timeouts: call it off the main thread, once per console per discovery. What [answering] is given says whether nexHEN may run on a PS5,
+ * and waits for the FTP server to tell.
  */
-class UnlockProbe(private val answering: (Console) -> PackageInstaller? = { null }, private val ftp: FtpProbe = FtpProbe(::probeFtp)) {
+class UnlockProbe(private val answering: (Console, mayBeNexhen: () -> Boolean) -> PackageInstaller? = { _, _ -> null }, private val ftp: FtpProbe = FtpProbe(::probeFtp)) {
     fun probe(console: Console): Unlock {
         // Beside the FTP server, not after it: a port that swallows what it is sent does not add its wait to the card's.
-        val asked = FutureTask { answering(console) }
+        val served = FutureTask { ports(console).firstNotNullOfOrNull { port -> ftp.probe(console.address, port)?.let { (greeting, data) -> Triple(greeting, data, port) } } }
+        val asked = FutureTask { answering(console) { served.get()?.let { (greeting, data, port) -> UnlockDetect.mayBeNexhen(greeting, data, port) } ?: true } }
         thread(isDaemon = true, name = "installer-probe") { asked.run() }
-        fun installer() = runCatching { asked.get() }.getOrNull()
-        for (port in ports(console)) {
-            val (greeting, data) = ftp.probe(console.address, port) ?: continue
-            return UnlockDetect.detect(greeting, data, port, installer(), console.isPs5)
-        }
-        val alone = installer() ?: return Unlock.RemotePlayOnly
+        served.run()
+        val found = served.get()
+        val installer = runCatching { asked.get() }.getOrNull()
+        if (found != null) return found.let { (greeting, data, port) -> UnlockDetect.detect(greeting, data, port, installer, console.isPs5) }
+        val alone = installer ?: return Unlock.RemotePlayOnly
         return UnlockDetect.detect("", null, if (alone == PackageInstaller.EtahenDpi2 || alone == PackageInstaller.OnionhenPage) 1337 else 2121, alone, console.isPs5).copy(ftpSilent = true)
     }
 
     companion object {
-        fun ports(console: Console) = if (console.isPs5) listOf(1337, 2121) else listOf(2121)
+        /** Where a console's FTP server may be: a PS4's 2121; a PS5's 1337 (etaHEN, OnionHEN), then 2121 (nexHEN). */
+        fun ports(console: Console) = ports(console.isPs5)
+        fun ports(isPs5: Boolean) = if (isPs5) listOf(1337, 2121) else listOf(2121)
 
         private fun probeFtp(host: String, port: Int): Pair<String, List<FtpEntry>?>? {
             val client = FtpClient(FtpClient.Config(host = host, port = port, connectTimeoutMs = 1_200, readTimeoutMs = 3_000))

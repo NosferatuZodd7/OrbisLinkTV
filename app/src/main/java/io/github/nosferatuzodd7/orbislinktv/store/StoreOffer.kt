@@ -6,16 +6,16 @@ import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
 import java.net.SocketTimeoutException
-import java.util.concurrent.FutureTask
-import kotlin.concurrent.thread
 
 /**
  * Which package installer answers on [console] now, in its own form; null when none does. Only readings, with short limits;
- * nexHEN first, whose queue nothing else serves. Never a PS4's 9090, where a payload loader may listen. Blocking, for no
- * longer than one connection and one answer may take.
+ * on a PS4 nexHEN first, whose queue nothing else serves. Never a PS4's 9090, where a payload loader may listen, and a PS5's only where neither
+ * etaHEN's installer answers nor [mayBeNexhen] says no ([Unlock.Hen.mayBeNexhen]). Blocking, for no longer than one connection and one
+ * answer of each port may take, and what [mayBeNexhen] waits for.
  */
 internal fun answeringInstaller(
     console: Console,
+    mayBeNexhen: () -> Boolean = { true },
     http: (PackageInstaller) -> ConsoleHttp = { ConsoleHttp(console.address, it.port, connectTimeoutMs = 1_200, readTimeoutMs = 2_000) },
 ): PackageInstaller? {
     // Whatever a hostile answer makes of it, it is no answer.
@@ -25,11 +25,8 @@ internal fun answeringInstaller(
         // The same port: one that had no answer in time is not waited for again.
         return PackageInstaller.Rpi.takeIf { nexhen.cause !is SocketTimeoutException && failure(it) == null }
     }
-    // Two ports, asked at the same time.
-    val dpi = FutureTask { failure(PackageInstaller.EtahenDpi2) }
-    thread(isDaemon = true, name = "dpi-probe") { dpi.run() }
-    if (failure(PackageInstaller.NexhenPs5) == null) return PackageInstaller.NexhenPs5
-    val page = dpi.get() ?: return PackageInstaller.EtahenDpi2
+    val page = failure(PackageInstaller.EtahenDpi2) ?: return PackageInstaller.EtahenDpi2
+    if (mayBeNexhen() && failure(PackageInstaller.NexhenPs5) == null) return PackageInstaller.NexhenPs5
     return PackageInstaller.OnionhenPage.takeIf { (page as? StoreException)?.failure == StoreFailure.OnionhenSilent }
 }
 

@@ -51,7 +51,7 @@ class JailbreakCasesTest {
         }.use { installer ->
             val greeted = case.getValue("greeting")
             val data = case.getValue("folders").split(',').filter { it != "none" }.map { FtpEntry(it, "/data/$it", isDirectory = true) }.takeIf { case["folders"] != "unread" }
-            val found = UnlockProbe({ answeringInstaller(it) { ConsoleHttp("127.0.0.1", installer.port) } }) { _, port ->
+            val found = UnlockProbe({ it, mayBeNexhen -> answeringInstaller(it, mayBeNexhen) { ConsoleHttp("127.0.0.1", installer.port) } }) { _, port ->
                 if (port == case.getValue("ftp").toInt()) (if (greeted == "ftpsrv") "220-ftpsrv.elf" else "220 $greeted v2.4b18") to data else null
             }.probe(console) as Unlock.Hen
 

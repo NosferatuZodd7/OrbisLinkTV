@@ -2,7 +2,10 @@ package io.github.nosferatuzodd7.orbislinktv.store
 
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.Console
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.ConsoleState
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.FtpEntry
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.UnlockProbe
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -166,15 +169,11 @@ class InstallersTest {
 
     /** Who answers on [console], and the ports asked. */
     private fun answering(console: Console, readMs: Int = 5_000): Pair<PackageInstaller?, List<Int>> {
-        // A PS5's two are asked at the same time, and the first answer ends it: neither goes out before both are under way.
-        val ports = CopyOnWriteArrayList<Int>()
-        val underWay = CountDownLatch(if (console.isPs5) 2 else 1)
+        val ports = mutableListOf<Int>()
         return answeringInstaller(console) {
             ports += it.port
-            underWay.countDown()
-            underWay.await(5, TimeUnit.SECONDS)
             ConsoleHttp("127.0.0.1", port.port, 2_000, readMs)
-        } to ports.distinct().sorted()
+        } to ports.distinct()
     }
 
     @Test
@@ -195,11 +194,9 @@ class InstallersTest {
     fun aPs5sInstallerIsTheOneThatAnswersInItsOwnForm() {
         val ps5 = ps4.copy(isPs5 = true)
         replies = mapOf("GET /state" to (200 to queue))
-        val (nexhen, asked) = answering(ps5) // it answered: the other port, asked at the same time, is not waited for
-        assertEquals(PackageInstaller.NexhenPs5, nexhen)
-        assertTrue("$asked", 9090 in asked && (asked - listOf(9090, 12800)).isEmpty())
+        assertEquals(PackageInstaller.NexhenPs5 to listOf(12800, 9090), answering(ps5))
         replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
-        assertEquals(PackageInstaller.EtahenDpi2 to listOf(9090, 12800), answering(ps5))
+        assertEquals(PackageInstaller.EtahenDpi2 to listOf(12800), answering(ps5))
         replies = mapOf("GET /" to (500 to "etaHEN DPIv2"))
         assertNull(answering(ps5).first)
         replies = mapOf("GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head><body>DPIv2</body></html>"))
@@ -213,6 +210,31 @@ class InstallersTest {
         port.asked.clear()
         assertNull(answering(ps5).first)
         assertTrue(port.asked.none { "is_exists" in it.first })
+    }
+
+    // etaHEN's other installer may listen there, and show a notification on the console at each connection.
+    @Test
+    fun aPs5IsNotAskedOn9090WhereEtahenOrOnionhenIsKnownToRun() {
+        val ps5 = ps4.copy(isPs5 = true)
+        fun asked(greeting: String?, at: Int, vararg folders: String): Pair<String?, Boolean> {
+            val ports = CopyOnWriteArrayList<Int>()
+            val found = UnlockProbe({ it, mayBeNexhen -> answeringInstaller(it, mayBeNexhen) { kind -> ports += kind.port; ConsoleHttp("127.0.0.1", port.port) } }) { _, asks ->
+                if (asks == at && greeting != null) greeting to folders.map { FtpEntry(it, "/data/$it", isDirectory = true) } else null
+            }.probe(ps5)
+            return (found as? Unlock.Hen)?.name to (9090 in ports)
+        }
+        assertEquals("etaHEN" to false, asked("220 etaHEN FTP", 2121, "nexHEN"))
+        assertEquals("etaHEN" to false, asked("220 Service is ready", 1337, "etaHEN", "nexHEN"))
+        assertEquals("OnionHEN" to false, asked("220 Service is ready", 1337, "OnionHEN"))
+        replies = mapOf("GET /" to (200 to "<html><head><title>etaHEN DPIv2</title></head></html>"))
+        assertEquals("etaHEN" to false, asked(null, 0))
+        replies = mapOf("GET /" to (200 to "<html><head><title>OnionHEN Package Installer</title></head></html>"))
+        assertEquals("OnionHEN" to false, asked("220 Service is ready", 1337, "etaHEN", "OnionHEN"))
+        // Where nothing says so nexHEN may run, whatever was left in /data; on 1337, another's FTP server, when its folder is the only one.
+        replies = mapOf("GET /state" to (200 to queue))
+        assertEquals("nexHEN" to true, asked("220 ftpsrv.elf", 2121, "etaHEN", "nexHEN"))
+        assertEquals("nexHEN" to true, asked("220 Service is ready", 1337, "nexHEN"))
+        assertEquals("nexHEN" to true, asked(null, 0))
     }
 
     @Test
@@ -253,7 +275,7 @@ class InstallersTest {
         assertTrue((System.nanoTime() - begun) / 1_000_000 < 3_000)
     }
 
-    // One connection and one answer at most: a PS4's port is not asked again once it did not answer in time, a PS5's two are asked together.
+    // One connection and one answer of each port at most: a PS4's is not asked again once it did not answer in time.
     @Test
     fun aPortThatTakesTheConnectionAndSaysNothingIsWaitedForOnce() {
         ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { mute ->
@@ -261,7 +283,7 @@ class InstallersTest {
                 val begun = System.nanoTime()
                 assertNull(answeringInstaller(console) { ConsoleHttp("127.0.0.1", mute.localPort, 2_000, 1_500) })
                 val ms = (System.nanoTime() - begun) / 1_000_000
-                assertTrue("$ms ms", ms in 1_400..2_700)
+                assertTrue("$ms ms", ms in if (console.isPs5) 2_900..4_200 else 1_400..2_700)
             }
         }
     }

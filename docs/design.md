@@ -254,12 +254,14 @@ unlocked) and, when registered, NOVA or Send NOVA-HEN (the same button: it keeps
   console once, off the main thread, for its FTP greeting
   and `LIST /data/` (PS4 port 2121; PS5 1337, then 2121; short timeouts; `remoteplay/payloads/Unlock.kt`), and at the
   same time its package installer's port (1.2 s to connect, 2 s for a whole answer, once: a PS4's port that timed out is
-  not asked again, a PS5's two are asked together). No answer from either is "Remote Play only"; an installer that answers
+  not asked again; a PS5's 12800 is asked first, and 9090 only after it and the FTP server, where neither says that another jailbreak runs). No answer from either is "Remote Play only"; an installer that answers
   without the FTP server still names the jailbreak, keeps the Store, which says that FTP is off, and hides the trophies.
   Nothing shows while it asks; the answer stays until the next one. Payloads asks again before each reading of its list and before a run.
 - **Which jailbreak**: who answers decides, never the folders in `/data`, which outlive a restart. One function
   (`UnlockDetect.detect`), the same rule as the PC app, in this order; an answer that is wrong, cut, over 1 MiB or slow is none:
-  1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs.
+  1. `GET /state` in the form of nexHEN's queue (PS4 12800, PS5 9090): nexHEN, and its package server installs. A PS5's 9090 is not asked
+     where etaHEN's DPI v2 answers, where the FTP greeting names another jailbreak, nor where FTP answers on 1337, unless nexHEN's is the only folder in `/data`:
+     by its source, etaHEN's DPI v1, which may be there, shows a notification at each connection. With OnionHEN's page and no FTP on 1337 it is asked.
   2. PS5: the page on 12800. etaHEN's DPI v2: etaHEN, and DPI v2 installs. The one titled "OnionHEN Package Installer": OnionHEN,
      and no installer answers: its plugin takes files sent from a browser, not addresses or paths.
   3. PS4: `POST /api/is_exists` (a reading) in Remote Package Installer's form on 12800: it installs. The name is GoldHEN

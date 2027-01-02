@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 /** JVM tests swap in a fake: the native library does not exist there. The app never changes it. */
 @VisibleForTesting
 internal var remotePlayRepositoryFactory: (Context) -> RemotePlayRepository = { context ->
-    ChiakiRemotePlayRepository(context.applicationContext) { answeringInstaller(it) }
+    ChiakiRemotePlayRepository(context.applicationContext) { console, mayBeNexhen -> answeringInstaller(console, mayBeNexhen) }
 }
 
 /** Likewise for the session backend and the input devices. */

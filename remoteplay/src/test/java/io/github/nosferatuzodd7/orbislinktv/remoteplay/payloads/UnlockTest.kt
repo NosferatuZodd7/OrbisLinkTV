@@ -92,7 +92,7 @@ class UnlockTest {
     @Test
     fun onionhenIsToldFromEtahenByItsFolderAndChangesNothingOnAPs4() {
         fun probed(console: Console, port: Int, data: List<FtpEntry>?, installer: PackageInstaller? = null) =
-            UnlockProbe({ installer }) { _, at -> if (at == port) "220 Service is ready" to data else null }.probe(console)
+            UnlockProbe({ _, _ -> installer }) { _, at -> if (at == port) "220 Service is ready" to data else null }.probe(console)
         assertEquals(Unlock.Hen("OnionHEN", null, 1337, folderOnly = true, onionhenAlone = true), probed(ps5, 1337, dir("onionhen", "pkg")))
         assertEquals(Unlock.Hen("HEN", null, 1337, etahenLeft = true), probed(ps5, 1337, dir("etaHEN", "OnionHEN")))
         assertEquals(Unlock.Hen("etaHEN", null, 1337), probed(ps5, 1337, dir("etaHEN")))
@@ -107,13 +107,13 @@ class UnlockTest {
     fun theInstallerIsAskedOnceBesideTheFtpServerAndItsFailureIsNoAnswer() {
         val asked = mutableListOf<String>()
         val both = dir("GoldHEN", "nexHEN")
-        val found = UnlockProbe({ asked += it.address; PackageInstaller.NexhenPs4 }) { _, _ -> "220 ftp" to both }.probe(ps4)
+        val found = UnlockProbe({ console, _ -> asked += console.address; PackageInstaller.NexhenPs4 }) { _, _ -> "220 ftp" to both }.probe(ps4)
         assertEquals(Unlock.Hen("nexHEN", null, installer = PackageInstaller.NexhenPs4), found)
         assertEquals(listOf(ps4.address), asked)
-        assertEquals(Unlock.Hen("HEN", null), UnlockProbe({ throw StackOverflowError() }) { _, _ -> "220 ftp" to both }.probe(ps4))
+        assertEquals(Unlock.Hen("HEN", null), UnlockProbe({ _, _ -> throw StackOverflowError() }) { _, _ -> "220 ftp" to both }.probe(ps4))
         // The FTP server answers only once the installer has been asked: neither waits for the other.
         val installerAsked = java.util.concurrent.CountDownLatch(1)
-        UnlockProbe({ installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
+        UnlockProbe({ _, _ -> installerAsked.countDown(); null }) { _, _ -> assertTrue(installerAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)); "220 ftp" to both }.probe(ps4)
     }
 
     @Test
@@ -137,7 +137,7 @@ class UnlockTest {
     // Its installer proves an enabler runs, whatever its FTP server does.
     @Test
     fun anInstallerThatAnswersWithoutTheFtpServerStillNamesTheEnabler() {
-        fun alone(installer: PackageInstaller, console: Console) = UnlockProbe({ installer }) { _, _ -> null }.probe(console)
+        fun alone(installer: PackageInstaller, console: Console) = UnlockProbe({ _, _ -> installer }) { _, _ -> null }.probe(console)
         assertEquals(Unlock.Hen("nexHEN", null, 2121, PackageInstaller.NexhenPs4, ftpSilent = true), alone(PackageInstaller.NexhenPs4, ps4))
         assertEquals(Unlock.Hen("HEN", null, 2121, PackageInstaller.Rpi, ftpSilent = true), alone(PackageInstaller.Rpi, ps4))
         assertEquals(Unlock.Hen("etaHEN", null, 1337, PackageInstaller.EtahenDpi2, ftpSilent = true, maybeOnionhen = true), alone(PackageInstaller.EtahenDpi2, ps5))
