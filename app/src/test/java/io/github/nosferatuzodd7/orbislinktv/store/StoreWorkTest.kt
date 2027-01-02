@@ -620,19 +620,30 @@ class StoreWorkTest {
     fun aBusyProsperoManagerIsWaitedForAndTheWaitCanBeStopped() {
         web.body(url, pkg)
         var asked = 0
-        val busy = { free: Int -> { call: String -> if (call != "POST /api/pkg/install") 200 to """{"phase":"queued"}""" else if (++asked < free) 409 to "{}" else 200 to """{"ok":true}""" } }
-        assertEquals(R.string.hbstore_install_followed, withProspero(busy(4)).getOrThrow())
+        val stoppable = mutableListOf<Boolean>()
+        val handed = mutableListOf<Boolean>()
+        fun busy(free: Int) = withProspero { call ->
+            stoppable += control.stoppable
+            if (call != "POST /api/pkg/install") 200 to """{"phase":"queued"}"""
+            else if (++asked < free) 409 to "{}" else 200 to """{"ok":true}"""
+        }
+        onSleep = { handed += unfinished.isHanded("$OWN/$jobs") }
+        assertEquals(R.string.hbstore_install_followed, busy(4).getOrThrow())
         assertEquals(4, asked)
+        // The look before the upload, four requests and, once it is taken, the one that follows it. The button does not come and go between tries.
+        assertEquals(listOf(true, false, true, true, true, false), stoppable)
+        // Closed while it waits, the app leaves a file that the next install deletes.
+        assertEquals(listOf(false, false, false, true), handed.take(4))
 
         console.files.clear()
         asked = 0
-        assertEquals(StoreFailure.InstallerBusy, (withProspero(busy(Int.MAX_VALUE)).exceptionOrNull() as StoreException).failure)
+        assertEquals(StoreFailure.InstallerBusy, (busy(Int.MAX_VALUE).exceptionOrNull() as StoreException).failure)
         assertTrue("$asked", asked in 100..130) // two minutes
         assertEquals(emptyList<String>(), staged())
 
         asked = 0
         onSleep = { if (asked == 3) control.cancel() }
-        assertTrue(withProspero(busy(Int.MAX_VALUE)).exceptionOrNull() is StoreCancelled)
+        assertTrue(busy(Int.MAX_VALUE).exceptionOrNull() is StoreCancelled)
         assertEquals(3, asked)
         assertEquals(emptyList<String>(), staged())
     }

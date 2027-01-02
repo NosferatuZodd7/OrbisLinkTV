@@ -30,6 +30,9 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
     /** Can be told to stop once it started. */
     open val stops = true
 
+    /** Called once the installer took the request, by one whose [install] goes on after that. */
+    var taken: () -> Unit = {}
+
     /** The TV's own address towards the console, known once [check] has passed. */
     var local: InetAddress? = null
         internal set
@@ -68,7 +71,7 @@ internal abstract class Installer(val http: ConsoleHttp, val silent: StoreFailur
         /** The console's own words, cut to something a sentence can hold. */
         internal fun refusal(words: String): StoreException =
             StoreFailure.codeIn(words)?.let(StoreFailure::ofCode)
-                ?: StoreException(StoreFailure.Refused, words.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(120))
+                ?: StoreException(StoreFailure.Refused, words.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(120).ifEmpty { "?" })
     }
 }
 
@@ -260,6 +263,7 @@ internal class ProsperoInstaller(
         if (reply.status != 200) throw json?.text("error")?.ifEmpty { null }?.let(::refusal) ?: StoreException(StoreFailure.InstallerChanged)
         if (json?.optBoolean("ok") != true) throw StoreException(StoreFailure.InstallerChanged)
 
+        taken()
         // From here on the console may be reading the file: only its own refusal of this package, or a payload that was closed, ends it.
         val until = now() + HAND_OVER_MS
         var title = ""
@@ -273,12 +277,12 @@ internal class ProsperoInstaller(
                 if (++silences == SILENCES) throw e
                 continue
             }
-            // Another device's install came after it. shortcut: one without a title, or that comes before the first look, is not told apart; when the payload gives an install a name.
+            // Another device's install came after it. shortcut: one of the same title, without a title, or that comes between two looks, is not told apart; when the payload gives an install a name.
             val named = said?.text("title").orEmpty()
             if (title.isNotEmpty() && named.isNotEmpty() && named != title) break
             title = title.ifEmpty { named }
             when (phaseIn(said)) {
-                "error" -> throw refusal(said!!.text("error").ifEmpty { "Prospero Manager" })
+                "error" -> throw refusal(said!!.text("error"))
                 "queued", null -> break
             }
         }

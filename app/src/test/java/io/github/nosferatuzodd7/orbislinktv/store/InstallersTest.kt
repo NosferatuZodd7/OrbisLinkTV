@@ -147,7 +147,7 @@ class InstallersTest {
         assertEquals(listOf("POST /api/pkg/install", "GET /api/pkg/status", "GET /api/pkg/status", "GET /api/pkg/status"), port.asked.map { it.first })
         assertEquals("""{"path":"/data/x.pkg"}""", port.asked.first().second)
         assertEquals(StoreFailure.TaskLeft, prospero(taken, phase("error", "the PKG service could not queue the install (error:install:0x80990015)")).failed().failure)
-        assertEquals("Prospero Manager", prospero(taken, phase("error")).failed().detail) // refused, and without a word
+        for (nothing in listOf("", " ", "\\u202E\\n")) assertEquals("?", prospero(taken, phase("error", nothing)).failed().detail) // refused, and without a word
         assertEquals("example words", prospero(400 to """{"error":"example\u202E words"}""").failed().detail)
         assertEquals(StoreFailure.InstallerBusy, prospero(409 to """{"error":"a PKG install is already in progress"}""").failed().failure)
         assertEquals(1, port.asked.size) // who waits is the job, which can be stopped

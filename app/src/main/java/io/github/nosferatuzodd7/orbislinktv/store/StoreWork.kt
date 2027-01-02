@@ -256,9 +256,9 @@ internal class StoreWork(
     /** Asks [installer] for the install, again while it is busy with another's: until then nothing of this one has begun, so that wait can be stopped. */
     private fun handOver(installer: Installer, target: String, size: Long): String {
         val begun = now()
+        installer.taken = { control.at(Stage.Installing, 0, size, stoppable = installer.stops) }
+        control.at(Stage.Installing, 0, size, stoppable = installer.stops)
         while (true) {
-            control.at(Stage.Installing, 0, size, stoppable = installer.stops)
-            if (now() > begun) control.check()
             try {
                 return talking(installer, sure = true) {
                     inUse = takesPath
@@ -276,8 +276,12 @@ internal class StoreWork(
             } catch (e: StoreException) {
                 if (e.failure != StoreFailure.InstallerBusy || now() - begun > BUSY_MS) throw e
             }
+            val job = target.substringBeforeLast('/')
+            unfinished += job // the app closed now, the next run deletes it
             control.at(Stage.Installing, 0, size)
             sleep(POLL_MS)
+            control.check()
+            unfinished.hand(job)
         }
     }
 
