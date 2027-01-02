@@ -26,6 +26,8 @@ import io.github.nosferatuzodd7.orbislinktv.consoleStoreFactory
 import io.github.nosferatuzodd7.orbislinktv.remotePlayRepositoryFactory
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.PackageInstaller
 import io.github.nosferatuzodd7.orbislinktv.remoteplay.payloads.Unlock
+import io.github.nosferatuzodd7.orbislinktv.remoteplay.session.StreamSettings
+import io.github.nosferatuzodd7.orbislinktv.sessionBackendFactory
 import io.github.nosferatuzodd7.orbislinktv.store.ActivityJob
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleActivity
 import io.github.nosferatuzodd7.orbislinktv.store.ConsoleStore
@@ -35,6 +37,7 @@ import io.github.nosferatuzodd7.orbislinktv.store.PackageStore
 import io.github.nosferatuzodd7.orbislinktv.store.StoreJob
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.FakeRemotePlayRepository
 import io.github.nosferatuzodd7.orbislinktv.ui.consoles.Ps5
+import io.github.nosferatuzodd7.orbislinktv.ui.session.FakeBackend
 import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +66,7 @@ class StoreAppTest {
     init {
         RemotePlaySession.reset()
         remotePlayRepositoryFactory = { repository }
+        sessionBackendFactory = { FakeBackend() }
         consoleStoreFactory = { _, at, unlock, jobs ->
             val packages = PackageStore(temp.root, web.downloader) {
                 (0..59).map { mapOf("id" to "LAPY000${it + 10}", "name" to "Exemplo $it", "package" to "https://api.pkg-zone.com/$it", "pv" to "ps5") }
@@ -161,6 +165,29 @@ class StoreAppTest {
         assertEquals(emptyList<String>(), console.log.toList())
         back()
         waitForFocus(string(R.string.hbstore_install))
+    }
+
+    /** The console in Remote Play is left alone, and so are the others: one begun with the page open holds the looks until it ends. */
+    @Test
+    fun noConsoleIsLookedAtDuringRemotePlay() {
+        findTwin()
+        openStore()
+        ok()
+        waitForFocus(string(R.string.hbstore_install))
+        press(Key.DirectionUp)
+        assertEquals(string(R.string.hbstore_several), focused())
+        val coordinator = RemotePlaySession.coordinator(rule.activity)
+        assertTrue(coordinator.start(Ps5, StreamSettings()))
+        val asked = repository.unlockCalls.toList()
+        ok()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); shown(string(R.string.hbstore_several_title)) }
+        Thread.sleep(300)
+        rule.waitForIdle()
+        assertTrue(shown(string(R.string.hbstore_several_looking)))
+        assertEquals(asked, repository.unlockCalls.toList())
+        coordinator.stop()
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeBy(50); !shown(string(R.string.hbstore_several_looking)) }
+        assertEquals("0A1B2C3D4E6F", repository.unlockCalls.last())
     }
 
     /** A second console of the same name, unlocked too. */

@@ -478,6 +478,63 @@ class SeveralConsolesTest {
         page.several { it.of(quarto).source != null }
     }
 
+    /** The turn of a job comes while its console is being looked at for another app. */
+    @Test
+    fun aJobBeginsAfterTheLookAtItsConsole() {
+        installs = true
+        val gate = CountDownLatch(1); val look = CountDownLatch(1)
+        sala.holdsUploads(gate)
+        val page = page(cave)
+        page.open()
+        page.install(sala, quarto)
+        page.several { it.of(quarto).waits }
+        page.back()
+        val looked = CountDownLatch(1)
+        quarto.disk.refuses = { if (it == "list /user/app") { looked.countDown(); look.await(10, TimeUnit.SECONDS) }; false }
+        page.details("LAPY00000")
+        page.openSeveral()
+        assertTrue(looked.await(10, TimeUnit.SECONDS))
+        gate.countDown()
+        runBlocking { withTimeout(10_000) { jobs.state.first { it !is StoreJob.Running } } }
+        Thread.sleep(300) // it would have begun
+        assertEquals(emptyList<String>(), quarto.disk.log)
+        look.countDown()
+        runBlocking { withTimeout(10_000) { jobs.untold.first { all -> all.any { it is StoreJob.Done } }; jobs.state.first { it is StoreJob.Done && it.console.id == quarto.console.id } } }
+        assertEquals(version(2), quarto.version)
+    }
+
+    /** Told once, here: that console's own Store does not say it again. */
+    @Test
+    fun aVersionThatIsGoneIsToldOnce() {
+        installs = true
+        step = { throw StoreException(StoreFailure.ConsoleLost) }
+        quarto.disk.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+        val page = page()
+        page.open("LAPY00000")
+        page.install(quarto)
+        assertTrue((page.several { it.of(quarto).job is StoreJob.Failed }.of(quarto).job as StoreJob.Failed).error.oldRemoved)
+        page.choose(quarto.console)
+        page.back()
+        page.several { it.of(quarto).job == null }
+        page.back()
+        val own = page(quarto)
+        val contents = own.until { it.contents != null && !it.reading }
+        assertEquals(emptySet<String>() to null, contents.contents!!.cut.toSet() to own.state.value.sheet)
+    }
+
+    /** Its row says only that it is done: what stayed there is still to be told. */
+    @Test
+    fun aGoodEndWithMoreToSayOutlivesThePage() {
+        val page = page()
+        page.open()
+        for ((box, left) in listOf(quarto to listOf("/data/orbislink/previous/PPSA99999-1/save.dat"), sotao to emptyList())) {
+            assertTrue(jobs.start(box.console, "Loja de Exemplo", titleId = "PPSA99999", several = true) { StoreOutcome(R.string.hbstore_installed_app, left = left) })
+            page.several { it.of(box).job is StoreJob.Done }
+        }
+        page.back()
+        assertEquals(listOf("Quarto"), jobs.all().map { it.console.name })
+    }
+
     /** As of any other: what it has is read before it can be chosen again. */
     @Test
     fun whatWasJustInstalledHereIsNotOfferedBeforeTheListIsRead() {

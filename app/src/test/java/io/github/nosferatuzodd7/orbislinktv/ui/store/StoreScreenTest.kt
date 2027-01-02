@@ -277,6 +277,8 @@ class StoreScreenTest {
             "Sala" to string(R.string.hbstore_several_there), "Quarto" to string(R.string.hbstore_not_installed), "Sótão" to string(R.string.hbstore_several_older), "Cave" to string(R.string.hbstore_several_needs_ps5),
             "Garagem" to string(R.string.hbstore_several_off), "Escritório" to string(R.string.hbstore_several_unread), "Cozinha" to string(R.string.hbstore_several_looking),
         )
+        val disabled = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled)).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.first()?.text }
+        assertEquals(listOf("Sala · PS5", "Cave · PS4", "Garagem · PS5", "Cozinha · PS5", string(R.string.hbstore_several_none)), disabled)
         press(Key.DirectionUp)
         for ((name, why) in says) {
             focusedOn(name)
@@ -399,6 +401,17 @@ class StoreScreenTest {
         state = state.copy(several = listOf(rows[0].goes(), two[1]))
         rule.waitForIdle()
         assertFalse(shown(gone))
+    }
+
+    @Test
+    fun oneConfirmationSaysWhereNoInstallerAnswers() {
+        val app = storeRows(emptyList(), listOf(examplePackage("LAPY00000", "Pacote", type = "Homebrew")), Installed(), isPs5 = false).single()
+        val rows = severalRows().take(2).map { it.copy(app = app) }
+        severalOn(listOf(rows[0], rows[1].copy(silent = true)))
+        several { it.copy(chosen = rows.map { one -> one.console.id }.toSet(), over = StoreStep.Several.Install) }
+        rule.waitForIdle()
+        assertTrue(shown("Quarto: " + string(R.string.hbstore_several_silent)))
+        assertFalse(shown("Sala: " + string(R.string.hbstore_several_silent)))
     }
 
     /** The console lists it with no version, and a folder can still go there: its own sheet says the same. */
