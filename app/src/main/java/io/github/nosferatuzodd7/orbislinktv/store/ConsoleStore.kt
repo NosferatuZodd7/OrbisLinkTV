@@ -178,7 +178,7 @@ class ConsoleStore internal constructor(
 
     fun removeLeftover(one: Leftover): Boolean = start("leftover_delete", one.name, one.titleId, { listOf(one.path) }, Stage.Deleting) { control ->
         // Without its file the console cannot install it: it can be given again.
-        work(control).removeLeftover(one).also { if (one.kind == Leftover.Kind.Handed) jobs.arrived(console, one.name.removeSuffix(".pkg")) }
+        work(control).removeLeftover(one).also { if (one.kind == Leftover.Kind.Handed) jobs.arrived(console, one.name.removeSuffix(".pkg"), installed = false) }
     }
 
     /** An official tool the user agreed to, into the payload folder; running it is Payloads' business. */

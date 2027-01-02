@@ -178,6 +178,39 @@ class TvActivityTest {
         assertEquals(emptyList<ActivityJob>(), written.last().jobs)
     }
 
+    private fun handOver() {
+        store.install(store.refresh().rows.single().sources.single(), agreedToReplace = false)
+        until { jobs.state.value.let { it is StoreJob.Running && it.stage == Stage.Installing } }
+        jobs.cancel(Ps5)
+        ended()
+        until { written.last().jobs.singleOrNull()?.state == "handed" }
+    }
+
+    // The TV read its version on the console: the next file says so, and looking alone writes none.
+    @Test
+    fun aHandedPackageThatTheConsoleHasIsSaidToBeDone() {
+        for (another in listOf(false, true)) {
+            handOver()
+            if (another) { // that the handed one is in the file only
+                start("Outro Jogo") { done }
+                ended()
+                until { written.last().history.firstOrNull()?.title == "Outro Jogo" }
+            }
+            console.folder("/user/app/LAPY00000").file("/system_data/priv/appmeta/LAPY00000/param.sfo", sfo("APP_VER" to "01.00"))
+            val before = written.size
+            store.refresh()
+            Thread.sleep(1_200)
+            assertEquals(before, written.size)
+            start("Terceiro") { done }
+            ended()
+            until { written.last().history.firstOrNull()?.title == "Terceiro" }
+            assertEquals("$another", "done", written.last().history.first { it.title == "Jogo de Exemplo" }.state)
+            assertEquals(emptyList<ActivityJob>(), written.last().jobs)
+            console.folders.removeAll { it.startsWith("/user/app/") }
+            console.files.keys.removeAll { "/appmeta/" in it || "/activity/" in it }
+        }
+    }
+
     @Test
     fun theHistoryThereIsKeptAndAJobOfAnEarlierRunIsNotKnownToHaveEnded() {
         fun old(n: Int, state: String) = ActivityJob("%016x".format(n), "store_app", "tv", state, "$n")

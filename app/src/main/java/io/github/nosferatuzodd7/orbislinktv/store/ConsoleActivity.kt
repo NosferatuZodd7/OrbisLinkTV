@@ -486,6 +486,13 @@ internal class TvActivity(
     /** What became of the job [id]; once it ended it stays so. */
     fun change(id: String, to: (ActivityJob) -> ActivityJob) = jobs.update { all -> all.map { if (it.id == id && it.goesOn) to(it) else it } }
 
+    /** The console has [titleId], that it was given: done, as the next write says. */
+    @Synchronized fun arrived(titleId: String) {
+        fun List<ActivityJob>.told() = map { if (it.state == "handed" && it.titleId == titleId) it.copy(state = "done") else it }
+        jobs.update { it.told() }
+        past = past?.told()
+    }
+
     /** Says how the job [id] goes, [to] as in [change], until its end is there, or cannot be. On a coroutine of its own: no write holds the job up. */
     suspend fun follow(id: String, to: (ActivityJob) -> ActivityJob) {
         var left = LAST_TRIES_MS / LOOK_MS

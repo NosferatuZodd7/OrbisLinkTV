@@ -123,8 +123,10 @@ class StoreJobs(
     /** [console] was given [titleId] to install, and how that goes cannot be followed. */
     internal fun handedOver(console: Console, titleId: String) { handed[console.id to titleId] = now() }
 
-    /** [console] said how it went, or no longer has what it was given. */
-    internal fun arrived(console: Console, titleId: String) { handed -= console.id to titleId }
+    /** [console] has it [installed], or no longer has what it was given. */
+    internal fun arrived(console: Console, titleId: String, installed: Boolean = true) {
+        if (handed.remove(console.id to titleId) != null && installed) activities[console.id]?.arrived(titleId)
+    }
 
     /**
      * Whether [titleId] was handed to [console] and nothing was heard since. Not for ever, as it may have failed there:
