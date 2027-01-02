@@ -1780,6 +1780,10 @@ class ScreenshotTest {
         press(Key.DirectionCenter)
         repeat(3) { press(Key.DirectionDown) }
         shot("end", string(R.string.activity_cannot_know_others))
+        state = state.read(null)
+        shot("off", string(R.string.console_ftp_silent))
+        state = state.copy(elsewhere = true)
+        shot("another-console", string(R.string.activity_another_console))
         state = OthersUiState().read(OtherDevices(emptyList(), unknown = false, newer = false))
         shot("empty", string(R.string.others_none))
         assertTextFits("others-empty-$language")
@@ -2373,7 +2377,11 @@ class ScreenshotTest {
         state = state.copy(waits = true, elsewhere = StoreJob.Running(SampleConsoles[1], long.name, StoreStep.Stage.Installing))
         shot("job-waits", string(R.string.hbstore_job_waits))
         state = state.copy(here = null, waits = false, elsewhere = null)
-        shot("others", string(R.string.activity_op_store))
+        shot("others", string(R.string.activity_op_store).drop(1))
+        val short = name
+        name = "PlayStation 5 da sala de estar (192.0.2.20)"
+        shot("others-long-name", string(R.string.activity_op_store).drop(1))
+        name = short
         state = state.copy(others = null)
         shot("done", string(R.string.hbstore_installed), StoreSheet(app, StoreStep.Done(app.name, StoreOutcome(R.string.hbstore_installed))))
         shot("error", "MD5", StoreSheet(app, StoreStep.Failed(app.name, StoreException(StoreFailure.PackageHash), canRetry = true)))

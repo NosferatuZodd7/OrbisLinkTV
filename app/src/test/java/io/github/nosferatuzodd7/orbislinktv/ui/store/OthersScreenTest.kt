@@ -310,6 +310,14 @@ class OthersScreenTest {
             repeat(10) { press(Key.DirectionDown) }
             assertEquals("fim9", focused())
             assertTrue("$one", seen())
+            // It takes the list's room as it comes, and the focused row stays whole.
+            read(others(device("00000001", emptyList(), listOf(job("Um", "done")) + List(9) { job("fim$it", "done") })))
+            val last = focused()
+            read(others(device("00000001", emptyList(), listOf(job("Um", "done")) + List(9) { job("fim$it", "done") }), unknown = true))
+            read(null)
+            rule.mainClock.advanceTimeBy(1_000)
+            assertEquals(last, focused())
+            assertTrue("$one: ${node().boundsInRoot} of ${node().size}", node().boundsInRoot.height >= node().size.height)
         }
     }
 

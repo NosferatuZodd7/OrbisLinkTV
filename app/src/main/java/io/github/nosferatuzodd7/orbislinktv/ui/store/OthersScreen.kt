@@ -3,6 +3,7 @@ package io.github.nosferatuzodd7.orbislinktv.ui.store
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -141,6 +142,13 @@ fun OthersScreen(consoleName: String, state: OthersUiState, onDone: () -> Unit, 
         if (key == null) { back.requestFocus(); return@LaunchedEffect }
         if (key !in rows) withFrameNanos {} // the list is placed
         rows[key]?.requestFocus()
+    }
+    // What is said under the list takes its room: the focused row stays whole.
+    LaunchedEffect(state.silent, state.newer, state.unknown, state.elsewhere) {
+        withFrameNanos {}
+        val list = listState.layoutInfo
+        val row = list.visibleItemsInfo.firstOrNull { it.key == focused } ?: return@LaunchedEffect
+        listState.scrollBy((row.offset + row.size + list.afterContentPadding - list.viewportEndOffset).coerceAtLeast(0).toFloat())
     }
     Box(Modifier.fillMaxSize()) {
         Column(
