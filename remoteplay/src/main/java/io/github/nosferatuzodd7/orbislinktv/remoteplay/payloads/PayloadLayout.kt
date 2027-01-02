@@ -351,7 +351,7 @@ object PayloadLayout {
         ),
         KnownPayload(
             "kstuff-14xx",
-            "kstuff-ng's file only for firmware 14.00 to 14.42. nexHEN 1.50 needs it there; never run it with another kstuff.",
+            "kstuff-ng's file only for firmware 14.00 to 14.42. Only nexHEN 1.50 and older needs it there; never run it with another kstuff.",
             "",
         ),
         KnownPayload(
@@ -362,7 +362,7 @@ object PayloadLayout {
         KnownPayload(
             "nexhen|nexhen-ps4|nexhen-ps5|nexhen_ps5",
             "nexHEN: a homebrew enabler for the PS4 and PS5 (FTP, the package installer, cheats, plugins), with a kstuff inside. " +
-                "In version 1.50 that one stops at firmware 13.60: from 14.00 on, load kstuff-14xx with it.",
+                "Only version 1.50 and older, on firmware 14.00 to 14.42, need kstuff-14xx too: from 2.00 on it has the one for that firmware.",
             "",
         ),
         KnownPayload(

@@ -178,7 +178,7 @@ class PayloadLayoutTest {
             says("kstuff-ng_$version.elf", "up to 13.60")
             says("kstuff-14xx_$version.elf", "only for firmware 14.00 to 14.42")
             says("kstuff-ng-p2k-$version.elf", "1.00 to 14.42")
-            says("nexHEN_$version.elf", "stops at firmware 13.60")
+            says("nexHEN_$version.elf", "from 2.00 on it has the one for that firmware")
         }
         for (other in listOf("kstuff-15xx.elf", "kstuff-other_v1.0.elf", "kstuff-ng2_v1.0.elf")) assertNull(other, PayloadLayout.knownPayload(other))
         says("nexHEN_v1.50.elf", "PS4 and PS5")
