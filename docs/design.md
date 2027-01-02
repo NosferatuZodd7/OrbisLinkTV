@@ -83,12 +83,14 @@ The logic is in `novasetup/` (`NovaReleases`, `NovaSetup`, `NovaPanel`, `NovaCho
 - **What is sent**: only the file of NOVA-HEN's newest official release for that console, over HTTPS, with its manifest,
   size and SHA-256 checked. One check that fails, or a console type nobody read, and nothing is sent. The same
   version with another hash is refused from its first download on.
-- **One press sends it**: "Send NOVA-HEN" on the console's page opens NOVA's page and, once that has looked for a NOVA and
-  found none, sends the newest, or the kept file without internet. Only that press does: not the page shown again or made
-  anew, nor a connection that comes back. The first time on each console one question is asked (the origin, the licence, the
-  connection that is not encrypted); after its yes the press is enough, also for a newer version. The button says "NOVA",
-  and sends nothing, while this TV knows that one runs there: NOVA's page or a job had its answer in this run of the app, and
-  the console has not been seen asleep, gone or without its jailbreak since. No console is asked anything for it.
+- **One press sends it**: "Send NOVA-HEN" on the console's page opens NOVA's page and, once that has looked for a NOVA
+  and found none, sends the newest, or the kept file without internet. Only that press does: not the page shown again or
+  made anew, nor a connection that comes back. When the last file went to the console and no NOVA was seen after it, and
+  nobody read that yet, the press says it and sends nothing: that NOVA may run unseen. The first time on each console
+  one question is asked (the origin, the licence, the connection that is not encrypted); after its yes the press is
+  enough, also for a newer version. The button says "NOVA", and sends nothing, while this TV knows that one runs there:
+  NOVA's page or a job had its answer in this run of the app, and the console was not seen asleep or gone, nor to lose
+  its jailbreak, since. No console is asked anything for it.
 - **Reconnect** sends the last good file kept on the TV, with its hash checked again, and needs no internet. Connect
   falls back on it when GitHub does not answer, and says so.
 - **One NOVA for both apps.** Before the download and again right before sending, the TV looks whether a NOVA answers;

@@ -147,10 +147,10 @@ class NovaViewModelTest {
     private fun setup() = NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { if (jailbreak) listOf(disk) else emptyList() }, { false }, io = clock, settle = {}, seen = { _, runs -> known = runs })
 
     /** On threads of its own, with a real loader port: what runs it is a NOVA. */
-    private fun liveSetup(codeWaitMs: Long = 10_000): NovaSetup {
+    private fun liveSetup(codeWaitMs: Long = 10_000, starts: Boolean = true): NovaSetup {
         Dispatchers.setMain(Dispatchers.Unconfined)
-        loader = FakeLoaderPort(PS5_ELF.size) { print = it; bridge.down = null }
-        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = 5_000, codeWaitMs = codeWaitMs, seen = { _, runs -> known = runs })
+        loader = FakeLoaderPort(PS5_ELF.size) { print = it; if (starts) bridge.down = null }
+        return NovaSetup(NovaReleases(temp.root, hen.web.downloader), store, scope, "0a1b2c3d", { bridge }, { _, _ -> !moved }, { listOf(disk) }, { false }, settle = {}, loaderPort = loader.port, bridgeWaitMs = if (starts) 5_000 else 500, codeWaitMs = codeWaitMs, seen = { _, runs -> known = runs })
     }
 
     private fun live(setup: NovaSetup, console: Console = Ps5, send: Boolean = false): NovaViewModel = novaViewModel(context, bridge, store, Dispatchers.IO, setup, console.copy(address = "127.0.0.1"), send = send).also { opened += it }
@@ -294,6 +294,41 @@ class NovaViewModelTest {
         pass(1)
         assertEquals(NovaStage.Sending, again.state.value.stage)
         assertEquals(3, hen.elvesAsked)
+    }
+
+    // The console took it, this TV does not see it, and nobody read that: it may run for the console alone, so the next press says so first.
+    @Test
+    fun aPressSaysWhatBecameOfOneThatMayRunUnseenBeforeAnotherGoes() {
+        accepted()
+        bridge.down = silence
+        val setup = liveSetup(starts = false)
+        fun leftBefore(failure: NovaSetupFailure, page: NovaViewModel, files: Int) {
+            page.until { it.stage != null }
+            page.viewModelScope.cancel()
+            runBlocking { withTimeoutOrNull(20_000) { setup.job.first { it is NovaJob.Ended } } }
+            disk.gone = false
+            val next = live(setup, send = true)
+            next.until { it.note?.text == failure.message && !it.busy }
+            assertEquals(files, loader.received.size)
+            next.viewModelScope.cancel()
+        }
+        leftBefore(NovaSetupFailure.NotStartedPs5, live(setup, send = true), files = 1)
+        leftBefore(NovaSetupFailure.WrongLoader, live(setup, Ps5.copy(isPs5 = false), send = true), files = 2)
+        store.credential = pairing
+        disk.gone = true
+        leftBefore(NovaSetupFailure.LanUnsure, live(setup).apply { idle(); reconnect() }, files = 3)
+    }
+
+    // It said hello and was gone before the login: one is there, and the question would be about a second.
+    @Test
+    fun aNovaThatOnlySaysHelloIsNotAskedAbout() {
+        store.credential = pairing
+        bridge.route = { method, id -> if (method == "auth.login") { bridge.drop(); null } else answer(method, id) }
+        val setup = setup()
+        val page = page(setup, send = true)
+        pass(1)
+        assertEquals("0.1.0-dev.3", page.state.value.running)
+        assertEquals(listOf(false, null, 0), listOf(page.state.value.confirms, setup.job.value, hen.elvesAsked))
     }
 
     // The question is not an answer: a no, or the page made anew, sends nothing.

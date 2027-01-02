@@ -156,14 +156,17 @@ class NovaViewModel(
     @Volatile private var begin: (NovaConfigChoice) -> Unit = {}
 
     init {
-        if (send) (setup.job.value as? NovaJob.Ended)?.let(setup::dismiss) // what an earlier press came to
+        // What an earlier press came to gives way to this one, unless its NOVA may run: the page says that, and sends nothing.
+        val last = setup.job.value as? NovaJob.Ended
+        val sends = send && last?.failure?.failure !in MAY_RUN
+        if (sends) last?.let(setup::dismiss)
         viewModelScope.launch { client.events.collect(::add) }
         viewModelScope.launch { client.state.collect(::lost) }
         viewModelScope.launch { setup.job.collect(::follow) }
         // A job that goes on from before ends in a login of its own.
         if (setup.job.value !is NovaJob.Running) {
             open()
-            if (send) viewModelScope.launch {
+            if (sends) viewModelScope.launch {
                 action?.join()
                 sendAsked()
             }
@@ -193,7 +196,7 @@ class NovaViewModel(
     /** The press that opened the page, after the look: nothing goes beside a NOVA that runs, or that is there and does not say. */
     private fun sendAsked() {
         val s = _state.value
-        if (s.facts.answers || s.facts.full || s.facts.failed) return
+        if (s.facts.answers || s.facts.full || s.facts.failed || s.running != null) return // a version: one said hello just now
         if (s.choices.lanAccepted) connect() else _state.update { it.copy(confirms = true) }
     }
 
@@ -664,6 +667,9 @@ class NovaViewModel(
 
         /** In these a NOVA runs, and what they say to do holds after a login with the pairing there was. */
         val HOLDS_AFTER_LOGIN = setOf(NovaSetupFailure.StillRunning, NovaSetupFailure.OldElf, NovaSetupFailure.NoCode, NovaSetupFailure.Pairing)
+
+        /** The console took the file, and this TV does not see the NOVA: a second one could go beside it. */
+        val MAY_RUN = setOf(NovaSetupFailure.LanUnsure, NovaSetupFailure.WrongLoader, NovaSetupFailure.NotStartedPs5)
 
         /** One is there and has no connection left for this TV. */
         val NovaException.full get() = code == NovaErrorCode.TRANSPORT_ERROR && retryAfterMs != null
